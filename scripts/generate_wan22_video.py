@@ -42,7 +42,7 @@ def calculate_duration(frames: int, fps: int = 16) -> str:
 
 def load_api_prompt_template() -> Dict[str, Any]:
     """Load the API prompt template."""
-    with open(API_PROMPT_TEMPLATE_PATH, 'r') as f:
+    with open(API_PROMPT_TEMPLATE_PATH, 'r', encoding='utf-8') as f:
         data = json.load(f)
     # The template is [1, client_id, {nodes}, {extra}, [outputs]]
     # We want index 2, which is the nodes dict
@@ -58,7 +58,8 @@ def update_api_prompt(
     source_name: str,
     positive_prompt: Optional[str] = None,
     negative_prompt: Optional[str] = None,
-    settings: str = "4step_nosage"
+    settings: str = "4step_nosage",
+    shift: float = 5.0
 ) -> Dict[str, Any]:
     """
     Update API prompt with image paths, prompts, and dynamic filename.
@@ -70,10 +71,11 @@ def update_api_prompt(
         frames: Number of frames to generate
         width: Video width
         height: Video height
-        source_name: Clean name for the source image
-        positive_prompt: Optional positive prompt text (node 93)
-        negative_prompt: Optional negative prompt text (node 89)
+        source_name: Clean name for the source
+        positive_prompt: Optional positive prompt text
+        negative_prompt: Optional negative prompt text
         settings: Settings tag for filename
+        shift: ModelSamplingSD3 shift value (default 5.0 for I2V)
     """
     
     # Calculate duration
@@ -143,6 +145,10 @@ def update_api_prompt(
     
     if negative_prompt is not None:
         api_prompt["89"]["inputs"]["text"] = negative_prompt
+    
+    # Update shift for both ModelSamplingSD3 nodes (102 and 103)
+    api_prompt["102"]["inputs"]["shift"] = shift
+    api_prompt["103"]["inputs"]["shift"] = shift
     
     return api_prompt
 
@@ -347,6 +353,8 @@ Examples:
     parser.add_argument("--timeout", type=int, default=None, 
                        help="Timeout in seconds (default: auto - 600s for <80 frames, 720s for >=80 frames)")
     parser.add_argument("--url", default=DEFAULT_COMFYUI_URL, help=f"ComfyUI URL (default: {DEFAULT_COMFYUI_URL})")
+    parser.add_argument("--shift", type=float, default=5.0,
+                       help="ModelSamplingSD3 shift value (default: 5.0 for I2V)")
     parser.add_argument(
         "--interpolate",
         choices=["film", "none"],
@@ -439,7 +447,8 @@ Examples:
             source_name,
             args.positive,
             args.negative,
-            args.settings
+            args.settings,
+            args.shift
         )
     except Exception as e:
         print(f"[ERROR] Error loading/updating prompt: {e}")

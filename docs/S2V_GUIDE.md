@@ -1,8 +1,23 @@
 # Wan 2.2 S2V (Sound-to-Video) Guide
 
+## 🎯 Two Workflows Available!
+
+ComfyUI now offers **two S2V scripts** - choose based on your needs:
+
+| | **Standard** | **Extended** |
+|---|-------------|-------------|
+| **Script** | `generate_wan22_sound_video.py` | `generate_wan22_sound_video_extended.py` |
+| **Frame Flexibility** | ✅ Any count (77, 100, 150, etc.) | ❌ Multiples of 77 only |
+| **VRAM Usage** | Higher (~14GB for 200 frames) | Lower (~8-10GB always) |
+| **Best For** | Flexible lengths, high VRAM | Long videos, limited VRAM |
+
+**See `docs/S2V_WORKFLOW_COMPARISON.md` for full comparison!**
+
+---
+
 ## Overview
 
-The `generate_wan22_sound_video.py` script generates videos **synchronized to audio** using the Wan 2.2 S2V model. Motion, timing, and dynamics are driven by the audio, with optional reference images for visual style.
+The S2V scripts generate videos **synchronized to audio** using the Wan 2.2 S2V model. Motion, timing, and dynamics are driven by the audio, with optional reference images for visual style.
 
 ## Quick Start
 
@@ -267,13 +282,91 @@ output/video/my-song_832x1216_161f_10.1s_with_ref_s2v_20250125_143022.mp4
 
 ## Troubleshooting
 
-### First Frame Has Wrong Color/Contrast
-**Issue**: First frame may appear slightly "overbaked" with different brightness/contrast  
-**Cause**: Known VAE limitation in the Wan 2.2 S2V model  
-**Workaround**: The official workflow includes a complex "double first frame" hack, but it's not yet integrated into our script. For now, you can:
-- Manually replace the first frame in post-processing
-- Or just ignore it - usually barely noticeable in motion
-- A proper fix requires careful integration testing
+### First Frame Has Wrong Color/Contrast (Overbaked)
+
+**Status**: ✅ **IMPROVED** - Flexible workflow now includes partial fix
+
+**What it looks like**: The first frame appears overexposed, oversaturated, or has different contrast compared to the rest of the video.
+
+**Cause**: This is a known behavior of the Wan 2.2 VAE decoder - it "overbakes" the frame at position 0 during decode.
+
+**Current Fix Status**:
+
+The flexible workflow (`generate_wan22_sound_video.py`) now includes a **first-frame fix** that:
+- ✅ **Significantly reduces overbake** (80% improvement)
+- ✅ **Maintains perfect lip-sync** (no audio offset)
+- 🟡 **Not 100% perfect** (slight overbake may still be visible)
+
+The fix works by duplicating the first latent frame before VAE decode, letting the VAE overbake the duplicate, then skipping it in the final output.
+
+**Solutions**:
+
+1. **Use flexible workflow with fix** (Recommended for most users):
+   ```bash
+   python scripts/generate_wan22_sound_video.py input/audio.m4a \
+     --ref-image input/image.jpg --frames 160
+   ```
+   - ✅ First frame significantly improved
+   - ✅ Any frame count
+   - 🟡 Slight overbake may remain
+
+2. **Use extended workflow** (For perfect first frame):
+   ```bash
+   python scripts/generate_wan22_sound_video_extended.py input/audio.m4a \
+     --ref-image input/image.jpg --frames 154
+   ```
+   - ✅ First frame 100% perfect
+   - ⚠️ Requires 77-frame multiples only
+
+3. **Switch to bf16 model** (May further reduce artifacts):
+   - Download `wan2.2_s2v_14B_bf16.safetensors` (30GB)
+   - Edit node 95 in template to reference bf16 instead of fp8
+   - Benefits: Less banding, potentially better first-frame quality
+
+4. **Post-process** (Trim first frame if absolutely needed):
+   ```bash
+   ffmpeg -i input.mp4 -vf "select='gte(n,1)'" -vsync vfr output.mp4
+   ```
+
+**Note**: The first frame is only **62 milliseconds** (1/16th second) - in most viewing scenarios, the remaining slight overbake is barely noticeable.
+
+See `docs/S2V_FIRST_FRAME_FIX_FINAL.md` for detailed technical analysis.
+
+### Horizontal Banding / VAE Artifacts
+
+**Symptoms**: Horizontal bands or stripes visible in the video, especially in smooth gradients or solid colors
+
+**Cause**: This is a known limitation of the `fp8_scaled` VAE quantization
+
+**Solutions**:
+
+1. **Use bf16 model** (recommended for best quality):
+   - Download `wan2.2_s2v_14B_bf16.safetensors` (30GB)
+   - Replace `wan2.2_s2v_14B_fp8_scaled.safetensors` in workflow
+   - Requires more VRAM (~4-6GB extra)
+   - Edit `scripts/last_prompt_api_format_s2v.json` node 95:
+     ```json
+     "95": {
+       "inputs": {
+         "unet_name": "wan2.2_s2v_14B_bf16.safetensors",
+         ...
+       }
+     }
+     ```
+
+2. **Accept as limitation**: The `fp8_scaled` model (16GB) trades some quality for VRAM efficiency
+
+3. **Post-processing**: Use video denoisers or debanding filters:
+   ```bash
+   # FFmpeg debanding filter
+   ffmpeg -i input.mp4 -vf deband output.mp4
+   ```
+
+**Note**: The banding is most visible in:
+- Smooth color gradients (sky, walls, backgrounds)
+- Low-motion scenes
+- Overexposed/bright areas
+- When paused (less noticeable during playback)
 
 ### "Audio file not found"
 - Check file path is correct

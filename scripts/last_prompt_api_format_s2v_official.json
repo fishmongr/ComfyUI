@@ -1,0 +1,306 @@
+[
+  1,
+  "s2v-workflow-official-simplified",
+  {
+    "37": {
+      "inputs": {
+        "unet_name": "wan2.2_s2v_14B_fp8_scaled.safetensors",
+        "weight_dtype": "default"
+      },
+      "class_type": "UNETLoader",
+      "_meta": {
+        "title": "Load Model (UNET)"
+      }
+    },
+    "38": {
+      "inputs": {
+        "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+        "type": "wan",
+        "device": "default"
+      },
+      "class_type": "CLIPLoader",
+      "_meta": {
+        "title": "Load CLIP"
+      }
+    },
+    "39": {
+      "inputs": {
+        "vae_name": "wan_2.1_vae.safetensors"
+      },
+      "class_type": "VAELoader",
+      "_meta": {
+        "title": "Load VAE"
+      }
+    },
+    "57": {
+      "inputs": {
+        "audio_encoder_name": "wav2vec2_large_english_fp16.safetensors"
+      },
+      "class_type": "AudioEncoderLoader",
+      "_meta": {
+        "title": "Audio Encoder Loader"
+      }
+    },
+    "107": {
+      "inputs": {
+        "model": ["37", 0],
+        "lora_name": "wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors",
+        "strength_model": 1.0
+      },
+      "class_type": "LoraLoaderModelOnly",
+      "_meta": {
+        "title": "Load LoRA (4-step)"
+      }
+    },
+    "54": {
+      "inputs": {
+        "model": ["107", 0],
+        "shift": 8.0
+      },
+      "class_type": "ModelSamplingSD3",
+      "_meta": {
+        "title": "ModelSamplingSD3"
+      }
+    },
+    "6": {
+      "inputs": {
+        "clip": ["38", 0],
+        "text": "POSITIVE_PROMPT_PLACEHOLDER"
+      },
+      "class_type": "CLIPTextEncode",
+      "_meta": {
+        "title": "CLIP Text Encode (Positive)"
+      }
+    },
+    "7": {
+      "inputs": {
+        "clip": ["38", 0],
+        "text": "NEGATIVE_PROMPT_PLACEHOLDER"
+      },
+      "class_type": "CLIPTextEncode",
+      "_meta": {
+        "title": "CLIP Text Encode (Negative)"
+      }
+    },
+    "52": {
+      "inputs": {
+        "image": "IMAGE_PATH_PLACEHOLDER"
+      },
+      "class_type": "LoadImage",
+      "_meta": {
+        "title": "Load Reference Image"
+      }
+    },
+    "58": {
+      "inputs": {
+        "audio": "AUDIO_PATH_PLACEHOLDER"
+      },
+      "class_type": "LoadAudio",
+      "_meta": {
+        "title": "Load Audio"
+      }
+    },
+    "119": {
+      "inputs": {
+        "audio": ["58", 0],
+        "start_time": 0.0,
+        "duration": 4.8
+      },
+      "class_type": "TrimAudioDuration",
+      "_meta": {
+        "title": "Trim Audio Duration"
+      }
+    },
+    "56": {
+      "inputs": {
+        "audio_encoder": ["57", 0],
+        "audio": ["119", 0]
+      },
+      "class_type": "AudioEncoderEncode",
+      "_meta": {
+        "title": "Audio Encoder Encode"
+      }
+    },
+    "93": {
+      "inputs": {
+        "positive": ["6", 0],
+        "negative": ["7", 0],
+        "vae": ["39", 0],
+        "audio_encoder_output": ["56", 0],
+        "ref_image": ["52", 0],
+        "width": 816,
+        "height": 1232,
+        "length": 77,
+        "batch_size": 1
+      },
+      "class_type": "WanSoundImageToVideo",
+      "_meta": {
+        "title": "Wan Sound Image To Video"
+      }
+    },
+    "104": {
+      "inputs": {
+        "value": 77
+      },
+      "class_type": "PrimitiveInt",
+      "_meta": {
+        "title": "Chunk Length"
+      }
+    },
+    "103": {
+      "inputs": {
+        "value": 4
+      },
+      "class_type": "PrimitiveInt",
+      "_meta": {
+        "title": "Steps"
+      }
+    },
+    "105": {
+      "inputs": {
+        "value": 1.0
+      },
+      "class_type": "PrimitiveFloat",
+      "_meta": {
+        "title": "CFG"
+      }
+    },
+    "3": {
+      "inputs": {
+        "model": ["54", 0],
+        "positive": ["93", 0],
+        "negative": ["93", 1],
+        "latent_image": ["93", 2],
+        "seed": 974183631757319,
+        "steps": ["103", 0],
+        "cfg": ["105", 0],
+        "sampler_name": "uni_pc",
+        "scheduler": "simple",
+        "denoise": 1.0
+      },
+      "class_type": "KSampler",
+      "_meta": {
+        "title": "KSampler (Basic)"
+      }
+    },
+    "79": {
+      "inputs": {
+        "model": ["54", 0],
+        "positive": ["6", 0],
+        "negative": ["7", 0],
+        "vae": ["39", 0],
+        "video_latent": ["3", 0],
+        "audio_encoder_output": ["56", 0],
+        "ref_image": ["52", 0],
+        "seed": 1,
+        "steps": ["103", 0],
+        "cfg": ["105", 0],
+        "sampler_name": "uni_pc",
+        "scheduler": "simple",
+        "length": ["104", 0]
+      },
+      "class_type": "ad3f1d6b-f6de-4f22-abcf-caeed4bf8ce4",
+      "_meta": {
+        "title": "Video S2V Extend (Subgraph 1)"
+      }
+    },
+    "85": {
+      "inputs": {
+        "model": ["54", 0],
+        "positive": ["6", 0],
+        "negative": ["7", 0],
+        "vae": ["39", 0],
+        "video_latent": ["79", 0],
+        "audio_encoder_output": ["56", 0],
+        "ref_image": ["52", 0],
+        "seed": 250,
+        "steps": ["103", 0],
+        "cfg": ["105", 0],
+        "sampler_name": "uni_pc",
+        "scheduler": "simple",
+        "length": ["104", 0]
+      },
+      "class_type": "866cdb67-cb97-4a54-8738-e9ece4f5f25f",
+      "_meta": {
+        "title": "Video S2V Extend (Subgraph 2)"
+      }
+    },
+    "94": {
+      "inputs": {
+        "samples": ["85", 0],
+        "dim": "t",
+        "index": 0,
+        "amount": 1
+      },
+      "class_type": "LatentCut",
+      "_meta": {
+        "title": "LatentCut (Extract First Frame)"
+      }
+    },
+    "95": {
+      "inputs": {
+        "samples1": ["94", 0],
+        "samples2": ["85", 0],
+        "dim": "t"
+      },
+      "class_type": "LatentConcat",
+      "_meta": {
+        "title": "LatentConcat (Double First Frame)"
+      }
+    },
+    "80": {
+      "inputs": {
+        "samples": ["95", 0],
+        "vae": ["39", 0]
+      },
+      "class_type": "VAEDecode",
+      "_meta": {
+        "title": "VAE Decode"
+      }
+    },
+    "100": {
+      "inputs": {
+        "value": 3
+      },
+      "class_type": "PrimitiveInt",
+      "_meta": {
+        "title": "Batch Sizes (Skip Doubled Frames)"
+      }
+    },
+    "96": {
+      "inputs": {
+        "image": ["80", 0],
+        "batch_index": ["100", 0],
+        "length": 4096
+      },
+      "class_type": "ImageFromBatch",
+      "_meta": {
+        "title": "ImageFromBatch (Skip Doubled Frames)"
+      }
+    },
+    "82": {
+      "inputs": {
+        "fps": 16.0,
+        "images": ["96", 0],
+        "audio": ["119", 0]
+      },
+      "class_type": "CreateVideo",
+      "_meta": {
+        "title": "Create Video"
+      }
+    },
+    "113": {
+      "inputs": {
+        "video": ["82", 0],
+        "filename_prefix": "video/ComfyUI",
+        "format": "auto",
+        "codec": "auto"
+      },
+      "class_type": "SaveVideo",
+      "_meta": {
+        "title": "Save Video"
+      }
+    }
+  }
+]
+

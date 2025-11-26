@@ -51,7 +51,7 @@ def calculate_duration(frames: int, fps: int = 16) -> str:
 
 def load_api_prompt_template() -> Dict[str, Any]:
     """Load the API prompt template."""
-    with open(API_PROMPT_TEMPLATE_PATH, 'r') as f:
+    with open(API_PROMPT_TEMPLATE_PATH, 'r', encoding='utf-8') as f:
         data = json.load(f)
     # The template is [1, client_id, {nodes}, {extra}, [outputs]]
     # We want index 2, which is the nodes dict
@@ -69,10 +69,14 @@ def update_api_prompt(
     negative_prompt: Optional[str] = None,
     settings: str = "s2v",
     audio_start_time: float = 0.0,
-    audio_duration: Optional[float] = None
+    audio_duration: Optional[float] = None,
+    shift: float = 8.0,
+    seed: Optional[int] = None
 ) -> Dict[str, Any]:
     """
     Update API prompt with audio path, prompts, and dynamic filename.
+    
+    Uses v1 S2V workflow with first-frame fix (flexible frame counts).
     
     Args:
         api_prompt: The API prompt dictionary to update
@@ -87,6 +91,8 @@ def update_api_prompt(
         settings: Settings tag for filename
         audio_start_time: Start time in audio file (seconds)
         audio_duration: Duration to use from audio (None = auto-calculate from frames)
+        shift: ModelSamplingSD3 shift value (default 8.0)
+        seed: Random seed (None = generate random)
     """
     
     # Calculate duration
@@ -103,63 +109,71 @@ def update_api_prompt(
         "%year%%month%%day%_%hour%%minute%%second%"
     )
     
-    # Generate a new random seed for node 86
-    seed = random.randint(0, 2**48)
+    # Generate a new random seed if not provided
+    if seed is None:
+        seed = random.randint(0, 2**48)
     
-    # Update audio path (node 119)
+    # Update audio path (node 119 = LoadAudio)
     abs_audio_path = os.path.abspath(audio_path)
     api_prompt["119"]["inputs"]["audio"] = abs_audio_path
     
-    # Add audio trimming node if start time or duration specified
-    if audio_start_time > 0 or audio_duration is not None:
+    # Update audio trimming (node 121 = TrimAudioDuration, dynamically added if needed)
+    if audio_start_time > 0 or audio_duration != frames / 16.0:
         if "121" not in api_prompt:
             api_prompt["121"] = {
                 "inputs": {
                     "audio": ["119", 0],
-                    "start_index": audio_start_time,
+                    "start_time": audio_start_time,
                     "duration": audio_duration
                 },
                 "class_type": "TrimAudioDuration",
                 "_meta": {
-                    "title": "Trim Audio"
+                    "title": "Trim Audio Duration"
                 }
             }
         else:
-            api_prompt["121"]["inputs"]["start_index"] = audio_start_time
+            api_prompt["121"]["inputs"]["start_time"] = audio_start_time
             api_prompt["121"]["inputs"]["duration"] = audio_duration
         
-        # Update audio encoder to use trimmed audio
+        # Update audio encoder to use trimmed audio (node 122)
         api_prompt["122"]["inputs"]["audio"] = ["121", 0]
         
-        # Update CreateVideo to use trimmed audio too (node 94)
+        # Update CreateVideo to use trimmed audio (node 94)
         api_prompt["94"]["inputs"]["audio"] = ["121", 0]
     else:
-        # Use audio directly
+        # Use audio directly (no trimming needed)
         api_prompt["122"]["inputs"]["audio"] = ["119", 0]
-        
-        # CreateVideo uses original audio (node 94)
         api_prompt["94"]["inputs"]["audio"] = ["119", 0]
         
         # Remove trim node if it exists
         if "121" in api_prompt:
             del api_prompt["121"]
     
-    # Update reference image if provided
+    # Update reference image (node 97 = LoadImage)
     if ref_image_path:
         abs_ref_image_path = os.path.abspath(ref_image_path)
         api_prompt["97"]["inputs"]["image"] = abs_ref_image_path
         api_prompt["98"]["inputs"]["ref_image"] = ["97", 0]
     else:
-        # Remove ref_image if it exists
+        # Remove ref_image if not provided
         if "ref_image" in api_prompt["98"]["inputs"]:
             del api_prompt["98"]["inputs"]["ref_image"]
     
-    # Update node parameters
+    # Update WanSoundImageToVideo node (98)
     api_prompt["98"]["inputs"]["width"] = width
     api_prompt["98"]["inputs"]["height"] = height
-    api_prompt["98"]["inputs"]["length"] = frames
+    # Request 1 extra frame to compensate for the first-frame fix skipping 1 frame
+    # This ensures final video has exactly the requested frame count
+    api_prompt["98"]["inputs"]["length"] = frames + 1
+    
+    # Update shift for ModelSamplingSD3 (node 103)
+    api_prompt["103"]["inputs"]["shift"] = shift
+    
+    # Update seed for KSampler (node 86)
+    api_prompt["86"]["inputs"]["seed"] = seed
+    
+    # Update SaveVideo filename (node 108)
     api_prompt["108"]["inputs"]["filename_prefix"] = filename_pattern
-    api_prompt["86"]["inputs"]["noise_seed"] = seed
     
     # Update prompts if provided
     if positive_prompt is not None:
@@ -382,6 +396,10 @@ Examples:
     parser.add_argument("--timeout", type=int, default=None, 
                        help="Timeout in seconds (default: auto based on frames)")
     parser.add_argument("--url", default=DEFAULT_COMFYUI_URL, help=f"ComfyUI URL (default: {DEFAULT_COMFYUI_URL})")
+    parser.add_argument("--shift", type=float, default=8.0,
+                       help="ModelSamplingSD3 shift value (default: 8.0)")
+    parser.add_argument("--seed", type=int, default=None,
+                       help="Random seed for reproducibility (default: random)")
     parser.add_argument(
         "--interpolate",
         choices=["film", "none"],
@@ -467,7 +485,9 @@ Examples:
             args.negative,
             args.settings,
             args.audio_start,
-            args.audio_duration
+            args.audio_duration,
+            args.shift,
+            args.seed
         )
     except Exception as e:
         print(f"[ERROR] Error loading/updating prompt: {e}")
