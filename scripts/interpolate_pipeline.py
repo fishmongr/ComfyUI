@@ -227,11 +227,11 @@ def encode_frames_to_video(
             '-c:v', 'libx264',
             '-preset', preset,
             '-crf', str(crf),
-            '-pix_fmt', 'yuv420p',
-            '-movflags', '+faststart',
-            '-y',
-            output_path
-        ]
+        '-pix_fmt', 'yuv420p',
+        '-movflags', '+faststart',
+        '-y',
+        output_path
+    ]
     
     result = subprocess.run(cmd, capture_output=True, text=True)
     
@@ -297,22 +297,22 @@ def encode_tensors_to_video(
         ]
     else:
         # No audio
-        cmd = [
-            'ffmpeg',
-            '-f', 'rawvideo',
-            '-vcodec', 'rawvideo',
-            '-s', f'{width}x{height}',
-            '-pix_fmt', 'rgb24',
-            '-r', str(fps),
-            '-i', '-',  # Read from stdin
-            '-c:v', 'libx264',
-            '-preset', preset,
-            '-crf', str(crf),
-            '-pix_fmt', 'yuv420p',
-            '-movflags', '+faststart',
-            '-y',
-            output_path
-        ]
+    cmd = [
+        'ffmpeg',
+        '-f', 'rawvideo',
+        '-vcodec', 'rawvideo',
+        '-s', f'{width}x{height}',
+        '-pix_fmt', 'rgb24',
+        '-r', str(fps),
+        '-i', '-',  # Read from stdin
+        '-c:v', 'libx264',
+        '-preset', preset,
+        '-crf', str(crf),
+        '-pix_fmt', 'yuv420p',
+        '-movflags', '+faststart',
+        '-y',
+        output_path
+    ]
     
     try:
         # Redirect stderr to DEVNULL to avoid pipe buffer deadlock
