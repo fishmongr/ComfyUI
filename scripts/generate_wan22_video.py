@@ -89,14 +89,14 @@ def update_api_prompt(
     else:
         mode_tag = "first"
     
-    # Build filename pattern
-    filename_pattern = (
-        f"video/{source_name}_%width%x%height%_{frames}f_{duration}_{mode_tag}_{settings}_"
-        "%year%%month%%day%_%hour%%minute%%second%"
-    )
-    
     # Generate a new random seed for node 86
     seed = random.randint(0, 2**48)
+    
+    # Build filename pattern with seed
+    filename_pattern = (
+        f"video/{source_name}_seed{seed}_%width%x%height%_{frames}f_{duration}_{mode_tag}_{settings}_"
+        "%year%%month%%day%_%hour%%minute%%second%"
+    )
     
     # Update nodes
     api_prompt["98"]["inputs"]["width"] = width

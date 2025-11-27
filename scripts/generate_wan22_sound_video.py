@@ -102,16 +102,16 @@ def update_api_prompt(
     if audio_duration is None:
         audio_duration = frames / 16.0  # 16 fps
     
-    # Build filename pattern
-    has_ref = "with_ref" if ref_image_path else "no_ref"
-    filename_pattern = (
-        f"video/{source_name}_%width%x%height%_{frames}f_{duration}_{has_ref}_{settings}_"
-        "%year%%month%%day%_%hour%%minute%%second%"
-    )
-    
     # Generate a new random seed if not provided
     if seed is None:
         seed = random.randint(0, 2**48)
+    
+    # Build filename pattern with seed
+    has_ref = "with_ref" if ref_image_path else "no_ref"
+    filename_pattern = (
+        f"video/{source_name}_seed{seed}_%width%x%height%_{frames}f_{duration}_{has_ref}_{settings}_"
+        "%year%%month%%day%_%hour%%minute%%second%"
+    )
     
     # Update audio path (node 119 = LoadAudio)
     abs_audio_path = os.path.abspath(audio_path)

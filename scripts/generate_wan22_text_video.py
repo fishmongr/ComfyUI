@@ -73,6 +73,10 @@ def update_api_prompt(
     # Generate timestamp for unique filename
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     
+    # Generate random seed if not provided
+    if seed is None:
+        seed = random.randint(0, 2**48)
+    
     # Update positive prompt
     if "89" in prompt:
         prompt["89"]["inputs"]["text"] = positive_prompt
@@ -88,9 +92,8 @@ def update_api_prompt(
         prompt["74"]["inputs"]["length"] = frames
     
     # Update seed (only for high noise pass)
-    if seed is not None:
-        if "81" in prompt:
-            prompt["81"]["inputs"]["noise_seed"] = seed
+    if "81" in prompt:
+        prompt["81"]["inputs"]["noise_seed"] = seed
     
     # Update shift for both ModelSamplingSD3 nodes (82 and 86)
     if "82" in prompt:
@@ -98,9 +101,9 @@ def update_api_prompt(
     if "86" in prompt:
         prompt["86"]["inputs"]["shift"] = shift
     
-    # Update filename prefix with timestamp
+    # Update filename prefix with timestamp and seed
     if "80" in prompt:
-        prompt["80"]["inputs"]["filename_prefix"] = f"video/t2v_{timestamp}_{width}x{height}_{frames}f_"
+        prompt["80"]["inputs"]["filename_prefix"] = f"video/t2v_{timestamp}_seed{seed}_{width}x{height}_{frames}f_"
     
     return prompt
 
@@ -117,14 +120,14 @@ def get_output_path(
 ) -> Optional[Path]:
     """
     Detect the generated video file by monitoring the output directory.
-    Pattern: t2v_YYYYMMDD_HHMMSS_WIDTHxHEIGHT_FRAMESf_*.mp4
+    Pattern: t2v_YYYYMMDD_HHMMSS_seedNNNNNN_WIDTHxHEIGHT_FRAMESf_*.mp4
     """
     video_dir = output_dir / "video"
     if not video_dir.exists():
         print(f"[WARNING] Video output directory not found: {video_dir}")
         return None
     
-    # Match pattern: t2v_*_WIDTHxHEIGHT_FRAMESf_*.mp4 (timestamp can vary)
+    # Match pattern: t2v_*_seed*_WIDTHxHEIGHT_FRAMESf_*.mp4 (timestamp and seed can vary)
     pattern_suffix = f"_{width}x{height}_{frames}f_"
     start_time = time.time()
     
