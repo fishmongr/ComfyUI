@@ -68,6 +68,10 @@ def update_api_prompt(
     Args:
         shift: ModelSamplingSD3 shift value (default 5.0 for T2V)
     """
+    from datetime import datetime
+    
+    # Generate timestamp for unique filename
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     
     # Update positive prompt
     if "89" in prompt:
@@ -94,9 +98,9 @@ def update_api_prompt(
     if "86" in prompt:
         prompt["86"]["inputs"]["shift"] = shift
     
-    # Update filename prefix with settings
+    # Update filename prefix with timestamp
     if "80" in prompt:
-        prompt["80"]["inputs"]["filename_prefix"] = f"video/t2v_{width}x{height}_{frames}f_"
+        prompt["80"]["inputs"]["filename_prefix"] = f"video/t2v_{timestamp}_{width}x{height}_{frames}f_"
     
     return prompt
 
@@ -113,25 +117,27 @@ def get_output_path(
 ) -> Optional[Path]:
     """
     Detect the generated video file by monitoring the output directory.
+    Pattern: t2v_YYYYMMDD_HHMMSS_WIDTHxHEIGHT_FRAMESf_*.mp4
     """
     video_dir = output_dir / "video"
     if not video_dir.exists():
         print(f"[WARNING] Video output directory not found: {video_dir}")
         return None
     
-    prefix = f"t2v_{width}x{height}_{frames}f_"
+    # Match pattern: t2v_*_WIDTHxHEIGHT_FRAMESf_*.mp4 (timestamp can vary)
+    pattern_suffix = f"_{width}x{height}_{frames}f_"
     start_time = time.time()
     
     while time.time() - start_time < timeout:
-        # Look for video files with our prefix
-        for video_file in video_dir.glob(f"{prefix}*.mp4"):
+        # Look for video files with our pattern
+        for video_file in video_dir.glob(f"t2v_*{pattern_suffix}*.mp4"):
             if video_file.stat().st_size > 0:
                 return video_file
         
         time.sleep(0.5)
     
-    # Fallback: get the most recent video file
-    video_files = list(video_dir.glob("*.mp4"))
+    # Fallback: get the most recent video file with t2v prefix
+    video_files = list(video_dir.glob("t2v_*.mp4"))
     if video_files:
         most_recent = max(video_files, key=lambda p: p.stat().st_mtime)
         return most_recent
@@ -273,7 +279,7 @@ def run_film_interpolation(
         str(interpolate_script),
         str(input_video),
         "--output", str(output_video),
-        "--target-fps", "32",
+        "--method", "film",
         "--crf", str(crf)
     ]
     
