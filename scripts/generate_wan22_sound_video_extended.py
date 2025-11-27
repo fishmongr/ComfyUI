@@ -33,7 +33,7 @@ if sys.platform == 'win32':
 
 # ComfyUI API settings
 DEFAULT_COMFYUI_URL = "http://localhost:8188"
-API_PROMPT_TEMPLATE_PATH = "scripts/last_prompt_api_format_s2v_official.json"
+API_PROMPT_TEMPLATE_PATH = "scripts/last_prompt_api_format_s2v_official_v2.json"
 
 # Supported audio formats (loaded via PyAV)
 SUPPORTED_AUDIO_FORMATS = ['.wav', '.mp3', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.wma']
@@ -51,12 +51,12 @@ def calculate_duration(frames: int, fps: int = 16) -> str:
     return f"{duration:.1f}s"
 
 def load_api_prompt_template() -> Dict[str, Any]:
-    """Load the API prompt template."""
-    with open(API_PROMPT_TEMPLATE_PATH, 'r') as f:
+    """Load the API prompt template (new format with subgraphs)."""
+    with open(API_PROMPT_TEMPLATE_PATH, 'r', encoding='utf-8') as f:
         data = json.load(f)
-    # The template is [1, client_id, {nodes}, {extra}, [outputs]]
-    # We want index 2, which is the nodes dict
-    return data[2]
+    # New format: {'nodes': {...}, 'definitions': {...}}
+    # Return the full dict
+    return data
 
 def update_api_prompt(
     api_prompt: Dict[str, Any],
@@ -70,7 +70,9 @@ def update_api_prompt(
     negative_prompt: Optional[str] = None,
     settings: str = "s2v",
     audio_start_time: float = 0.0,
-    audio_duration: Optional[float] = None
+    audio_duration: Optional[float] = None,
+    shift: float = 8.0,
+    seed: Optional[int] = None
 ) -> Dict[str, Any]:
     """
     Update API prompt with audio path, prompts, and dynamic filename.
@@ -90,10 +92,16 @@ def update_api_prompt(
         settings: Settings tag for filename
         audio_start_time: Start time in audio file (seconds)
         audio_duration: Duration to use from audio (None = auto-calculate from frames)
+        shift: ModelSamplingSD3 shift value (default 8.0)
+        seed: Random seed (None = generate random)
     """
     
     # Calculate duration
     duration = calculate_duration(frames)
+    
+    # Generate a new random seed if not provided
+    if seed is None:
+        seed = random.randint(0, 2**48)
     
     # Auto-calculate audio duration if not specified (231 frames = 4.8s at 77 frames per chunk, 3 chunks)
     if audio_duration is None:
@@ -106,45 +114,45 @@ def update_api_prompt(
         "%year%%month%%day%_%hour%%minute%%second%"
     )
     
-    # Generate new random seeds
-    seed_basic = random.randint(0, 2**48)
+    # Update shift for ModelSamplingSD3 (node 54)
+    api_prompt['nodes']["54"]["inputs"]["shift"] = shift
+    
+    # Update seed for KSampler (node 3)
+    api_prompt['nodes']["3"]["inputs"]["seed"] = seed
     
     # Update audio path (node 58 = LoadAudio)
     abs_audio_path = os.path.abspath(audio_path)
-    api_prompt["58"]["inputs"]["audio"] = abs_audio_path
+    api_prompt['nodes']["58"]["inputs"]["audio"] = abs_audio_path
     
     # Update audio trimming (node 119 = TrimAudioDuration)
-    api_prompt["119"]["inputs"]["start_time"] = audio_start_time
-    api_prompt["119"]["inputs"]["duration"] = audio_duration
+    api_prompt['nodes']["119"]["inputs"]["start_time"] = audio_start_time
+    api_prompt['nodes']["119"]["inputs"]["duration"] = audio_duration
     
     # Update reference image (node 52 = LoadImage)
     if ref_image_path:
         abs_ref_image_path = os.path.abspath(ref_image_path)
-        api_prompt["52"]["inputs"]["image"] = abs_ref_image_path
+        api_prompt['nodes']["52"]["inputs"]["image"] = abs_ref_image_path
     else:
         # Use a default/placeholder - the workflow requires an image
-        api_prompt["52"]["inputs"]["image"] = abs_audio_path.replace(".mp3", ".jpg").replace(".wav", ".jpg")
+        api_prompt['nodes']["52"]["inputs"]["image"] = abs_audio_path.replace(".mp3", ".jpg").replace(".wav", ".jpg")
     
     # Update WanSoundImageToVideo node (93)
-    api_prompt["93"]["inputs"]["width"] = width
-    api_prompt["93"]["inputs"]["height"] = height
-    api_prompt["93"]["inputs"]["length"] = 77  # Chunk length (fixed for Wan 2.2 S2V)
+    api_prompt['nodes']["93"]["inputs"]["width"] = width
+    api_prompt['nodes']["93"]["inputs"]["height"] = height
+    api_prompt['nodes']["93"]["inputs"]["length"] = 77  # Chunk length (fixed for Wan 2.2 S2V)
     
     # Update chunk length (node 104) - keep at 77 (official recommendation)
-    api_prompt["104"]["inputs"]["value"] = 77
-    
-    # Update seeds for KSampler nodes
-    api_prompt["3"]["inputs"]["seed"] = seed_basic
+    api_prompt['nodes']["104"]["inputs"]["value"] = 77
     
     # Update SaveVideo filename (node 113)
-    api_prompt["113"]["inputs"]["filename_prefix"] = filename_pattern
+    api_prompt['nodes']["113"]["inputs"]["filename_prefix"] = filename_pattern
     
     # Update prompts if provided
     if positive_prompt is not None:
-        api_prompt["6"]["inputs"]["text"] = positive_prompt
+        api_prompt['nodes']["6"]["inputs"]["text"] = positive_prompt
     
     if negative_prompt is not None:
-        api_prompt["7"]["inputs"]["text"] = negative_prompt
+        api_prompt['nodes']["7"]["inputs"]["text"] = negative_prompt
     
     return api_prompt
 
@@ -363,6 +371,10 @@ Note: Frame count MUST be a multiple of 77 (77, 154, 231, 308, 385, etc.)
     parser.add_argument("--timeout", type=int, default=None, 
                        help="Timeout in seconds (default: auto based on frames)")
     parser.add_argument("--url", default=DEFAULT_COMFYUI_URL, help=f"ComfyUI URL (default: {DEFAULT_COMFYUI_URL})")
+    parser.add_argument("--shift", type=float, default=8.0,
+                       help="ModelSamplingSD3 shift value (default: 8.0)")
+    parser.add_argument("--seed", type=int, default=None,
+                       help="Random seed for reproducibility (default: random)")
     parser.add_argument(
         "--interpolate",
         choices=["film", "none"],
@@ -457,7 +469,9 @@ Note: Frame count MUST be a multiple of 77 (77, 154, 231, 308, 385, etc.)
             args.negative,
             args.settings,
             args.audio_start,
-            args.audio_duration
+            args.audio_duration,
+            args.shift,
+            args.seed
         )
     except Exception as e:
         print(f"[ERROR] Error loading/updating prompt: {e}")

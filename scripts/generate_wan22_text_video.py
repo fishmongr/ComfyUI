@@ -13,19 +13,16 @@ import argparse
 import time
 import random
 import subprocess
+import urllib.request
+import urllib.parse
+import urllib.error
 from pathlib import Path
 from typing import Optional, Dict, Any
 
-# Add the parent directory to the Python path
-SCRIPT_DIR = Path(__file__).parent.resolve()
-PROJECT_ROOT = SCRIPT_DIR.parent
-sys.path.insert(0, str(PROJECT_ROOT))
-
-try:
-    from comfy_api_simplified import ComfyApiWrapper
-except ImportError:
-    print("[ERROR] Could not import comfy_api_simplified. Make sure it's in the project root.")
-    sys.exit(1)
+# Set UTF-8 encoding for Windows console
+if sys.platform == 'win32':
+    import io
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
 
 # ======================================================================
 # Configuration
@@ -39,7 +36,7 @@ DEFAULT_NEGATIVE_PROMPT = (
     "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，"
     "最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，"
     "画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，"
-    "杂乱的背景，三条腿，背景人很多，倒着走"
+    "杂乱的背景，三条腿，背景人很多，倒着走，裸露，NSFW"
 )
 
 
@@ -143,6 +140,113 @@ def get_output_path(
 
 
 # ======================================================================
+# ComfyUI API Helper Functions
+# ======================================================================
+def submit_prompt_to_comfy(prompt: Dict[str, Any], comfyui_url: str) -> Optional[str]:
+    """Submit prompt to ComfyUI and return the prompt_id."""
+    try:
+        # Wrap the prompt in the expected format
+        wrapped_prompt = {"prompt": prompt}
+        data = json.dumps(wrapped_prompt).encode('utf-8')
+        req = urllib.request.Request(
+            f"{comfyui_url}/prompt",
+            data=data,
+            headers={'Content-Type': 'application/json'}
+        )
+        
+        with urllib.request.urlopen(req) as response:
+            result = json.loads(response.read())
+            return result.get("prompt_id")
+    except urllib.error.HTTPError as e:
+        try:
+            error_body = e.read().decode('utf-8')
+            error_data = json.loads(error_body)
+            print(f"[ERROR] ComfyUI rejected the prompt:")
+            print(f"   Type: {error_data.get('type', 'unknown')}")
+            print(f"   Message: {error_data.get('message', 'No message')}")
+            if error_data.get('details'):
+                print(f"   Details: {error_data['details']}")
+            if 'node_errors' in error_data:
+                for node_id, errors in error_data['node_errors'].items():
+                    print(f"   Node {node_id} errors: {errors}")
+        except:
+            print(f"[ERROR] HTTP {e.code}: {e.reason}")
+        return None
+    except Exception as e:
+        print(f"[ERROR] Error submitting prompt: {e}")
+        return None
+
+
+def get_queue_status(comfyui_url: str) -> Dict[str, Any]:
+    """Get the current queue status."""
+    try:
+        with urllib.request.urlopen(f"{comfyui_url}/queue") as response:
+            return json.loads(response.read())
+    except Exception as e:
+        print(f"[ERROR] Error getting queue status: {e}")
+        return {}
+
+
+def get_history(prompt_id: str, comfyui_url: str) -> Optional[Dict[str, Any]]:
+    """Get the history for a specific prompt_id."""
+    try:
+        with urllib.request.urlopen(f"{comfyui_url}/history/{prompt_id}") as response:
+            history = json.loads(response.read())
+            return history.get(prompt_id)
+    except Exception as e:
+        print(f"[ERROR] Error getting history: {e}")
+        return None
+
+
+def wait_for_prompt_completion(prompt_id: str, comfyui_url: str, timeout: int = 1200) -> bool:
+    """Wait for a prompt to complete generation."""
+    start_time = time.time()
+    last_status = None
+    
+    while time.time() - start_time < timeout:
+        # Check if prompt is in history (completed)
+        history = get_history(prompt_id, comfyui_url)
+        if history:
+            # Check for errors
+            if 'status' in history and history['status'].get('status_str') == 'error':
+                print(f"[ERROR] Generation failed:")
+                for msg in history['status'].get('messages', []):
+                    print(f"   {msg}")
+                return False
+            return True
+        
+        # Check queue status
+        queue = get_queue_status(comfyui_url)
+        
+        # Check if in running queue
+        running = queue.get('queue_running', [])
+        if running:
+            for item in running:
+                if item[1] == prompt_id:
+                    status_msg = f"[RUNNING] Generating..."
+                    if status_msg != last_status:
+                        print(status_msg)
+                        last_status = status_msg
+                    break
+        
+        # Check if in pending queue
+        pending = queue.get('queue_pending', [])
+        if pending:
+            for i, item in enumerate(pending):
+                if item[1] == prompt_id:
+                    status_msg = f"[QUEUED] Position {i+1} in queue"
+                    if status_msg != last_status:
+                        print(status_msg)
+                        last_status = status_msg
+                    break
+        
+        time.sleep(2)
+    
+    print(f"[ERROR] Timeout after {timeout}s")
+    return False
+
+
+# ======================================================================
 # FILM Interpolation (16fps -> 32fps)
 # ======================================================================
 def run_film_interpolation(
@@ -152,6 +256,7 @@ def run_film_interpolation(
     """
     Run FILM interpolation to double the frame rate (16fps -> 32fps).
     """
+    PROJECT_ROOT = Path(__file__).parent.parent
     print("\n" + "="*70)
     print("Running FILM Interpolation (16fps -> 32fps)")
     print("="*70)
@@ -222,6 +327,8 @@ def generate_text_video(
     Returns:
         Path to the generated video file, or None if failed
     """
+    # Get project root
+    PROJECT_ROOT = Path(__file__).parent.parent
     
     # Print configuration
     print("="*70)
@@ -272,43 +379,33 @@ def generate_text_video(
         print(f"[ERROR] Error updating prompt: {e}")
         return None
     
-    # Initialize ComfyUI API
+    # Submit prompt to ComfyUI
     print(f"Connecting to ComfyUI at {comfy_url}...")
-    try:
-        api = ComfyApiWrapper(comfy_url)
-    except Exception as e:
-        print(f"[ERROR] Failed to connect to ComfyUI: {e}")
+    print("Submitting prompt...")
+    
+    prompt_id = submit_prompt_to_comfy(api_prompt, comfy_url)
+    if not prompt_id:
+        print("[ERROR] Failed to submit prompt to ComfyUI")
         return None
     
-    # Submit prompt
-    print("Submitting prompt to ComfyUI...")
-    try:
-        prompt_id = api.queue_prompt(api_prompt)
-        print(f"Prompt queued with ID: {prompt_id}")
-    except Exception as e:
-        print(f"[ERROR] Failed to queue prompt: {e}")
-        return None
+    print(f"Prompt queued with ID: {prompt_id}")
     
     # Wait for completion
     print(f"\nGenerating video... (timeout: {timeout}s)")
     start_time = time.time()
     
-    try:
-        success = api.wait_for_prompt(prompt_id, timeout=timeout)
-        elapsed = time.time() - start_time
-        
-        if success:
-            print(f"\n[SUCCESS] Generation completed in {elapsed:.1f}s")
-        else:
-            print(f"\n[ERROR] Generation failed or timed out after {elapsed:.1f}s")
-            return None
-            
-    except Exception as e:
-        print(f"\n[ERROR] Error during generation: {e}")
+    success = wait_for_prompt_completion(prompt_id, comfy_url, timeout=timeout)
+    elapsed = time.time() - start_time
+    
+    if not success:
+        print(f"\n[ERROR] Generation failed or timed out after {elapsed:.1f}s")
         return None
+    
+    print(f"\n[SUCCESS] Generation completed in {elapsed:.1f}s")
     
     # Detect output file
     print("\nDetecting output video...")
+    PROJECT_ROOT = Path(__file__).parent.parent
     output_dir = PROJECT_ROOT / "output"
     video_path = get_output_path(output_dir, width, height, frames, timeout=10)
     
