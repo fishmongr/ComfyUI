@@ -116,6 +116,7 @@ def get_output_path(
     width: int,
     height: int,
     frames: int,
+    seed: int,
     timeout: int = 10
 ) -> Optional[Path]:
     """
@@ -127,20 +128,20 @@ def get_output_path(
         print(f"[WARNING] Video output directory not found: {video_dir}")
         return None
     
-    # Match pattern: t2v_*_seed*_WIDTHxHEIGHT_FRAMESf_*.mp4 (timestamp and seed can vary)
-    pattern_suffix = f"_{width}x{height}_{frames}f_"
+    # Match pattern with specific seed: t2v_*_seedNNNNNN_WIDTHxHEIGHT_FRAMESf_*.mp4
+    pattern = f"t2v_*_seed{seed}_{width}x{height}_{frames}f_*.mp4"
     start_time = time.time()
     
     while time.time() - start_time < timeout:
-        # Look for video files with our pattern
-        for video_file in video_dir.glob(f"t2v_*{pattern_suffix}*.mp4"):
+        # Look for video files with our exact pattern
+        for video_file in video_dir.glob(pattern):
             if video_file.stat().st_size > 0:
                 return video_file
         
         time.sleep(0.5)
     
-    # Fallback: get the most recent video file with t2v prefix
-    video_files = list(video_dir.glob("t2v_*.mp4"))
+    # Fallback: get the most recent video file with t2v prefix and matching dimensions
+    video_files = list(video_dir.glob(f"t2v_*_{width}x{height}_{frames}f_*.mp4"))
     if video_files:
         most_recent = max(video_files, key=lambda p: p.stat().st_mtime)
         return most_recent
@@ -416,7 +417,7 @@ def generate_text_video(
     print("\nDetecting output video...")
     PROJECT_ROOT = Path(__file__).parent.parent
     output_dir = PROJECT_ROOT / "output"
-    video_path = get_output_path(output_dir, width, height, frames, timeout=10)
+    video_path = get_output_path(output_dir, width, height, frames, seed, timeout=10)
     
     if not video_path:
         print("[WARNING] Generation completed but couldn't determine output path")
