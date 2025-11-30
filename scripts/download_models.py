@@ -91,8 +91,8 @@ MODELS = {
         },
         {
             "name": "CLIP Vision H",
-            "repo": "Comfy-Org/sigclip_vision_384",
-            "filename": "clip_vision_h.safetensors",
+            "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+            "filename": "split_files/clip_vision/clip_vision_h.safetensors",
             "local_path": "models/clip_vision/clip_vision_h.safetensors",
             "size": "1.21 GB"
         },
@@ -109,8 +109,8 @@ MODELS = {
         },
         {
             "name": "CLIP Vision H",
-            "repo": "Comfy-Org/sigclip_vision_384",
-            "filename": "clip_vision_h.safetensors",
+            "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+            "filename": "split_files/clip_vision/clip_vision_h.safetensors",
             "local_path": "models/clip_vision/clip_vision_h.safetensors",
             "size": "1.21 GB"
         },
@@ -119,16 +119,16 @@ MODELS = {
     # Animate models
     "animate": [
         {
-            "name": "Animate 14B",
-            "repo": "Kijai/WanVideo_comfy",
-            "filename": "Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors",
+            "name": "Animate 14B (fp8)",
+            "repo": "Kijai/WanVideo_comfy_fp8_scaled",
+            "filename": "Wan22Animate/Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors",
             "local_path": "models/diffusion_models/Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors",
-            "size": "17.14 GB"
+            "size": "18.4 GB"
         },
         {
             "name": "CLIP Vision H",
-            "repo": "Comfy-Org/sigclip_vision_384",
-            "filename": "clip_vision_h.safetensors",
+            "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+            "filename": "split_files/clip_vision/clip_vision_h.safetensors",
             "local_path": "models/clip_vision/clip_vision_h.safetensors",
             "size": "1.21 GB"
         },
@@ -151,8 +151,8 @@ MODELS = {
             "size": "207 MB"
         },
         {
-            "name": "DWPose",
-            "repo": "yzd-v/DWPose",
+            "name": "DWPose TorchScript",
+            "repo": "hr16/DWPose-TorchScript-BatchSize5",
             "filename": "dw-ll_ucoco_384_bs5.torchscript.pt",
             "local_path": "custom_nodes/comfyui_controlnet_aux/ckpts/yzd-v/DWPose/dw-ll_ucoco_384_bs5.torchscript.pt",
             "size": "129 MB"
