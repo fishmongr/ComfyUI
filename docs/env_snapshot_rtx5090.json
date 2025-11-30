@@ -5,17 +5,17 @@
     "os_release": "10",
     "python_version": "3.10.11 (tags/v3.10.11:7d4cc5a, Apr  5 2023, 00:38:17) [MSC v.1929 64 bit (AMD64)]",
     "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
-    "timestamp": "2025-11-26T15:30:04.169069"
+    "timestamp": "2025-11-29T22:22:49.919949"
   },
   "gpu": {
     "name": "NVIDIA GeForce RTX 5090",
     "driver_version": "580.97",
     "vram_total_mb": "32607",
     "power_limit_w": "600.00",
-    "temperature_c": "35",
-    "gpu_utilization_pct": "1",
-    "memory_utilization_pct": "12",
-    "clock_graphics_mhz": "270",
+    "temperature_c": "46",
+    "gpu_utilization_pct": "0",
+    "memory_utilization_pct": "4",
+    "clock_graphics_mhz": "352",
     "clock_memory_mhz": "405"
   },
   "pytorch": {

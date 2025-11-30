@@ -3,6 +3,27 @@
 # ComfyUI
 **The most powerful and modular visual AI engine and application.**
 
+---
+
+## 🎬 Wan 2.2 Video Generation - Quick Start
+
+This repository includes optimized scripts for **Wan 2.2** video generation workflows:
+
+### Get Started in 2 Steps:
+1. **Start ComfyUI**: `scripts\launch_wan22_rtx5090.bat`
+2. **Run Tests**: `RUN_FULL_TESTS.bat`
+
+### Available Workflows:
+- **Text-to-Video (T2V)** - Generate from text prompts
+- **Speech-to-Video (S2V)** - Audio-synced generation
+- **Image-to-Video (I2V)** - Animate static images
+- **Animate Move** - Motion transfer to characters
+- **Animate Replace** - Character replacement in videos
+
+📖 **Full documentation**: See [`FINAL_STATUS.md`](FINAL_STATUS.md) and [`START_HERE.md`](START_HERE.md)
+
+---
+
 
 [![Website][website-shield]][website-url]
 [![Dynamic JSON Badge][discord-shield]][discord-url]
