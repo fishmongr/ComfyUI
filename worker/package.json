@@ -1,0 +1,29 @@
+{
+  "name": "wan-fast-worker",
+  "version": "0.1.0",
+  "description": "Sogni Wan 2.2 ComfyUI supervisor",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/wan2.2/index.js",
+    "dev": "tsx watch src/wan2.2/index.ts",
+    "lint": "eslint . --ext .ts"
+  },
+  "dependencies": {
+    "@stable-canvas/comfyui-client": "^1.5.0",
+    "axios": "^1.7.7",
+    "dotenv": "^16.4.5",
+    "node-fetch": "^3.3.2",
+    "uuid": "^11.0.2",
+    "ws": "^8.17.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.16.11",
+    "@types/ws": "^8.5.12",
+    "eslint": "^9.14.0",
+    "tsx": "^4.19.1",
+    "typescript": "^5.6.3"
+  }
+}
+

@@ -1,0 +1,170 @@
+import { randomInt } from 'node:crypto';
+import { SogniJobPayload } from '../types.js';
+import {
+  NodeFieldRef,
+  WorkflowTemplateInstance,
+  WorkflowTemplateDescriptor,
+} from './templateManager.js';
+
+export interface AssetMap {
+  [key: string]: {
+    path: string;
+    mimeType?: string;
+  };
+}
+
+export interface BuildResult {
+  prompt: Record<string, unknown>;
+  seed: number;
+  frames: number;
+}
+
+export function buildWorkflowPrompt(
+  job: SogniJobPayload,
+  template: WorkflowTemplateInstance,
+  assets: AssetMap,
+): BuildResult {
+  const graph = clone(template.graph);
+  const defaults = (template.descriptor.metadata?.defaults as Record<string, number | string>) || {};
+  const limits = template.descriptor.limits || {};
+
+  const width = clamp(
+    pickNumber(job, ['width', 'videoWidth', 'resolutionWidth']) ?? (defaults.width as number) ?? 832,
+    limits.width,
+  );
+  const height = clamp(
+    pickNumber(job, ['height', 'videoHeight', 'resolutionHeight']) ?? (defaults.height as number) ?? 1216,
+    limits.height,
+  );
+  const frames = clamp(
+    pickNumber(job, ['frames', 'length', 'frameCount']) ?? (defaults.frames as number) ?? 81,
+    limits.frames,
+  );
+  const shift = pickNumber(job, ['shift', 'samplingShift']) ?? (defaults.shift as number) ?? 8;
+  const fps = pickNumber(job, ['fps', 'frameRate']) ?? (defaults.fps as number) ?? 16;
+  const seed = pickNumber(job, ['seed']) ?? randomInt(0, 2 ** 32);
+
+  setParam(graph, template.descriptor, 'positivePrompt', pickPrompt(job));
+  setParam(graph, template.descriptor, 'negativePrompt', pickNegative(job, defaults));
+  setParam(graph, template.descriptor, 'width', width);
+  setParam(graph, template.descriptor, 'height', height);
+  setParam(graph, template.descriptor, 'frames', frames);
+  setParam(graph, template.descriptor, 'seed', seed);
+  setParam(graph, template.descriptor, 'shift', shift);
+  setParam(graph, template.descriptor, 'fps', fps);
+  setParam(graph, template.descriptor, 'filenamePrefix', buildFilename(job, width, height, frames, fps));
+
+  Object.entries(template.descriptor.assets ?? {}).forEach(([assetKey, ref]) => {
+    const lookupKeys = Array.isArray(ref.jobKey)
+      ? ref.jobKey
+      : ref.jobKey
+        ? [ref.jobKey]
+        : [assetKey];
+    const asset = lookupKeys
+      .map((key) => assets[key])
+      .find((entry) => Boolean(entry));
+    if (!asset) {
+      if (ref.optional) {
+        return;
+      }
+      throw new Error(`Missing required asset '${assetKey}' for workflow ${template.descriptor.id}`);
+    }
+    setNodeValue(graph, ref, asset.path);
+  });
+
+  return { prompt: graph, seed, frames };
+}
+
+function clone<T>(value: T): T {
+  if (typeof structuredClone === 'function') {
+    return structuredClone(value);
+  }
+  return JSON.parse(JSON.stringify(value));
+}
+
+function pickPrompt(job: SogniJobPayload) {
+  return job.clientParams.positivePrompt ?? job.clientParams.prompt ?? job.clientParams.text ?? '';
+}
+
+function pickNegative(job: SogniJobPayload, defaults: Record<string, unknown>) {
+  return job.clientParams.negativePrompt ?? defaults.negativePrompt ?? '';
+}
+
+function pickNumber(job: SogniJobPayload, keys: string[]) {
+  for (const key of keys) {
+    const value = job.clientParams[key as keyof typeof job.clientParams];
+    if (typeof value === 'number') {
+      return value;
+    }
+  }
+  return undefined;
+}
+
+function setParam(
+  graph: Record<string, unknown>,
+  descriptor: WorkflowTemplateDescriptor,
+  key: string,
+  value: unknown,
+) {
+  if (value === undefined || value === null) {
+    return;
+  }
+  const ref = descriptor.parameters?.[key] as NodeFieldRef | NodeFieldRef[] | undefined;
+  if (!ref) {
+    return;
+  }
+  if (Array.isArray(ref)) {
+    ref.forEach((r) => setNodeValue(graph, r, value));
+    return;
+  }
+  setNodeValue(graph, ref, value);
+}
+
+function setNodeValue(
+  graph: Record<string, unknown>,
+  ref: NodeFieldRef,
+  value: unknown,
+) {
+  const node = graph[ref.node];
+  if (!node || typeof node !== 'object') {
+    throw new Error(`Node ${ref.node} missing in template`);
+  }
+  const segments = ref.path.split('.');
+  let target: any = node;
+  for (let i = 0; i < segments.length - 1; i += 1) {
+    const segment = segments[i];
+    if (!(segment in target)) {
+      if (ref.optional) {
+        return;
+      }
+      target[segment] = {};
+    }
+    target = target[segment];
+  }
+  target[segments.at(-1)!] = value;
+}
+
+function clamp(value: number, bounds?: { min?: number; max?: number }) {
+  if (!bounds) {
+    return value;
+  }
+  if (typeof bounds.min === 'number' && value < bounds.min) {
+    return bounds.min;
+  }
+  if (typeof bounds.max === 'number' && value > bounds.max) {
+    return bounds.max;
+  }
+  return value;
+}
+
+function buildFilename(
+  job: SogniJobPayload,
+  width: number,
+  height: number,
+  frames: number,
+  fps: number,
+) {
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '');
+  return `video/${job.jobID}_${width}x${height}_${frames}f_${fps}fps_${timestamp}_`;
+}
+

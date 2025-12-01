@@ -1,0 +1,120 @@
+/**
+ * Smoke test for Wan 2.2 worker components.
+ * Validates template loading, workflow building, and ComfyUI session logic
+ * without requiring live Sogni or ComfyUI connections.
+ */
+
+import { WorkflowTemplateManager } from '../src/workflows/templateManager.js';
+import { buildWorkflowPrompt } from '../src/workflows/builder.js';
+import type { SogniJobPayload } from '../src/types.js';
+
+async function runTests() {
+  console.log('=== Wan 2.2 Worker Smoke Tests ===\n');
+
+  // Test 1: Load templates
+  console.log('Test 1: Loading workflow templates...');
+  const manifestPath = '../workflows/wan2.2/manifest.json';
+  const manager = await WorkflowTemplateManager.create(manifestPath);
+
+  const workflowIds = manager.listWorkflowIds();
+  console.log(`  Loaded ${workflowIds.length} workflow types: ${workflowIds.join(', ')}`);
+
+  if (workflowIds.length < 4) {
+    throw new Error(`Expected at least 4 workflow types, got ${workflowIds.length}`);
+  }
+  console.log('  ✓ Templates loaded\n');
+
+  // Test 2: Get T2V template
+  console.log('Test 2: Retrieving T2V template...');
+  const t2vTemplate = await manager.getTemplate('wan/v2.2-14b/text-to-video');
+  if (!t2vTemplate) {
+    throw new Error('T2V template not found');
+  }
+  console.log(`  Template ID: ${t2vTemplate.descriptor.id}`);
+  console.log(`  Workflow ID: ${t2vTemplate.descriptor.workflowId}`);
+  console.log(`  Path: ${t2vTemplate.path}`);
+  console.log('  ✓ T2V template retrieved\n');
+
+  // Test 3: Build workflow from job payload
+  console.log('Test 3: Building workflow from job payload...');
+  const mockJob: SogniJobPayload = {
+    jobID: 'test-job-123',
+    workflowId: 'wan/v2.2-14b/text-to-video',
+    clientParams: {
+      positivePrompt: 'A beautiful sunset over mountains',
+      negativePrompt: 'blurry, low quality',
+      width: 832,
+      height: 1216,
+      frames: 81,
+      seed: 12345,
+      fps: 16
+    }
+  };
+
+  const result = buildWorkflowPrompt(mockJob, t2vTemplate, {});
+  const workflow = result.prompt;
+
+  // Verify prompt was patched
+  const positiveNode = workflow['89'] as { inputs?: { text?: string } };
+  if (!positiveNode || positiveNode.inputs?.text !== mockJob.clientParams.positivePrompt) {
+    throw new Error('Positive prompt not patched correctly');
+  }
+
+  const latentNode = workflow['74'] as { inputs?: { width?: number; height?: number; length?: number } };
+  if (!latentNode || latentNode.inputs?.width !== 832) {
+    throw new Error('Width not patched correctly');
+  }
+
+  console.log('  Patched nodes verified:');
+  console.log(`    - Positive prompt: "${positiveNode.inputs!.text!.slice(0, 40)}..."`);
+  console.log(`    - Dimensions: ${latentNode.inputs!.width}x${latentNode.inputs!.height}`);
+  console.log(`    - Frames: ${latentNode.inputs!.length}`);
+  console.log('  ✓ Workflow built successfully\n');
+
+  // Test 4: S2V template with assets
+  console.log('Test 4: Retrieving S2V template with asset mappings...');
+  const s2vTemplate = await manager.getTemplate('wan/v2.2-14b/sound-to-video');
+  if (!s2vTemplate) {
+    throw new Error('S2V template not found');
+  }
+
+  const assets = s2vTemplate.descriptor.assets;
+  if (!assets || !assets.audio) {
+    throw new Error('S2V template missing audio asset mapping');
+  }
+  console.log(`  Audio asset node: ${assets.audio.node}, path: ${assets.audio.path}`);
+  console.log('  ✓ S2V template with assets retrieved\n');
+
+  // Test 5: Animate templates
+  console.log('Test 5: Verifying animate templates...');
+  const animateMoveTemplate = await manager.getTemplate('wan/v2.2-14b/animate/move');
+  const animateReplaceTemplate = await manager.getTemplate('wan/v2.2-14b/animate/replace');
+
+  if (!animateMoveTemplate || !animateReplaceTemplate) {
+    throw new Error('Animate templates not found');
+  }
+
+  if (!animateMoveTemplate.descriptor.assets?.character_image || !animateMoveTemplate.descriptor.assets?.driving_video) {
+    throw new Error('Animate-move missing required asset mappings');
+  }
+
+  console.log('  ✓ Animate-move template verified');
+  console.log('  ✓ Animate-replace template verified\n');
+
+  // Test 6: hasWorkflow method
+  console.log('Test 6: Testing hasWorkflow method...');
+  if (!manager.hasWorkflow('wan/v2.2-14b/text-to-video')) {
+    throw new Error('hasWorkflow returned false for t2v');
+  }
+  if (manager.hasWorkflow('wan/v2.2-14b/nonexistent' as any)) {
+    throw new Error('hasWorkflow returned true for nonexistent workflow');
+  }
+  console.log('  ✓ hasWorkflow method works correctly\n');
+
+  console.log('=== All Tests Passed ===');
+}
+
+runTests().catch((err) => {
+  console.error('Test failed:', err.message);
+  process.exit(1);
+});

@@ -1,0 +1,131 @@
+{
+  "version": "2025-12-01",
+  "templates": [
+    {
+      "id": "wan22-t2v-default",
+      "workflowId": "wan/v2.2-14b/text-to-video",
+      "path": "t2v_default.json",
+      "version": "2.2.0",
+      "parameters": {
+        "positivePrompt": { "node": "89", "path": "inputs.text" },
+        "negativePrompt": { "node": "72", "path": "inputs.text" },
+        "width": { "node": "74", "path": "inputs.width" },
+        "height": { "node": "74", "path": "inputs.height" },
+        "frames": { "node": "74", "path": "inputs.length" },
+        "seed": { "node": "81", "path": "inputs.noise_seed" },
+        "shift": [
+          { "node": "82", "path": "inputs.shift" },
+          { "node": "86", "path": "inputs.shift" }
+        ],
+        "fps": { "node": "88", "path": "inputs.fps" },
+        "filenamePrefix": { "node": "80", "path": "inputs.filename_prefix" }
+      },
+      "limits": {
+        "width": { "min": 512, "max": 1536, "step": 64 },
+        "height": { "min": 512, "max": 1536, "step": 64 },
+        "frames": { "min": 41, "max": 161, "step": 40 }
+      },
+      "metadata": {
+        "defaults": {
+          "width": 832,
+          "height": 1216,
+          "frames": 81,
+          "fps": 16,
+          "shift": 5.0
+        }
+      }
+    },
+    {
+      "id": "wan22-s2v-default",
+      "workflowId": "wan/v2.2-14b/sound-to-video",
+      "path": "s2v_default.json",
+      "version": "2.2.0",
+      "parameters": {
+        "positivePrompt": { "node": "93", "path": "inputs.text" },
+        "negativePrompt": { "node": "89", "path": "inputs.text" },
+        "width": { "node": "98", "path": "inputs.width" },
+        "height": { "node": "98", "path": "inputs.height" },
+        "frames": { "node": "98", "path": "inputs.length" },
+        "shift": { "node": "103", "path": "inputs.shift" },
+        "fps": { "node": "94", "path": "inputs.fps" },
+        "filenamePrefix": { "node": "108", "path": "inputs.filename_prefix" }
+      },
+      "assets": {
+        "audio": { "node": "119", "path": "inputs.audio", "jobKey": "audio" },
+        "reference_image": { "node": "97", "path": "inputs.image", "optional": true, "jobKey": "referenceImage" }
+      },
+      "limits": {
+        "width": { "min": 640, "max": 1280, "step": 32 },
+        "height": { "min": 832, "max": 1536, "step": 32 },
+        "frames": { "min": 49, "max": 161, "step": 16 }
+      },
+      "metadata": {
+        "defaults": {
+          "width": 832,
+          "height": 1216,
+          "frames": 77,
+          "fps": 16,
+          "shift": 8.0
+        }
+      }
+    },
+    {
+      "id": "wan22-animate-move",
+      "workflowId": "wan/v2.2-14b/animate/move",
+      "path": "animate_move_default.json",
+      "version": "2.2.0",
+      "parameters": {
+        "positivePrompt": { "node": "6", "path": "inputs.text" },
+        "negativePrompt": { "node": "7", "path": "inputs.text" },
+        "width": { "node": "100", "path": "inputs.width" },
+        "height": { "node": "100", "path": "inputs.height" },
+        "frames": { "node": "100", "path": "inputs.length" },
+        "fps": { "node": "109", "path": "inputs.fps" },
+        "shift": { "node": "54", "path": "inputs.shift" },
+        "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" }
+      },
+      "assets": {
+        "character_image": { "node": "62", "path": "inputs.image", "jobKey": "characterImage" },
+        "driving_video": { "node": "90", "path": "inputs.file", "jobKey": "drivingVideo" }
+      },
+      "metadata": {
+        "defaults": {
+          "width": 832,
+          "height": 1216,
+          "frames": 49,
+          "fps": 16,
+          "shift": 8.0
+        }
+      }
+    },
+    {
+      "id": "wan22-animate-replace",
+      "workflowId": "wan/v2.2-14b/animate/replace",
+      "path": "animate_mix_default.json",
+      "version": "2.2.0",
+      "parameters": {
+        "positivePrompt": { "node": "6", "path": "inputs.text" },
+        "negativePrompt": { "node": "7", "path": "inputs.text" },
+        "width": { "node": "100", "path": "inputs.width" },
+        "height": { "node": "100", "path": "inputs.height" },
+        "frames": { "node": "100", "path": "inputs.length" },
+        "fps": { "node": "109", "path": "inputs.fps" },
+        "shift": { "node": "54", "path": "inputs.shift" },
+        "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" }
+      },
+      "assets": {
+        "character_image": { "node": "62", "path": "inputs.image", "jobKey": "characterImage" },
+        "source_video": { "node": "90", "path": "inputs.file", "jobKey": "sourceVideo" }
+      },
+      "metadata": {
+        "defaults": {
+          "width": 832,
+          "height": 1216,
+          "frames": 49,
+          "fps": 16,
+          "shift": 8.0
+        }
+      }
+    }
+  ]
+}

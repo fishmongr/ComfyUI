@@ -1,0 +1,105 @@
+import path from 'node:path';
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+export type SogniEnv = 'local' | 'staging' | 'production';
+
+const SOGNI_HOSTS: Record<SogniEnv, { socket: string; socketApi: string; api: string }> = {
+  local: {
+    socket: 'wss://socket-local.sogni.ai',
+    socketApi: 'https://socket-local.sogni.ai/api',
+    api: 'https://api-local.sogni.ai',
+  },
+  staging: {
+    socket: 'wss://socket-staging.sogni.ai',
+    socketApi: 'https://socket-staging.sogni.ai/api',
+    api: 'https://api-staging.sogni.ai',
+  },
+  production: {
+    socket: 'wss://socket.sogni.ai',
+    socketApi: 'https://socket.sogni.ai/api',
+    api: 'https://api.sogni.ai',
+  },
+};
+
+export interface WorkerConfig {
+  apiKey: string;
+  nftTokenId: string;
+  sogniEnv: SogniEnv;
+  sogniHosts: typeof SOGNI_HOSTS[SogniEnv];
+  comfyUrl: string;
+  comfyWsUrl: string;
+  comfyClientIdPrefix: string;
+  workerType: string;
+  gpuIndex: number;
+  maxConcurrentJobs: number;
+  comfyRoot: string;
+  workflowRoot: string;
+  workflowManifest: string;
+  queuePollIntervalMs: number;
+  historyPollIntervalMs: number;
+  artifactUploadTimeoutMs: number;
+  downloadTimeoutMs: number;
+  enablePreviewStreaming: boolean;
+}
+
+const numeric = (value: string | undefined, fallback: number) => {
+  if (!value) {
+    return fallback;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
+export function loadConfig(): WorkerConfig {
+  const apiKey = process.env.API_KEY;
+  if (!apiKey) {
+    throw new Error('API_KEY is required');
+  }
+
+  const nftTokenId = process.env.NFT_TOKEN_ID || '';
+  const sogniEnv = (process.env.SOGNI_ENV as SogniEnv) || 'production';
+  const sogniHosts = SOGNI_HOSTS[sogniEnv];
+  if (!sogniHosts) {
+    throw new Error(`Unsupported SOGNI_ENV: ${sogniEnv}`);
+  }
+
+  const comfyHost = process.env.COMFY_HOST || '127.0.0.1';
+  const comfyPort = process.env.COMFY_PORT || '8188';
+  const comfyUrl = process.env.COMFY_API_URL || `http://${comfyHost}:${comfyPort}`;
+  const comfyWsUrl = `${comfyUrl.replace('http', 'ws')}/ws`;
+  const comfyClientIdPrefix = process.env.COMFY_CLIENT_PREFIX || 'wan-worker';
+
+  const workerType = process.env.SOGNI_WORKER_TYPE || 'Wan2.2.Comfy.Video.FastWorker';
+  const gpuIndex = numeric(process.env.GPU_INDEX, 0);
+  const maxConcurrentJobs = Math.max(numeric(process.env.WAN_MAX_CONCURRENT, 1), 1);
+
+  // Workflow paths - default to parent directory (ComfyUI root) since worker runs from worker/
+  const comfyRoot = process.env.COMFY_ROOT || path.resolve(process.cwd(), '..');
+  const workflowRoot = process.env.WAN_WORKFLOW_ROOT || path.join(comfyRoot, 'workflows', 'wan2.2');
+  const workflowManifest =
+    process.env.WAN_WORKFLOW_MANIFEST || path.join(workflowRoot, 'manifest.json');
+
+  return {
+    apiKey,
+    nftTokenId,
+    sogniEnv,
+    sogniHosts,
+    comfyUrl,
+    comfyWsUrl,
+    comfyClientIdPrefix,
+    workerType,
+    gpuIndex,
+    maxConcurrentJobs,
+    comfyRoot,
+    workflowRoot,
+    workflowManifest,
+    queuePollIntervalMs: numeric(process.env.WAN_QUEUE_POLL_MS, 1000),
+    historyPollIntervalMs: numeric(process.env.WAN_HISTORY_POLL_MS, 1500),
+    artifactUploadTimeoutMs: numeric(process.env.WAN_UPLOAD_TIMEOUT_MS, 60000),
+    downloadTimeoutMs: numeric(process.env.WAN_DOWNLOAD_TIMEOUT_MS, 20000),
+    enablePreviewStreaming: process.env.WAN_ENABLE_PREVIEWS === '1',
+  };
+}
+
