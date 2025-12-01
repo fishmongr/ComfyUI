@@ -2,6 +2,7 @@ import { loadConfig } from '../config.js';
 import { logger, registerAdditionalEventMetadata } from '../logger.js';
 import { WorkflowTemplateManager } from '../workflows/templateManager.js';
 import { WorkflowConfigLoader } from '../workflows/configLoader.js';
+import { ModelDownloadManager } from '../models/downloadManager.js';
 import { SogniClient } from '../sogni/client.js';
 import { SogniAssetClient } from '../sogni/assets.js';
 import { JobRunner } from '../jobRunner.js';
@@ -28,13 +29,36 @@ async function main() {
 
   logger.info(`ComfyUI root: ${config.comfyRoot}`);
 
-  // Check which workflows are available based on downloaded models
-  const availableWorkflows = configLoader.updateAvailableWorkflows(config.comfyRoot);
+  // Initialize model download manager for on-demand downloads
+  const downloadManager = new ModelDownloadManager({
+    tempDir: `${config.comfyRoot}/.tmp-downloads`,
+    maxConcurrentDownloads: 2,
+    maxRetries: 3,
+  });
 
+  // Check which workflows are available based on downloaded models
+  let availableWorkflows = configLoader.updateAvailableWorkflows(config.comfyRoot);
+
+  // If no workflows available, try to download missing models
   if (availableWorkflows.length === 0) {
-    logger.error('No workflows available - missing required models. Exiting...');
-    logger.info('Run the model download script first: python scripts/download_models.py');
-    process.exit(3);
+    logger.warn('No workflows available - attempting to download missing models...');
+
+    const missingFiles = configLoader.getMissingFiles(config.comfyRoot);
+    if (missingFiles.length > 0) {
+      logger.info(`Found ${missingFiles.length} missing model file(s) to download`);
+
+      const success = await downloadManager.ensureModelsForWorkflow(config.comfyRoot, missingFiles);
+      if (success) {
+        // Re-check available workflows after download
+        availableWorkflows = configLoader.updateAvailableWorkflows(config.comfyRoot);
+      }
+    }
+
+    if (availableWorkflows.length === 0) {
+      logger.error('No workflows available after download attempt. Exiting...');
+      logger.info('Check network connectivity and Cloudflare R2 access');
+      process.exit(3);
+    }
   }
 
   // Load local workflow templates
@@ -67,18 +91,7 @@ async function main() {
   sogniSocket.on('job', (job: SogniJobPayload) => {
     const workflowId = job.workflowId;
 
-    // Validate workflow is supported
-    if (!configLoader.isWorkflowAvailable(workflowId)) {
-      logger.warn(`Rejecting job ${job.jobID}: unsupported workflow ${workflowId}`);
-      sogniSocket.sendJobError(job.jobID, job.imageId, {
-        error: 'workflowNotSupported',
-        error_message: `Workflow ${workflowId} is not supported by this worker`,
-        isFromWorker: true,
-      });
-      return;
-    }
-
-    // Validate template exists
+    // Validate template exists first
     if (!templates.hasWorkflow(workflowId)) {
       logger.warn(`Rejecting job ${job.jobID}: no template for workflow ${workflowId}`);
       sogniSocket.sendJobError(job.jobID, job.imageId, {
@@ -95,6 +108,26 @@ async function main() {
 
     queue.enqueue(async () => {
       try {
+        // Check if workflow models are available, download if needed
+        if (!configLoader.isWorkflowAvailable(workflowId)) {
+          logger.info(`Models for ${workflowId} not available, attempting download...`);
+
+          const requiredFiles = configLoader.getRequiredFilesForWorkflow(workflowId);
+          const success = await downloadManager.ensureModelsForWorkflow(config.comfyRoot, requiredFiles);
+
+          if (!success) {
+            throw new Error(`Failed to download required models for workflow ${workflowId}`);
+          }
+
+          // Update available workflows after successful download
+          configLoader.updateAvailableWorkflows(config.comfyRoot);
+
+          // Notify Sogni of newly available workflow
+          if (configLoader.isWorkflowAvailable(workflowId)) {
+            sogniSocket.sendWorkerWorkflowsChange({ added: [workflowId] });
+          }
+        }
+
         await runner.run(job);
       } catch (error) {
         logger.error('Job failed', { jobID: job.jobID, error: (error as Error).message });

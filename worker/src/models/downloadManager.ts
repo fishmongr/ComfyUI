@@ -1,0 +1,475 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import axios from 'axios';
+import { logger } from '../logger.js';
+import { ModelFileDescriptor } from '../workflows/configLoader.js';
+
+/**
+ * Download result for a single file.
+ */
+export interface DownloadResult {
+  success: boolean;
+  skipped?: boolean;
+  path?: string;
+  error?: string;
+}
+
+/**
+ * Download progress callback.
+ */
+export type ProgressCallback = (downloaded: number, total: number) => void;
+
+/**
+ * Model Download Manager
+ * 
+ * Handles real-time model downloads with:
+ * - Race condition prevention via active download tracking
+ * - Temp file management for atomic writes
+ * - Cross-filesystem compatibility
+ * - Concurrent download control
+ * - Retry logic with exponential backoff
+ * - Progress tracking
+ * 
+ * Based on automatic-query's downloadManager.js pattern.
+ */
+export class ModelDownloadManager {
+  private readonly tempDir: string;
+  private readonly maxConcurrentDownloads: number;
+  private readonly maxRetries: number;
+  private readonly retryDelayMs: number;
+
+  // Track active downloads to prevent duplicates
+  private activeDownloads: Map<string, Promise<DownloadResult>> = new Map();
+
+  constructor(options: {
+    tempDir?: string;
+    maxConcurrentDownloads?: number;
+    maxRetries?: number;
+    retryDelayMs?: number;
+  } = {}) {
+    this.tempDir = options.tempDir || path.join(process.cwd(), '.tmp-downloads');
+    this.maxConcurrentDownloads = options.maxConcurrentDownloads || 3;
+    this.maxRetries = options.maxRetries || 2;
+    this.retryDelayMs = options.retryDelayMs || 1000;
+
+    this.ensureTempDir();
+  }
+
+  /**
+   * Ensure temp directory exists.
+   */
+  private ensureTempDir(): void {
+    try {
+      if (!fs.existsSync(this.tempDir)) {
+        fs.mkdirSync(this.tempDir, { recursive: true });
+      }
+    } catch (error: any) {
+      logger.error(`Failed to create temp directory ${this.tempDir}: ${error?.message}`);
+      throw error;
+    }
+  }
+
+  /**
+   * Generate a unique temp file path to avoid conflicts.
+   */
+  private generateTempPath(filename: string): string {
+    const timestamp = Date.now();
+    const random = crypto.randomBytes(4).toString('hex');
+    const tempFilename = `${filename}_${timestamp}_${random}.tmp`;
+    return path.join(this.tempDir, tempFilename);
+  }
+
+  /**
+   * Sleep utility.
+   */
+  private static sleep(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  /**
+   * Clean up temp file safely.
+   */
+  private static cleanupTempFile(tempPath: string): void {
+    try {
+      if (fs.existsSync(tempPath)) {
+        fs.unlinkSync(tempPath);
+      }
+    } catch (error: any) {
+      logger.warn(`Failed to cleanup temp file ${tempPath}: ${error?.message}`);
+    }
+  }
+
+  /**
+   * Safely move file from temp to destination with cross-filesystem support.
+   */
+  private async moveFileToDestination(
+    tempPath: string,
+    destinationPath: string,
+    maxAttempts = 3
+  ): Promise<void> {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        // Ensure temp file exists and has content
+        if (!fs.existsSync(tempPath)) {
+          throw new Error(`Temp file does not exist: ${tempPath}`);
+        }
+
+        const tempStats = fs.statSync(tempPath);
+        if (tempStats.size === 0) {
+          throw new Error(`Temp file is empty: ${tempPath}`);
+        }
+
+        // Ensure destination directory exists
+        const destDir = path.dirname(destinationPath);
+        if (!fs.existsSync(destDir)) {
+          fs.mkdirSync(destDir, { recursive: true });
+        }
+
+        // Use atomic move: copy + verify + delete
+        // This handles cross-filesystem moves (EXDEV error)
+        fs.copyFileSync(tempPath, destinationPath);
+
+        // Verify the copy was successful
+        if (!fs.existsSync(destinationPath)) {
+          throw new Error(`Copy failed - destination file does not exist: ${destinationPath}`);
+        }
+
+        const destStats = fs.statSync(destinationPath);
+        if (destStats.size !== tempStats.size) {
+          throw new Error(`Copy failed - size mismatch. Temp: ${tempStats.size}, Dest: ${destStats.size}`);
+        }
+
+        // Delete temp file only after successful verification
+        fs.unlinkSync(tempPath);
+        return;
+      } catch (error: any) {
+        if (attempt >= maxAttempts) {
+          logger.error(`Failed to move temp file to ${destinationPath} after ${maxAttempts} attempts: ${error?.message}`);
+          throw error;
+        }
+
+        const delayMs = attempt * 100;
+        logger.warn(`Move attempt ${attempt} failed, retrying in ${delayMs}ms: ${error?.message}`);
+        await ModelDownloadManager.sleep(delayMs);
+      }
+    }
+  }
+
+  /**
+   * Download a single model file.
+   */
+  async downloadFile(
+    url: string,
+    destinationPath: string,
+    options: {
+      filename?: string;
+      expectedSize?: number;
+      required?: boolean;
+      onProgress?: ProgressCallback;
+    } = {}
+  ): Promise<DownloadResult> {
+    const {
+      filename = path.basename(destinationPath),
+      expectedSize,
+      required = false,
+      onProgress,
+    } = options;
+
+    const fileKey = destinationPath;
+
+    // Check if file already exists
+    if (fs.existsSync(destinationPath)) {
+      logger.info(`File already exists, skipping download: ${filename}`);
+      return { success: true, skipped: true, path: destinationPath };
+    }
+
+    // Check if download is already in progress
+    const existingDownload = this.activeDownloads.get(fileKey);
+    if (existingDownload) {
+      logger.info(`Download already in progress, waiting: ${filename}`);
+      try {
+        await existingDownload;
+        // Check if file now exists after waiting
+        if (fs.existsSync(destinationPath)) {
+          return { success: true, skipped: true, path: destinationPath };
+        }
+      } catch {
+        // Previous download failed, we'll retry
+        logger.warn(`Previous download of ${filename} failed, will retry`);
+      }
+    }
+
+    // Create download promise and track it
+    const downloadPromise = this.performDownload(url, destinationPath, {
+      filename,
+      expectedSize,
+      required,
+      onProgress,
+      retryCount: 0,
+    });
+
+    this.activeDownloads.set(fileKey, downloadPromise);
+
+    try {
+      return await downloadPromise;
+    } finally {
+      this.activeDownloads.delete(fileKey);
+    }
+  }
+
+  /**
+   * Internal download implementation with retry logic.
+   */
+  private async performDownload(
+    url: string,
+    destinationPath: string,
+    options: {
+      filename: string;
+      expectedSize?: number;
+      required: boolean;
+      onProgress?: ProgressCallback;
+      retryCount: number;
+    }
+  ): Promise<DownloadResult> {
+    const { filename, expectedSize, required, onProgress, retryCount } = options;
+
+    const tempPath = this.generateTempPath(filename);
+    const sizeGB = (expectedSize || 0) / (1024 * 1024 * 1024);
+    const attemptText = retryCount > 0 ? ` (attempt ${retryCount + 1}/${this.maxRetries + 1})` : '';
+
+    logger.info(`Starting download: ${filename} (${sizeGB.toFixed(2)} GB)${attemptText}`);
+    logger.info(`  URL: ${url}`);
+
+    try {
+      // Make HTTP request
+      const response = await axios({
+        method: 'get',
+        url,
+        responseType: 'stream',
+        timeout: 0, // No timeout for large downloads
+        headers: {
+          'User-Agent': 'SogniWorker/1.0',
+        },
+      });
+
+      const totalSize = parseInt(response.headers['content-length'], 10) || expectedSize || 0;
+      let downloadedSize = 0;
+      let lastLoggedPercent = 0;
+
+      const writeStream = fs.createWriteStream(tempPath);
+
+      // Handle progress tracking
+      response.data.on('data', (chunk: Buffer) => {
+        downloadedSize += chunk.length;
+
+        if (onProgress) {
+          onProgress(downloadedSize, totalSize);
+        }
+
+        // Log progress every 10%
+        if (totalSize > 0) {
+          const percent = Math.floor((downloadedSize / totalSize) * 100);
+          if (percent >= lastLoggedPercent + 10) {
+            logger.info(`  Download progress: ${filename} - ${percent}%`);
+            lastLoggedPercent = percent;
+          }
+        }
+      });
+
+      response.data.pipe(writeStream);
+
+      // Wait for download to complete
+      await new Promise<void>((resolve, reject) => {
+        writeStream.on('finish', resolve);
+        writeStream.on('error', reject);
+        response.data.on('error', reject);
+      });
+
+      // Move temp file to final destination
+      await this.moveFileToDestination(tempPath, destinationPath);
+
+      // Verify final file exists
+      if (!fs.existsSync(destinationPath)) {
+        throw new Error(`File was not successfully moved to destination: ${destinationPath}`);
+      }
+
+      logger.info(`Successfully downloaded: ${filename}`);
+      return { success: true, path: destinationPath };
+    } catch (error: any) {
+      // Clean up temp file on error
+      ModelDownloadManager.cleanupTempFile(tempPath);
+
+      logger.error(`Failed to download ${filename}${attemptText}: ${error?.message}`);
+
+      // Retry logic with exponential backoff
+      if (retryCount < this.maxRetries) {
+        const delay = this.retryDelayMs * Math.pow(2, retryCount);
+        logger.info(`Retrying download of ${filename} in ${delay}ms...`);
+        await ModelDownloadManager.sleep(delay);
+
+        return this.performDownload(url, destinationPath, {
+          ...options,
+          retryCount: retryCount + 1,
+        });
+      }
+
+      // Handle final failure
+      if (required) {
+        logger.error(`Required file ${filename} failed to download after ${this.maxRetries + 1} attempts.`);
+        throw error;
+      }
+
+      logger.error(`Non-required file ${filename} failed to download after ${this.maxRetries + 1} attempts. Skipping.`);
+      return { success: false, error: error?.message };
+    }
+  }
+
+  /**
+   * Download multiple model files from Sogni API config descriptors.
+   */
+  async downloadModels(
+    comfyRoot: string,
+    files: ModelFileDescriptor[],
+    options: {
+      onProgress?: (completed: number, total: number) => void;
+      onFileComplete?: (result: DownloadResult, filename: string) => void;
+    } = {}
+  ): Promise<DownloadResult[]> {
+    const { onProgress, onFileComplete } = options;
+
+    const results: DownloadResult[] = [];
+    let completed = 0;
+
+    // Download files with concurrency control
+    const semaphore: (Promise<void> | null)[] = new Array(this.maxConcurrentDownloads).fill(null);
+
+    const downloadWithSemaphore = async (file: ModelFileDescriptor): Promise<DownloadResult> => {
+      // Wait for available slot
+      while (semaphore.every(slot => slot !== null)) {
+        await ModelDownloadManager.sleep(100);
+      }
+
+      // Find available slot
+      const slotIndex = semaphore.findIndex(slot => slot === null);
+
+      const destinationPath = path.join(comfyRoot, file.destinationFolder, file.tensorFile);
+
+      const downloadTask = (async () => {
+        try {
+          const result = await this.downloadFile(file.tensorDownload, destinationPath, {
+            filename: file.tensorFile,
+            expectedSize: file.bytes,
+            required: file.required,
+          });
+
+          results.push(result);
+          completed++;
+
+          if (onFileComplete) {
+            onFileComplete(result, file.tensorFile);
+          }
+
+          if (onProgress) {
+            onProgress(completed, files.length);
+          }
+
+          return result;
+        } finally {
+          semaphore[slotIndex] = null;
+        }
+      })();
+
+      semaphore[slotIndex] = downloadTask as unknown as Promise<void>;
+      return downloadTask;
+    };
+
+    // Start all downloads
+    const promises = files.map(file => downloadWithSemaphore(file));
+
+    // Wait for all to complete
+    await Promise.allSettled(promises);
+
+    return results;
+  }
+
+  /**
+   * Ensure all required models for a workflow are downloaded.
+   * Returns true if all required models are available.
+   */
+  async ensureModelsForWorkflow(
+    comfyRoot: string,
+    requiredFiles: ModelFileDescriptor[]
+  ): Promise<boolean> {
+    const missingFiles = requiredFiles.filter(file => {
+      const localPath = path.join(comfyRoot, file.destinationFolder, file.tensorFile);
+      return !fs.existsSync(localPath);
+    });
+
+    if (missingFiles.length === 0) {
+      logger.info('All required models are already downloaded');
+      return true;
+    }
+
+    logger.info(`Downloading ${missingFiles.length} missing model(s)...`);
+
+    const results = await this.downloadModels(comfyRoot, missingFiles, {
+      onProgress: (completed, total) => {
+        logger.info(`Model download progress: ${completed}/${total}`);
+      },
+    });
+
+    const failedRequired = results.filter(r => !r.success && !r.skipped);
+    if (failedRequired.length > 0) {
+      logger.error(`Failed to download ${failedRequired.length} required model(s)`);
+      return false;
+    }
+
+    logger.info('All required models downloaded successfully');
+    return true;
+  }
+
+  /**
+   * Get download statistics.
+   */
+  getStats(): { activeDownloads: number; tempDir: string } {
+    return {
+      activeDownloads: this.activeDownloads.size,
+      tempDir: this.tempDir,
+    };
+  }
+
+  /**
+   * Clean up all temp files (useful for shutdown).
+   */
+  cleanup(): void {
+    try {
+      if (fs.existsSync(this.tempDir)) {
+        const files = fs.readdirSync(this.tempDir);
+        for (const file of files) {
+          if (file.endsWith('.tmp')) {
+            const filePath = path.join(this.tempDir, file);
+            ModelDownloadManager.cleanupTempFile(filePath);
+          }
+        }
+      }
+    } catch (error: any) {
+      logger.warn(`Error during download manager cleanup: ${error?.message}`);
+    }
+  }
+}
+
+// Create singleton instance
+export const modelDownloadManager = new ModelDownloadManager();
+
+// Cleanup on process exit
+process.on('exit', () => modelDownloadManager.cleanup());
+process.on('SIGINT', () => {
+  modelDownloadManager.cleanup();
+  process.exit(0);
+});
+process.on('SIGTERM', () => {
+  modelDownloadManager.cleanup();
+  process.exit(0);
+});
+
