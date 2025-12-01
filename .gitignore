@@ -27,3 +27,4 @@ uv.lock
 worker/node_modules/
 worker/dist/
 worker/.env
+worker/tsconfig.tsbuildinfo

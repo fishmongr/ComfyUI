@@ -19,8 +19,8 @@ async function runTests() {
   const workflowIds = manager.listWorkflowIds();
   console.log(`  Loaded ${workflowIds.length} workflow types: ${workflowIds.join(', ')}`);
 
-  if (workflowIds.length < 4) {
-    throw new Error(`Expected at least 4 workflow types, got ${workflowIds.length}`);
+  if (workflowIds.length < 5) {
+    throw new Error(`Expected at least 5 workflow types, got ${workflowIds.length}`);
   }
   console.log('  ✓ Templates loaded\n');
 
@@ -85,8 +85,26 @@ async function runTests() {
   console.log(`  Audio asset node: ${assets.audio.node}, path: ${assets.audio.path}`);
   console.log('  ✓ S2V template with assets retrieved\n');
 
-  // Test 5: Animate templates
-  console.log('Test 5: Verifying animate templates...');
+  // Test 5: I2V template with start_image and optional end_image assets
+  console.log('Test 5: Retrieving I2V template with asset mappings...');
+  const i2vTemplate = await manager.getTemplate('wan/v2.2-14b/image-to-video');
+  if (!i2vTemplate) {
+    throw new Error('I2V template not found');
+  }
+
+  const i2vAssets = i2vTemplate.descriptor.assets;
+  if (!i2vAssets || !i2vAssets.start_image) {
+    throw new Error('I2V template missing start_image asset mapping');
+  }
+  if (!i2vAssets.end_image) {
+    throw new Error('I2V template missing end_image asset mapping');
+  }
+  console.log(`  Start image asset node: ${i2vAssets.start_image.node}`);
+  console.log(`  End image asset node: ${i2vAssets.end_image.node} (optional: ${i2vAssets.end_image.optional})`);
+  console.log('  ✓ I2V template with assets retrieved (supports first+last frame)\n');
+
+  // Test 6: Animate templates
+  console.log('Test 6: Verifying animate templates...');
   const animateMoveTemplate = await manager.getTemplate('wan/v2.2-14b/animate/move');
   const animateReplaceTemplate = await manager.getTemplate('wan/v2.2-14b/animate/replace');
 
@@ -101,8 +119,8 @@ async function runTests() {
   console.log('  ✓ Animate-move template verified');
   console.log('  ✓ Animate-replace template verified\n');
 
-  // Test 6: hasWorkflow method
-  console.log('Test 6: Testing hasWorkflow method...');
+  // Test 7: hasWorkflow method
+  console.log('Test 7: Testing hasWorkflow method...');
   if (!manager.hasWorkflow('wan/v2.2-14b/text-to-video')) {
     throw new Error('hasWorkflow returned false for t2v');
   }
