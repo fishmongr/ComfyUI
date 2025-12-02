@@ -4,7 +4,7 @@ import WebSocket from 'ws';
 import axios from 'axios';
 import { WorkerConfig } from '../config.js';
 import { logger } from '../logger.js';
-import { SogniJobPayload, WorkflowId } from '../types.js';
+import { SogniJobPayload, WorkflowId, JobTimings, JobResultPayload } from '../types.js';
 import { HardwareInfo, getHardwareInfo, getNetworkGroup, isRunningInDocker } from '../hardware.js';
 
 // Package version - should match package.json
@@ -27,9 +27,24 @@ type EventKeys = keyof SogniClientEvents;
  */
 export interface HealthStatus {
   sogniSocketConnected: boolean;
-  isDownloadingModel: boolean;
+  isDownloadingModel: boolean | string;
   comfyConnected: boolean;
   activeJob: boolean;
+}
+
+/**
+ * Helper function to ensure timings object has all required properties.
+ */
+export function ensureCompleteTimings(partial?: Partial<JobTimings>): JobTimings {
+  return {
+    assetDownload: 0,
+    modelInit: 0,
+    inference: 0,
+    safeContent: 0,
+    assetUpload: 0,
+    other: 0,
+    ...partial,
+  };
 }
 
 export class SogniClient extends EventEmitter {
@@ -43,14 +58,20 @@ export class SogniClient extends EventEmitter {
   private availableWorkflows: WorkflowId[] = [];
 
   // Health status tracking
-  private _isDownloadingModel = false;
+  private _isDownloadingModel: boolean | string = false;
   private _comfyConnected = false;
   private _activeJobId: string | null = null;
+
+  // Cooldown settings
+  private readonly cooldownEveryXJobsCount: number;
+  private readonly cooldownEveryXJobsSec: number;
 
   constructor(private readonly config: WorkerConfig, workerId?: string) {
     super();
     this.workerId = workerId || randomUUID().toUpperCase();
     this.sessionTimestamp = Math.floor(Date.now() / 1000);
+    this.cooldownEveryXJobsCount = Number(process.env.COOLDOWN_EVERY_X_JOBS_COUNT) || 0;
+    this.cooldownEveryXJobsSec = Number(process.env.COOLDOWN_EVERY_X_JOBS_SEC) || 0;
   }
 
   override on<T extends EventKeys>(event: T, listener: SogniClientEvents[T]): this {
@@ -136,48 +157,122 @@ export class SogniClient extends EventEmitter {
     this.ws.send(JSON.stringify(envelope));
   }
 
+  // ============================================================
+  // Job Lifecycle Methods
+  // ============================================================
+
+  /**
+   * Notify that a job has started processing.
+   */
   jobStarted(jobId: string, imageId?: string) {
     this._activeJobId = jobId;
     this.send('jobState', { type: 'jobStarted', jobID: jobId, imgID: imageId });
   }
 
-  jobProgress(jobId: string, progress: { value: number; max: number }) {
+  /**
+   * Notify that the model is being initialized/loaded.
+   * Called when switching to a new model.
+   */
+  initiatingModel(jobId: string, imageId?: string) {
+    this.send('jobState', { type: 'initiatingModel', jobID: jobId, imgID: imageId });
+  }
+
+  /**
+   * Send job progress update.
+   */
+  jobProgress(
+    jobId: string,
+    imageId: string | undefined,
+    progress: { value: number; max: number },
+    hasImage = false,
+  ) {
     this.send('jobProgress', {
       jobID: jobId,
+      imgID: imageId,
       value: progress.value,
       max: progress.max,
+      hasImage,
     });
   }
 
+  /**
+   * Notify that a job has completed successfully.
+   */
   jobCompleted(jobId: string) {
     this._activeJobId = null;
     this.send('jobState', { type: 'jobCompleted', jobID: jobId });
   }
 
-  jobResult(payload: Record<string, unknown>) {
-    this.send('jobResult', payload);
-  }
-
-  jobError(payload: Record<string, unknown>) {
-    this._activeJobId = null;
-    this.send('jobError', payload);
+  /**
+   * Send full job result with timings and metadata.
+   */
+  jobResult(payload: JobResultPayload) {
+    this.send('jobResult', {
+      jobID: payload.jobID,
+      imgID: payload.imgID,
+      performedStepCount: payload.performedStepCount,
+      lastSeed: payload.lastSeed,
+      userCanceled: payload.userCanceled,
+      triggeredNSFWFilter: payload.triggeredNSFWFilter,
+      timings: payload.timings,
+      prompt_id: payload.prompt_id,
+      artifacts: payload.artifacts,
+    });
   }
 
   /**
-   * Send a job error with standard fields.
+   * Send a job error notification.
    */
-  sendJobError(jobId: string, imageId: string | undefined, details: {
-    error: string;
+  jobError(payload: {
     error_message: string;
+    jobID: string;
+    error: string;
     isFromWorker: boolean;
+    imgID?: string;
   }) {
     this._activeJobId = null;
     this.send('jobError', {
+      ...payload,
+      imgID: payload.imgID || null,
+    });
+  }
+
+  /**
+   * Send a job error with standard fields (alias for jobError).
+   */
+  sendJobError(
+    jobId: string,
+    imageId: string | undefined,
+    details: {
+      error: string;
+      error_message: string;
+      isFromWorker: boolean;
+    },
+  ) {
+    this.jobError({
       jobID: jobId,
-      imgID: imageId || null,
+      imgID: imageId,
       ...details,
     });
   }
+
+  /**
+   * Upload a preview image during job execution.
+   */
+  sendPreview(jobId: string, imageId: string | undefined, step: number) {
+    // Preview upload is handled by the asset client
+    // This just notifies Sogni that a preview is available
+    this.send('jobProgress', {
+      jobID: jobId,
+      imgID: imageId,
+      step,
+      hasImage: true,
+    });
+  }
+
+  // ============================================================
+  // Workflow Management
+  // ============================================================
 
   /**
    * Set available workflows (called before connecting).
@@ -214,17 +309,22 @@ export class SogniClient extends EventEmitter {
       hardwareRating: 70,
       hardwareInfo: this.hardwareInfo,
       image: `comfy/${WORKER_VERSION}`,
-      cooldownEveryXJobsCount: Number(process.env.COOLDOWN_EVERY_X_JOBS_COUNT) || 0,
-      cooldownEveryXJobsSec: Number(process.env.COOLDOWN_EVERY_X_JOBS_SEC) || 0,
+      cooldownEveryXJobsCount: this.cooldownEveryXJobsCount,
+      cooldownEveryXJobsSec: this.cooldownEveryXJobsSec,
     };
     logger.info('Sending worker info', { workflows: this.availableWorkflows.length });
     this.send('workerInfo', payload);
   }
 
+  // ============================================================
+  // Health Status
+  // ============================================================
+
   /**
-   * Update health status flags.
+   * Update download status flag.
+   * Can be boolean or a string describing what's being downloaded.
    */
-  setDownloadingModel(downloading: boolean) {
+  setDownloadingModel(downloading: boolean | string) {
     this._isDownloadingModel = downloading;
   }
 
@@ -243,6 +343,24 @@ export class SogniClient extends EventEmitter {
       activeJob: this._activeJobId !== null,
     };
   }
+
+  /**
+   * Check if there's an active job.
+   */
+  hasActiveJob(): boolean {
+    return this._activeJobId !== null;
+  }
+
+  /**
+   * Get the current active job ID.
+   */
+  getActiveJobId(): string | null {
+    return this._activeJobId;
+  }
+
+  // ============================================================
+  // WebSocket Connection
+  // ============================================================
 
   private connect() {
     const headers = this.buildHeaders();

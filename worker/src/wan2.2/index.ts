@@ -8,12 +8,17 @@ import { SogniAssetClient } from '../sogni/assets.js';
 import { JobRunner } from '../jobRunner.js';
 import { JobQueue } from '../jobQueue.js';
 import { SogniJobPayload, WorkflowId } from '../types.js';
+import { startHealthServer, HealthStatus } from '../health.js';
+import { initializeNSFWModel } from '../services/safety.js';
 
 const VERBOSE_LOGGING = !process.env.DATA_DOG_API_KEY;
 const MODEL_SCAN_INTERVAL_MS = 10000; // How often secondary workers scan for new models
 
 async function main() {
   const config = loadConfig();
+
+  // Track startup state for health checks
+  let startupComplete = false;
 
   // Register worker metadata for logging
   registerAdditionalEventMetadata({
@@ -30,6 +35,9 @@ async function main() {
   } else {
     logger.info('Secondary worker - will scan for models downloaded by primary');
   }
+
+  // Initialize NSFW model (currently a stub for video workflows)
+  await initializeNSFWModel();
 
   // Load workflow configuration from Sogni API
   const configLoader = new WorkflowConfigLoader(config);
@@ -61,6 +69,16 @@ async function main() {
   const sogniAssets = new SogniAssetClient(config);
   const runner = new JobRunner(config, templates, sogniSocket, sogniAssets);
   const queue = new JobQueue(config.maxConcurrentJobs);
+
+  // Start health check server
+  const getHealthStatus = (): HealthStatus => {
+    const socketStatus = sogniSocket.getHealthStatus();
+    return {
+      ...socketStatus,
+      startupComplete,
+    };
+  };
+  startHealthServer(getHealthStatus);
 
   // Track if we've connected to Sogni yet
   let connectedToSogni = false;
@@ -140,7 +158,7 @@ async function main() {
 
     // Handle job cancellation
     sogniSocket.on('cancel', async ({ jobID }: { jobID: string }) => {
-      await runner.cancel(jobID);
+      await runner.cancel(jobID, true);
       logger.info(`Cancel signal forwarded for job ${jobID}`);
     });
 
@@ -151,6 +169,9 @@ async function main() {
 
     // Start the Sogni WebSocket connection
     await sogniSocket.start();
+
+    // Mark startup as complete once connected
+    startupComplete = true;
   };
 
   // Function to check for newly available workflows and notify Sogni
@@ -204,7 +225,7 @@ async function main() {
       } else {
         // No workflows ready yet, download until at least one is available
         logger.info('No workflows available yet - downloading models...');
-        sogniSocket.setDownloadingModel(true);
+        sogniSocket.setDownloadingModel('waiting-for-models');
 
         // Download with progress callback to check availability
         let hasConnected = false;
@@ -263,6 +284,7 @@ async function main() {
   // SECONDARY WORKER: Scan for models and wait for primary to download them
   else if (!config.isPrimaryWorker) {
     logger.info('Secondary worker - waiting for models from primary worker...');
+    sogniSocket.setDownloadingModel('waiting-for-primary-worker');
 
     // Poll for model availability
     const waitForModels = async (): Promise<void> => {
@@ -289,6 +311,7 @@ async function main() {
     };
 
     await waitForModels();
+    sogniSocket.setDownloadingModel(false);
 
     const readyWorkflows = getReadyWorkflows();
     if (readyWorkflows.length === 0) {
@@ -334,8 +357,9 @@ process.on('uncaughtException', (err) => {
   logger.error('Uncaught exception', { error: err.message, stack: err.stack });
 });
 
-process.on('unhandledRejection', (err: any) => {
-  logger.error('Unhandled rejection', { error: err?.message || String(err) });
+process.on('unhandledRejection', (err: unknown) => {
+  const error = err as Error | null;
+  logger.error('Unhandled rejection', { error: error?.message || String(err) });
 });
 
 main().catch((error) => {

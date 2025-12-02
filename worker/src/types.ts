@@ -38,6 +38,19 @@ export interface WorkflowParameters {
   [key: string]: unknown;
 }
 
+/**
+ * Job timings for analytics.
+ * Matches the automatic-query worker format.
+ */
+export interface JobTimings {
+  assetDownload: number;
+  modelInit: number;
+  inference: number;
+  safeContent: number;
+  assetUpload: number;
+  other: number;
+}
+
 export interface SogniJobPayload {
   jobID: string;
   imageId?: string;
@@ -48,6 +61,7 @@ export interface SogniJobPayload {
   cancelToken?: string;
   createdAt?: string;
   metadata?: Record<string, unknown>;
+  disableSafety?: boolean;
 }
 
 export interface JobLifecycleEvent {
@@ -66,3 +80,31 @@ export interface ArtifactUploadRequest {
   filename: string;
 }
 
+/**
+ * Full job result payload sent to Sogni.
+ * Matches the automatic-query worker format.
+ */
+export interface JobResultPayload {
+  jobID: string;
+  imgID?: string;
+  performedStepCount: number;
+  lastSeed: number;
+  userCanceled: boolean;
+  triggeredNSFWFilter: boolean;
+  timings: JobTimings;
+  prompt_id?: string;
+  artifacts?: Array<{
+    nodeId: string;
+    file: string;
+    success: boolean;
+  }>;
+}
+
+/**
+ * Checks if a workflow produces video output.
+ * Used to disable image-specific features like NSFW detection.
+ */
+export function isVideoWorkflow(workflowId: WorkflowId): boolean {
+  // All WAN workflows produce video
+  return workflowId.startsWith('wan/');
+}
