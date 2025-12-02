@@ -27,7 +27,7 @@
       "limits": {
         "width": { "min": 512, "max": 1536, "step": 64 },
         "height": { "min": 512, "max": 1536, "step": 64 },
-        "frames": { "min": 41, "max": 161, "step": 8 }
+        "frames": { "min": 1, "max": 161, "step": 8 }
       },
       "metadata": {
         "defaults": {
@@ -61,7 +61,7 @@
       "limits": {
         "width": { "min": 512, "max": 1536, "step": 64 },
         "height": { "min": 512, "max": 1536, "step": 64 },
-        "frames": { "min": 41, "max": 161, "step": 40 }
+        "frames": { "min": 1, "max": 161, "step": 8 }
       },
       "metadata": {
         "defaults": {
@@ -95,7 +95,7 @@
       "limits": {
         "width": { "min": 640, "max": 1280, "step": 32 },
         "height": { "min": 832, "max": 1536, "step": 32 },
-        "frames": { "min": 49, "max": 161, "step": 16 }
+        "frames": { "min": 1, "max": 161, "step": 8 }
       },
       "metadata": {
         "defaults": {
