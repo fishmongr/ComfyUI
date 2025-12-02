@@ -1,5 +1,140 @@
+import extractChunks from 'png-chunks-extract';
+import { decode as decodeText } from 'png-chunk-text';
 import { logger } from '../logger.js';
 import { isVideoWorkflow, WorkflowId } from '../types.js';
+
+/**
+ * Decode iTXt (international text) PNG chunk.
+ * iTXt structure: keyword + null + compression + compression_type + language + translated_keyword + null + text
+ */
+function decodeITXtChunk(data: Buffer): { keyword: string; text: string } | null {
+  try {
+    let pos = 0;
+
+    // Read keyword until null byte
+    const keywordBytes: number[] = [];
+    while (pos < data.length && data[pos] !== 0) {
+      keywordBytes.push(data[pos]);
+      pos += 1;
+    }
+    const keyword = Buffer.from(keywordBytes).toString('utf8');
+
+    // Skip past the null separator and compression flags (1 null byte + 2 compression bytes)
+    pos += 3;
+
+    // Skip language tag until null byte
+    while (pos < data.length && data[pos] !== 0) pos += 1;
+    pos += 1; // skip null byte
+
+    // Skip translated keyword until null byte
+    while (pos < data.length && data[pos] !== 0) pos += 1;
+    pos += 1; // skip null byte
+
+    // Remaining data is the text content
+    const textBytes = data.subarray(pos);
+    const rawText = textBytes.toString('utf8');
+
+    // Handle case where text is ASCII codes
+    if (rawText.includes(',')) {
+      const asciiCodes = rawText.split(',').map(Number);
+      if (!asciiCodes.some(Number.isNaN)) {
+        // Verify all numbers are valid
+        const text = Buffer.from(asciiCodes).toString('utf8');
+        return { keyword, text };
+      }
+    }
+
+    // Fallback to direct UTF-8 decoding
+    return { keyword, text: rawText };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Normalize a string for comparison.
+ * Removes all special characters and whitespace, converts to lowercase.
+ */
+function normalizeString(str: string | undefined): string {
+  return str ? str.toLowerCase().replace(/[^a-z0-9]/g, '') : '';
+}
+
+/**
+ * Extracted PNG metadata.
+ */
+export interface PngMetadata {
+  Prompt: string;
+  Steps: number;
+  Size: string;
+  ModelHash: string;
+  Seed: number;
+}
+
+/**
+ * Extract metadata from PNG tEXt and iTXt chunks.
+ * SD/Forge/ComfyUI embed generation parameters in these chunks.
+ */
+export function extractMetadataFromPng(base64Image: string): PngMetadata | null {
+  try {
+    const buffer = Buffer.from(base64Image, 'base64');
+    const chunks = extractChunks(buffer);
+
+    // Handle both tEXt and iTXt chunks
+    // text will typically be in tEXt chunk ISO-8859-1 encoding
+    // but depending on the prompt (like if it has ... in it) it will be in iTXt which uses UTF-8
+    const textChunks = chunks
+      .filter((chunk: { name: string; data: Buffer }) => chunk.name === 'tEXt' || chunk.name === 'iTXt')
+      .map((chunk: { name: string; data: Buffer }) => {
+        try {
+          if (chunk.name === 'iTXt') {
+            return decodeITXtChunk(chunk.data);
+          }
+          return decodeText(chunk.data);
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean) as Array<{ keyword: string; text: string }>;
+
+    const parametersChunk = textChunks.find((tc) => tc.keyword === 'parameters');
+    if (!parametersChunk) {
+      return null;
+    }
+
+    const parametersString = parametersChunk.text;
+
+    // Extract prompt first - it's everything before the first newline
+    const promptMatch = parametersString.match(/^([^\n]+)/);
+    const Prompt = promptMatch ? promptMatch[1] : null;
+
+    // Use simpler regex patterns but with word boundaries
+    const stepsMatch = parametersString.match(/\bSteps:\s*(\d+)/);
+    const sizeMatch = parametersString.match(/\bSize:\s*(\d+x\d+)/);
+    const modelHashMatch = parametersString.match(/\bModel hash:\s*([\da-f]+)/i);
+    const seedMatch = parametersString.match(/\bSeed:\s*(\d+)/);
+
+    // Extract values if they exist, otherwise null
+    const Steps = stepsMatch ? Number(stepsMatch[1]) : null;
+    const Size = sizeMatch ? sizeMatch[1] : null;
+    const ModelHash = modelHashMatch ? modelHashMatch[1] : null;
+    const Seed = seedMatch ? Number(seedMatch[1]) : null;
+
+    if (!Prompt || !Steps || !Size || !ModelHash || !Seed) {
+      return null;
+    }
+
+    return {
+      Prompt,
+      Steps,
+      Size,
+      ModelHash,
+      Seed,
+    };
+  } catch (error) {
+    logger.error('Error extracting metadata from PNG:', { error: (error as Error).message });
+    return null;
+  }
+}
 
 /**
  * Expected metadata for validation.
@@ -29,35 +164,13 @@ export interface MetadataValidationResult {
 
 // Minimum file size to be considered valid (20KB - corrupt images are usually smaller)
 const MIN_VALID_FILE_SIZE = 20000;
-const MIN_VALID_BASE64_SIZE = Math.ceil(MIN_VALID_FILE_SIZE * 1.37);
-
-/**
- * Normalize a string for comparison.
- */
-function normalizeString(str: string | undefined): string {
-  return str ? str.toLowerCase().replace(/[^a-z0-9]/g, '') : '';
-}
-
-/**
- * Extract metadata from PNG chunks.
- * ComfyUI embeds metadata in tEXt chunks.
- */
-export function extractMetadataFromPng(_base64Image: string): Record<string, string> | null {
-  // TODO: Implement PNG chunk parsing for image workflows
-  // This will require:
-  // 1. npm install png-chunks-extract png-chunk-text
-  // 2. Parse tEXt chunks from PNG buffer
-  // 3. Extract ComfyUI workflow/prompt metadata
-  //
-  // For now, return null (no metadata extraction for video)
-  return null;
-}
+const MIN_VALID_BASE64_SIZE = Math.ceil(MIN_VALID_FILE_SIZE * 1.37); // ~37% larger for base64
 
 /**
  * Validate image metadata against expected values.
  * Used to detect corrupted or malformed images.
  *
- * Currently disabled for video workflows.
+ * Disabled for video workflows.
  */
 export function validateMetadata(
   base64Image: string,
@@ -77,19 +190,14 @@ export function validateMetadata(
   // Check minimum file size
   const isValidFileSize = base64Image.length >= MIN_VALID_BASE64_SIZE;
   if (!isValidFileSize) {
-    logger.warn('Image file size too small, may be corrupted', {
-      size: base64Image.length,
-      minRequired: MIN_VALID_BASE64_SIZE,
-    });
     return {
       valid: false,
       results: {
-        FileSize: {
-          valid: false,
-          expected: MIN_VALID_BASE64_SIZE,
-          found: base64Image.length,
-          reason: 'Image file too small',
-        },
+        Prompt: { valid: false, reason: 'File size too small' },
+        ModelHash: { valid: false, reason: 'File size too small' },
+        Steps: { valid: false, reason: 'File size too small' },
+        Size: { valid: false, reason: 'File size too small' },
+        Seed: { valid: false, reason: 'File size too small' },
       },
     };
   }
@@ -97,62 +205,49 @@ export function validateMetadata(
   // Extract metadata from PNG
   const metadata = extractMetadataFromPng(base64Image);
   if (!metadata) {
-    // For now, pass validation if we can't extract metadata
-    // This will be stricter when image workflow support is added
     return {
-      valid: true,
+      valid: false,
       results: {
-        Metadata: { valid: true, reason: 'Metadata extraction not implemented' },
+        Prompt: { valid: false, reason: 'No metadata found' },
+        ModelHash: { valid: false, reason: 'No metadata found' },
+        Steps: { valid: false, reason: 'No metadata found' },
+        Size: { valid: false, reason: 'No metadata found' },
+        Seed: { valid: false, reason: 'No metadata found' },
       },
     };
   }
 
   // Validate each field
-  const results: MetadataValidationResult['results'] = {};
-
-  if (expected.Prompt) {
-    results.Prompt = {
-      valid: normalizeString(metadata.Prompt) === normalizeString(expected.Prompt),
+  const results: MetadataValidationResult['results'] = {
+    Prompt: {
+      valid: expected.Prompt ? normalizeString(metadata.Prompt) === normalizeString(expected.Prompt) : true,
       expected: expected.Prompt,
       found: metadata.Prompt,
-    };
-  }
-
-  if (expected.ModelHash) {
-    results.ModelHash = {
-      valid: metadata.ModelHash === expected.ModelHash,
+    },
+    ModelHash: {
+      valid: expected.ModelHash ? metadata.ModelHash === expected.ModelHash : true,
       expected: expected.ModelHash,
       found: metadata.ModelHash,
-    };
-  }
-
-  if (expected.Steps !== undefined) {
-    const foundSteps = Number(metadata.Steps);
-    results.Steps = {
-      valid: foundSteps >= expected.Steps,
+    },
+    Steps: {
+      // due to factors like guide image, steps may be higher than expected
+      valid: expected.Steps !== undefined ? metadata.Steps >= expected.Steps : true,
       expected: expected.Steps,
       found: metadata.Steps,
-    };
-  }
-
-  if (expected.Size) {
-    results.Size = {
-      valid: metadata.Size === expected.Size,
+    },
+    Size: {
+      valid: expected.Size ? metadata.Size === expected.Size : true,
       expected: expected.Size,
       found: metadata.Size,
-    };
-  }
-
-  if (expected.Seed !== undefined) {
-    results.Seed = {
-      valid: metadata.Seed === String(expected.Seed),
+    },
+    Seed: {
+      valid: expected.Seed !== undefined ? metadata.Seed === expected.Seed : true,
       expected: expected.Seed,
       found: metadata.Seed,
-    };
-  }
+    },
+  };
 
-  const allValid = Object.values(results).every(r => r.valid);
+  const allValid = Object.values(results).every((r) => r.valid);
 
   return { valid: allValid, results };
 }
-
