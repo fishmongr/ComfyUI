@@ -13,6 +13,7 @@ import { initializeNSFWModel } from '../services/safety.js';
 
 const VERBOSE_LOGGING = !process.env.DATA_DOG_API_KEY;
 const MODEL_SCAN_INTERVAL_MS = 10000; // How often secondary workers scan for new models
+const ENABLE_WARMUP = process.env.ENABLE_WARMUP === '1'; // Run a test job before connecting to Sogni
 
 async function main() {
   const config = loadConfig();
@@ -94,6 +95,19 @@ async function main() {
     const readyWorkflows = getReadyWorkflows();
     sogniSocket.setAvailableWorkflows(readyWorkflows);
     readyWorkflows.forEach(w => lastReportedWorkflows.add(w));
+
+    // Run warmup job to prime ComfyUI before connecting to Sogni
+    // This ensures the first real job doesn't have cold-start latency
+    if (ENABLE_WARMUP && readyWorkflows.length > 0) {
+      const warmupWorkflow = readyWorkflows[0];
+      logger.info(`Running warmup job to prime ComfyUI with workflow: ${warmupWorkflow}`);
+      const warmupSuccess = await runner.runWarmup(warmupWorkflow);
+      if (warmupSuccess) {
+        logger.info('Warmup completed successfully');
+      } else {
+        logger.warn('Warmup failed - continuing anyway');
+      }
+    }
 
     // Handle incoming job requests
     sogniSocket.on('job', (job: SogniJobPayload) => {

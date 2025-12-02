@@ -362,12 +362,28 @@ export async function detectNSFW(
 }
 
 /**
- * Initialize NSFW detection (does not load model, just logs status).
+ * Initialize NSFW detection.
  * Call this on worker startup.
+ *
+ * @param preload - If true, load the model immediately (blocking).
+ *                  If false or unset, model will load on first use.
+ *                  Can also be controlled via PRELOAD_NSFW_MODEL env var.
  */
-export async function initializeNSFWModel(): Promise<void> {
-  // Don't preload the model - it will be loaded on first use
-  logger.info('NSFW detection: available (model will load on first use)');
+export async function initializeNSFWModel(preload?: boolean): Promise<void> {
+  const shouldPreload = preload ?? process.env.PRELOAD_NSFW_MODEL === '1';
+
+  if (shouldPreload) {
+    logger.info('NSFW detection: preloading model...');
+    const startTime = Date.now();
+    const loaded = await loadNSFWModel();
+    if (loaded) {
+      logger.info(`NSFW model preloaded in ${Date.now() - startTime}ms`);
+    } else {
+      logger.warn('NSFW model preload failed - will retry on first use');
+    }
+  } else {
+    logger.info('NSFW detection: available (model will load on first use)');
+  }
 }
 
 /**

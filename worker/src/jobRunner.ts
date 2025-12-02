@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { WorkerConfig } from './config.js';
-import { SogniJobPayload, JobTimings, JobResultPayload, isVideoWorkflow } from './types.js';
+import { SogniJobPayload, JobTimings, JobResultPayload, isVideoWorkflow, WorkflowId } from './types.js';
 import { WorkflowTemplateManager } from './workflows/templateManager.js';
 import { buildWorkflowPrompt } from './workflows/builder.js';
 import { SogniClient, ensureCompleteTimings } from './sogni/client.js';
@@ -21,8 +21,10 @@ interface ActiveJob {
   promptId?: string;
   timings: Partial<JobTimings>;
   startTime: number;
+  modelInitStart?: number;
   inferenceStart?: number;
   lastStep: number;
+  sentJobStart: boolean;
   cancelled: boolean;
   nsfwFailure: boolean;
   seed: number;
@@ -32,6 +34,9 @@ export class JobRunner {
   private readonly assetManager: JobAssetManager;
   private readonly activeJobs = new Map<string, ActiveJob>();
 
+  // Track currently loaded workflow to know when to send initiatingModel
+  private currentlyLoadedWorkflow: WorkflowId | null = null;
+
   constructor(
     private readonly config: WorkerConfig,
     private readonly templates: WorkflowTemplateManager,
@@ -39,6 +44,75 @@ export class JobRunner {
     private readonly sogniAssets: SogniAssetClient,
   ) {
     this.assetManager = new JobAssetManager(this.sogniAssets);
+  }
+
+  /**
+   * Run a warmup/test job to prime ComfyUI before connecting to Sogni.
+   * This ensures the first real job doesn't have cold-start latency.
+   *
+   * @param workflowId - Workflow to use for warmup
+   * @param timeoutMs - Maximum time to wait (default 9 minutes like automatic-query)
+   */
+  async runWarmup(workflowId: WorkflowId, timeoutMs = 540000): Promise<boolean> {
+    logger.info(`Running warmup job with workflow: ${workflowId}`);
+
+    try {
+      const template = await this.templates.getTemplate(workflowId);
+      if (!template) {
+        logger.warn(`No template found for warmup workflow: ${workflowId}`);
+        return false;
+      }
+
+      // Create a minimal test job
+      const testJob: SogniJobPayload = {
+        jobID: 'warmup-' + Date.now(),
+        workflowId,
+        clientParams: {
+          width: 512,
+          height: 512,
+          frames: 1,
+          steps: 4,
+          positivePrompt: 'hello world',
+          seed: 42,
+        },
+      };
+
+      const { prompt } = buildWorkflowPrompt(testJob, template, {});
+
+      const session = new ComfySession(this.config);
+      const startTime = Date.now();
+
+      try {
+        const promptId = await session.queuePrompt(prompt);
+
+        // Wait for completion with timeout
+        await Promise.race([
+          new Promise<void>((resolve, reject) => {
+            session.watchPrompt(promptId, {
+              onProgress: () => {}, // Ignore progress
+              onError: reject,
+              onSuccess: resolve,
+            });
+          }),
+          new Promise<void>((_, reject) =>
+            setTimeout(() => reject(new Error('Warmup timeout')), timeoutMs)
+          ),
+        ]);
+
+        const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+        logger.info(`Warmup completed successfully in ${elapsed}s`);
+
+        // Mark this workflow as loaded
+        this.currentlyLoadedWorkflow = workflowId;
+
+        return true;
+      } finally {
+        session.close();
+      }
+    } catch (error) {
+      logger.error('Warmup job failed', { error: (error as Error).message });
+      return false;
+    }
   }
 
   async run(job: SogniJobPayload) {
@@ -50,6 +124,7 @@ export class JobRunner {
       timings: {},
       startTime: Date.now(),
       lastStep: 0,
+      sentJobStart: false,
       cancelled: false,
       nsfwFailure: false,
       seed: job.clientParams.seed ?? Math.floor(Math.random() * 2147483647),
@@ -85,19 +160,35 @@ export class JobRunner {
       );
       const { prompt } = buildWorkflowPrompt(job, template, assets);
 
-      // Notify job started and model init
-      this.sogniSocket.jobStarted(job.jobID, job.imageId);
-      this.sogniSocket.initiatingModel(job.jobID, job.imageId);
+      // Check if we need model init (workflow changed)
+      const needsModelInit = this.currentlyLoadedWorkflow !== job.workflowId;
 
-      // Track model init time
-      const modelInitStart = Date.now();
+      if (needsModelInit) {
+        // Workflow is different - send initiatingModel, track model init time
+        logger.info(`Switching workflow from ${this.currentlyLoadedWorkflow || '(none)'} to ${job.workflowId}`);
+        this.sogniSocket.initiatingModel(job.jobID, job.imageId);
+        activeJob.modelInitStart = Date.now();
+        this.currentlyLoadedWorkflow = job.workflowId;
+      } else {
+        // Same workflow - send jobStarted immediately, start inference timing
+        this.sogniSocket.jobStarted(job.jobID, job.imageId);
+        activeJob.sentJobStart = true;
+        activeJob.inferenceStart = Date.now();
+      }
 
       // Queue the prompt
       activeJob.promptId = await activeJob.session.queuePrompt(prompt);
-      activeJob.timings.modelInit = (Date.now() - modelInitStart) / 1000;
 
-      // Start inference tracking
-      activeJob.inferenceStart = Date.now();
+      // If we were doing model init, calculate that time now and start inference
+      if (activeJob.modelInitStart) {
+        activeJob.timings.modelInit = (Date.now() - activeJob.modelInitStart) / 1000;
+        delete activeJob.modelInitStart;
+
+        // Now send jobStarted and begin inference tracking
+        this.sogniSocket.jobStarted(job.jobID, job.imageId);
+        activeJob.sentJobStart = true;
+        activeJob.inferenceStart = Date.now();
+      }
 
       // Wait for completion with progress
       await this.awaitCompletion(activeJob);
