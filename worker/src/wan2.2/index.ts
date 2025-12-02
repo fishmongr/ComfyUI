@@ -7,7 +7,7 @@ import { SogniClient } from '../sogni/client.js';
 import { SogniAssetClient } from '../sogni/assets.js';
 import { JobRunner } from '../jobRunner.js';
 import { JobQueue } from '../jobQueue.js';
-import { SogniJobPayload, WorkflowId, isVideoWorkflow } from '../types.js';
+import { SogniJobPayload, WorkflowId } from '../types.js';
 import { startHealthServer, HealthStatus } from '../health.js';
 import { initializeNSFWModel } from '../services/safety.js';
 
@@ -99,21 +99,15 @@ async function main() {
 
     // Run warmup job to prime ComfyUI before connecting to Sogni
     // This ensures the first real job doesn't have cold-start latency
-    // NOTE: Skip warmup for video workflows - they have minimum 41 frames and take too long
-    // Warmup is designed for image models (Flux) which complete in seconds
+    // Uses 1 frame (single image) to minimize warmup time
     if (ENABLE_WARMUP && readyWorkflows.length > 0) {
-      // Find an image workflow to warm up with, skip video workflows
-      const imageWorkflow = readyWorkflows.find(w => !isVideoWorkflow(w));
-      if (imageWorkflow) {
-        logger.info(`Running warmup job to prime ComfyUI with workflow: ${imageWorkflow}`);
-        const warmupSuccess = await runner.runWarmup(imageWorkflow);
-        if (warmupSuccess) {
-          logger.info('Warmup completed successfully');
-        } else {
-          logger.warn('Warmup failed - continuing anyway');
-        }
+      const warmupWorkflow = readyWorkflows[0];
+      logger.info(`Running warmup job to prime ComfyUI with workflow: ${warmupWorkflow}`);
+      const warmupSuccess = await runner.runWarmup(warmupWorkflow);
+      if (warmupSuccess) {
+        logger.info('Warmup completed successfully');
       } else {
-        logger.info('Skipping warmup - no image workflows available (video workflows are too slow for warmup)');
+        logger.warn('Warmup failed - continuing anyway');
       }
     }
 

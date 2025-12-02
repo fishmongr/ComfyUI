@@ -3,7 +3,7 @@ import path from 'node:path';
 import { WorkerConfig } from './config.js';
 import { SogniJobPayload, JobTimings, JobResultPayload, isVideoWorkflow, WorkflowId } from './types.js';
 import { WorkflowTemplateManager } from './workflows/templateManager.js';
-import { buildWorkflowPrompt } from './workflows/builder.js';
+import { buildWorkflowPrompt, BuildOptions } from './workflows/builder.js';
 import { SogniClient, ensureCompleteTimings } from './sogni/client.js';
 import { SogniAssetClient } from './sogni/assets.js';
 import { JobAssetManager } from './assets/manager.js';
@@ -63,22 +63,24 @@ export class JobRunner {
         return false;
       }
 
-      // Create a minimal test job for image workflows
-      // NOTE: Video workflows should NOT use warmup - they're too slow (min 41 frames)
+      // Create a minimal test job - use 1 frame to generate just a single image
+      // Skip limits to bypass manifest min/max constraints
       const testJob: SogniJobPayload = {
         jobID: 'warmup-' + Date.now(),
         workflowId,
         clientParams: {
           width: 512,
           height: 512,
-          frames: 1,
-          steps: 4,
+          frames: 1,    // Single frame = single image
+          steps: 4,     // Minimum steps
           positivePrompt: 'hello world',
           seed: 42,
         },
       };
 
-      const { prompt } = buildWorkflowPrompt(testJob, template, {});
+      // Skip limits to allow 1 frame even if manifest says min is 41
+      const buildOptions: BuildOptions = { skipLimits: true };
+      const { prompt } = buildWorkflowPrompt(testJob, template, {}, buildOptions);
 
       const session = new ComfySession(this.config);
       const startTime = Date.now();

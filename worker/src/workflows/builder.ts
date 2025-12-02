@@ -19,14 +19,23 @@ export interface BuildResult {
   frames: number;
 }
 
+export interface BuildOptions {
+  /**
+   * If true, skip the manifest limits (min/max clamping).
+   * Used for warmup jobs that need minimal frames.
+   */
+  skipLimits?: boolean;
+}
+
 export function buildWorkflowPrompt(
   job: SogniJobPayload,
   template: WorkflowTemplateInstance,
   assets: AssetMap,
+  options: BuildOptions = {},
 ): BuildResult {
   const graph = clone(template.graph);
   const defaults = (template.descriptor.metadata?.defaults as Record<string, number | string>) || {};
-  const limits = template.descriptor.limits || {};
+  const limits = options.skipLimits ? {} : (template.descriptor.limits || {});
 
   const width = clamp(
     pickNumber(job, ['width', 'videoWidth', 'resolutionWidth']) ?? (defaults.width as number) ?? 832,
@@ -167,4 +176,3 @@ function buildFilename(
   const timestamp = new Date().toISOString().replace(/[:.]/g, '');
   return `video/${job.jobID}_${width}x${height}_${frames}f_${fps}fps_${timestamp}_`;
 }
-
