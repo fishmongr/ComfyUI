@@ -174,10 +174,14 @@ initializeNSFWTerms();
 /**
  * Check if a prompt contains NSFW terms.
  * Disabled for video workflows.
+ *
+ * Note: Only checks positivePrompt and stylePrompt.
+ * negativePrompt is excluded to avoid false positives
+ * (e.g., "no nudity" in negative prompt would incorrectly flag).
  */
 export function checkIfPromptIsNSFW(
   positivePrompt: string,
-  negativePrompt: string,
+  _negativePrompt: string,
   stylePrompt: string,
   workflowId?: WorkflowId,
 ): boolean {
@@ -186,7 +190,9 @@ export function checkIfPromptIsNSFW(
     return false;
   }
 
-  const combinedPrompt = `${positivePrompt} ${negativePrompt} ${stylePrompt}`.toLowerCase();
+  // Only check positive and style prompts - negative prompts often contain
+  // NSFW terms to exclude them (e.g., "no nudity") which causes false flags
+  const combinedPrompt = `${positivePrompt} ${stylePrompt}`.toLowerCase();
 
   const pattern = new RegExp(
     Array.from(nsfwTerms.keys())
