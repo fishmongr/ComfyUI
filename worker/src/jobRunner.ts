@@ -63,15 +63,20 @@ export class JobRunner {
         return false;
       }
 
-      // Create a minimal test job
+      // Create a minimal test job with shortest possible duration
+      // For video workflows: minimal frames and duration
+      // For image workflows: small size
+      const isVideo = isVideoWorkflow(workflowId);
       const testJob: SogniJobPayload = {
         jobID: 'warmup-' + Date.now(),
         workflowId,
         clientParams: {
           width: 512,
           height: 512,
-          frames: 1,
-          steps: 4,
+          frames: isVideo ? 5 : 1,  // WAN requires 4n+1 frames, so 5 is minimum
+          fps: 16,
+          durationSeconds: isVideo ? 0.3 : undefined, // ~5 frames at 16fps
+          steps: 4,                 // Minimum steps
           positivePrompt: 'hello world',
           seed: 42,
         },
