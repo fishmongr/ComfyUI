@@ -198,10 +198,9 @@ async function main() {
   console.log(`Resolution: ${TEST_CONFIG.width}x${TEST_CONFIG.height}`);
 
   // Load templates
-  const templates = new WorkflowTemplateManager(config.workflowManifest, config.workflowRoot);
-  await templates.loadManifest();
+  const templates = await WorkflowTemplateManager.create(config.workflowManifest);
 
-  const availableWorkflows = templates.getAvailableWorkflowIds();
+  const availableWorkflows = templates.listWorkflowIds();
   console.log(`\nAvailable workflows: ${availableWorkflows.join(', ')}`);
 
   // Filter tests
@@ -227,7 +226,7 @@ async function main() {
 
   for (const test of testsToRun) {
     // Check if workflow is available
-    if (!availableWorkflows.includes(test.workflowId)) {
+    if (!templates.hasWorkflow(test.workflowId)) {
       console.log(`\nSkipping ${test.id} - workflow not available`);
       results.push({ id: test.id, success: false, duration: 0, error: 'Workflow not available' });
       continue;
