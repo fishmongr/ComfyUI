@@ -1,14 +1,14 @@
 const levels = ['debug', 'info', 'warn', 'error'] as const;
 type LogLevel = (typeof levels)[number];
 
-const envLevel = (process.env.WAN_LOG_LEVEL || 'info').toLowerCase();
+const envLevel = (process.env.COMFY_LOG_LEVEL || process.env.WAN_LOG_LEVEL || 'info').toLowerCase();
 const minLevelIndex = Math.max(levels.indexOf(envLevel as LogLevel), 0);
 
 function log(level: LogLevel, message: string, meta?: Record<string, unknown>) {
   if (levels.indexOf(level) < minLevelIndex) {
     return;
   }
-  const base = `[wan-worker][${new Date().toISOString()}][${level.toUpperCase()}] ${message}`;
+  const base = `[comfy-worker][${new Date().toISOString()}][${level.toUpperCase()}] ${message}`;
   if (meta && Object.keys(meta).length) {
     // JSON stringify without breaking logs if circular data sneaks in
     try {

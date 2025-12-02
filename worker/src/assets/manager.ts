@@ -15,7 +15,7 @@ export class JobAssetManager {
   private readonly rootDir: string;
 
   constructor(private readonly sogniAssets: SogniAssetClient, baseDir?: string) {
-    this.rootDir = baseDir || path.resolve(process.cwd(), 'downloads', 'wan-assets');
+    this.rootDir = baseDir || path.resolve(process.cwd(), 'downloads', 'comfy-assets');
   }
 
   async prepare(job: SogniJobPayload): Promise<AssetMap> {

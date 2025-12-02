@@ -5,42 +5,65 @@ import axios from 'axios';
 import { WorkerConfig } from '../config.js';
 import { logger } from '../logger.js';
 import { SogniJobPayload, WorkflowId } from '../types.js';
+import { HardwareInfo, getHardwareInfo, getNetworkGroup, isRunningInDocker } from '../hardware.js';
+
+// Package version - should match package.json
+const WORKER_VERSION = '0.1.0';
+const SOGNI_PROTOCOL_VERSION = '3.0.0129';
 
 export interface SogniClientEvents {
   job: (payload: SogniJobPayload) => void;
   cancel: (payload: { jobID: string }) => void;
   config: (payload: Record<string, unknown>) => void;
+  authenticated: () => void;
   open: () => void;
   close: () => void;
 }
 
 type EventKeys = keyof SogniClientEvents;
 
+/**
+ * Health status for external monitoring.
+ */
+export interface HealthStatus {
+  sogniSocketConnected: boolean;
+  isDownloadingModel: boolean;
+  comfyConnected: boolean;
+  activeJob: boolean;
+}
+
 export class SogniClient extends EventEmitter {
   private ws: WebSocket | null = null;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private pingTimer: NodeJS.Timeout | null = null;
-  private readonly headers: Record<string, string>;
+  private hardwareInfo: HardwareInfo | null = null;
+  private readonly sessionTimestamp: number;
   private readonly workerId: string;
+  private initialConnectionMade = false;
+  private availableWorkflows: WorkflowId[] = [];
+
+  // Health status tracking
+  private _isDownloadingModel = false;
+  private _comfyConnected = false;
+  private _activeJobId: string | null = null;
 
   constructor(private readonly config: WorkerConfig, workerId?: string) {
     super();
     this.workerId = workerId || randomUUID().toUpperCase();
-    this.headers = {
-      'app-id': this.workerId,
-      'client-type': 'worker',
-      'user-agent': `WanWorker/0.1 (${process.env.HOSTNAME || 'local'})`,
-      'api-key': this.config.apiKey,
-      'nft-token-id': this.config.nftTokenId,
-      'worker-type': this.config.workerType,
-    };
+    this.sessionTimestamp = Math.floor(Date.now() / 1000);
   }
 
   override on<T extends EventKeys>(event: T, listener: SogniClientEvents[T]): this {
     return super.on(event, listener as (...args: unknown[]) => void);
   }
 
+  /**
+   * Initialize hardware info and start the connection.
+   */
   async start(): Promise<void> {
+    // Collect hardware info before connecting
+    this.hardwareInfo = await getHardwareInfo();
+
     await this.validateClientKey();
     this.connect();
   }
@@ -60,6 +83,47 @@ export class SogniClient extends EventEmitter {
     }
   }
 
+  /**
+   * Build user-agent string matching Sogni format.
+   * Format: Sogni/{version} ({os info}) | IMG:COMFY | comfy-worker/{version}
+   */
+  private buildUserAgent(): string {
+    const osInfo = this.hardwareInfo?.useragent || process.platform;
+    let userAgent = `Sogni/${SOGNI_PROTOCOL_VERSION} (${osInfo}) | IMG:COMFY | comfy-worker/${WORKER_VERSION}`;
+
+    // Append provider info if running in a cloud container
+    const networkGroup = getNetworkGroup();
+    if (networkGroup?.provider) {
+      const groupShort = networkGroup.group?.split('-')[0] || '';
+      const idShort = networkGroup.id?.split('-')[0] || '';
+      userAgent += ` | ${networkGroup.provider}/${groupShort}/${idShort}`;
+    }
+
+    return userAgent;
+  }
+
+  /**
+   * Build headers for WebSocket connection.
+   */
+  private buildHeaders(): Record<string, string | number> {
+    const networkGroup = getNetworkGroup();
+
+    return {
+      'app-id': this.workerId,
+      'client-type': 'worker',
+      'origin': this.config.sogniHosts.socket,
+      'user-agent': this.buildUserAgent(),
+      'session-timestamp': this.sessionTimestamp,
+      'api-key': this.config.apiKey,
+      'nft-token-id': this.config.nftTokenId,
+      'worker-type': this.config.workerType,
+      'runningindocker': isRunningInDocker() ? 1 : 0,
+      'provider': networkGroup?.provider || '',
+      'providergroup': networkGroup?.group || '',
+      'providerinstanceid': networkGroup?.id || '',
+    };
+  }
+
   send(type: string, payload: Record<string, unknown>) {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       logger.warn(`Cannot send ${type}, socket not open`);
@@ -73,6 +137,7 @@ export class SogniClient extends EventEmitter {
   }
 
   jobStarted(jobId: string, imageId?: string) {
+    this._activeJobId = jobId;
     this.send('jobState', { type: 'jobStarted', jobID: jobId, imgID: imageId });
   }
 
@@ -85,6 +150,7 @@ export class SogniClient extends EventEmitter {
   }
 
   jobCompleted(jobId: string) {
+    this._activeJobId = null;
     this.send('jobState', { type: 'jobCompleted', jobID: jobId });
   }
 
@@ -93,6 +159,7 @@ export class SogniClient extends EventEmitter {
   }
 
   jobError(payload: Record<string, unknown>) {
+    this._activeJobId = null;
     this.send('jobError', payload);
   }
 
@@ -104,6 +171,7 @@ export class SogniClient extends EventEmitter {
     error_message: string;
     isFromWorker: boolean;
   }) {
+    this._activeJobId = null;
     this.send('jobError', {
       jobID: jobId,
       imgID: imageId || null,
@@ -112,16 +180,77 @@ export class SogniClient extends EventEmitter {
   }
 
   /**
-   * Notify Sogni of workflow availability changes.
-   * Similar to workerModelsChange in the Flux worker.
+   * Set available workflows (called before connecting).
+   * These will be sent as part of workerInfo on authentication.
    */
-  sendWorkerWorkflowsChange(payload: { added?: WorkflowId[]; removed?: WorkflowId[] }) {
-    this.send('workerWorkflowsChange', payload);
+  setAvailableWorkflows(workflows: WorkflowId[]) {
+    this.availableWorkflows = [...workflows];
+    logger.info(`Set available workflows: ${workflows.join(', ')}`);
+  }
+
+  /**
+   * Notify Sogni of model/workflow availability changes.
+   * Uses workerModelsChange event (same as Flux worker).
+   * Only use for incremental updates AFTER initial connection.
+   */
+  sendWorkerModelsChange(payload: { added?: WorkflowId[]; removed?: WorkflowId[] }) {
+    if (payload.added) {
+      this.availableWorkflows = [...new Set([...this.availableWorkflows, ...payload.added])];
+    }
+    if (payload.removed) {
+      this.availableWorkflows = this.availableWorkflows.filter(w => !payload.removed?.includes(w));
+    }
+    logger.info('Sending worker models change', { payload });
+    this.send('workerModelsChange', payload);
+  }
+
+  /**
+   * Send full worker info to Sogni (called after authentication).
+   */
+  private sendWorkerInfo() {
+    const payload = {
+      workerModels: this.availableWorkflows,
+      loadedModelID: this.availableWorkflows[0] || null,
+      hardwareRating: 70,
+      hardwareInfo: this.hardwareInfo,
+      image: `comfy/${WORKER_VERSION}`,
+      cooldownEveryXJobsCount: Number(process.env.COOLDOWN_EVERY_X_JOBS_COUNT) || 0,
+      cooldownEveryXJobsSec: Number(process.env.COOLDOWN_EVERY_X_JOBS_SEC) || 0,
+    };
+    logger.info('Sending worker info', { workflows: this.availableWorkflows.length });
+    this.send('workerInfo', payload);
+  }
+
+  /**
+   * Update health status flags.
+   */
+  setDownloadingModel(downloading: boolean) {
+    this._isDownloadingModel = downloading;
+  }
+
+  setComfyConnected(connected: boolean) {
+    this._comfyConnected = connected;
+  }
+
+  /**
+   * Get current health status for monitoring.
+   */
+  getHealthStatus(): HealthStatus {
+    return {
+      sogniSocketConnected: this.ws?.readyState === WebSocket.OPEN,
+      isDownloadingModel: this._isDownloadingModel,
+      comfyConnected: this._comfyConnected,
+      activeJob: this._activeJobId !== null,
+    };
   }
 
   private connect() {
+    const headers = this.buildHeaders();
+
+    logger.info(`Connecting to Sogni with userAgent: "${headers['user-agent']}"`);
+
     this.ws = new WebSocket(this.config.sogniHosts.socket, {
-      headers: this.headers,
+      headers: headers as Record<string, string>,
       rejectUnauthorized: this.config.sogniEnv === 'local' ? false : undefined,
     });
 
@@ -141,21 +270,20 @@ export class SogniClient extends EventEmitter {
     this.ws.on('message', (raw) => {
       try {
         const rawStr = raw.toString();
+
         // Skip empty or very short messages (likely ping/pong frames)
         if (!rawStr || rawStr.length < 10) {
           return;
         }
-        // Outer envelope is base64 encoded
-        const envelope = JSON.parse(Buffer.from(rawStr, 'base64').toString('utf-8'));
-        // Inner data is also base64 encoded
-        const payload = JSON.parse(Buffer.from(envelope.data, 'base64').toString('utf-8'));
-        this.dispatch(envelope.type, payload);
+
+        // Outer envelope is plain JSON (not base64)
+        const data = JSON.parse(rawStr);
+        // Inner data field is base64 encoded
+        data.data = JSON.parse(Buffer.from(data.data, 'base64').toString('utf-8'));
+
+        this.dispatch(data.type, data.data);
       } catch (error) {
-        // Only log if it looks like it should be a valid message (starts with base64 chars)
-        const rawStr = raw.toString();
-        if (rawStr && /^[A-Za-z0-9+/=]/.test(rawStr)) {
-          logger.debug('Failed to parse Sogni message', { error: (error as Error).message });
-        }
+        logger.warn('Failed to parse Sogni message', { error: (error as Error).message });
       }
     });
 
@@ -163,14 +291,33 @@ export class SogniClient extends EventEmitter {
       logger.warn('Sogni socket error', { error: err.message });
     });
 
-    this.ws.on('close', () => {
-      logger.warn('Sogni socket closed');
+    this.ws.on('close', (code, reason) => {
+      const reasonStr = reason ? Buffer.from(reason).toString('utf-8') : '';
+      logger.warn(`Sogni socket closed with code ${code}: "${reasonStr}"`);
       this.emit('close');
+
       if (this.pingTimer) {
         clearInterval(this.pingTimer);
         this.pingTimer = null;
       }
-      this.scheduleReconnect();
+
+      // Handle specific close codes
+      if (code === 4021) {
+        // Authentication error - exit with specific code
+        logger.error('Authentication failed (code 4021), exiting...');
+        process.exit(102);
+      } else if (code >= 4000 && code !== 4019) {
+        // Fatal error codes (except 4019) - don't reconnect
+        logger.error(`Fatal socket close code ${code}, not reconnecting`);
+        setTimeout(() => process.exit(2), 2000);
+      } else {
+        // Normal close or recoverable error - reconnect
+        this.scheduleReconnect();
+      }
+    });
+
+    this.ws.on('pong', () => {
+      // Connection is alive
     });
   }
 
@@ -196,12 +343,49 @@ export class SogniClient extends EventEmitter {
         this.emit('job', jobPayload as SogniJobPayload);
         break;
       }
+
       case 'jobCancel':
+        this._activeJobId = null;
         this.emit('cancel', payload as { jobID: string });
         break;
+
+      case 'jobError': {
+        // Handle job error/cancellation from server
+        const errorPayload = payload as { error?: string; jobID?: string };
+        if (errorPayload.error === 'artistCanceled') {
+          logger.info(`Job ${errorPayload.jobID} cancelled by artist`);
+        }
+        this._activeJobId = null;
+        this.emit('cancel', { jobID: errorPayload.jobID as string });
+        break;
+      }
+
+      case 'authenticated': {
+        logger.info('Authenticated with Sogni socket');
+
+        // Send worker info after authentication
+        this.sendWorkerInfo();
+
+        // Notify about available workflows if this is a reconnection
+        if (this.initialConnectionMade && this.availableWorkflows.length > 0) {
+          logger.info(`Reconnected, re-sending ${this.availableWorkflows.length} available models`);
+          this.send('workerModelsChange', { added: this.availableWorkflows });
+        }
+
+        this.initialConnectionMade = true;
+        this.emit('authenticated');
+        break;
+      }
+
+      case 'modelDownloadSuggest':
+        // Acknowledgement only - download decisions made locally
+        logger.debug('Received modelDownloadSuggest', { payload });
+        break;
+
       case 'config':
         this.emit('config', payload);
         break;
+
       default:
         logger.debug(`Unhandled Sogni event: ${type}`);
     }
@@ -228,4 +412,3 @@ export class SogniClient extends EventEmitter {
     }
   }
 }
-

@@ -29,7 +29,7 @@ export interface DownloadGroup {
 /**
  * Workflow configuration from the Sogni API.
  */
-export interface WanWorkflowConfig {
+export interface WorkflowConfig {
   lastUpdated: string;
   downloads: Record<string, DownloadGroup>;
   workflowDependencies: Record<string, string[]>;
@@ -39,7 +39,7 @@ export interface WanWorkflowConfig {
  * Tracks which workflows are available based on downloaded models.
  */
 export class WorkflowConfigLoader {
-  private config: WanWorkflowConfig | null = null;
+  private config: WorkflowConfig | null = null;
   private availableWorkflows: Set<WorkflowId> = new Set();
   private preferredWorkflows: WorkflowId[] | null = null;
 
@@ -47,38 +47,43 @@ export class WorkflowConfigLoader {
     private readonly workerConfig: WorkerConfig,
   ) {
     // Parse PREFERRED_WORKFLOW_IDS from environment
+    // If not set, all available workflows will be supported
     const preferred = process.env.PREFERRED_WORKFLOW_IDS;
     if (preferred) {
       this.preferredWorkflows = preferred.split(',').map(id => id.trim()) as WorkflowId[];
-      logger.info(`PREFERRED_WORKFLOW_IDS loaded: ${this.preferredWorkflows.join(', ')}`);
+      logger.info(`PREFERRED_WORKFLOW_IDS: ${this.preferredWorkflows.join(', ')}`);
     } else {
-      logger.info('PREFERRED_WORKFLOW_IDS not set, will use all available workflows');
+      logger.info('PREFERRED_WORKFLOW_IDS not set - will support all available workflows');
     }
   }
 
   /**
    * Load workflow configuration from the Sogni API.
    */
-  async loadConfiguration(retryCount = 0): Promise<WanWorkflowConfig> {
+  async loadConfiguration(retryCount = 0): Promise<WorkflowConfig> {
     const configUrl = `${this.workerConfig.sogniHosts.api}/v1/worker/config/wan22`;
 
     try {
-      logger.info(`Loading Wan 2.2 configuration from: ${configUrl}`);
+      logger.info(`Loading workflow configuration from: ${configUrl}`);
       const response = await axios.get(configUrl, { timeout: 30000 });
 
       if (response.data.status !== 'success') {
         throw new Error(`API returned status: ${response.data.status}`);
       }
 
-      this.config = response.data.data as WanWorkflowConfig;
-      logger.info(`Wan 2.2 configuration loaded (lastUpdated: ${this.config.lastUpdated})`);
+      this.config = response.data.data as WorkflowConfig;
+      logger.info(`Workflow configuration loaded (lastUpdated: ${this.config.lastUpdated})`);
+
+      // Log all available workflows in config
+      const allWorkflows = Object.keys(this.config.workflowDependencies);
+      logger.info(`Supported workflows in config: ${allWorkflows.join(', ')}`);
 
       // Validate preferred workflows against available ones
       this.validatePreferredWorkflows();
 
       return this.config;
     } catch (error: any) {
-      logger.error(`Failed to load Wan 2.2 configuration (attempt ${retryCount + 1}): ${error?.message}`);
+      logger.error(`Failed to load workflow configuration (attempt ${retryCount + 1}): ${error?.message}`);
 
       if (retryCount < 2) {
         logger.info('Retrying configuration load in 10 seconds...');
@@ -86,7 +91,7 @@ export class WorkflowConfigLoader {
         return this.loadConfiguration(retryCount + 1);
       }
 
-      throw new Error('Failed to load Wan 2.2 configuration after 3 attempts');
+      throw new Error('Failed to load workflow configuration after 3 attempts');
     }
   }
 
@@ -119,6 +124,16 @@ export class WorkflowConfigLoader {
   }
 
   /**
+   * Get the list of workflows to support (preferred or all).
+   */
+  getTargetWorkflows(): WorkflowId[] {
+    if (!this.config) {
+      return [];
+    }
+    return this.preferredWorkflows || Object.keys(this.config.workflowDependencies) as WorkflowId[];
+  }
+
+  /**
    * Get all model files required for a specific workflow.
    */
   getRequiredFilesForWorkflow(workflowId: WorkflowId): ModelFileDescriptor[] {
@@ -143,6 +158,22 @@ export class WorkflowConfigLoader {
   }
 
   /**
+   * Normalize destination folder by stripping ComfyUI/ prefix if present.
+   * The API returns paths like "ComfyUI/models/vae" but comfyRoot is already the ComfyUI directory.
+   */
+  private normalizeDestinationFolder(destinationFolder: string): string {
+    return destinationFolder.replace(/^ComfyUI[\\/]/, '');
+  }
+
+  /**
+   * Get the local path for a model file.
+   */
+  getLocalPath(comfyRoot: string, file: ModelFileDescriptor): string {
+    const folder = this.normalizeDestinationFolder(file.destinationFolder);
+    return path.join(comfyRoot, folder, file.tensorFile);
+  }
+
+  /**
    * Check which models are already downloaded locally.
    * Does not log warnings - use updateAvailableWorkflows for that.
    */
@@ -155,7 +186,7 @@ export class WorkflowConfigLoader {
 
     for (const [, group] of Object.entries(this.config.downloads)) {
       for (const file of group.files) {
-        const localPath = path.join(comfyRoot, file.destinationFolder, file.tensorFile);
+        const localPath = this.getLocalPath(comfyRoot, file);
         const exists = fs.existsSync(localPath);
         status.set(file.tensorFile, exists);
       }
@@ -165,10 +196,44 @@ export class WorkflowConfigLoader {
   }
 
   /**
-   * Determine which workflows are available based on downloaded models.
-   * Only warns about missing models for workflows we actually want to support.
+   * Silently scan for available workflows without logging warnings.
+   * Useful for secondary workers polling for model availability.
    */
-  updateAvailableWorkflows(comfyRoot: string): WorkflowId[] {
+  scanAvailableWorkflows(comfyRoot: string): WorkflowId[] {
+    if (!this.config) {
+      return [];
+    }
+
+    const downloadedModels = this.checkDownloadedModels(comfyRoot);
+    const available: WorkflowId[] = [];
+    const workflowsToCheck = this.getTargetWorkflows();
+
+    for (const workflowId of workflowsToCheck) {
+      const requiredFiles = this.getRequiredFilesForWorkflow(workflowId);
+      const allRequiredPresent = requiredFiles
+        .filter(f => f.required)
+        .every(f => downloadedModels.get(f.tensorFile));
+
+      if (allRequiredPresent) {
+        available.push(workflowId);
+      }
+    }
+
+    return available;
+  }
+
+  /**
+   * Check if at least one workflow is available.
+   */
+  hasAnyAvailableWorkflow(comfyRoot: string): boolean {
+    return this.scanAvailableWorkflows(comfyRoot).length > 0;
+  }
+
+  /**
+   * Determine which workflows are available based on downloaded models.
+   * Logs warnings about missing models for target workflows.
+   */
+  updateAvailableWorkflows(comfyRoot: string, logMissing = true): WorkflowId[] {
     if (!this.config) {
       throw new Error('Configuration not loaded');
     }
@@ -176,10 +241,7 @@ export class WorkflowConfigLoader {
     const downloadedModels = this.checkDownloadedModels(comfyRoot);
     this.availableWorkflows.clear();
 
-    // Determine which workflows to check - either preferred or all
-    const workflowsToCheck = this.preferredWorkflows
-      ? this.preferredWorkflows
-      : Object.keys(this.config.workflowDependencies) as WorkflowId[];
+    const workflowsToCheck = this.getTargetWorkflows();
 
     for (const workflowId of workflowsToCheck) {
       const requiredFiles = this.getRequiredFilesForWorkflow(workflowId);
@@ -189,7 +251,7 @@ export class WorkflowConfigLoader {
 
       if (missingFiles.length === 0) {
         this.availableWorkflows.add(workflowId);
-      } else {
+      } else if (logMissing) {
         // Only warn about missing models for workflows we care about
         for (const file of missingFiles) {
           logger.warn(`Missing required model for ${workflowId}: ${file.tensorFile}`);
@@ -228,14 +290,14 @@ export class WorkflowConfigLoader {
   }
 
   /**
-   * Get files that need to be downloaded for a set of workflows.
+   * Get files that need to be downloaded for target workflows.
    */
   getMissingFiles(comfyRoot: string, workflowIds?: WorkflowId[]): ModelFileDescriptor[] {
     if (!this.config) {
       throw new Error('Configuration not loaded');
     }
 
-    const targetWorkflows = workflowIds || this.getAllWorkflowIds();
+    const targetWorkflows = workflowIds || this.getTargetWorkflows();
     const downloadedModels = this.checkDownloadedModels(comfyRoot);
     const missingFiles: ModelFileDescriptor[] = [];
     const seen = new Set<string>();
@@ -252,5 +314,28 @@ export class WorkflowConfigLoader {
 
     return missingFiles;
   }
-}
 
+  /**
+   * Get all files that would be needed for all target workflows.
+   */
+  getAllRequiredFiles(): ModelFileDescriptor[] {
+    if (!this.config) {
+      return [];
+    }
+
+    const allFiles: ModelFileDescriptor[] = [];
+    const seen = new Set<string>();
+
+    for (const workflowId of this.getTargetWorkflows()) {
+      const files = this.getRequiredFilesForWorkflow(workflowId);
+      for (const file of files) {
+        if (!seen.has(file.tensorFile)) {
+          seen.add(file.tensorFile);
+          allFiles.push(file);
+        }
+      }
+    }
+
+    return allFiles;
+  }
+}

@@ -33,6 +33,8 @@ export interface WorkerConfig {
   comfyClientIdPrefix: string;
   workerType: string;
   gpuIndex: number;
+  gpuCount: number;
+  isPrimaryWorker: boolean;
   maxConcurrentJobs: number;
   comfyRoot: string;
   workflowRoot: string;
@@ -42,6 +44,7 @@ export interface WorkerConfig {
   artifactUploadTimeoutMs: number;
   downloadTimeoutMs: number;
   enablePreviewStreaming: boolean;
+  disableAutomaticDownloads: boolean;
 }
 
 const numeric = (value: string | undefined, fallback: number) => {
@@ -69,11 +72,14 @@ export function loadConfig(): WorkerConfig {
   const comfyPort = process.env.COMFY_PORT || '8188';
   const comfyUrl = process.env.COMFY_API_URL || `http://${comfyHost}:${comfyPort}`;
   const comfyWsUrl = `${comfyUrl.replace('http', 'ws')}/ws`;
-  const comfyClientIdPrefix = process.env.COMFY_CLIENT_PREFIX || 'wan-worker';
+  const comfyClientIdPrefix = process.env.COMFY_CLIENT_PREFIX || 'comfy-worker';
 
-  const workerType = process.env.SOGNI_WORKER_TYPE || 'Wan2.2.Comfy.Video.FastWorker';
+  const workerType = process.env.SOGNI_WORKER_TYPE || 'Comfy.FastWorker';
   const gpuIndex = numeric(process.env.GPU_INDEX, 0);
-  const maxConcurrentJobs = Math.max(numeric(process.env.WAN_MAX_CONCURRENT, 1), 1);
+  const gpuCount = numeric(process.env.GPU_COUNT, 1);
+  const isPrimaryWorker = gpuIndex === 0;
+  const maxConcurrentJobs = Math.max(numeric(process.env.COMFY_MAX_CONCURRENT || process.env.WAN_MAX_CONCURRENT, 1), 1);
+  const disableAutomaticDownloads = process.env.DISABLE_AUTOMATIC_DOWNLOADS === '1';
 
   // Workflow paths - default to parent directory (ComfyUI root) since worker runs from worker/
   const comfyRoot = process.env.COMFY_ROOT || path.resolve(process.cwd(), '..');
@@ -91,15 +97,18 @@ export function loadConfig(): WorkerConfig {
     comfyClientIdPrefix,
     workerType,
     gpuIndex,
+    gpuCount,
+    isPrimaryWorker,
     maxConcurrentJobs,
     comfyRoot,
     workflowRoot,
     workflowManifest,
-    queuePollIntervalMs: numeric(process.env.WAN_QUEUE_POLL_MS, 1000),
-    historyPollIntervalMs: numeric(process.env.WAN_HISTORY_POLL_MS, 1500),
-    artifactUploadTimeoutMs: numeric(process.env.WAN_UPLOAD_TIMEOUT_MS, 60000),
-    downloadTimeoutMs: numeric(process.env.WAN_DOWNLOAD_TIMEOUT_MS, 20000),
-    enablePreviewStreaming: process.env.WAN_ENABLE_PREVIEWS === '1',
+    queuePollIntervalMs: numeric(process.env.COMFY_QUEUE_POLL_MS || process.env.WAN_QUEUE_POLL_MS, 1000),
+    historyPollIntervalMs: numeric(process.env.COMFY_HISTORY_POLL_MS || process.env.WAN_HISTORY_POLL_MS, 1500),
+    artifactUploadTimeoutMs: numeric(process.env.COMFY_UPLOAD_TIMEOUT_MS || process.env.WAN_UPLOAD_TIMEOUT_MS, 60000),
+    downloadTimeoutMs: numeric(process.env.COMFY_DOWNLOAD_TIMEOUT_MS || process.env.WAN_DOWNLOAD_TIMEOUT_MS, 20000),
+    enablePreviewStreaming: process.env.COMFY_ENABLE_PREVIEWS === '1' || process.env.WAN_ENABLE_PREVIEWS === '1',
+    disableAutomaticDownloads,
   };
 }
 

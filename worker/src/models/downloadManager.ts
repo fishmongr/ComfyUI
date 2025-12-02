@@ -21,6 +21,14 @@ export interface DownloadResult {
 export type ProgressCallback = (downloaded: number, total: number) => void;
 
 /**
+ * Normalize destination folder by stripping ComfyUI/ prefix if present.
+ * The API returns paths like "ComfyUI/models/vae" but comfyRoot is already the ComfyUI directory.
+ */
+function normalizeDestinationFolder(destinationFolder: string): string {
+  return destinationFolder.replace(/^ComfyUI[\\/]/, '');
+}
+
+/**
  * Model Download Manager
  * 
  * Handles real-time model downloads with:
@@ -353,7 +361,7 @@ export class ModelDownloadManager {
       // Find available slot
       const slotIndex = semaphore.findIndex(slot => slot === null);
 
-      const destinationPath = path.join(comfyRoot, file.destinationFolder, file.tensorFile);
+      const destinationPath = path.join(comfyRoot, normalizeDestinationFolder(file.destinationFolder), file.tensorFile);
 
       const downloadTask = (async () => {
         try {
@@ -402,7 +410,7 @@ export class ModelDownloadManager {
     requiredFiles: ModelFileDescriptor[]
   ): Promise<boolean> {
     const missingFiles = requiredFiles.filter(file => {
-      const localPath = path.join(comfyRoot, file.destinationFolder, file.tensorFile);
+      const localPath = path.join(comfyRoot, normalizeDestinationFolder(file.destinationFolder), file.tensorFile);
       return !fs.existsSync(localPath);
     });
 
