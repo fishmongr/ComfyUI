@@ -74,6 +74,8 @@ export function buildWorkflowPrompt(
       .find((entry) => Boolean(entry));
     if (!asset) {
       if (ref.optional) {
+        // Remove optional asset node and any references to it
+        removeNodeAndReferences(graph, ref.node);
         return;
       }
       throw new Error(`Missing required asset '${assetKey}' for workflow ${template.descriptor.id}`);
@@ -89,6 +91,30 @@ function clone<T>(value: T): T {
     return structuredClone(value);
   }
   return JSON.parse(JSON.stringify(value));
+}
+
+/**
+ * Remove a node from the graph and any references to it in other nodes.
+ * This is used for optional assets that aren't provided.
+ */
+function removeNodeAndReferences(graph: Record<string, unknown>, nodeId: string) {
+  // Delete the node itself
+  delete graph[nodeId];
+
+  // Find and remove any references to this node in other nodes
+  for (const [, node] of Object.entries(graph)) {
+    if (!node || typeof node !== 'object') continue;
+    const nodeObj = node as Record<string, unknown>;
+    const inputs = nodeObj.inputs as Record<string, unknown> | undefined;
+    if (!inputs) continue;
+
+    for (const [inputKey, inputValue] of Object.entries(inputs)) {
+      // ComfyUI references are arrays like ["nodeId", slotIndex]
+      if (Array.isArray(inputValue) && inputValue[0] === nodeId) {
+        delete inputs[inputKey];
+      }
+    }
+  }
 }
 
 function pickPrompt(job: SogniJobPayload) {
