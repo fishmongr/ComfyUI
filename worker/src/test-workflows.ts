@@ -180,7 +180,6 @@ async function runWorkflowTest(
 
 async function main() {
   const args = process.argv.slice(2);
-  const targetWorkflow = args[0];
 
   // Minimal config for testing
   const config = {
@@ -203,14 +202,14 @@ async function main() {
   const availableWorkflows = templates.listWorkflowIds();
   console.log(`\nAvailable workflows: ${availableWorkflows.join(', ')}`);
 
-  // Filter tests
+  // Filter tests - support multiple workflow IDs as arguments
   let testsToRun = WORKFLOW_TESTS;
-  if (targetWorkflow) {
-    testsToRun = WORKFLOW_TESTS.filter(t => 
-      t.id === targetWorkflow || t.workflowId === targetWorkflow
+  if (args.length > 0) {
+    testsToRun = WORKFLOW_TESTS.filter(t =>
+      args.includes(t.id) || args.includes(t.workflowId)
     );
     if (testsToRun.length === 0) {
-      console.error(`\nWorkflow not found: ${targetWorkflow}`);
+      console.error(`\nNo matching workflows found for: ${args.join(', ')}`);
       console.log('Available: ' + WORKFLOW_TESTS.map(t => t.id).join(', '));
       process.exit(1);
     }
@@ -251,8 +250,8 @@ async function main() {
   }
 
   console.log(`\nTotal: ${passed} passed, ${failed} failed`);
-  
-  await session.disconnect();
+
+  session.close();
   process.exit(failed > 0 ? 1 : 0);
 }
 

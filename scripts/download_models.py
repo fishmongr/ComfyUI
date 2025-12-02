@@ -71,6 +71,20 @@ MODELS = {
             "local_path": "models/diffusion_models/wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors",
             "size": "13.31 GB"
         },
+        {
+            "name": "T2V 4-Step Speed LoRA High Noise",
+            "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
+            "filename": "split_files/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors",
+            "local_path": "models/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors",
+            "size": "1.42 GB"
+        },
+        {
+            "name": "T2V 4-Step Speed LoRA Low Noise",
+            "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
+            "filename": "split_files/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors",
+            "local_path": "models/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors",
+            "size": "1.42 GB"
+        },
     ],
 
     # I2V models
@@ -96,6 +110,20 @@ MODELS = {
             "local_path": "models/clip_vision/clip_vision_h.safetensors",
             "size": "1.21 GB"
         },
+        {
+            "name": "I2V 4-Step Speed LoRA High Noise",
+            "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
+            "filename": "split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
+            "local_path": "models/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
+            "size": "1.42 GB"
+        },
+        {
+            "name": "I2V 4-Step Speed LoRA Low Noise",
+            "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
+            "filename": "split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+            "local_path": "models/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+            "size": "1.42 GB"
+        },
     ],
 
     # S2V models
@@ -114,6 +142,20 @@ MODELS = {
             "local_path": "models/clip_vision/clip_vision_h.safetensors",
             "size": "1.21 GB"
         },
+        {
+            "name": "S2V 4-Step Speed LoRA",
+            "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
+            "filename": "split_files/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors",
+            "local_path": "models/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors",
+            "size": "1.42 GB"
+        },
+        {
+            "name": "Audio Encoder (Wav2Vec2)",
+            "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
+            "filename": "split_files/audio_encoders/wav2vec2_large_english_fp16.safetensors",
+            "local_path": "models/audio_encoders/wav2vec2_large_english_fp16.safetensors",
+            "size": "630 MB"
+        },
     ],
 
     # Animate models
@@ -124,6 +166,20 @@ MODELS = {
             "filename": "Wan22Animate/Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors",
             "local_path": "models/diffusion_models/Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors",
             "size": "18.4 GB"
+        },
+        {
+            "name": "Animate Lightx2v Speed LoRA",
+            "repo": "Kijai/WanVideo_comfy",
+            "filename": "Lightx2v/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
+            "local_path": "models/loras/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
+            "size": "1.2 GB"
+        },
+        {
+            "name": "Animate Relight LoRA",
+            "repo": "Kijai/WanVideo_comfy",
+            "filename": "LoRAs/Wan22_relight/WanAnimate_relight_lora_fp16.safetensors",
+            "local_path": "models/loras/WanAnimate_relight_lora_fp16.safetensors",
+            "size": "600 MB"
         },
         {
             "name": "CLIP Vision H",

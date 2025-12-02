@@ -10,32 +10,6 @@
       "title": "CLIPLoader"
     }
   },
-  "73": {
-    "inputs": {
-      "shift": 8.000000000000002,
-      "model": [
-        "76",
-        0
-      ]
-    },
-    "class_type": "ModelSamplingSD3",
-    "_meta": {
-      "title": "ModelSamplingSD3"
-    }
-  },
-  "74": {
-    "inputs": {
-      "shift": 8,
-      "model": [
-        "77",
-        0
-      ]
-    },
-    "class_type": "ModelSamplingSD3",
-    "_meta": {
-      "title": "ModelSamplingSD3"
-    }
-  },
   "76": {
     "inputs": {
       "unet_name": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
@@ -43,7 +17,7 @@
     },
     "class_type": "UNETLoader",
     "_meta": {
-      "title": "UNETLoader"
+      "title": "UNETLoader High Noise"
     }
   },
   "77": {
@@ -53,12 +27,66 @@
     },
     "class_type": "UNETLoader",
     "_meta": {
-      "title": "UNETLoader"
+      "title": "UNETLoader Low Noise"
+    }
+  },
+  "91": {
+    "inputs": {
+      "model": [
+        "76",
+        0
+      ],
+      "lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
+      "strength_model": 1.0
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "LoRA High Noise"
+    }
+  },
+  "73": {
+    "inputs": {
+      "shift": 5.0,
+      "model": [
+        "91",
+        0
+      ]
+    },
+    "class_type": "ModelSamplingSD3",
+    "_meta": {
+      "title": "ModelSampling High Noise"
+    }
+  },
+  "92": {
+    "inputs": {
+      "model": [
+        "77",
+        0
+      ],
+      "lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+      "strength_model": 1.0
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "LoRA Low Noise"
+    }
+  },
+  "74": {
+    "inputs": {
+      "shift": 5.0,
+      "model": [
+        "92",
+        0
+      ]
+    },
+    "class_type": "ModelSamplingSD3",
+    "_meta": {
+      "title": "ModelSampling Low Noise"
     }
   },
   "78": {
     "inputs": {
-      "text": "blurry, low quality, distorted, deformed, ugly, bad anatomy, watermark, signature, text, logo, artifacts, noise, compression artifacts, jpeg artifacts, pixelated, grainy, overexposed, underexposed, bad lighting, bad composition, amateur, low resolution",
+      "text": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走",
       "clip": [
         "72",
         0
@@ -66,7 +94,7 @@
     },
     "class_type": "CLIPTextEncode",
     "_meta": {
-      "title": "CLIP Text Encode (Negative Prompt)"
+      "title": "Negative Prompt"
     }
   },
   "79": {
@@ -138,12 +166,12 @@
     "inputs": {
       "add_noise": "enable",
       "noise_seed": 984937593540091,
-      "steps": 20,
-      "cfg": 4,
+      "steps": 4,
+      "cfg": 1.0,
       "sampler_name": "euler",
       "scheduler": "simple",
       "start_at_step": 0,
-      "end_at_step": 10,
+      "end_at_step": 2,
       "return_with_leftover_noise": "enable",
       "model": [
         "73",
@@ -164,7 +192,7 @@
     },
     "class_type": "KSamplerAdvanced",
     "_meta": {
-      "title": "KSamplerAdvanced"
+      "title": "KSampler High Noise"
     }
   },
   "85": {
@@ -180,12 +208,12 @@
     },
     "class_type": "VAEDecode",
     "_meta": {
-      "title": "VAEDecode"
+      "title": "VAE Decode"
     }
   },
   "86": {
     "inputs": {
-      "fps": 16,
+      "fps": 16.0,
       "images": [
         "85",
         0
@@ -193,19 +221,19 @@
     },
     "class_type": "CreateVideo",
     "_meta": {
-      "title": "CreateVideo"
+      "title": "Create Video"
     }
   },
   "87": {
     "inputs": {
       "add_noise": "disable",
       "noise_seed": 0,
-      "steps": 20,
-      "cfg": 4,
+      "steps": 4,
+      "cfg": 1.0,
       "sampler_name": "euler",
       "scheduler": "simple",
-      "start_at_step": 10,
-      "end_at_step": 10000,
+      "start_at_step": 2,
+      "end_at_step": 4,
       "return_with_leftover_noise": "disable",
       "model": [
         "74",
@@ -226,7 +254,7 @@
     },
     "class_type": "KSamplerAdvanced",
     "_meta": {
-      "title": "KSamplerAdvanced"
+      "title": "KSampler Low Noise"
     }
   },
   "89": {
@@ -248,7 +276,7 @@
     },
     "class_type": "CLIPTextEncode",
     "_meta": {
-      "title": "CLIP Text Encode (Positive Prompt)"
+      "title": "Positive Prompt"
     }
   }
 }
