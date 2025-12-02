@@ -13,7 +13,8 @@ import { initializeNSFWModel } from '../services/safety.js';
 
 const VERBOSE_LOGGING = !process.env.DATA_DOG_API_KEY;
 const MODEL_SCAN_INTERVAL_MS = 10000; // How often secondary workers scan for new models
-const ENABLE_WARMUP = process.env.ENABLE_WARMUP === '1'; // Run a test job before connecting to Sogni
+// Run a test job before connecting to Sogni to prime ComfyUI (enabled by default, like automatic-query)
+const ENABLE_WARMUP = process.env.ENABLE_WARMUP !== '0';
 
 async function main() {
   const config = loadConfig();
