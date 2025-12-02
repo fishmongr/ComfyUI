@@ -1,15 +1,16 @@
 /**
- * Test script for all WAN 2.2 workflows
- * 
+ * Test script for all WAN 2.2 workflows with benchmarking
+ *
  * Creates a 5-second (80 frames @ 16fps) test video from each workflow.
- * 
+ *
  * Usage:
- *   npx tsx src/test-workflows.ts [workflow-id]
- * 
- * If workflow-id is provided, only that workflow is tested.
+ *   npx tsx src/test-workflows.ts [workflow-id...]
+ *
+ * If workflow-id is provided, only those workflows are tested.
  * Otherwise, all 5 workflows are tested sequentially.
  */
 
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -28,8 +29,8 @@ const INPUT_DIR = path.join(COMFY_ROOT, 'input');
 const TEST_CONFIG = {
   frames: 80,        // 5 seconds at 16fps
   fps: 16,
-  width: 832,
-  height: 1216,
+  width: 480,
+  height: 480,
   steps: 4,          // Use distilled 4-step model
   shift: 8.0,
 };
@@ -38,7 +39,8 @@ const TEST_CONFIG = {
 const TEST_ASSETS = {
   image: 'sogni-photobooth-my-polar-bear-baby-raw.jpg',
   audio: 'boy-you-should-know.m4a',
-  video: 'lil_yachty.mp4',
+  // Use single-person video for animate workflows (lil_yachty.mp4 has multiple people)
+  video: 'boy-you-should-know_832x1216_160f_10.0s_with_ref_s2v_20251126_112759_00001_.mp4',
 };
 
 // Workflow test configurations
@@ -52,13 +54,13 @@ interface WorkflowTest {
 const WORKFLOW_TESTS: WorkflowTest[] = [
   {
     id: 'wan22-t2v-default',
-    workflowId: 'wan/v2.2-14b/text-to-video',
+    workflowId: 'wan/v2.2-14b-fp8/text-to-video-4step',
     prompt: 'A majestic polar bear walking through a snowy forest, cinematic lighting, 4K quality',
     assets: {},
   },
   {
     id: 'wan22-i2v-default',
-    workflowId: 'wan/v2.2-14b/image-to-video',
+    workflowId: 'wan/v2.2-14b-fp8/image-to-video-4step',
     prompt: 'The subject slowly turns their head and smiles warmly at the camera, gentle movement',
     assets: {
       startImage: { path: path.join(INPUT_DIR, TEST_ASSETS.image) },
@@ -66,7 +68,7 @@ const WORKFLOW_TESTS: WorkflowTest[] = [
   },
   {
     id: 'wan22-s2v-default',
-    workflowId: 'wan/v2.2-14b/sound-to-video',
+    workflowId: 'wan/v2.2-14b-fp8/sound-to-video-4step',
     prompt: 'A person dancing energetically to music, dynamic movement, studio lighting',
     assets: {
       audio: { path: path.join(INPUT_DIR, TEST_ASSETS.audio) },
@@ -75,7 +77,7 @@ const WORKFLOW_TESTS: WorkflowTest[] = [
   },
   {
     id: 'wan22-animate-move',
-    workflowId: 'wan/v2.2-14b/animate/move',
+    workflowId: 'wan/v2.2-14b-fp8/animate-move-4step',
     prompt: 'The subject performs the movements from the reference video with natural motion',
     assets: {
       characterImage: { path: path.join(INPUT_DIR, TEST_ASSETS.image) },
@@ -84,7 +86,7 @@ const WORKFLOW_TESTS: WorkflowTest[] = [
   },
   {
     id: 'wan22-animate-replace',
-    workflowId: 'wan/v2.2-14b/animate/replace',
+    workflowId: 'wan/v2.2-14b-fp8/animate-replace-4step',
     prompt: 'The subject replaces the person in the video while maintaining their movements',
     assets: {
       characterImage: { path: path.join(INPUT_DIR, TEST_ASSETS.image) },
@@ -93,13 +95,27 @@ const WORKFLOW_TESTS: WorkflowTest[] = [
   },
 ];
 
+interface BenchmarkResult {
+  id: string;
+  workflowId: string;
+  success: boolean;
+  duration: number;
+  frames: number;
+  fps: number;
+  resolution: string;
+  framesPerSecond?: number;
+  secondsPerFrame?: number;
+  error?: string;
+  artifactPath?: string;
+}
+
 async function runWorkflowTest(
   session: ComfySession,
   templates: WorkflowTemplateManager,
   test: WorkflowTest,
-): Promise<{ success: boolean; duration: number; error?: string; artifactPath?: string }> {
+): Promise<BenchmarkResult> {
   const startTime = Date.now();
-  
+
   console.log(`\n${'='.repeat(60)}`);
   console.log(`Testing: ${test.id}`);
   console.log(`Workflow: ${test.workflowId}`);
@@ -157,24 +173,51 @@ async function runWorkflowTest(
 
     // Collect artifacts
     const artifacts = await session.collectArtifacts(promptId);
-    const videoArtifact = artifacts.find(a => 
+    const videoArtifact = artifacts.find(a =>
       a.path.endsWith('.mp4') || a.path.endsWith('.webm')
     );
 
     const duration = Date.now() - startTime;
-    
+    const durationSec = duration / 1000;
+    const framesPerSecond = frames / durationSec;
+    const secondsPerFrame = durationSec / frames;
+
+    console.log(`\nBenchmark: ${frames} frames in ${durationSec.toFixed(1)}s`);
+    console.log(`  → ${framesPerSecond.toFixed(2)} frames/sec`);
+    console.log(`  → ${secondsPerFrame.toFixed(2)} sec/frame`);
+
     if (videoArtifact) {
       console.log(`Output: ${videoArtifact.path}`);
-      return { success: true, duration, artifactPath: videoArtifact.path };
     } else {
       console.log(`Artifacts: ${artifacts.map(a => a.path).join(', ') || 'none'}`);
-      return { success: true, duration };
     }
+
+    return {
+      id: test.id,
+      workflowId: test.workflowId,
+      success: true,
+      duration,
+      frames,
+      fps: TEST_CONFIG.fps,
+      resolution: `${TEST_CONFIG.width}x${TEST_CONFIG.height}`,
+      framesPerSecond,
+      secondsPerFrame,
+      artifactPath: videoArtifact?.path,
+    };
   } catch (error) {
     const duration = Date.now() - startTime;
     const errorMessage = error instanceof Error ? error.message : String(error);
     console.error(`Failed: ${errorMessage}`);
-    return { success: false, duration, error: errorMessage };
+    return {
+      id: test.id,
+      workflowId: test.workflowId,
+      success: false,
+      duration,
+      frames: TEST_CONFIG.frames,
+      fps: TEST_CONFIG.fps,
+      resolution: `${TEST_CONFIG.width}x${TEST_CONFIG.height}`,
+      error: errorMessage,
+    };
   }
 }
 
@@ -221,35 +264,94 @@ async function main() {
   console.log('\nConnected to ComfyUI');
 
   // Run tests
-  const results: Array<{ id: string; success: boolean; duration: number; error?: string }> = [];
+  const results: BenchmarkResult[] = [];
 
   for (const test of testsToRun) {
     // Check if workflow is available
     if (!templates.hasWorkflow(test.workflowId)) {
       console.log(`\nSkipping ${test.id} - workflow not available`);
-      results.push({ id: test.id, success: false, duration: 0, error: 'Workflow not available' });
+      results.push({
+        id: test.id,
+        workflowId: test.workflowId,
+        success: false,
+        duration: 0,
+        frames: TEST_CONFIG.frames,
+        fps: TEST_CONFIG.fps,
+        resolution: `${TEST_CONFIG.width}x${TEST_CONFIG.height}`,
+        error: 'Workflow not available',
+      });
       continue;
     }
 
     const result = await runWorkflowTest(session, templates, test);
-    results.push({ id: test.id, ...result });
+    results.push(result);
   }
 
   // Summary
-  console.log('\n' + '='.repeat(60));
-  console.log('TEST SUMMARY');
-  console.log('='.repeat(60));
-  
+  console.log('\n' + '='.repeat(70));
+  console.log('BENCHMARK SUMMARY');
+  console.log('='.repeat(70));
+
   const passed = results.filter(r => r.success).length;
   const failed = results.filter(r => !r.success).length;
-  
+
+  console.log(`\nTest Configuration:`);
+  console.log(`  Resolution: ${TEST_CONFIG.width}x${TEST_CONFIG.height}`);
+  console.log(`  Frames: ${TEST_CONFIG.frames} @ ${TEST_CONFIG.fps}fps = ${TEST_CONFIG.frames / TEST_CONFIG.fps}s video`);
+  console.log(`  Steps: ${TEST_CONFIG.steps}`);
+
+  console.log(`\nResults:`);
+  console.log('-'.repeat(70));
+  console.log(`${'Workflow'.padEnd(25)} ${'Status'.padEnd(8)} ${'Time'.padEnd(10)} ${'FPS'.padEnd(10)} ${'sec/frame'}`);
+  console.log('-'.repeat(70));
+
   for (const result of results) {
     const status = result.success ? '✓ PASS' : '✗ FAIL';
-    const time = (result.duration / 1000).toFixed(1);
-    console.log(`${status} ${result.id} (${time}s)${result.error ? ` - ${result.error}` : ''}`);
+    const time = `${(result.duration / 1000).toFixed(1)}s`;
+    const fps = result.framesPerSecond ? result.framesPerSecond.toFixed(2) : 'N/A';
+    const spf = result.secondsPerFrame ? result.secondsPerFrame.toFixed(2) : 'N/A';
+    console.log(`${result.id.padEnd(25)} ${status.padEnd(8)} ${time.padEnd(10)} ${fps.padEnd(10)} ${spf}`);
+  }
+
+  console.log('-'.repeat(70));
+
+  // Calculate averages for successful runs
+  const successfulResults = results.filter(r => r.success && r.framesPerSecond);
+  if (successfulResults.length > 0) {
+    const avgFps = successfulResults.reduce((sum, r) => sum + (r.framesPerSecond || 0), 0) / successfulResults.length;
+    const avgSpf = successfulResults.reduce((sum, r) => sum + (r.secondsPerFrame || 0), 0) / successfulResults.length;
+    const totalDuration = results.reduce((sum, r) => sum + r.duration, 0);
+
+    console.log(`\nAverages (successful runs):`);
+    console.log(`  Frames/sec: ${avgFps.toFixed(2)}`);
+    console.log(`  Sec/frame: ${avgSpf.toFixed(2)}`);
+    console.log(`  Total time: ${(totalDuration / 1000).toFixed(1)}s`);
   }
 
   console.log(`\nTotal: ${passed} passed, ${failed} failed`);
+
+  // Save benchmark results to file
+  const benchmarkFile = path.join(COMFY_ROOT, 'benchmarks', `wan22_${TEST_CONFIG.width}x${TEST_CONFIG.height}_${Date.now()}.json`);
+  const benchmarkData = {
+    timestamp: new Date().toISOString(),
+    config: TEST_CONFIG,
+    results,
+    summary: {
+      passed,
+      failed,
+      avgFps: successfulResults.length > 0
+        ? successfulResults.reduce((sum, r) => sum + (r.framesPerSecond || 0), 0) / successfulResults.length
+        : null,
+    },
+  };
+
+  try {
+    fs.mkdirSync(path.dirname(benchmarkFile), { recursive: true });
+    fs.writeFileSync(benchmarkFile, JSON.stringify(benchmarkData, null, 2));
+    console.log(`\nBenchmark saved: ${benchmarkFile}`);
+  } catch (err) {
+    console.error(`Failed to save benchmark: ${err}`);
+  }
 
   session.close();
   process.exit(failed > 0 ? 1 : 0);
