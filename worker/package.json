@@ -8,6 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/wan2.2/index.js",
     "dev": "tsx watch src/wan2.2/index.ts",
+    "test:workflows": "tsx src/test-workflows.ts",
     "lint": "eslint . --ext .ts"
   },
   "dependencies": {
