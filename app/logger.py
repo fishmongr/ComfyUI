@@ -29,7 +29,12 @@ class LogInterceptor(io.TextIOWrapper):
             if isinstance(data, str) and data.startswith("\r") and not logs[-1]["m"].endswith("\n"):
                 logs.pop()
             logs.append(entry)
-        super().write(data)
+        try:
+            super().write(data)
+        except UnicodeEncodeError:
+            # Handle encoding errors gracefully (e.g., tqdm progress bars on Windows cp1252)
+            safe_data = data.encode(self.encoding, errors='replace').decode(self.encoding)
+            super().write(safe_data)
 
     def flush(self):
         super().flush()
