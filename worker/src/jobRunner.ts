@@ -64,7 +64,6 @@ export class JobRunner {
       }
 
       // Create a minimal test job - use 1 frame to generate just a single image
-      // Skip limits to bypass manifest min/max constraints
       const testJob: SogniJobPayload = {
         jobID: 'warmup-' + Date.now(),
         workflowId,
@@ -74,7 +73,6 @@ export class JobRunner {
           frames: 1,    // Single frame = single image
           steps: 4,     // Minimum steps
           positivePrompt: 'hello world',
-          seed: 42,
         },
       };
 
