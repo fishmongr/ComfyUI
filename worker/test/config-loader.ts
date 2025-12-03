@@ -30,7 +30,7 @@ async function runTest() {
 
     // Test 2: Get required files for a workflow
     console.log('Test 2: Getting required files for text-to-video...');
-    const t2vFiles = loader.getRequiredFilesForWorkflow('wan/v2.2-14b/text-to-video');
+    const t2vFiles = loader.getRequiredFilesForWorkflow('wan/v2.2-14b-fp8/text-to-video-4step');
     console.log(`  Required files: ${t2vFiles.length}`);
     for (const file of t2vFiles.slice(0, 3)) {
       console.log(`    - ${file.tensorFile} (${(file.bytes / 1e9).toFixed(2)} GB)`);
@@ -65,8 +65,8 @@ async function runTest() {
 
     // Test 6: Check specific workflow availability
     console.log('Test 6: Checking workflow availability...');
-    const t2vAvailable = loader.isWorkflowAvailable('wan/v2.2-14b/text-to-video');
-    console.log(`  wan/v2.2-14b/text-to-video: ${t2vAvailable ? 'available' : 'not available'}`);
+    const t2vAvailable = loader.isWorkflowAvailable('wan/v2.2-14b-fp8/text-to-video-4step');
+    console.log(`  wan/v2.2-14b-fp8/text-to-video-4step: ${t2vAvailable ? 'available' : 'not available'}`);
     console.log('  ✓ Workflow availability checked\n');
 
     console.log('=== All Config Loader Tests Passed ===');

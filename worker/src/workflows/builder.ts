@@ -63,6 +63,19 @@ export function buildWorkflowPrompt(
   setParam(graph, template.descriptor, 'fps', fps);
   setParam(graph, template.descriptor, 'filenamePrefix', buildFilename(job, width, height, frames, fps));
 
+  // Apply any additional parameters from manifest that are in clientParams
+  const handledParams = new Set([
+    'positivePrompt', 'negativePrompt', 'width', 'height', 'frames',
+    'seed', 'shift', 'fps', 'filenamePrefix', 'prompt', 'text',
+  ]);
+  for (const [key, ref] of Object.entries(template.descriptor.parameters ?? {})) {
+    if (handledParams.has(key)) continue;
+    const value = job.clientParams[key as keyof typeof job.clientParams];
+    if (value !== undefined) {
+      setParam(graph, template.descriptor, key, value);
+    }
+  }
+
   Object.entries(template.descriptor.assets ?? {}).forEach(([assetKey, ref]) => {
     const lookupKeys = Array.isArray(ref.jobKey)
       ? ref.jobKey

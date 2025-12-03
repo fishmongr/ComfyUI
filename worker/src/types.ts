@@ -3,11 +3,11 @@
  * These correspond to entries in the worker config endpoint.
  */
 export type WorkflowId =
-  | 'wan/v2.2-14b/text-to-video'
-  | 'wan/v2.2-14b/image-to-video'
-  | 'wan/v2.2-14b/sound-to-video'
-  | 'wan/v2.2-14b/animate/move'
-  | 'wan/v2.2-14b/animate/replace';
+  | 'wan/v2.2-14b-fp8/text-to-video-4step'
+  | 'wan/v2.2-14b-fp8/image-to-video-4step'
+  | 'wan/v2.2-14b-fp8/sound-to-video-4step'
+  | 'wan/v2.2-14b-fp8/animate-move-4step'
+  | 'wan/v2.2-14b-fp8/animate-replace-4step';
 
 export interface AssetReference {
   type: 'image' | 'video' | 'audio' | 'motion' | 'mask' | 'camera';

@@ -59,14 +59,14 @@ async function runLiveTest() {
   // Load templates
   console.log('Step 2: Loading workflow templates...');
   const manager = await WorkflowTemplateManager.create('../workflows/wan2.2/manifest.json');
-  const template = await manager.getTemplate('wan/v2.2-14b/text-to-video');
+  const template = await manager.getTemplate('wan/v2.2-14b-fp8/text-to-video-4step');
   console.log(`  ✓ Loaded template: ${template.descriptor.id}\n`);
 
   // Build a test workflow
   console.log('Step 3: Building T2V workflow...');
   const job: SogniJobPayload = {
     jobID: `live-test-${Date.now()}`,
-    workflowId: 'wan/v2.2-14b/text-to-video',
+    workflowId: 'wan/v2.2-14b-fp8/text-to-video-4step',
     clientParams: {
       positivePrompt: 'A serene mountain lake at sunset, cinematic lighting, 4k quality',
       negativePrompt: 'blurry, low quality, distorted',

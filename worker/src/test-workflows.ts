@@ -49,6 +49,7 @@ interface WorkflowTest {
   workflowId: WorkflowId;
   prompt: string;
   assets: AssetMap;
+  extraParams?: Record<string, unknown>;
 }
 
 const WORKFLOW_TESTS: WorkflowTest[] = [
@@ -63,7 +64,8 @@ const WORKFLOW_TESTS: WorkflowTest[] = [
     workflowId: 'wan/v2.2-14b-fp8/image-to-video-4step',
     prompt: 'The subject slowly turns their head and smiles warmly at the camera, gentle movement',
     assets: {
-      startImage: { path: path.join(INPUT_DIR, TEST_ASSETS.image) },
+      // ComfyUI LoadImage expects just filename relative to input folder
+      startImage: { path: TEST_ASSETS.image },
     },
   },
   {
@@ -71,8 +73,9 @@ const WORKFLOW_TESTS: WorkflowTest[] = [
     workflowId: 'wan/v2.2-14b-fp8/sound-to-video-4step',
     prompt: 'A person dancing energetically to music, dynamic movement, studio lighting',
     assets: {
-      audio: { path: path.join(INPUT_DIR, TEST_ASSETS.audio) },
-      referenceImage: { path: path.join(INPUT_DIR, TEST_ASSETS.image) },
+      // ComfyUI expects just filenames relative to input folder
+      audio: { path: TEST_ASSETS.audio },
+      referenceImage: { path: TEST_ASSETS.image },
     },
   },
   {
@@ -80,8 +83,9 @@ const WORKFLOW_TESTS: WorkflowTest[] = [
     workflowId: 'wan/v2.2-14b-fp8/animate-move-4step',
     prompt: 'The subject performs the movements from the reference video with natural motion',
     assets: {
-      characterImage: { path: path.join(INPUT_DIR, TEST_ASSETS.image) },
-      drivingVideo: { path: path.join(INPUT_DIR, TEST_ASSETS.video) },
+      // ComfyUI expects just filenames relative to input folder
+      characterImage: { path: TEST_ASSETS.image },
+      drivingVideo: { path: TEST_ASSETS.video },
     },
   },
   {
@@ -89,8 +93,13 @@ const WORKFLOW_TESTS: WorkflowTest[] = [
     workflowId: 'wan/v2.2-14b-fp8/animate-replace-4step',
     prompt: 'The subject replaces the person in the video while maintaining their movements',
     assets: {
-      characterImage: { path: path.join(INPUT_DIR, TEST_ASSETS.image) },
-      sourceVideo: { path: path.join(INPUT_DIR, TEST_ASSETS.video) },
+      // ComfyUI expects just filenames relative to input folder
+      characterImage: { path: TEST_ASSETS.image },
+      sourceVideo: { path: TEST_ASSETS.video },
+    },
+    // SAM2 click coordinates - center of frame for character detection
+    extraParams: {
+      sam2Coordinates: `[{"x": ${Math.floor(TEST_CONFIG.width / 2)}, "y": ${Math.floor(TEST_CONFIG.height / 2)}}]`,
     },
   },
 ];
@@ -137,12 +146,21 @@ async function runWorkflowTest(
         frames: TEST_CONFIG.frames,
         fps: TEST_CONFIG.fps,
         shift: TEST_CONFIG.shift,
+        ...test.extraParams,
       },
     };
 
     console.log(`Building prompt for ${TEST_CONFIG.frames} frames (${TEST_CONFIG.frames / TEST_CONFIG.fps}s)...`);
     const { prompt, seed, frames } = buildWorkflowPrompt(job, template, test.assets);
     console.log(`Seed: ${seed}, Frames: ${frames}`);
+    
+    // Debug: show key node values
+    const p = prompt as Record<string, any>;
+    if (p['62']) console.log(`Node 62 (LoadImage): ${JSON.stringify(p['62'].inputs)}`);
+    if (p['90']) console.log(`Node 90 (LoadVideo): ${JSON.stringify(p['90'].inputs)}`);
+    if (p['95']) console.log(`Node 95 (SAM2): ${JSON.stringify(p['95']?.inputs?.coordinates_positive)}`);
+    if (p['98']) console.log(`Node 98 (ImageScale): width=${p['98']?.inputs?.width}, height=${p['98']?.inputs?.height}, crop=${p['98']?.inputs?.crop}`);
+    if (p['100']) console.log(`Node 100 (WanAnimateToVideo): width=${p['100']?.inputs?.width}, height=${p['100']?.inputs?.height}`);
 
     console.log('Queueing prompt to ComfyUI...');
     const promptId = await session.queuePrompt(prompt);

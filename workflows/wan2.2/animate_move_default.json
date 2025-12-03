@@ -48,10 +48,28 @@
     },
     "class_type": "VAELoader"
   },
+  "112": {
+    "inputs": {
+      "model": ["37", 0],
+      "lora_name": "lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
+      "strength_model": 1.0
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": { "title": "Lightx2v Speed LoRA" }
+  },
+  "113": {
+    "inputs": {
+      "model": ["112", 0],
+      "lora_name": "WanAnimate_relight_lora_fp16.safetensors",
+      "strength_model": 1.0
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": { "title": "Relight LoRA" }
+  },
   "54": {
     "inputs": {
       "shift": 8.0,
-      "model": ["37", 0]
+      "model": ["113", 0]
     },
     "class_type": "ModelSamplingSD3"
   },
@@ -59,8 +77,8 @@
     "inputs": {
       "add_noise": "enable",
       "noise_seed": 42,
-      "steps": 20,
-      "cfg": 3.5,
+      "steps": 6,
+      "cfg": 1.0,
       "sampler_name": "euler",
       "scheduler": "simple",
       "start_at_step": 0,
@@ -120,7 +138,7 @@
       "upscale_method": "nearest-exact",
       "width": 832,
       "height": 1216,
-      "crop": "disabled"
+      "crop": "center"
     },
     "class_type": "ImageScale"
   },

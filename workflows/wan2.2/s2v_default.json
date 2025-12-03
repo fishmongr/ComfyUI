@@ -19,7 +19,7 @@
       "scheduler": "simple",
       "denoise": 1.0,
       "model": [
-        "107",
+        "103",
         0
       ],
       "positive": [
