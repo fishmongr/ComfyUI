@@ -61,7 +61,7 @@ export function buildWorkflowPrompt(
   setParam(graph, template.descriptor, 'seed', seed);
   setParam(graph, template.descriptor, 'shift', shift);
   setParam(graph, template.descriptor, 'fps', fps);
-  setParam(graph, template.descriptor, 'filenamePrefix', buildFilename(job, width, height, frames, fps));
+  setParam(graph, template.descriptor, 'filenamePrefix', buildFilename(job, width, height, frames, fps, seed));
 
   // Apply any additional parameters from manifest that are in clientParams
   const handledParams = new Set([
@@ -211,7 +211,8 @@ function buildFilename(
   height: number,
   frames: number,
   fps: number,
+  seed: number,
 ) {
   const timestamp = new Date().toISOString().replace(/[:.]/g, '');
-  return `video/${job.jobID}_${width}x${height}_${frames}f_${fps}fps_${timestamp}_`;
+  return `video/${job.jobID}_seed${seed}_${width}x${height}_${frames}f_${fps}fps_${timestamp}_`;
 }

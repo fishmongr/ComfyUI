@@ -113,7 +113,7 @@
         0
       ],
       "audio": [
-        "119",
+        "121",
         0
       ]
     },
@@ -233,6 +233,17 @@
       "title": "Load Audio Encoder"
     }
   },
+  "121": {
+    "inputs": {
+      "audio": ["119", 0],
+      "start_time": 0.0,
+      "duration": 5.0
+    },
+    "class_type": "TrimAudioDuration",
+    "_meta": {
+      "title": "Trim Audio Duration"
+    }
+  },
   "122": {
     "inputs": {
       "audio_encoder": [
@@ -240,7 +251,7 @@
         0
       ],
       "audio": [
-        "119",
+        "121",
         0
       ]
     },

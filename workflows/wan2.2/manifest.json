@@ -87,7 +87,9 @@
         "seed": { "node": "86", "path": "inputs.seed" },
         "shift": { "node": "103", "path": "inputs.shift" },
         "fps": { "node": "94", "path": "inputs.fps" },
-        "filenamePrefix": { "node": "108", "path": "inputs.filename_prefix" }
+        "filenamePrefix": { "node": "108", "path": "inputs.filename_prefix" },
+        "audioStart": { "node": "121", "path": "inputs.start_time" },
+        "audioDuration": { "node": "121", "path": "inputs.duration" }
       },
       "assets": {
         "audio": { "node": "119", "path": "inputs.audio", "jobKey": "audio" },
