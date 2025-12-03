@@ -5,6 +5,7 @@
       "id": "wan22-i2v-default",
       "workflowId": "wan/v2.2-14b-fp8/image-to-video-4step",
       "path": "i2v_default.json",
+      "pathFull": "i2v_full.json",
       "version": "2.2.0",
       "parameters": {
         "positivePrompt": { "node": "90", "path": "inputs.text" },
@@ -18,11 +19,7 @@
           { "node": "74", "path": "inputs.shift" }
         ],
         "fps": { "node": "86", "path": "inputs.fps" },
-        "filenamePrefix": { "node": "83", "path": "inputs.filename_prefix" },
-        "loraStrength": [
-          { "node": "91", "path": "inputs.strength_model" },
-          { "node": "92", "path": "inputs.strength_model" }
-        ]
+        "filenamePrefix": { "node": "83", "path": "inputs.filename_prefix" }
       },
       "assets": {
         "start_image": { "node": "80", "path": "inputs.image", "jobKey": "startImage" },
@@ -39,7 +36,18 @@
           "height": 640,
           "frames": 81,
           "fps": 16,
-          "shift": 5.0
+          "shift": 5.0,
+          "steps": 4,
+          "cfg": 1.0
+        },
+        "defaultsFull": {
+          "width": 640,
+          "height": 640,
+          "frames": 81,
+          "fps": 16,
+          "shift": 8.0,
+          "steps": 20,
+          "cfg": 3.5
         }
       }
     },
@@ -47,6 +55,7 @@
       "id": "wan22-t2v-default",
       "workflowId": "wan/v2.2-14b-fp8/text-to-video-4step",
       "path": "t2v_default.json",
+      "pathFull": "t2v_full.json",
       "version": "2.2.0",
       "parameters": {
         "positivePrompt": { "node": "89", "path": "inputs.text" },
@@ -60,11 +69,7 @@
           { "node": "86", "path": "inputs.shift" }
         ],
         "fps": { "node": "88", "path": "inputs.fps" },
-        "filenamePrefix": { "node": "80", "path": "inputs.filename_prefix" },
-        "loraStrength": [
-          { "node": "83", "path": "inputs.strength_model" },
-          { "node": "85", "path": "inputs.strength_model" }
-        ]
+        "filenamePrefix": { "node": "80", "path": "inputs.filename_prefix" }
       },
       "limits": {
         "width": { "min": 512, "max": 1536, "step": 64 },
@@ -77,7 +82,18 @@
           "height": 1216,
           "frames": 81,
           "fps": 16,
-          "shift": 5.0
+          "shift": 5.0,
+          "steps": 4,
+          "cfg": 1.0
+        },
+        "defaultsFull": {
+          "width": 832,
+          "height": 1216,
+          "frames": 81,
+          "fps": 16,
+          "shift": 8.0,
+          "steps": 20,
+          "cfg": 3.5
         }
       }
     },
@@ -85,6 +101,7 @@
       "id": "wan22-s2v-default",
       "workflowId": "wan/v2.2-14b-fp8/sound-to-video-4step",
       "path": "s2v_default.json",
+      "pathFull": "s2v_full.json",
       "version": "2.2.0",
       "parameters": {
         "positivePrompt": { "node": "93", "path": "inputs.text" },
@@ -97,8 +114,7 @@
         "fps": { "node": "94", "path": "inputs.fps" },
         "filenamePrefix": { "node": "108", "path": "inputs.filename_prefix" },
         "audioStart": { "node": "121", "path": "inputs.start_time" },
-        "audioDuration": { "node": "121", "path": "inputs.duration" },
-        "loraStrength": { "node": "107", "path": "inputs.strength_model" }
+        "audioDuration": { "node": "121", "path": "inputs.duration" }
       },
       "assets": {
         "audio": { "node": "119", "path": "inputs.audio", "jobKey": "audio" },
@@ -115,7 +131,18 @@
           "height": 1216,
           "frames": 77,
           "fps": 16,
-          "shift": 8.0
+          "shift": 8.0,
+          "steps": 4,
+          "cfg": 1.0
+        },
+        "defaultsFull": {
+          "width": 832,
+          "height": 1216,
+          "frames": 77,
+          "fps": 16,
+          "shift": 8.0,
+          "steps": 20,
+          "cfg": 3.5
         }
       }
     },
@@ -123,6 +150,7 @@
       "id": "wan22-animate-move",
       "workflowId": "wan/v2.2-14b-fp8/animate-move-4step",
       "path": "animate_move_default.json",
+      "pathFull": "animate_move_full.json",
       "version": "2.2.0",
       "parameters": {
         "positivePrompt": { "node": "6", "path": "inputs.text" },
@@ -139,11 +167,7 @@
         "fps": { "node": "109", "path": "inputs.fps" },
         "seed": { "node": "57", "path": "inputs.noise_seed" },
         "shift": { "node": "54", "path": "inputs.shift" },
-        "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" },
-        "loraStrength": [
-          { "node": "112", "path": "inputs.strength_model" },
-          { "node": "113", "path": "inputs.strength_model" }
-        ]
+        "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" }
       },
       "assets": {
         "character_image": { "node": "62", "path": "inputs.image", "jobKey": "characterImage" },
@@ -155,7 +179,18 @@
           "height": 1216,
           "frames": 49,
           "fps": 16,
-          "shift": 8.0
+          "shift": 8.0,
+          "steps": 6,
+          "cfg": 1.0
+        },
+        "defaultsFull": {
+          "width": 832,
+          "height": 1216,
+          "frames": 49,
+          "fps": 16,
+          "shift": 8.0,
+          "steps": 20,
+          "cfg": 3.5
         }
       }
     },
@@ -163,6 +198,7 @@
       "id": "wan22-animate-replace",
       "workflowId": "wan/v2.2-14b-fp8/animate-replace-4step",
       "path": "animate_mix_default.json",
+      "pathFull": "animate_mix_full.json",
       "version": "2.2.0",
       "parameters": {
         "positivePrompt": { "node": "6", "path": "inputs.text" },
@@ -180,11 +216,7 @@
         "seed": { "node": "57", "path": "inputs.noise_seed" },
         "shift": { "node": "54", "path": "inputs.shift" },
         "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" },
-        "sam2Coordinates": { "node": "95", "path": "inputs.coordinates_positive" },
-        "loraStrength": [
-          { "node": "112", "path": "inputs.strength_model" },
-          { "node": "113", "path": "inputs.strength_model" }
-        ]
+        "sam2Coordinates": { "node": "95", "path": "inputs.coordinates_positive" }
       },
       "assets": {
         "character_image": { "node": "62", "path": "inputs.image", "jobKey": "characterImage" },
@@ -196,7 +228,18 @@
           "height": 1216,
           "frames": 49,
           "fps": 16,
-          "shift": 8.0
+          "shift": 8.0,
+          "steps": 6,
+          "cfg": 1.0
+        },
+        "defaultsFull": {
+          "width": 832,
+          "height": 1216,
+          "frames": 49,
+          "fps": 16,
+          "shift": 8.0,
+          "steps": 20,
+          "cfg": 3.5
         }
       }
     }

@@ -1,0 +1,177 @@
+{
+  "6": {
+    "inputs": {
+      "text": "Character performing the movements from the reference video with precise motion replication",
+      "clip": ["38", 0]
+    },
+    "class_type": "CLIPTextEncode"
+  },
+  "7": {
+    "inputs": {
+      "text": "static, frozen, distorted motion, unnatural movement, blurred, low quality, artifacts",
+      "clip": ["38", 0]
+    },
+    "class_type": "CLIPTextEncode"
+  },
+  "8": {
+    "inputs": {
+      "samples": ["107", 0],
+      "vae": ["39", 0]
+    },
+    "class_type": "VAEDecode"
+  },
+  "107": {
+    "inputs": {
+      "samples": ["57", 0],
+      "trim_amount": ["100", 3]
+    },
+    "class_type": "TrimVideoLatent"
+  },
+  "37": {
+    "inputs": {
+      "unet_name": "Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader"
+  },
+  "38": {
+    "inputs": {
+      "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "type": "wan",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader"
+  },
+  "39": {
+    "inputs": {
+      "vae_name": "wan_2.1_vae.safetensors"
+    },
+    "class_type": "VAELoader"
+  },
+  "54": {
+    "inputs": {
+      "shift": 8.0,
+      "model": ["37", 0]
+    },
+    "class_type": "ModelSamplingSD3"
+  },
+  "57": {
+    "inputs": {
+      "add_noise": "enable",
+      "noise_seed": 42,
+      "steps": 20,
+      "cfg": 3.5,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "start_at_step": 0,
+      "end_at_step": 10000,
+      "return_with_leftover_noise": "disable",
+      "model": ["54", 0],
+      "positive": ["100", 0],
+      "negative": ["100", 1],
+      "latent_image": ["100", 2]
+    },
+    "class_type": "KSamplerAdvanced"
+  },
+  "61": {
+    "inputs": {
+      "filename_prefix": "video/MOVE_OUTPUT",
+      "format": "auto",
+      "codec": "auto",
+      "video": ["109", 0]
+    },
+    "class_type": "SaveVideo"
+  },
+  "62": {
+    "inputs": {
+      "image": "reference_character.jpg"
+    },
+    "class_type": "LoadImage"
+  },
+  "110": {
+    "inputs": {
+      "clip_name": "clip_vision_h.safetensors"
+    },
+    "class_type": "CLIPVisionLoader"
+  },
+  "111": {
+    "inputs": {
+      "image": ["62", 0],
+      "clip_vision": ["110", 0],
+      "crop": "center"
+    },
+    "class_type": "CLIPVisionEncode"
+  },
+  "90": {
+    "inputs": {
+      "file": "driving_video.mp4"
+    },
+    "class_type": "LoadVideo"
+  },
+  "91": {
+    "inputs": {
+      "video": ["90", 0]
+    },
+    "class_type": "GetVideoComponents"
+  },
+  "98": {
+    "inputs": {
+      "image": ["91", 0],
+      "upscale_method": "nearest-exact",
+      "width": 832,
+      "height": 1216,
+      "crop": "center"
+    },
+    "class_type": "ImageScale"
+  },
+  "92": {
+    "inputs": {
+      "image": ["98", 0],
+      "detect_hand": "disable",
+      "detect_body": "disable",
+      "detect_face": "enable",
+      "resolution": 512,
+      "bbox_detector": "yolox_l.onnx",
+      "pose_estimator": "dw-ll_ucoco_384_bs5.torchscript.pt"
+    },
+    "class_type": "DWPreprocessor"
+  },
+  "93": {
+    "inputs": {
+      "image": ["98", 0],
+      "detect_hand": "enable",
+      "detect_body": "enable",
+      "detect_face": "disable",
+      "resolution": 512,
+      "bbox_detector": "yolox_l.onnx",
+      "pose_estimator": "dw-ll_ucoco_384_bs5.torchscript.pt"
+    },
+    "class_type": "DWPreprocessor"
+  },
+  "100": {
+    "inputs": {
+      "positive": ["6", 0],
+      "negative": ["7", 0],
+      "vae": ["39", 0],
+      "width": 832,
+      "height": 1216,
+      "length": 49,
+      "batch_size": 1,
+      "continue_motion_max_frames": 5,
+      "video_frame_offset": 0,
+      "clip_vision_output": ["111", 0],
+      "reference_image": ["62", 0],
+      "face_video": ["92", 0],
+      "pose_video": ["93", 0]
+    },
+    "class_type": "WanAnimateToVideo"
+  },
+  "109": {
+    "inputs": {
+      "fps": 16,
+      "images": ["8", 0]
+    },
+    "class_type": "CreateVideo"
+  }
+}
+

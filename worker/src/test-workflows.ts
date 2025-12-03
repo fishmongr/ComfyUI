@@ -313,7 +313,11 @@ async function runWorkflowTest(
   try {
     // Load template
     const templateStartTime = Date.now();
-    const template = await templates.getTemplate(test.workflowId);
+    const template = await templates.getTemplate(
+      test.workflowId,
+      undefined,
+      { lightning: config.lightning },
+    );
     if (!template) {
       throw new Error(`Template not found: ${test.workflowId}`);
     }
