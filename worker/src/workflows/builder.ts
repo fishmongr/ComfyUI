@@ -66,7 +66,7 @@ export function buildWorkflowPrompt(
   // Apply any additional parameters from manifest that are in clientParams
   const handledParams = new Set([
     'positivePrompt', 'negativePrompt', 'width', 'height', 'frames',
-    'seed', 'shift', 'fps', 'filenamePrefix', 'prompt', 'text',
+    'seed', 'shift', 'fps', 'filenamePrefix', 'prompt', 'text', 'lightning',
   ]);
   for (const [key, ref] of Object.entries(template.descriptor.parameters ?? {})) {
     if (handledParams.has(key)) continue;
@@ -74,6 +74,12 @@ export function buildWorkflowPrompt(
     if (value !== undefined) {
       setParam(graph, template.descriptor, key, value);
     }
+  }
+
+  // Handle lightning toggle: if explicitly false, disable LoRA by setting strength to 0
+  const lightning = job.clientParams.lightning;
+  if (lightning === false) {
+    setParam(graph, template.descriptor, 'loraStrength', 0);
   }
 
   Object.entries(template.descriptor.assets ?? {}).forEach(([assetKey, ref]) => {

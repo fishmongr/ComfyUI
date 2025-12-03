@@ -26,6 +26,8 @@
  *   --height 480          Video height
  *   --audio-start 0       Audio start time in seconds (s2v only)
  *   --audio-duration 5    Audio duration in seconds (s2v only)
+ *   --lightning true/false  Use 4-step LoRA for faster generation (default: true)
+ *   --no-lightning        Disable 4-step LoRA (slower but potentially higher quality)
  */
 
 import fs from 'node:fs';
@@ -65,6 +67,7 @@ interface TestConfig {
   audioStart: number;
   audioDuration: number | null;
   timeout: number | null; // null = auto
+  lightning: boolean; // Use 4-step LoRA (default: true)
 }
 
 const DEFAULT_CONFIG: TestConfig = {
@@ -79,6 +82,7 @@ const DEFAULT_CONFIG: TestConfig = {
   audioStart: 0,
   audioDuration: null, // Auto-calculate from frames
   timeout: null,     // Auto based on frame count
+  lightning: true,   // Use 4-step LoRA by default
 };
 
 // Test assets from /input folder
@@ -328,6 +332,7 @@ async function runWorkflowTest(
         frames: config.frames,
         fps: config.fps,
         shift: config.shift,
+        lightning: config.lightning,
         ...test.extraParams,
       },
     };
@@ -547,6 +552,13 @@ function parseArgs(): { config: TestConfig; workflowIds: string[] } {
       case '--timeout':
         config.timeout = parseInt(nextArg, 10) * 1000;
         i++;
+        break;
+      case '--lightning':
+        config.lightning = nextArg !== 'false' && nextArg !== '0';
+        i++;
+        break;
+      case '--no-lightning':
+        config.lightning = false;
         break;
       default:
         if (!arg.startsWith('--')) {

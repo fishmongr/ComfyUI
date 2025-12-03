@@ -35,6 +35,7 @@ export interface WorkflowParameters {
   crf?: number;
   templateVariant?: string;
   motionPreset?: string;
+  lightning?: boolean; // Use 4-step LoRA for faster generation (default: true)
   [key: string]: unknown;
 }
 

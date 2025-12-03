@@ -18,7 +18,11 @@
           { "node": "74", "path": "inputs.shift" }
         ],
         "fps": { "node": "86", "path": "inputs.fps" },
-        "filenamePrefix": { "node": "83", "path": "inputs.filename_prefix" }
+        "filenamePrefix": { "node": "83", "path": "inputs.filename_prefix" },
+        "loraStrength": [
+          { "node": "91", "path": "inputs.strength_model" },
+          { "node": "92", "path": "inputs.strength_model" }
+        ]
       },
       "assets": {
         "start_image": { "node": "80", "path": "inputs.image", "jobKey": "startImage" },
@@ -56,7 +60,11 @@
           { "node": "86", "path": "inputs.shift" }
         ],
         "fps": { "node": "88", "path": "inputs.fps" },
-        "filenamePrefix": { "node": "80", "path": "inputs.filename_prefix" }
+        "filenamePrefix": { "node": "80", "path": "inputs.filename_prefix" },
+        "loraStrength": [
+          { "node": "83", "path": "inputs.strength_model" },
+          { "node": "85", "path": "inputs.strength_model" }
+        ]
       },
       "limits": {
         "width": { "min": 512, "max": 1536, "step": 64 },
@@ -89,7 +97,8 @@
         "fps": { "node": "94", "path": "inputs.fps" },
         "filenamePrefix": { "node": "108", "path": "inputs.filename_prefix" },
         "audioStart": { "node": "121", "path": "inputs.start_time" },
-        "audioDuration": { "node": "121", "path": "inputs.duration" }
+        "audioDuration": { "node": "121", "path": "inputs.duration" },
+        "loraStrength": { "node": "107", "path": "inputs.strength_model" }
       },
       "assets": {
         "audio": { "node": "119", "path": "inputs.audio", "jobKey": "audio" },
@@ -130,7 +139,11 @@
         "fps": { "node": "109", "path": "inputs.fps" },
         "seed": { "node": "57", "path": "inputs.noise_seed" },
         "shift": { "node": "54", "path": "inputs.shift" },
-        "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" }
+        "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" },
+        "loraStrength": [
+          { "node": "112", "path": "inputs.strength_model" },
+          { "node": "113", "path": "inputs.strength_model" }
+        ]
       },
       "assets": {
         "character_image": { "node": "62", "path": "inputs.image", "jobKey": "characterImage" },
@@ -167,7 +180,11 @@
         "seed": { "node": "57", "path": "inputs.noise_seed" },
         "shift": { "node": "54", "path": "inputs.shift" },
         "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" },
-        "sam2Coordinates": { "node": "95", "path": "inputs.coordinates_positive" }
+        "sam2Coordinates": { "node": "95", "path": "inputs.coordinates_positive" },
+        "loraStrength": [
+          { "node": "112", "path": "inputs.strength_model" },
+          { "node": "113", "path": "inputs.strength_model" }
+        ]
       },
       "assets": {
         "character_image": { "node": "62", "path": "inputs.image", "jobKey": "characterImage" },
