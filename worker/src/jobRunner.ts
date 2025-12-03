@@ -153,12 +153,9 @@ export class JobRunner {
       activeJob.timings.assetDownload = (Date.now() - assetDownloadStart) / 1000;
 
       // Build workflow
-      // Lightning defaults to true if not specified
-      const useLightning = job.clientParams.lightning !== false;
       const template = await this.templates.getTemplate(
         job.workflowId,
         job.clientParams.templateVariant as string | undefined,
-        { lightning: useLightning },
       );
       const { prompt } = buildWorkflowPrompt(job, template, assets);
 

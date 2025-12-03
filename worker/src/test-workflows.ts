@@ -104,17 +104,23 @@ interface WorkflowTest {
 }
 
 function getWorkflowTests(config: TestConfig): WorkflowTest[] {
+  // Use lightning or full workflow IDs based on config
+  const suffix = config.lightning ? '-lightning' : '-full';
+  const modelPrefix = config.lightning
+    ? 'wan_v2.2-14b-fp8-lightning_'
+    : 'wan_v2.2-14b-fp8_';
+
   return [
     {
-      id: 'wan22-t2v-default',
-      workflowId: 'wan/v2.2-14b-fp8/text-to-video-4step',
+      id: `wan22-t2v${suffix}`,
+      workflowId: `${modelPrefix}text-to-video` as WorkflowId,
       prompt: 'A majestic polar bear walking through a snowy forest, cinematic lighting, 4K quality',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {},
     },
     {
-      id: 'wan22-i2v-default',
-      workflowId: 'wan/v2.2-14b-fp8/image-to-video-4step',
+      id: `wan22-i2v${suffix}`,
+      workflowId: `${modelPrefix}image-to-video` as WorkflowId,
       prompt: 'The subject slowly turns their head and smiles warmly at the camera, gentle movement',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
@@ -122,8 +128,8 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
       },
     },
     {
-      id: 'wan22-s2v-default',
-      workflowId: 'wan/v2.2-14b-fp8/sound-to-video-4step',
+      id: `wan22-s2v${suffix}`,
+      workflowId: `${modelPrefix}sound-to-video` as WorkflowId,
       prompt: 'A person dancing energetically to music, dynamic movement, studio lighting',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
@@ -136,8 +142,8 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
       },
     },
     {
-      id: 'wan22-animate-move',
-      workflowId: 'wan/v2.2-14b-fp8/animate-move-4step',
+      id: `wan22-animate-move${suffix}`,
+      workflowId: `${modelPrefix}animate-move` as WorkflowId,
       prompt: 'The subject performs the movements from the reference video with natural motion',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
@@ -146,8 +152,8 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
       },
     },
     {
-      id: 'wan22-animate-replace',
-      workflowId: 'wan/v2.2-14b-fp8/animate-replace-4step',
+      id: `wan22-animate-replace${suffix}`,
+      workflowId: `${modelPrefix}animate-replace` as WorkflowId,
       prompt: 'The subject replaces the person in the video while maintaining their movements',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
@@ -313,11 +319,7 @@ async function runWorkflowTest(
   try {
     // Load template
     const templateStartTime = Date.now();
-    const template = await templates.getTemplate(
-      test.workflowId,
-      undefined,
-      { lightning: config.lightning },
-    );
+    const template = await templates.getTemplate(test.workflowId);
     if (!template) {
       throw new Error(`Template not found: ${test.workflowId}`);
     }

@@ -2,10 +2,9 @@
   "version": "2025-12-01",
   "templates": [
     {
-      "id": "wan22-i2v-default",
-      "workflowId": "wan/v2.2-14b-fp8/image-to-video-4step",
+      "id": "wan22-i2v-lightning",
+      "workflowId": "wan_v2.2-14b-fp8-lightning_image-to-video",
       "path": "i2v_default.json",
-      "pathFull": "i2v_full.json",
       "version": "2.2.0",
       "parameters": {
         "positivePrompt": { "node": "90", "path": "inputs.text" },
@@ -39,8 +38,39 @@
           "shift": 5.0,
           "steps": 4,
           "cfg": 1.0
-        },
-        "defaultsFull": {
+        }
+      }
+    },
+    {
+      "id": "wan22-i2v-full",
+      "workflowId": "wan_v2.2-14b-fp8_image-to-video",
+      "path": "i2v_full.json",
+      "version": "2.2.0",
+      "parameters": {
+        "positivePrompt": { "node": "90", "path": "inputs.text" },
+        "negativePrompt": { "node": "78", "path": "inputs.text" },
+        "width": { "node": "81", "path": "inputs.width" },
+        "height": { "node": "81", "path": "inputs.height" },
+        "frames": { "node": "81", "path": "inputs.length" },
+        "seed": { "node": "84", "path": "inputs.noise_seed" },
+        "shift": [
+          { "node": "73", "path": "inputs.shift" },
+          { "node": "74", "path": "inputs.shift" }
+        ],
+        "fps": { "node": "86", "path": "inputs.fps" },
+        "filenamePrefix": { "node": "83", "path": "inputs.filename_prefix" }
+      },
+      "assets": {
+        "start_image": { "node": "80", "path": "inputs.image", "jobKey": "startImage" },
+        "end_image": { "node": "89", "path": "inputs.image", "jobKey": "endImage", "optional": true }
+      },
+      "limits": {
+        "width": { "min": 512, "max": 1536, "step": 64 },
+        "height": { "min": 512, "max": 1536, "step": 64 },
+        "frames": { "min": 1, "max": 161, "step": 8 }
+      },
+      "metadata": {
+        "defaults": {
           "width": 640,
           "height": 640,
           "frames": 81,
@@ -52,10 +82,9 @@
       }
     },
     {
-      "id": "wan22-t2v-default",
-      "workflowId": "wan/v2.2-14b-fp8/text-to-video-4step",
+      "id": "wan22-t2v-lightning",
+      "workflowId": "wan_v2.2-14b-fp8-lightning_text-to-video",
       "path": "t2v_default.json",
-      "pathFull": "t2v_full.json",
       "version": "2.2.0",
       "parameters": {
         "positivePrompt": { "node": "89", "path": "inputs.text" },
@@ -85,8 +114,35 @@
           "shift": 5.0,
           "steps": 4,
           "cfg": 1.0
-        },
-        "defaultsFull": {
+        }
+      }
+    },
+    {
+      "id": "wan22-t2v-full",
+      "workflowId": "wan_v2.2-14b-fp8_text-to-video",
+      "path": "t2v_full.json",
+      "version": "2.2.0",
+      "parameters": {
+        "positivePrompt": { "node": "89", "path": "inputs.text" },
+        "negativePrompt": { "node": "72", "path": "inputs.text" },
+        "width": { "node": "74", "path": "inputs.width" },
+        "height": { "node": "74", "path": "inputs.height" },
+        "frames": { "node": "74", "path": "inputs.length" },
+        "seed": { "node": "81", "path": "inputs.noise_seed" },
+        "shift": [
+          { "node": "82", "path": "inputs.shift" },
+          { "node": "86", "path": "inputs.shift" }
+        ],
+        "fps": { "node": "88", "path": "inputs.fps" },
+        "filenamePrefix": { "node": "80", "path": "inputs.filename_prefix" }
+      },
+      "limits": {
+        "width": { "min": 512, "max": 1536, "step": 64 },
+        "height": { "min": 512, "max": 1536, "step": 64 },
+        "frames": { "min": 1, "max": 161, "step": 8 }
+      },
+      "metadata": {
+        "defaults": {
           "width": 832,
           "height": 1216,
           "frames": 81,
@@ -98,10 +154,9 @@
       }
     },
     {
-      "id": "wan22-s2v-default",
-      "workflowId": "wan/v2.2-14b-fp8/sound-to-video-4step",
+      "id": "wan22-s2v-lightning",
+      "workflowId": "wan_v2.2-14b-fp8-lightning_sound-to-video",
       "path": "s2v_default.json",
-      "pathFull": "s2v_full.json",
       "version": "2.2.0",
       "parameters": {
         "positivePrompt": { "node": "93", "path": "inputs.text" },
@@ -134,8 +189,38 @@
           "shift": 8.0,
           "steps": 4,
           "cfg": 1.0
-        },
-        "defaultsFull": {
+        }
+      }
+    },
+    {
+      "id": "wan22-s2v-full",
+      "workflowId": "wan_v2.2-14b-fp8_sound-to-video",
+      "path": "s2v_full.json",
+      "version": "2.2.0",
+      "parameters": {
+        "positivePrompt": { "node": "93", "path": "inputs.text" },
+        "negativePrompt": { "node": "89", "path": "inputs.text" },
+        "width": { "node": "98", "path": "inputs.width" },
+        "height": { "node": "98", "path": "inputs.height" },
+        "frames": { "node": "98", "path": "inputs.length" },
+        "seed": { "node": "86", "path": "inputs.seed" },
+        "shift": { "node": "103", "path": "inputs.shift" },
+        "fps": { "node": "94", "path": "inputs.fps" },
+        "filenamePrefix": { "node": "108", "path": "inputs.filename_prefix" },
+        "audioStart": { "node": "121", "path": "inputs.start_time" },
+        "audioDuration": { "node": "121", "path": "inputs.duration" }
+      },
+      "assets": {
+        "audio": { "node": "119", "path": "inputs.audio", "jobKey": "audio" },
+        "reference_image": { "node": "97", "path": "inputs.image", "optional": true, "jobKey": "referenceImage" }
+      },
+      "limits": {
+        "width": { "min": 640, "max": 1280, "step": 32 },
+        "height": { "min": 832, "max": 1536, "step": 32 },
+        "frames": { "min": 1, "max": 161, "step": 8 }
+      },
+      "metadata": {
+        "defaults": {
           "width": 832,
           "height": 1216,
           "frames": 77,
@@ -147,10 +232,9 @@
       }
     },
     {
-      "id": "wan22-animate-move",
-      "workflowId": "wan/v2.2-14b-fp8/animate-move-4step",
+      "id": "wan22-animate-move-lightning",
+      "workflowId": "wan_v2.2-14b-fp8-lightning_animate-move",
       "path": "animate_move_default.json",
-      "pathFull": "animate_move_full.json",
       "version": "2.2.0",
       "parameters": {
         "positivePrompt": { "node": "6", "path": "inputs.text" },
@@ -182,8 +266,37 @@
           "shift": 8.0,
           "steps": 6,
           "cfg": 1.0
-        },
-        "defaultsFull": {
+        }
+      }
+    },
+    {
+      "id": "wan22-animate-move-full",
+      "workflowId": "wan_v2.2-14b-fp8_animate-move",
+      "path": "animate_move_full.json",
+      "version": "2.2.0",
+      "parameters": {
+        "positivePrompt": { "node": "6", "path": "inputs.text" },
+        "negativePrompt": { "node": "7", "path": "inputs.text" },
+        "width": [
+          { "node": "100", "path": "inputs.width" },
+          { "node": "98", "path": "inputs.width" }
+        ],
+        "height": [
+          { "node": "100", "path": "inputs.height" },
+          { "node": "98", "path": "inputs.height" }
+        ],
+        "frames": { "node": "100", "path": "inputs.length" },
+        "fps": { "node": "109", "path": "inputs.fps" },
+        "seed": { "node": "57", "path": "inputs.noise_seed" },
+        "shift": { "node": "54", "path": "inputs.shift" },
+        "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" }
+      },
+      "assets": {
+        "character_image": { "node": "62", "path": "inputs.image", "jobKey": "characterImage" },
+        "driving_video": { "node": "90", "path": "inputs.file", "jobKey": "drivingVideo" }
+      },
+      "metadata": {
+        "defaults": {
           "width": 832,
           "height": 1216,
           "frames": 49,
@@ -195,10 +308,9 @@
       }
     },
     {
-      "id": "wan22-animate-replace",
-      "workflowId": "wan/v2.2-14b-fp8/animate-replace-4step",
+      "id": "wan22-animate-replace-lightning",
+      "workflowId": "wan_v2.2-14b-fp8-lightning_animate-replace",
       "path": "animate_mix_default.json",
-      "pathFull": "animate_mix_full.json",
       "version": "2.2.0",
       "parameters": {
         "positivePrompt": { "node": "6", "path": "inputs.text" },
@@ -231,8 +343,38 @@
           "shift": 8.0,
           "steps": 6,
           "cfg": 1.0
-        },
-        "defaultsFull": {
+        }
+      }
+    },
+    {
+      "id": "wan22-animate-replace-full",
+      "workflowId": "wan_v2.2-14b-fp8_animate-replace",
+      "path": "animate_mix_full.json",
+      "version": "2.2.0",
+      "parameters": {
+        "positivePrompt": { "node": "6", "path": "inputs.text" },
+        "negativePrompt": { "node": "7", "path": "inputs.text" },
+        "width": [
+          { "node": "100", "path": "inputs.width" },
+          { "node": "98", "path": "inputs.width" }
+        ],
+        "height": [
+          { "node": "100", "path": "inputs.height" },
+          { "node": "98", "path": "inputs.height" }
+        ],
+        "frames": { "node": "100", "path": "inputs.length" },
+        "fps": { "node": "109", "path": "inputs.fps" },
+        "seed": { "node": "57", "path": "inputs.noise_seed" },
+        "shift": { "node": "54", "path": "inputs.shift" },
+        "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" },
+        "sam2Coordinates": { "node": "95", "path": "inputs.coordinates_positive" }
+      },
+      "assets": {
+        "character_image": { "node": "62", "path": "inputs.image", "jobKey": "characterImage" },
+        "source_video": { "node": "90", "path": "inputs.file", "jobKey": "sourceVideo" }
+      },
+      "metadata": {
+        "defaults": {
           "width": 832,
           "height": 1216,
           "frames": 49,

@@ -1,13 +1,23 @@
 /**
  * Workflow IDs matching the Sogni API format.
  * These correspond to entries in the worker config endpoint.
+ *
+ * Lightning versions use 4-step LoRA distillation for faster generation.
+ * Non-lightning versions use full 20-step sampling for higher quality.
  */
 export type WorkflowId =
-  | 'wan/v2.2-14b-fp8/text-to-video-4step'
-  | 'wan/v2.2-14b-fp8/image-to-video-4step'
-  | 'wan/v2.2-14b-fp8/sound-to-video-4step'
-  | 'wan/v2.2-14b-fp8/animate-move-4step'
-  | 'wan/v2.2-14b-fp8/animate-replace-4step';
+  // Lightning (4-step LoRA distillation)
+  | 'wan_v2.2-14b-fp8-lightning_text-to-video'
+  | 'wan_v2.2-14b-fp8-lightning_image-to-video'
+  | 'wan_v2.2-14b-fp8-lightning_sound-to-video'
+  | 'wan_v2.2-14b-fp8-lightning_animate-move'
+  | 'wan_v2.2-14b-fp8-lightning_animate-replace'
+  // Full (20-step, no LoRA)
+  | 'wan_v2.2-14b-fp8_text-to-video'
+  | 'wan_v2.2-14b-fp8_image-to-video'
+  | 'wan_v2.2-14b-fp8_sound-to-video'
+  | 'wan_v2.2-14b-fp8_animate-move'
+  | 'wan_v2.2-14b-fp8_animate-replace';
 
 export interface AssetReference {
   type: 'image' | 'video' | 'audio' | 'motion' | 'mask' | 'camera';
@@ -107,5 +117,5 @@ export interface JobResultPayload {
  */
 export function isVideoWorkflow(workflowId: WorkflowId): boolean {
   // All WAN workflows produce video
-  return workflowId.startsWith('wan/');
+  return workflowId.startsWith('wan_');
 }

@@ -100,7 +100,7 @@ async function runFullJobTest() {
 
   const sogniJob: SogniJobPayload = {
     jobID: jobId,
-    workflowId: 'wan/v2.2-14b-fp8/text-to-video-4step',
+    workflowId: 'wan_v2.2-14b-fp8-lightning_text-to-video',
     clientParams: {
       positivePrompt: 'A majestic eagle soaring through clouds at golden hour, cinematic, slow motion',
       negativePrompt: 'blurry, distorted, low quality, static',
@@ -115,7 +115,7 @@ async function runFullJobTest() {
   console.log('Job Details:');
   console.log(`  Job ID: ${jobId}`);
   console.log(`  Client ID: ${clientId}`);
-  console.log(`  Workflow: ${sogniJob.workflowType}`);
+  console.log(`  Workflow: ${sogniJob.workflowId}`);
   console.log(`  Prompt: "${sogniJob.clientParams.positivePrompt?.slice(0, 50)}..."`);
   console.log(`  Resolution: ${sogniJob.clientParams.width}x${sogniJob.clientParams.height}`);
   console.log(`  Frames: ${sogniJob.clientParams.frames}\n`);
@@ -123,7 +123,7 @@ async function runFullJobTest() {
   // Load template and build workflow
   console.log('Building workflow...');
   const manager = await WorkflowTemplateManager.create('../workflows/wan2.2/manifest.json');
-  const template = await manager.getTemplate('wan/v2.2-14b-fp8/text-to-video-4step');
+  const template = await manager.getTemplate('wan_v2.2-14b-fp8-lightning_text-to-video');
   const { prompt, seed, frames } = buildWorkflowPrompt(sogniJob, template, {});
   console.log(`  ✓ Built with seed=${seed}, frames=${frames}\n`);
 

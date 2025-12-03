@@ -15,7 +15,6 @@ export interface WorkflowTemplateDescriptor {
   workflowId: WorkflowId;
   variant?: string;
   path: string;
-  pathFull?: string; // Non-lightning template (without 4-step LoRA)
   version: string;
   parameters?: Record<string, NodeFieldRef | NodeFieldRef[]>;
   assets?: Record<string, NodeFieldRef>;
@@ -78,32 +77,16 @@ export class WorkflowTemplateManager {
   async getTemplate(
     workflowId: WorkflowId,
     variant?: string,
-    options?: { lightning?: boolean },
   ): Promise<WorkflowTemplateInstance> {
     const descriptor = this.pickDescriptor(workflowId, variant);
     if (!descriptor) {
       throw new Error(`No workflow template registered for ${workflowId}${variant ? ` (${variant})` : ''}`);
     }
-    // Use full (non-lightning) template if lightning=false and pathFull exists
-    const useLightning = options?.lightning !== false;
-    const selectedPath = (!useLightning && descriptor.pathFull)
-      ? descriptor.pathFull
-      : descriptor.path;
-    const templatePath = path.isAbsolute(selectedPath)
-      ? selectedPath
-      : path.join(this.baseDir, selectedPath);
+    const templatePath = path.isAbsolute(descriptor.path)
+      ? descriptor.path
+      : path.join(this.baseDir, descriptor.path);
     const graph = await this.loadGraph(templatePath);
-
-    // If using full template, use defaultsFull if available
-    const effectiveDescriptor = { ...descriptor };
-    if (!useLightning && descriptor.metadata?.defaultsFull) {
-      effectiveDescriptor.metadata = {
-        ...descriptor.metadata,
-        defaults: descriptor.metadata.defaultsFull,
-      };
-    }
-
-    return { descriptor: effectiveDescriptor, path: templatePath, graph };
+    return { descriptor, path: templatePath, graph };
   }
 
   private pickDescriptor(workflowId: WorkflowId, variant?: string) {
