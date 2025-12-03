@@ -373,7 +373,9 @@ async function runWorkflowTest(
       }, timeout);
 
       session.watchPrompt(promptId, {
-        onProgress: ({ value, max, node }) => {
+        onProgress: (progress) => {
+          const { value, max } = progress;
+          const node = (progress as any).node;
           const percent = Math.round((value / max) * 100);
           const status = node ? `[${node}] ${percent}%` : `${percent}%`;
           if (status !== lastStatus) {
@@ -493,6 +495,13 @@ async function runWorkflowTest(
     timings.total = Date.now() - totalStartTime;
     const errorMessage = error instanceof Error ? error.message : String(error);
     console.error(`[FAILED] ${errorMessage}`);
+    // Log full error details for debugging
+    if (error instanceof Error && (error as any).response) {
+      console.error('Response data:', JSON.stringify((error as any).response.data, null, 2));
+    }
+    if ((error as any).node_errors) {
+      console.error('Node errors:', JSON.stringify((error as any).node_errors, null, 2));
+    }
     return {
       id: test.id,
       workflowId: test.workflowId,
@@ -560,8 +569,7 @@ function parseArgs(): { config: TestConfig; workflowIds: string[] } {
         i++;
         break;
       case '--lightning':
-        config.lightning = nextArg !== 'false' && nextArg !== '0';
-        i++;
+        config.lightning = true;
         break;
       case '--no-lightning':
         config.lightning = false;

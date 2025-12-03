@@ -40,15 +40,32 @@ export class ComfySession {
     if (this.connected) {
       return;
     }
-    await this.client.connect({ websocket: { enabled: true }, timeout_ms: 15000 });
-    this.connected = true;
+    // Retry connection with increasing timeouts
+    const timeouts = [15000, 30000, 60000];
+    let lastError: Error | undefined;
+    for (const timeout_ms of timeouts) {
+      try {
+        await this.client.connect({ websocket: { enabled: true }, timeout_ms });
+        this.connected = true;
+        return;
+      } catch (err) {
+        lastError = err as Error;
+        console.warn(`WebSocket connection attempt failed (timeout: ${timeout_ms}ms), retrying...`);
+      }
+    }
+    throw lastError ?? new Error('WebSocket connection failed');
   }
 
   async queuePrompt(prompt: Record<string, unknown>) {
     await this.connect();
     const response = await this.client.queuePrompt(0, { prompt, workflow: null });
     if ('error' in response) {
-      throw new Error(response.error ?? 'Comfy queue error');
+      const error = new Error(response.error ?? 'Comfy queue error');
+      // Attach node_errors if present
+      if ('node_errors' in response) {
+        (error as any).node_errors = (response as any).node_errors;
+      }
+      throw error;
     }
     return response.prompt_id;
   }
