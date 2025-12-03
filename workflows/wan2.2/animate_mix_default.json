@@ -325,13 +325,19 @@
     },
     "class_type": "WanAnimateToVideo"
   },
+  "114": {
+    "inputs": {
+      "image": ["8", 0],
+      "batch_index": 1,
+      "length": 4096
+    },
+    "class_type": "ImageFromBatch",
+    "_meta": { "title": "ImageFromBatch (Skip Overbaked First Frame)" }
+  },
   "109": {
     "inputs": {
       "fps": 16,
-      "images": [
-        "8",
-        0
-      ]
+      "images": ["114", 0]
     },
     "class_type": "CreateVideo"
   }
