@@ -3,7 +3,7 @@
  *
  * Features:
  * - All 5 WAN 2.2 workflows (t2v, i2v, s2v, animate-move, animate-replace)
- * - FILM interpolation support (16fps -> 32fps)
+ * - Inline FILM/RIFE interpolation (16fps -> 32fps, no separate process)
  * - Detailed timing breakdown
  * - Queue status display
  * - Auto timeout based on frame count
@@ -19,7 +19,8 @@
  *   npx tsx src/test-workflows.ts [options] [workflow-id...]
  *
  * Options:
- *   --interpolate film    Run FILM interpolation after generation
+ *   --interpolate film    Inline FILM interpolation (2x fps, injected into ComfyUI graph)
+ *   --interpolate rife    Inline RIFE interpolation (2x fps, alternative method)
  *   --crf 18              Set CRF quality (10=near-lossless, 18=excellent, 23=high)
  *   --frames 80           Number of frames to generate
  *   --width 480           Video width
@@ -33,7 +34,6 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { ComfySession } from './comfy/session.js';
@@ -46,7 +46,6 @@ dotenv.config();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COMFY_ROOT = path.resolve(__dirname, '../..');
 const INPUT_DIR = path.join(COMFY_ROOT, 'input');
-const SCRIPTS_DIR = path.join(COMFY_ROOT, 'scripts');
 
 // Default negative prompt (Chinese + English - from Python scripts)
 const DEFAULT_NEGATIVE_PROMPT =
@@ -63,7 +62,7 @@ interface TestConfig {
   height: number;
   steps: number;
   shift: number;
-  interpolate: 'film' | 'none';
+  interpolate: 'film' | 'rife' | 'none';
   crf: number;
   audioStart: number;
   audioDuration: number | null;
@@ -197,7 +196,6 @@ interface Timings {
   queueSubmit: number;
   generation: number;
   artifactCollection: number;
-  interpolation?: number;
   total: number;
 }
 
@@ -213,9 +211,8 @@ interface BenchmarkResult {
   secondsPerFrame?: number;
   error?: string;
   artifactPath?: string;
-  interpolatedPath?: string;
   fileSize?: number;
-  interpolatedFileSize?: number;
+  interpolated?: boolean;
   seed?: number;
   timings?: Timings;
 }
@@ -252,72 +249,6 @@ function calculateTimeout(frames: number): number {
   } else {
     return 900 * 1000;  // 15 minutes for standard videos
   }
-}
-
-// Run FILM interpolation
-async function runFilmInterpolation(
-  inputVideo: string,
-  crf: number,
-  maxRetries: number = 3,
-): Promise<{ success: boolean; outputPath?: string; duration: number }> {
-  const startTime = Date.now();
-  const inputPath = path.parse(inputVideo);
-  const outputVideo = path.join(
-    inputPath.dir,
-    `${inputPath.name}_film_32fps_hq.mp4`
-  );
-
-  console.log('\n' + '='.repeat(70));
-  console.log('FILM Frame Interpolation (16fps -> 32fps)');
-  console.log('='.repeat(70));
-  console.log(`[INFO] Input: ${inputVideo}`);
-  console.log(`[INFO] Output: ${outputVideo}`);
-  console.log(`[INFO] Quality: CRF ${crf}`);
-
-  const interpolateScript = path.join(SCRIPTS_DIR, 'interpolate_pipeline.py');
-  if (!fs.existsSync(interpolateScript)) {
-    console.log(`[ERROR] Interpolation script not found: ${interpolateScript}`);
-    return { success: false, duration: Date.now() - startTime };
-  }
-
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    if (attempt > 1) {
-      const waitTime = 2 * attempt;
-      console.log(`\n[INFO] Retry attempt ${attempt}/${maxRetries} (waiting ${waitTime}s for GPU to settle)...`);
-      await new Promise(r => setTimeout(r, waitTime * 1000));
-    }
-
-    try {
-      console.log(`[INFO] Running FILM interpolation (attempt ${attempt}/${maxRetries})...`);
-
-      const result = await new Promise<number>((resolve) => {
-        const proc = spawn('python', [
-          interpolateScript,
-          inputVideo,
-          '--method', 'film',
-          '--crf', String(crf),
-          '--output', outputVideo,
-        ], {
-          cwd: COMFY_ROOT,
-          stdio: 'inherit',
-        });
-
-        proc.on('close', (code) => resolve(code ?? 1));
-        proc.on('error', () => resolve(1));
-      });
-
-      if (result === 0 && fs.existsSync(outputVideo)) {
-        const duration = Date.now() - startTime;
-        console.log(`\n[SUCCESS] FILM interpolation completed in ${formatTime(duration)}`);
-        return { success: true, outputPath: outputVideo, duration };
-      }
-    } catch (err) {
-      console.log(`[WARNING] Attempt ${attempt} failed: ${err}`);
-    }
-  }
-
-  console.log(`\n[ERROR] All ${maxRetries} interpolation attempts failed`);
-  return { success: false, duration: Date.now() - startTime };
 }
 
 async function runWorkflowTest(
@@ -361,15 +292,26 @@ async function runWorkflowTest(
         fps: config.fps,
         shift: config.shift,
         lightning: config.lightning,
+        // Inline interpolation - injected directly into ComfyUI workflow
+        ...(config.interpolate !== 'none' && { interpolation: config.interpolate }),
         ...(config.seed !== null && { seed: config.seed }),
         ...test.extraParams,
       },
     };
 
-    console.log(`Building prompt for ${config.frames} frames (${config.frames / config.fps}s)...`);
-    const { prompt, seed, frames } = buildWorkflowPrompt(job, template, test.assets);
+    // Calculate expected output fps (doubled if interpolating inline)
+    const expectedFps = config.interpolate !== 'none' ? config.fps * 2 : config.fps;
+    console.log(`Building prompt for ${config.frames} frames...`);
+    console.log(`  Base: ${config.fps}fps → ${config.frames / config.fps}s`);
+    if (config.interpolate !== 'none') {
+      console.log(`  After ${config.interpolate.toUpperCase()}: ${expectedFps}fps → ${config.frames * 2 - 1} frames`);
+    }
+    const { prompt, seed, frames, outputFps, interpolated } = buildWorkflowPrompt(job, template, test.assets);
     timings.promptBuild = Date.now() - buildStartTime;
-    console.log(`Seed: ${seed}, Frames: ${frames}`);
+    console.log(`Seed: ${seed}, Frames: ${frames}${interpolated ? ` → ~${frames * 2 - 1} after ${config.interpolate.toUpperCase()}` : ''}`);
+    if (interpolated) {
+      console.log(`Output FPS: ${outputFps} (inline interpolation enabled)`);
+    }
 
     // Debug: show key node values
     const p = prompt as Record<string, any>;
@@ -471,27 +413,12 @@ async function runWorkflowTest(
       console.log(`Artifacts: ${artifacts.map(a => a.path).join(', ') || 'none'}`);
     }
 
-    // Run interpolation if requested
-    let interpolatedPath: string | undefined;
-    let interpolatedFileSize: number | undefined;
-
-    if (config.interpolate === 'film' && videoArtifact) {
-      const interpResult = await runFilmInterpolation(
-        videoArtifact.path,
-        config.crf,
-        3
-      );
-      timings.interpolation = interpResult.duration;
-
-      if (interpResult.success && interpResult.outputPath) {
-        interpolatedPath = interpResult.outputPath;
-        if (fs.existsSync(interpolatedPath)) {
-          const stats = fs.statSync(interpolatedPath);
-          interpolatedFileSize = stats.size;
-          console.log(`Interpolated: ${interpolatedPath}`);
-          console.log(`Size: ${formatFileSize(interpolatedFileSize)} (${(interpolatedFileSize / (fileSize ?? 1)).toFixed(1)}x)`);
-        }
-      }
+    // Note: Interpolation is now handled inline in the ComfyUI workflow
+    // The FILM/RIFE VFI node is injected directly into the graph when interpolation is requested
+    if (interpolated && videoArtifact) {
+      console.log(`\n[INTERPOLATION] Video was interpolated inline via ${config.interpolate.toUpperCase()} VFI`);
+      console.log(`  Base frames: ${frames} @ ${config.fps}fps`);
+      console.log(`  Output: ~${frames * 2 - 1} frames @ ${outputFps}fps`);
     }
 
     timings.total = Date.now() - totalStartTime;
@@ -503,14 +430,13 @@ async function runWorkflowTest(
       success: true,
       duration,
       frames,
-      fps: config.fps,
+      fps: interpolated ? outputFps : config.fps,
       resolution: `${config.width}x${config.height}`,
       framesPerSecond,
       secondsPerFrame,
       artifactPath: videoArtifact?.path,
-      interpolatedPath,
       fileSize,
-      interpolatedFileSize,
+      interpolated,
       seed,
       timings: timings as Timings,
     };
@@ -550,8 +476,8 @@ function parseArgs(): { config: TestConfig; workflowIds: string[] } {
 
     switch (arg) {
       case '--interpolate':
-        if (nextArg === 'film') {
-          config.interpolate = 'film';
+        if (nextArg === 'film' || nextArg === 'rife') {
+          config.interpolate = nextArg;
           i++;
         }
         break;

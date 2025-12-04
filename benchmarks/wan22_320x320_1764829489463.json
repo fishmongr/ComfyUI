@@ -1,0 +1,48 @@
+{
+  "timestamp": "2025-12-04T06:24:49.463Z",
+  "config": {
+    "frames": 17,
+    "fps": 16,
+    "width": 320,
+    "height": 320,
+    "steps": 4,
+    "shift": 8,
+    "interpolate": "film",
+    "crf": 18,
+    "audioStart": 0,
+    "audioDuration": null,
+    "timeout": null,
+    "lightning": true,
+    "seed": null
+  },
+  "results": [
+    {
+      "id": "wan22-i2v-start-lightning",
+      "workflowId": "wan_v2.2-14b-fp8-lightning_image-to-video",
+      "success": true,
+      "duration": 48072,
+      "frames": 17,
+      "fps": 32,
+      "resolution": "320x320",
+      "framesPerSecond": 0.3548319766228345,
+      "secondsPerFrame": 2.8182352941176467,
+      "artifactPath": "C:\\Users\\markl\\Documents\\git\\ComfyUI\\worker\\output\\video\\test-wan22-i2v-start-lightning-1764829441391_seed3609587324_512x512_17f_32fps_2025-12-04T062401391Z__00001_.mp4",
+      "interpolated": true,
+      "seed": 3609587324,
+      "timings": {
+        "templateLoad": 2,
+        "promptBuild": 1,
+        "queueSubmit": 8,
+        "generation": 47910,
+        "artifactCollection": 151,
+        "total": 48073
+      }
+    }
+  ],
+  "summary": {
+    "passed": 1,
+    "failed": 0,
+    "avgFps": 0.3548319766228345,
+    "totalDuration": 48073
+  }
+}

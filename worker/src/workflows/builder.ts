@@ -17,6 +17,10 @@ export interface BuildResult {
   prompt: Record<string, unknown>;
   seed: number;
   frames: number;
+  /** Final output FPS (may be doubled if interpolation is enabled) */
+  outputFps: number;
+  /** Whether FILM interpolation was applied */
+  interpolated: boolean;
 }
 
 export interface BuildOptions {
@@ -26,6 +30,14 @@ export interface BuildOptions {
    */
   skipLimits?: boolean;
 }
+
+/**
+ * Supported interpolation methods.
+ * - 'film': FILM VFI - doubles frame rate (16fps -> 32fps)
+ * - 'rife': RIFE VFI - alternative interpolation method
+ * - 'none': No interpolation
+ */
+export type InterpolationMethod = 'film' | 'rife' | 'none';
 
 export function buildWorkflowPrompt(
   job: SogniJobPayload,
@@ -50,8 +62,15 @@ export function buildWorkflowPrompt(
     limits.frames,
   );
   const shift = pickNumber(job, ['shift', 'samplingShift']) ?? (defaults.shift as number) ?? 8;
-  const fps = pickNumber(job, ['fps', 'frameRate']) ?? (defaults.fps as number) ?? 16;
+  const baseFps = pickNumber(job, ['fps', 'frameRate']) ?? (defaults.fps as number) ?? 16;
   const seed = pickNumber(job, ['seed']) ?? randomInt(0, 2 ** 32);
+
+  // Check if interpolation is requested
+  const interpolation = job.clientParams.interpolation as InterpolationMethod | undefined;
+  const shouldInterpolate = interpolation === 'film' || interpolation === 'rife';
+
+  // If interpolating, output fps will be doubled
+  const outputFps = shouldInterpolate ? baseFps * 2 : baseFps;
 
   setParam(graph, template.descriptor, 'positivePrompt', pickPrompt(job));
   setParam(graph, template.descriptor, 'negativePrompt', pickNegative(job, defaults));
@@ -60,14 +79,16 @@ export function buildWorkflowPrompt(
   setParam(graph, template.descriptor, 'frames', frames);
   setParam(graph, template.descriptor, 'seed', seed);
   setParam(graph, template.descriptor, 'shift', shift);
-  setParam(graph, template.descriptor, 'fps', fps);
-  setParam(graph, template.descriptor, 'filenamePrefix', buildFilename(job, width, height, frames, fps, seed));
+  // Set fps to base fps - will be updated after interpolation injection
+  setParam(graph, template.descriptor, 'fps', baseFps);
+  setParam(graph, template.descriptor, 'filenamePrefix', buildFilename(job, width, height, frames, outputFps, seed));
 
   // Apply any additional parameters from manifest that are in clientParams
   // Note: lightning is handled at template selection time, not here
   const handledParams = new Set([
     'positivePrompt', 'negativePrompt', 'width', 'height', 'frames',
     'seed', 'shift', 'fps', 'filenamePrefix', 'prompt', 'text', 'lightning',
+    'interpolation', // Handled separately
   ]);
   for (const [key, ref] of Object.entries(template.descriptor.parameters ?? {})) {
     if (handledParams.has(key)) continue;
@@ -120,7 +141,12 @@ export function buildWorkflowPrompt(
     }
   }
 
-  return { prompt: graph, seed, frames };
+  // Inject FILM/RIFE interpolation if requested
+  if (shouldInterpolate) {
+    injectFrameInterpolation(graph, interpolation as 'film' | 'rife', outputFps);
+  }
+
+  return { prompt: graph, seed, frames, outputFps, interpolated: shouldInterpolate };
 }
 
 function clone<T>(value: T): T {
@@ -239,4 +265,102 @@ function buildFilename(
 ) {
   const timestamp = new Date().toISOString().replace(/[:.]/g, '');
   return `video/${job.jobID}_seed${seed}_${width}x${height}_${frames}f_${fps}fps_${timestamp}_`;
+}
+
+/**
+ * Inject frame interpolation (FILM or RIFE) into the workflow graph.
+ *
+ * This dynamically modifies the graph to:
+ * 1. Find the CreateVideo node
+ * 2. Find which node outputs images to CreateVideo
+ * 3. Insert a VFI node between them (doubling frame count)
+ * 4. Update CreateVideo fps to the new doubled rate
+ *
+ * The result is a single output video at 2x the original fps.
+ */
+function injectFrameInterpolation(
+  graph: Record<string, unknown>,
+  method: 'film' | 'rife',
+  targetFps: number,
+) {
+  // Find the CreateVideo node
+  const createVideoEntry = Object.entries(graph).find(([, node]) => {
+    const n = node as Record<string, unknown>;
+    return n.class_type === 'CreateVideo';
+  });
+
+  if (!createVideoEntry) {
+    // No CreateVideo node found - workflow might use different video output
+    // Try to find SaveVideo and work backwards
+    console.warn('No CreateVideo node found, skipping interpolation injection');
+    return;
+  }
+
+  const [createVideoId, createVideoNode] = createVideoEntry;
+  const cvInputs = (createVideoNode as Record<string, unknown>).inputs as Record<string, unknown>;
+
+  // Get the source node that provides images to CreateVideo
+  const imagesInput = cvInputs.images;
+  if (!Array.isArray(imagesInput) || imagesInput.length < 2) {
+    console.warn('CreateVideo images input not found or invalid');
+    return;
+  }
+
+  const [sourceNodeId, sourceSlot] = imagesInput as [string, number];
+
+  // Generate a unique node ID for the VFI node
+  // Find the highest existing node ID and add 1
+  const existingIds = Object.keys(graph).map(id => parseInt(id, 10)).filter(n => !isNaN(n));
+  const vfiNodeId = String(Math.max(...existingIds, 0) + 100); // Add 100 to avoid conflicts
+
+  // Create the VFI node based on method
+  const vfiNode = createVFINode(method, sourceNodeId, sourceSlot);
+  graph[vfiNodeId] = vfiNode;
+
+  // Rewire CreateVideo to use VFI output instead of original source
+  cvInputs.images = [vfiNodeId, 0];
+
+  // Update CreateVideo fps to the doubled rate
+  cvInputs.fps = targetFps;
+}
+
+/**
+ * Create a VFI (Video Frame Interpolation) node configuration.
+ */
+function createVFINode(
+  method: 'film' | 'rife',
+  sourceNodeId: string,
+  sourceSlot: number,
+): Record<string, unknown> {
+  if (method === 'film') {
+    return {
+      inputs: {
+        ckpt_name: 'film_net_fp32.pt',
+        frames: [sourceNodeId, sourceSlot],
+        clear_cache_after_n_frames: 10,
+        multiplier: 2, // Double the frame count (16fps -> 32fps)
+      },
+      class_type: 'FILM VFI',
+      _meta: {
+        title: 'FILM Frame Interpolation (2x)',
+      },
+    };
+  } else {
+    // RIFE interpolation
+    return {
+      inputs: {
+        ckpt_name: 'rife49.pth', // RIFE 4.9 is recommended
+        frames: [sourceNodeId, sourceSlot],
+        clear_cache_after_n_frames: 10,
+        multiplier: 2,
+        fast_mode: true,
+        ensemble: false,
+        scale_factor: 1.0,
+      },
+      class_type: 'RIFE VFI',
+      _meta: {
+        title: 'RIFE Frame Interpolation (2x)',
+      },
+    };
+  }
 }
