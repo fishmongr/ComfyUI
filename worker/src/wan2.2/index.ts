@@ -100,8 +100,12 @@ async function main() {
     // Run warmup job to prime ComfyUI before connecting to Sogni
     // This ensures the first real job doesn't have cold-start latency
     // Uses 1 frame (single image) to minimize warmup time
+    // Prefer i2v_lightx2v for warmup as it's the most commonly used workflow
     if (ENABLE_WARMUP && readyWorkflows.length > 0) {
-      const warmupWorkflow = readyWorkflows[0];
+      const preferredWarmup: WorkflowId = 'wan_v2.2-14b-fp8_i2v_lightx2v';
+      const warmupWorkflow = readyWorkflows.includes(preferredWarmup)
+        ? preferredWarmup
+        : readyWorkflows[0];
       logger.info(`Running warmup job to prime ComfyUI with workflow: ${warmupWorkflow}`);
       const warmupSuccess = await runner.runWarmup(warmupWorkflow);
       if (warmupSuccess) {
