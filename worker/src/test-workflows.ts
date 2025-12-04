@@ -106,23 +106,21 @@ interface WorkflowTest {
 }
 
 function getWorkflowTests(config: TestConfig): WorkflowTest[] {
-  // Use lightning or full workflow IDs based on config
-  const suffix = config.lightning ? '-lightning' : '-full';
-  const modelPrefix = config.lightning
-    ? 'wan_v2.2-14b-fp8-lightning_'
-    : 'wan_v2.2-14b-fp8_';
+  // Use lightx2v or full workflow IDs based on config
+  const suffix = config.lightning ? '-lightx2v' : '-full';
+  const lightx2vSuffix = config.lightning ? '_lightx2v' : '';
 
   return [
     {
       id: `wan22-t2v${suffix}`,
-      workflowId: `${modelPrefix}text-to-video` as WorkflowId,
+      workflowId: `wan_v2.2-14b-fp8_t2v${lightx2vSuffix}` as WorkflowId,
       prompt: 'A majestic polar bear walking through a snowy forest, cinematic lighting, 4K quality',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {},
     },
     {
       id: `wan22-i2v-start${suffix}`,
-      workflowId: `${modelPrefix}image-to-video` as WorkflowId,
+      workflowId: `wan_v2.2-14b-fp8_i2v${lightx2vSuffix}` as WorkflowId,
       prompt: 'The subject slowly turns their head and smiles warmly at the camera, gentle movement',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
@@ -131,7 +129,7 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
     },
     {
       id: `wan22-i2v-end${suffix}`,
-      workflowId: `${modelPrefix}image-to-video` as WorkflowId,
+      workflowId: `wan_v2.2-14b-fp8_i2v${lightx2vSuffix}` as WorkflowId,
       prompt: 'A scene that gradually leads up to this final moment, building anticipation',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
@@ -140,7 +138,7 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
     },
     {
       id: `wan22-i2v-flf${suffix}`,
-      workflowId: `${modelPrefix}image-to-video` as WorkflowId,
+      workflowId: `wan_v2.2-14b-fp8_i2v${lightx2vSuffix}` as WorkflowId,
       prompt: 'A smooth transition between the start and end frames with natural motion',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
@@ -150,7 +148,7 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
     },
     {
       id: `wan22-s2v${suffix}`,
-      workflowId: `${modelPrefix}sound-to-video` as WorkflowId,
+      workflowId: `wan_v2.2-14b-fp8_s2v${lightx2vSuffix}` as WorkflowId,
       prompt: 'A person dancing energetically to music, dynamic movement, studio lighting',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
@@ -164,7 +162,7 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
     },
     {
       id: `wan22-animate-move${suffix}`,
-      workflowId: `${modelPrefix}animate-move` as WorkflowId,
+      workflowId: `wan_v2.2-14b-fp8_animate-move${lightx2vSuffix}` as WorkflowId,
       prompt: 'The subject performs the movements from the reference video with natural motion',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
@@ -174,7 +172,7 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
     },
     {
       id: `wan22-animate-replace${suffix}`,
-      workflowId: `${modelPrefix}animate-replace` as WorkflowId,
+      workflowId: `wan_v2.2-14b-fp8_animate-replace${lightx2vSuffix}` as WorkflowId,
       prompt: 'The subject replaces the person in the video while maintaining their movements',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {

@@ -24,11 +24,11 @@ async function runTests() {
   }
   console.log('  ✓ Templates loaded\n');
 
-  // Test 2: Get T2V template (lightning version)
-  console.log('Test 2: Retrieving T2V template (lightning)...');
-  const t2vTemplate = await manager.getTemplate('wan_v2.2-14b-fp8-lightning_text-to-video');
+  // Test 2: Get T2V template (lightx2v version)
+  console.log('Test 2: Retrieving T2V template (lightx2v)...');
+  const t2vTemplate = await manager.getTemplate('wan_v2.2-14b-fp8_t2v_lightx2v');
   if (!t2vTemplate) {
-    throw new Error('T2V lightning template not found');
+    throw new Error('T2V lightx2v template not found');
   }
   console.log(`  Template ID: ${t2vTemplate.descriptor.id}`);
   console.log(`  Workflow ID: ${t2vTemplate.descriptor.workflowId}`);
@@ -39,7 +39,7 @@ async function runTests() {
   console.log('Test 3: Building workflow from job payload...');
   const mockJob: SogniJobPayload = {
     jobID: 'test-job-123',
-    workflowId: 'wan_v2.2-14b-fp8-lightning_text-to-video',
+    workflowId: 'wan_v2.2-14b-fp8_t2v_lightx2v',
     clientParams: {
       positivePrompt: 'A beautiful sunset over mountains',
       negativePrompt: 'blurry, low quality',
@@ -73,7 +73,7 @@ async function runTests() {
 
   // Test 4: S2V template with assets
   console.log('Test 4: Retrieving S2V template with asset mappings...');
-  const s2vTemplate = await manager.getTemplate('wan_v2.2-14b-fp8-lightning_sound-to-video');
+  const s2vTemplate = await manager.getTemplate('wan_v2.2-14b-fp8_s2v_lightx2v');
   if (!s2vTemplate) {
     throw new Error('S2V template not found');
   }
@@ -87,7 +87,7 @@ async function runTests() {
 
   // Test 5: I2V template with start_image and optional end_image assets
   console.log('Test 5: Retrieving I2V template with asset mappings...');
-  const i2vTemplate = await manager.getTemplate('wan_v2.2-14b-fp8-lightning_image-to-video');
+  const i2vTemplate = await manager.getTemplate('wan_v2.2-14b-fp8_i2v_lightx2v');
   if (!i2vTemplate) {
     throw new Error('I2V template not found');
   }
@@ -105,8 +105,8 @@ async function runTests() {
 
   // Test 6: Animate templates
   console.log('Test 6: Verifying animate templates...');
-  const animateMoveTemplate = await manager.getTemplate('wan_v2.2-14b-fp8-lightning_animate-move');
-  const animateReplaceTemplate = await manager.getTemplate('wan_v2.2-14b-fp8-lightning_animate-replace');
+  const animateMoveTemplate = await manager.getTemplate('wan_v2.2-14b-fp8_animate-move_lightx2v');
+  const animateReplaceTemplate = await manager.getTemplate('wan_v2.2-14b-fp8_animate-replace_lightx2v');
 
   if (!animateMoveTemplate || !animateReplaceTemplate) {
     throw new Error('Animate templates not found');
@@ -121,10 +121,10 @@ async function runTests() {
 
   // Test 7: hasWorkflow method
   console.log('Test 7: Testing hasWorkflow method...');
-  if (!manager.hasWorkflow('wan_v2.2-14b-fp8-lightning_text-to-video')) {
-    throw new Error('hasWorkflow returned false for t2v lightning');
+  if (!manager.hasWorkflow('wan_v2.2-14b-fp8_t2v_lightx2v')) {
+    throw new Error('hasWorkflow returned false for t2v lightx2v');
   }
-  if (!manager.hasWorkflow('wan_v2.2-14b-fp8_text-to-video')) {
+  if (!manager.hasWorkflow('wan_v2.2-14b-fp8_t2v')) {
     throw new Error('hasWorkflow returned false for t2v full');
   }
   if (manager.hasWorkflow('wan_v2.2-14b-fp8_nonexistent' as any)) {

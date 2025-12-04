@@ -3,7 +3,7 @@
   "templates": [
     {
       "id": "wan22-i2v-lightning",
-      "workflowId": "wan_v2.2-14b-fp8-lightning_image-to-video",
+      "workflowId": "wan_v2.2-14b-fp8_i2v_lightx2v",
       "path": "i2v_default.json",
       "version": "2.2.0",
       "parameters": {
@@ -46,7 +46,7 @@
     },
     {
       "id": "wan22-i2v-full",
-      "workflowId": "wan_v2.2-14b-fp8_image-to-video",
+      "workflowId": "wan_v2.2-14b-fp8_i2v",
       "path": "i2v_full.json",
       "version": "2.2.0",
       "parameters": {
@@ -89,7 +89,7 @@
     },
     {
       "id": "wan22-t2v-lightning",
-      "workflowId": "wan_v2.2-14b-fp8-lightning_text-to-video",
+      "workflowId": "wan_v2.2-14b-fp8_t2v_lightx2v",
       "path": "t2v_default.json",
       "version": "2.2.0",
       "parameters": {
@@ -125,7 +125,7 @@
     },
     {
       "id": "wan22-t2v-full",
-      "workflowId": "wan_v2.2-14b-fp8_text-to-video",
+      "workflowId": "wan_v2.2-14b-fp8_t2v",
       "path": "t2v_full.json",
       "version": "2.2.0",
       "parameters": {
@@ -161,7 +161,7 @@
     },
     {
       "id": "wan22-s2v-lightning",
-      "workflowId": "wan_v2.2-14b-fp8-lightning_sound-to-video",
+      "workflowId": "wan_v2.2-14b-fp8_s2v_lightx2v",
       "path": "s2v_default.json",
       "version": "2.2.0",
       "parameters": {
@@ -200,7 +200,7 @@
     },
     {
       "id": "wan22-s2v-full",
-      "workflowId": "wan_v2.2-14b-fp8_sound-to-video",
+      "workflowId": "wan_v2.2-14b-fp8_s2v",
       "path": "s2v_full.json",
       "version": "2.2.0",
       "parameters": {
@@ -239,7 +239,7 @@
     },
     {
       "id": "wan22-animate-move-lightning",
-      "workflowId": "wan_v2.2-14b-fp8-lightning_animate-move",
+      "workflowId": "wan_v2.2-14b-fp8_animate-move_lightx2v",
       "path": "animate_move_default.json",
       "version": "2.2.0",
       "parameters": {
@@ -315,7 +315,7 @@
     },
     {
       "id": "wan22-animate-replace-lightning",
-      "workflowId": "wan_v2.2-14b-fp8-lightning_animate-replace",
+      "workflowId": "wan_v2.2-14b-fp8_animate-replace_lightx2v",
       "path": "animate_mix_default.json",
       "version": "2.2.0",
       "parameters": {

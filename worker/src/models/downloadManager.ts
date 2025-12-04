@@ -365,10 +365,11 @@ export class ModelDownloadManager {
 
       const downloadTask = (async () => {
         try {
+          // All files from the config are considered required
           const result = await this.downloadFile(file.tensorDownload, destinationPath, {
             filename: file.tensorFile,
             expectedSize: file.bytes,
-            required: file.required,
+            required: true,
           });
 
           results.push(result);

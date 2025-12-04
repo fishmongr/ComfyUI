@@ -13,8 +13,7 @@ export interface ModelFileDescriptor {
   destinationFolder: string;
   tensorDownload: string;
   bytes: number;
-  required: boolean;
-  workflows: string[];
+  sha256?: string;
   description?: string;
 }
 
@@ -61,7 +60,7 @@ export class WorkflowConfigLoader {
    * Load workflow configuration from the Sogni API.
    */
   async loadConfiguration(retryCount = 0): Promise<WorkflowConfig> {
-    const configUrl = `${this.workerConfig.sogniHosts.api}/v1/worker/config/wan22`;
+    const configUrl = `${this.workerConfig.sogniHosts.api}/v1/worker/config/comfy`;
 
     try {
       logger.info(`Loading workflow configuration from: ${configUrl}`);
@@ -211,7 +210,6 @@ export class WorkflowConfigLoader {
     for (const workflowId of workflowsToCheck) {
       const requiredFiles = this.getRequiredFilesForWorkflow(workflowId);
       const allRequiredPresent = requiredFiles
-        .filter(f => f.required)
         .every(f => downloadedModels.get(f.tensorFile));
 
       if (allRequiredPresent) {
@@ -246,7 +244,7 @@ export class WorkflowConfigLoader {
     for (const workflowId of workflowsToCheck) {
       const requiredFiles = this.getRequiredFilesForWorkflow(workflowId);
       const missingFiles = requiredFiles.filter(
-        f => f.required && !downloadedModels.get(f.tensorFile)
+        f => !downloadedModels.get(f.tensorFile)
       );
 
       if (missingFiles.length === 0) {

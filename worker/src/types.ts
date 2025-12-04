@@ -2,20 +2,20 @@
  * Workflow IDs matching the Sogni API format.
  * These correspond to entries in the worker config endpoint.
  *
- * Lightning versions use 4-step LoRA distillation for faster generation.
- * Non-lightning versions use full 20-step sampling for higher quality.
+ * LightX2V versions use 4-step LoRA distillation for faster generation.
+ * Non-LightX2V versions use full 20-step sampling for higher quality.
  */
 export type WorkflowId =
-  // Lightning (4-step LoRA distillation)
-  | 'wan_v2.2-14b-fp8-lightning_text-to-video'
-  | 'wan_v2.2-14b-fp8-lightning_image-to-video'
-  | 'wan_v2.2-14b-fp8-lightning_sound-to-video'
-  | 'wan_v2.2-14b-fp8-lightning_animate-move'
-  | 'wan_v2.2-14b-fp8-lightning_animate-replace'
+  // LightX2V (4-step LoRA distillation)
+  | 'wan_v2.2-14b-fp8_t2v_lightx2v'
+  | 'wan_v2.2-14b-fp8_i2v_lightx2v'
+  | 'wan_v2.2-14b-fp8_s2v_lightx2v'
+  | 'wan_v2.2-14b-fp8_animate-move_lightx2v'
+  | 'wan_v2.2-14b-fp8_animate-replace_lightx2v'
   // Full (20-step, no LoRA)
-  | 'wan_v2.2-14b-fp8_text-to-video'
-  | 'wan_v2.2-14b-fp8_image-to-video'
-  | 'wan_v2.2-14b-fp8_sound-to-video'
+  | 'wan_v2.2-14b-fp8_t2v'
+  | 'wan_v2.2-14b-fp8_i2v'
+  | 'wan_v2.2-14b-fp8_s2v'
   | 'wan_v2.2-14b-fp8_animate-move'
   | 'wan_v2.2-14b-fp8_animate-replace';
 
