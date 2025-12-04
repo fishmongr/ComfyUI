@@ -257,14 +257,7 @@ export class WorkflowConfigLoader {
       }
     }
 
-    const available = Array.from(this.availableWorkflows);
-    if (available.length > 0) {
-      logger.info(`Available workflows (${available.length}):\n  - ${available.join('\n  - ')}`);
-    } else {
-      logger.info('Available workflows: (none)');
-    }
-
-    return available;
+    return Array.from(this.availableWorkflows);
   }
 
   /**

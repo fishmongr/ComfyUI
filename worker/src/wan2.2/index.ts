@@ -57,13 +57,8 @@ async function main() {
   // Load local workflow templates
   const templates = await WorkflowTemplateManager.create(config.workflowManifest);
 
-  // Check initial availability
+  // Check initial availability (silently - will log ready workflows later)
   let availableWorkflows = configLoader.scanAvailableWorkflows(config.comfyRoot);
-  if (availableWorkflows.length > 0) {
-    logger.info(`Initially available workflows (${availableWorkflows.length}):\n  - ${availableWorkflows.join('\n  - ')}`);
-  } else {
-    logger.info('Initially available workflows: (none)');
-  }
 
   // Track workflows that have templates
   const getReadyWorkflows = (): WorkflowId[] => {
