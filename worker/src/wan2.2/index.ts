@@ -111,7 +111,8 @@ async function main() {
       if (warmupSuccess) {
         logger.info('Warmup completed successfully');
       } else {
-        logger.warn('Warmup failed - continuing anyway');
+        logger.error('Warmup failed - cannot continue without successful warmup');
+        process.exit(4);
       }
     }
 
