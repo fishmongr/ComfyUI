@@ -1,6 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { WorkerConfig } from './config.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 import { SogniJobPayload, JobTimings, JobResultPayload, isVideoWorkflow, WorkflowId } from './types.js';
 import { WorkflowTemplateManager } from './workflows/templateManager.js';
 import { buildWorkflowPrompt } from './workflows/builder.js';
@@ -82,7 +85,17 @@ export class JobRunner {
         },
       };
 
-      const { prompt } = buildWorkflowPrompt(testJob, template, {});
+      // Build assets map - i2v workflows need a start image
+      const assets: Record<string, { path: string }> = {};
+      const isI2V = workflowId.includes('_i2v');
+      if (isI2V) {
+        // Use test fixture image for i2v warmup
+        const testImagePath = path.join(__dirname, '../../test/fixtures/slothi.jpg');
+        assets.startImage = { path: testImagePath };
+        logger.info(`Using test image for i2v warmup: ${testImagePath}`);
+      }
+
+      const { prompt } = buildWorkflowPrompt(testJob, template, assets);
 
       const session = new ComfySession(this.config);
       const startTime = Date.now();
