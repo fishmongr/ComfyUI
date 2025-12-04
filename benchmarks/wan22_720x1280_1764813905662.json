@@ -1,0 +1,106 @@
+{
+  "timestamp": "2025-12-04T02:05:05.662Z",
+  "config": {
+    "frames": 81,
+    "fps": 16,
+    "width": 720,
+    "height": 1280,
+    "steps": 4,
+    "shift": 8,
+    "interpolate": "none",
+    "crf": 18,
+    "audioStart": 0,
+    "audioDuration": null,
+    "timeout": null,
+    "lightning": false,
+    "seed": null
+  },
+  "results": [
+    {
+      "id": "wan22-t2v-full",
+      "workflowId": "wan_v2.2-14b-fp8_text-to-video",
+      "success": false,
+      "duration": 900022,
+      "frames": 81,
+      "fps": 16,
+      "resolution": "720x1280",
+      "error": "Generation timed out after 15m 0.0s",
+      "timings": {
+        "templateLoad": 5,
+        "promptBuild": 2,
+        "queueSubmit": 7,
+        "total": 900022
+      }
+    },
+    {
+      "id": "wan22-i2v-full",
+      "workflowId": "wan_v2.2-14b-fp8_image-to-video",
+      "success": false,
+      "duration": 900033,
+      "frames": 81,
+      "fps": 16,
+      "resolution": "720x1280",
+      "error": "Generation timed out after 15m 0.0s",
+      "timings": {
+        "templateLoad": 7,
+        "promptBuild": 2,
+        "queueSubmit": 8,
+        "total": 900033
+      }
+    },
+    {
+      "id": "wan22-s2v-full",
+      "workflowId": "wan_v2.2-14b-fp8_sound-to-video",
+      "success": false,
+      "duration": 900028,
+      "frames": 81,
+      "fps": 16,
+      "resolution": "720x1280",
+      "error": "Generation timed out after 15m 0.0s",
+      "timings": {
+        "templateLoad": 8,
+        "promptBuild": 2,
+        "queueSubmit": 9,
+        "total": 900028
+      }
+    },
+    {
+      "id": "wan22-animate-move-full",
+      "workflowId": "wan_v2.2-14b-fp8_animate-move",
+      "success": false,
+      "duration": 900027,
+      "frames": 81,
+      "fps": 16,
+      "resolution": "720x1280",
+      "error": "Generation timed out after 15m 0.0s",
+      "timings": {
+        "templateLoad": 9,
+        "promptBuild": 0,
+        "queueSubmit": 6,
+        "total": 900027
+      }
+    },
+    {
+      "id": "wan22-animate-replace-full",
+      "workflowId": "wan_v2.2-14b-fp8_animate-replace",
+      "success": false,
+      "duration": 900018,
+      "frames": 81,
+      "fps": 16,
+      "resolution": "720x1280",
+      "error": "Generation timed out after 15m 0.0s",
+      "timings": {
+        "templateLoad": 8,
+        "promptBuild": 1,
+        "queueSubmit": 6,
+        "total": 900018
+      }
+    }
+  ],
+  "summary": {
+    "passed": 0,
+    "failed": 5,
+    "avgFps": null,
+    "totalDuration": 4500131
+  }
+}

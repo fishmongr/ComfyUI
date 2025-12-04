@@ -1,0 +1,131 @@
+{
+  "timestamp": "2025-12-04T00:48:00.801Z",
+  "config": {
+    "frames": 81,
+    "fps": 16,
+    "width": 720,
+    "height": 1280,
+    "steps": 4,
+    "shift": 8,
+    "interpolate": "none",
+    "crf": 18,
+    "audioStart": 0,
+    "audioDuration": null,
+    "timeout": null,
+    "lightning": true,
+    "seed": null
+  },
+  "results": [
+    {
+      "id": "wan22-t2v-lightning",
+      "workflowId": "wan_v2.2-14b-fp8-lightning_text-to-video",
+      "success": true,
+      "duration": 165206,
+      "frames": 81,
+      "fps": 16,
+      "resolution": "720x1280",
+      "framesPerSecond": 0.4910787362907186,
+      "secondsPerFrame": 2.0363333333333333,
+      "artifactPath": "C:\\Users\\markl\\Documents\\git\\ComfyUI\\worker\\output\\video\\test-wan22-t2v-lightning-1764808234541_seed3873002749_720x1280_81f_16fps_2025-12-04T003034542Z__00001_.mp4",
+      "seed": 3873002749,
+      "timings": {
+        "templateLoad": 6,
+        "promptBuild": 1,
+        "queueSubmit": 7,
+        "generation": 164943,
+        "artifactCollection": 249,
+        "total": 165207
+      }
+    },
+    {
+      "id": "wan22-i2v-lightning",
+      "workflowId": "wan_v2.2-14b-fp8-lightning_image-to-video",
+      "success": true,
+      "duration": 167632,
+      "frames": 81,
+      "fps": 16,
+      "resolution": "720x1280",
+      "framesPerSecond": 0.48366582871064245,
+      "secondsPerFrame": 2.0675432098765434,
+      "artifactPath": "C:\\Users\\markl\\Documents\\git\\ComfyUI\\worker\\output\\video\\test-wan22-i2v-lightning-1764808399743_seed436771373_720x1280_81f_16fps_2025-12-04T003319743Z__00001_.mp4",
+      "seed": 436771373,
+      "timings": {
+        "templateLoad": 0,
+        "promptBuild": 0,
+        "queueSubmit": 4,
+        "generation": 167471,
+        "artifactCollection": 155,
+        "total": 167633
+      }
+    },
+    {
+      "id": "wan22-s2v-lightning",
+      "workflowId": "wan_v2.2-14b-fp8-lightning_sound-to-video",
+      "success": true,
+      "duration": 159824,
+      "frames": 81,
+      "fps": 16,
+      "resolution": "720x1280",
+      "framesPerSecond": 0.5072867673307322,
+      "secondsPerFrame": 1.9712716049382717,
+      "artifactPath": "C:\\Users\\markl\\Documents\\git\\ComfyUI\\worker\\output\\video\\test-wan22-s2v-lightning-1764808567384_seed3860458713_720x1280_81f_16fps_2025-12-04T003607384Z__00001_.mp4",
+      "seed": 3860458713,
+      "timings": {
+        "templateLoad": 9,
+        "promptBuild": 0,
+        "queueSubmit": 5,
+        "generation": 159673,
+        "artifactCollection": 137,
+        "total": 159825
+      }
+    },
+    {
+      "id": "wan22-animate-move-lightning",
+      "workflowId": "wan_v2.2-14b-fp8-lightning_animate-move",
+      "success": true,
+      "duration": 290603,
+      "frames": 81,
+      "fps": 16,
+      "resolution": "720x1280",
+      "framesPerSecond": 0.27900728519022444,
+      "secondsPerFrame": 3.584135802469136,
+      "artifactPath": "C:\\Users\\markl\\Documents\\git\\ComfyUI\\worker\\output\\video\\test-wan22-animate-move-lightning-1764808727201_seed3687715230_720x1280_81f_16fps_2025-12-04T003847201Z__00001_.mp4",
+      "seed": 3687715230,
+      "timings": {
+        "templateLoad": 1,
+        "promptBuild": 0,
+        "queueSubmit": 5,
+        "generation": 290315,
+        "artifactCollection": 282,
+        "total": 290603
+      }
+    },
+    {
+      "id": "wan22-animate-replace-lightning",
+      "workflowId": "wan_v2.2-14b-fp8-lightning_animate-replace",
+      "success": true,
+      "duration": 262996,
+      "frames": 81,
+      "fps": 16,
+      "resolution": "720x1280",
+      "framesPerSecond": 0.3081699271805876,
+      "secondsPerFrame": 3.244962962962963,
+      "artifactPath": "C:\\Users\\markl\\Documents\\git\\ComfyUI\\worker\\output\\video\\test-wan22-animate-replace-lightning-1764809017806_seed2492621740_720x1280_81f_16fps_2025-12-04T004337806Z__00001_.mp4",
+      "seed": 2492621740,
+      "timings": {
+        "templateLoad": 2,
+        "promptBuild": 0,
+        "queueSubmit": 4,
+        "generation": 262842,
+        "artifactCollection": 146,
+        "total": 262997
+      }
+    }
+  ],
+  "summary": {
+    "passed": 5,
+    "failed": 0,
+    "avgFps": 0.41384170894058114,
+    "totalDuration": 1046265
+  }
+}

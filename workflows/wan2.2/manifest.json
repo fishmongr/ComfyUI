@@ -21,8 +21,11 @@
         "filenamePrefix": { "node": "83", "path": "inputs.filename_prefix" }
       },
       "assets": {
-        "start_image": { "node": "80", "path": "inputs.image", "jobKey": "startImage" },
+        "start_image": { "node": "80", "path": "inputs.image", "jobKey": "startImage", "optional": true },
         "end_image": { "node": "89", "path": "inputs.image", "jobKey": "endImage", "optional": true }
+      },
+      "validation": {
+        "requireAtLeastOneOf": ["startImage", "endImage"]
       },
       "limits": {
         "width": { "min": 512, "max": 1536, "step": 64 },
@@ -61,8 +64,11 @@
         "filenamePrefix": { "node": "83", "path": "inputs.filename_prefix" }
       },
       "assets": {
-        "start_image": { "node": "80", "path": "inputs.image", "jobKey": "startImage" },
+        "start_image": { "node": "80", "path": "inputs.image", "jobKey": "startImage", "optional": true },
         "end_image": { "node": "89", "path": "inputs.image", "jobKey": "endImage", "optional": true }
+      },
+      "validation": {
+        "requireAtLeastOneOf": ["startImage", "endImage"]
       },
       "limits": {
         "width": { "min": 512, "max": 1536, "step": 64 },

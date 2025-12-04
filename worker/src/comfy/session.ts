@@ -6,8 +6,16 @@ import fetch from 'node-fetch';
 import { WorkerConfig } from '../config.js';
 import { logger } from '../logger.js';
 
+export interface PreviewData {
+  buffer: Buffer;
+  mimeType: string;
+  step: number;
+  maxSteps: number;
+}
+
 export interface PromptHandlers {
   onProgress?: (data: { value: number; max: number }) => void;
+  onPreview?: (data: PreviewData) => void;
   onStatus?: (status: string) => void;
   onError?: (error: Error) => void;
   onSuccess?: () => void;
@@ -23,6 +31,10 @@ export class ComfySession {
   private readonly client: Client;
   private connected = false;
   private unsubscribers: Array<() => void> = [];
+
+  // Track current progress for correlating preview images
+  private currentStep = 0;
+  private maxSteps = 0;
 
   constructor(private readonly config: WorkerConfig, private readonly clientId = randomUUID()) {
     const url = new URL(this.config.comfyUrl);
@@ -71,10 +83,34 @@ export class ComfySession {
   }
 
   watchPrompt(promptId: string, handlers: PromptHandlers) {
+    // Reset step tracking for new prompt
+    this.currentStep = 0;
+    this.maxSteps = 0;
+
     if (handlers.onProgress) {
       const unsub = this.client.on('progress', (payload) => {
         if (payload.prompt_id === promptId) {
+          this.currentStep = payload.value;
+          this.maxSteps = payload.max;
           handlers.onProgress?.({ value: payload.value, max: payload.max });
+        }
+      });
+      this.unsubscribers.push(unsub);
+    }
+
+    // Handle preview images from ComfyUI WebSocket
+    if (handlers.onPreview && this.config.enablePreviewStreaming) {
+      const unsub = this.client.on('image_data', (data: { image: ArrayBuffer; mime: string }) => {
+        try {
+          const buffer = Buffer.from(data.image);
+          handlers.onPreview?.({
+            buffer,
+            mimeType: data.mime || 'image/jpeg',
+            step: this.currentStep,
+            maxSteps: this.maxSteps,
+          });
+        } catch (error) {
+          logger.warn('Failed to process preview image', { error: (error as Error).message });
         }
       });
       this.unsubscribers.push(unsub);

@@ -1,0 +1,130 @@
+{
+  "timestamp": "2025-12-03T20:41:00.394Z",
+  "config": {
+    "frames": 80,
+    "fps": 16,
+    "width": 640,
+    "height": 640,
+    "steps": 4,
+    "shift": 8,
+    "interpolate": "none",
+    "crf": 18,
+    "audioStart": 0,
+    "audioDuration": null,
+    "timeout": null,
+    "lightning": false
+  },
+  "results": [
+    {
+      "id": "wan22-t2v-full",
+      "workflowId": "wan_v2.2-14b-fp8_text-to-video",
+      "success": true,
+      "duration": 309235,
+      "frames": 80,
+      "fps": 16,
+      "resolution": "640x640",
+      "framesPerSecond": 0.258825965420851,
+      "secondsPerFrame": 3.8636000000000004,
+      "artifactPath": "C:\\Users\\markl\\Documents\\git\\ComfyUI\\worker\\output\\video\\test-wan22-t2v-full-1764792614207_seed4164660217_640x640_80f_16fps_2025-12-03T201014208Z__00001_.mp4",
+      "seed": 4164660217,
+      "timings": {
+        "templateLoad": 1,
+        "promptBuild": 1,
+        "queueSubmit": 7,
+        "generation": 309088,
+        "artifactCollection": 137,
+        "total": 309236
+      }
+    },
+    {
+      "id": "wan22-i2v-full",
+      "workflowId": "wan_v2.2-14b-fp8_image-to-video",
+      "success": true,
+      "duration": 311000,
+      "frames": 80,
+      "fps": 16,
+      "resolution": "640x640",
+      "framesPerSecond": 0.25737707027680906,
+      "secondsPerFrame": 3.88535,
+      "artifactPath": "C:\\Users\\markl\\Documents\\git\\ComfyUI\\worker\\output\\video\\test-wan22-i2v-full-1764792923442_seed1155578710_640x640_80f_16fps_2025-12-03T201523442Z__00001_.mp4",
+      "seed": 1155578710,
+      "timings": {
+        "templateLoad": 1,
+        "promptBuild": 0,
+        "queueSubmit": 4,
+        "generation": 310828,
+        "artifactCollection": 166,
+        "total": 311001
+      }
+    },
+    {
+      "id": "wan22-s2v-full",
+      "workflowId": "wan_v2.2-14b-fp8_sound-to-video",
+      "success": true,
+      "duration": 323945,
+      "frames": 80,
+      "fps": 16,
+      "resolution": "640x640",
+      "framesPerSecond": 0.2470576972369685,
+      "secondsPerFrame": 4.0476374999999996,
+      "artifactPath": "C:\\Users\\markl\\Documents\\git\\ComfyUI\\worker\\output\\video\\test-wan22-s2v-full-1764793234442_seed2957178040_640x640_80f_16fps_2025-12-03T202034442Z__00001_.mp4",
+      "seed": 2957178040,
+      "timings": {
+        "templateLoad": 0,
+        "promptBuild": 0,
+        "queueSubmit": 3,
+        "generation": 323811,
+        "artifactCollection": 130,
+        "total": 323946
+      }
+    },
+    {
+      "id": "wan22-animate-move-full",
+      "workflowId": "wan_v2.2-14b-fp8_animate-move",
+      "success": true,
+      "duration": 461923,
+      "frames": 80,
+      "fps": 16,
+      "resolution": "640x640",
+      "framesPerSecond": 0.1732141619898843,
+      "secondsPerFrame": 5.7732,
+      "artifactPath": "C:\\Users\\markl\\Documents\\git\\ComfyUI\\worker\\output\\video\\test-wan22-animate-move-full-1764793558389_seed220199802_640x640_80f_16fps_2025-12-03T202558389Z__00001_.mp4",
+      "seed": 220199802,
+      "timings": {
+        "templateLoad": 1,
+        "promptBuild": 0,
+        "queueSubmit": 6,
+        "generation": 461856,
+        "artifactCollection": 60,
+        "total": 461924
+      }
+    },
+    {
+      "id": "wan22-animate-replace-full",
+      "workflowId": "wan_v2.2-14b-fp8_animate-replace",
+      "success": true,
+      "duration": 440080,
+      "frames": 80,
+      "fps": 16,
+      "resolution": "640x640",
+      "framesPerSecond": 0.18183429894922504,
+      "secondsPerFrame": 5.4995125,
+      "artifactPath": "C:\\Users\\markl\\Documents\\git\\ComfyUI\\worker\\output\\video\\test-wan22-animate-replace-full-1764794020313_seed2339222684_640x640_80f_16fps_2025-12-03T203340314Z__00001_.mp4",
+      "seed": 2339222684,
+      "timings": {
+        "templateLoad": 1,
+        "promptBuild": 1,
+        "queueSubmit": 4,
+        "generation": 439961,
+        "artifactCollection": 112,
+        "total": 440080
+      }
+    }
+  ],
+  "summary": {
+    "passed": 5,
+    "failed": 0,
+    "avgFps": 0.2236618387747476,
+    "totalDuration": 1846187
+  }
+}

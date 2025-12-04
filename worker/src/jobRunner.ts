@@ -7,7 +7,7 @@ import { buildWorkflowPrompt } from './workflows/builder.js';
 import { SogniClient, ensureCompleteTimings } from './sogni/client.js';
 import { SogniAssetClient } from './sogni/assets.js';
 import { JobAssetManager } from './assets/manager.js';
-import { ComfySession } from './comfy/session.js';
+import { ComfySession, PreviewData } from './comfy/session.js';
 import { logger } from './logger.js';
 import { checkIfPromptIsNSFW, detectNSFW } from './services/safety.js';
 import { validateMetadata } from './services/metadata.js';
@@ -28,6 +28,12 @@ interface ActiveJob {
   cancelled: boolean;
   nsfwFailure: boolean;
   seed: number;
+  // Preview tracking
+  previewCount: number;
+  requestedPreviewSteps: number[];
+  lastProcessedPreviewStep: number;
+  pendingPreviewUpload?: Promise<boolean>;
+  nsfwPreviewsDetected: boolean;
 }
 
 export class JobRunner {
@@ -127,6 +133,11 @@ export class JobRunner {
       cancelled: false,
       nsfwFailure: false,
       seed: job.clientParams.seed ?? Math.floor(Math.random() * 2147483647),
+      // Preview tracking
+      previewCount: job.previews ?? 0,
+      requestedPreviewSteps: [],
+      lastProcessedPreviewStep: 0,
+      nsfwPreviewsDetected: false,
     };
 
     this.activeJobs.set(job.jobID, activeJob);
@@ -343,24 +354,97 @@ export class JobRunner {
     const { session, promptId, job } = activeJob;
     if (!promptId) throw new Error('No prompt ID');
 
+    // Calculate which steps should have previews
+    // Similar to automatic-query: every 5 steps, limited by previewCount
+    const calculateAllowedPreviewSteps = (): number[] => {
+      if (!activeJob.previewCount || activeJob.previewCount <= 0) {
+        return [];
+      }
+      const steps = job.clientParams.steps || 20;
+      const previewSteps: number[] = [];
+      for (let step = 5; step < steps - 2; step += 5) {
+        previewSteps.push(step);
+      }
+      return previewSteps.slice(0, activeJob.previewCount);
+    };
+
+    const allowedPreviewSteps = calculateAllowedPreviewSteps();
+
     return new Promise<void>((resolve, reject) => {
       session.watchPrompt(promptId, {
         onProgress: async (progress: { value: number; max: number }) => {
           activeJob.lastStep = progress.value;
+
+          // Check if we should have captured a preview at any step we might have missed
+          const hasNewPreview = allowedPreviewSteps.some(
+            step => step > activeJob.lastProcessedPreviewStep &&
+                   step <= progress.value &&
+                   !activeJob.requestedPreviewSteps.includes(step)
+          );
+
+          activeJob.lastProcessedPreviewStep = progress.value;
 
           // Send progress update
           this.sogniSocket.jobProgress(
             job.jobID,
             job.imageId,
             progress,
-            false, // hasImage - would be true if we have a preview
+            hasNewPreview, // hasImage - true if we have a pending preview
           );
-
-          // TODO: Preview streaming would go here
-          // - Capture preview image at configured intervals
-          // - Run NSFW check on preview (skip for video)
-          // - Upload preview if safe
         },
+
+        // Handle preview images from ComfyUI
+        onPreview: async (previewData: PreviewData) => {
+          // Skip if job is done/cancelled or no previews requested
+          if (activeJob.cancelled || activeJob.nsfwFailure || activeJob.previewCount <= 0) {
+            return;
+          }
+
+          // Check if this step is in our allowed preview steps
+          const currentStep = previewData.step;
+          if (!allowedPreviewSteps.includes(currentStep)) {
+            return;
+          }
+
+          // Don't upload the same step twice
+          if (activeJob.requestedPreviewSteps.includes(currentStep)) {
+            return;
+          }
+          activeJob.requestedPreviewSteps.push(currentStep);
+
+          // Skip uploading if there's already a pending upload
+          if (activeJob.pendingPreviewUpload) {
+            return;
+          }
+
+          // Run NSFW check on preview (skip for video workflows)
+          if (!job.disableSafety && !isVideoWorkflow(job.workflowId)) {
+            const base64 = previewData.buffer.toString('base64');
+            const { isNSFW } = await detectNSFW(base64, job.workflowId);
+            if (isNSFW) {
+              activeJob.nsfwPreviewsDetected = true;
+              // Don't cancel job on preview NSFW, just skip the upload
+              // Final image will run additional check
+              return;
+            }
+          }
+
+          // Upload the preview
+          activeJob.pendingPreviewUpload = this.sogniAssets.upload('image', {
+            jobId: job.jobID,
+            imageId: job.imageId,
+            buffer: previewData.buffer,
+            contentType: previewData.mimeType,
+            artifactType: 'preview',
+          });
+
+          try {
+            await activeJob.pendingPreviewUpload;
+          } finally {
+            delete activeJob.pendingPreviewUpload;
+          }
+        },
+
         onError: (error: Error) => {
           if (!activeJob.cancelled) {
             reject(error);
@@ -426,6 +510,7 @@ export class JobRunner {
       // Upload the artifact
       const ok = await this.sogniAssets.upload(resource, {
         jobId: job.jobID,
+        imageId: job.imageId,
         buffer,
         contentType: this.detectMime(artifact.path),
         artifactType: 'complete',

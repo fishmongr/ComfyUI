@@ -305,16 +305,17 @@ export async function detectNSFW(
   try {
     const tf = await import('@tensorflow/tfjs-node');
 
-    let imageBuffer = Buffer.from(base64Image, 'base64');
+    let imageBuffer: Buffer = Buffer.from(base64Image, 'base64');
 
     // Convert to JPEG if requested (can improve detection accuracy)
     if (convertToJpg) {
       try {
         const sharp = await import('sharp');
-        imageBuffer = await sharp.default(imageBuffer)
+        const resized = await sharp.default(imageBuffer)
           .resize(224, 224, { fit: 'inside' })
           .jpeg({ quality: 90 })
           .toBuffer();
+        imageBuffer = resized as Buffer;
       } catch {
         // If sharp fails, continue with original buffer
       }

@@ -28,6 +28,7 @@
  *   --audio-duration 5    Audio duration in seconds (s2v only)
  *   --lightning true/false  Use 4-step LoRA for faster generation (default: true)
  *   --no-lightning        Disable 4-step LoRA (slower but potentially higher quality)
+ *   --seed 12345          Fixed seed for reproducible results (default: random)
  */
 
 import fs from 'node:fs';
@@ -68,6 +69,7 @@ interface TestConfig {
   audioDuration: number | null;
   timeout: number | null; // null = auto
   lightning: boolean; // Use 4-step LoRA (default: true)
+  seed: number | null; // null = random per workflow
 }
 
 const DEFAULT_CONFIG: TestConfig = {
@@ -83,6 +85,7 @@ const DEFAULT_CONFIG: TestConfig = {
   audioDuration: null, // Auto-calculate from frames
   timeout: null,     // Auto based on frame count
   lightning: true,   // Use 4-step LoRA by default
+  seed: null,        // null = random per workflow
 };
 
 // Test assets from /input folder
@@ -119,12 +122,31 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
       assets: {},
     },
     {
-      id: `wan22-i2v${suffix}`,
+      id: `wan22-i2v-start${suffix}`,
       workflowId: `${modelPrefix}image-to-video` as WorkflowId,
       prompt: 'The subject slowly turns their head and smiles warmly at the camera, gentle movement',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
         startImage: { path: TEST_ASSETS.image },
+      },
+    },
+    {
+      id: `wan22-i2v-end${suffix}`,
+      workflowId: `${modelPrefix}image-to-video` as WorkflowId,
+      prompt: 'A scene that gradually leads up to this final moment, building anticipation',
+      negativePrompt: DEFAULT_NEGATIVE_PROMPT,
+      assets: {
+        endImage: { path: TEST_ASSETS.image },
+      },
+    },
+    {
+      id: `wan22-i2v-flf${suffix}`,
+      workflowId: `${modelPrefix}image-to-video` as WorkflowId,
+      prompt: 'A smooth transition between the start and end frames with natural motion',
+      negativePrompt: DEFAULT_NEGATIVE_PROMPT,
+      assets: {
+        startImage: { path: TEST_ASSETS.image },
+        endImage: { path: TEST_ASSETS.image },
       },
     },
     {
@@ -339,6 +361,7 @@ async function runWorkflowTest(
         fps: config.fps,
         shift: config.shift,
         lightning: config.lightning,
+        ...(config.seed !== null && { seed: config.seed }),
         ...test.extraParams,
       },
     };
@@ -573,6 +596,10 @@ function parseArgs(): { config: TestConfig; workflowIds: string[] } {
         break;
       case '--no-lightning':
         config.lightning = false;
+        break;
+      case '--seed':
+        config.seed = parseInt(nextArg, 10);
+        i++;
         break;
       default:
         if (!arg.startsWith('--')) {

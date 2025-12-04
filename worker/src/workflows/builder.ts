@@ -77,25 +77,48 @@ export function buildWorkflowPrompt(
     }
   }
 
+  // Process assets and track which job keys are present
+  const providedAssetKeys = new Set<string>();
+
   Object.entries(template.descriptor.assets ?? {}).forEach(([assetKey, ref]) => {
     const lookupKeys = Array.isArray(ref.jobKey)
       ? ref.jobKey
       : ref.jobKey
         ? [ref.jobKey]
         : [assetKey];
+
     const asset = lookupKeys
       .map((key) => assets[key])
       .find((entry) => Boolean(entry));
-    if (!asset) {
-      if (ref.optional) {
-        // Remove optional asset node and any references to it
-        removeNodeAndReferences(graph, ref.node);
-        return;
-      }
+
+    if (asset) {
+      // Track which job keys were provided
+      lookupKeys.forEach((key) => {
+        if (assets[key]) {
+          providedAssetKeys.add(key);
+        }
+      });
+      setNodeValue(graph, ref, asset.path);
+    } else if (ref.optional) {
+      // Remove optional asset node and any references to it
+      removeNodeAndReferences(graph, ref.node);
+    } else {
       throw new Error(`Missing required asset '${assetKey}' for workflow ${template.descriptor.id}`);
     }
-    setNodeValue(graph, ref, asset.path);
   });
+
+  // Validate requireAtLeastOneOf constraint
+  const validation = template.descriptor.validation;
+  if (validation?.requireAtLeastOneOf && validation.requireAtLeastOneOf.length > 0) {
+    const hasAtLeastOne = validation.requireAtLeastOneOf.some(
+      (key) => providedAssetKeys.has(key)
+    );
+    if (!hasAtLeastOne) {
+      throw new Error(
+        `Workflow ${template.descriptor.id} requires at least one of: ${validation.requireAtLeastOneOf.join(', ')}`
+      );
+    }
+  }
 
   return { prompt: graph, seed, frames };
 }

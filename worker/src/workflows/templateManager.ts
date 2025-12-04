@@ -10,6 +10,14 @@ export interface NodeFieldRef {
   jobKey?: string | string[];
 }
 
+export interface AssetValidation {
+  /**
+   * At least one of these asset keys must be provided.
+   * Keys are the jobKey values from assets (e.g., 'startImage', 'endImage').
+   */
+  requireAtLeastOneOf?: string[];
+}
+
 export interface WorkflowTemplateDescriptor {
   id: string;
   workflowId: WorkflowId;
@@ -18,6 +26,7 @@ export interface WorkflowTemplateDescriptor {
   version: string;
   parameters?: Record<string, NodeFieldRef | NodeFieldRef[]>;
   assets?: Record<string, NodeFieldRef>;
+  validation?: AssetValidation;
   metadata?: Record<string, unknown>;
   limits?: Record<string, { min?: number; max?: number; step?: number }>;
 }
