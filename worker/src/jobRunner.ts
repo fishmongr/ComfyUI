@@ -105,13 +105,13 @@ export class JobRunner {
         const promptId = await session.queuePrompt(prompt);
 
         // Wait for completion with timeout
-        let lastLoggedPercent = 0;
+        let lastLoggedPercent = -10; // Start at -10 so first update at 0% logs
         await Promise.race([
           new Promise<void>((resolve, reject) => {
             session.watchPrompt(promptId, {
               onProgress: (progress) => {
                 const percent = Math.round((progress.value / progress.max) * 100);
-                if (percent >= lastLoggedPercent + 10 || progress.value === progress.max) {
+                if (percent >= lastLoggedPercent + 10) {
                   logger.info(`Warmup progress: ${percent}% (${progress.value}/${progress.max})`);
                   lastLoggedPercent = percent;
                 }
@@ -390,16 +390,16 @@ export class JobRunner {
     };
 
     const allowedPreviewSteps = calculateAllowedPreviewSteps();
-    let lastLoggedPercent = 0;
+    let lastLoggedPercent = -10; // Start at -10 so first update logs
 
     return new Promise<void>((resolve, reject) => {
       session.watchPrompt(promptId, {
         onProgress: async (progress: { value: number; max: number }) => {
           activeJob.lastStep = progress.value;
 
-          // Log progress every 10% or at completion
+          // Log progress every 10%
           const percent = Math.round((progress.value / progress.max) * 100);
-          if (percent >= lastLoggedPercent + 10 || progress.value === progress.max) {
+          if (percent >= lastLoggedPercent + 10) {
             logger.info(`Job ${job.jobID} progress: ${percent}% (${progress.value}/${progress.max})`);
             lastLoggedPercent = percent;
           }

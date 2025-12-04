@@ -106,11 +106,8 @@ async function main() {
       const warmupWorkflow = readyWorkflows.includes(preferredWarmup)
         ? preferredWarmup
         : readyWorkflows[0];
-      logger.info(`Running warmup job to prime ComfyUI with workflow: ${warmupWorkflow}`);
       const warmupSuccess = await runner.runWarmup(warmupWorkflow);
-      if (warmupSuccess) {
-        logger.info('Warmup completed successfully');
-      } else {
+      if (!warmupSuccess) {
         logger.error('Warmup failed - cannot continue without successful warmup');
         process.exit(4);
       }
