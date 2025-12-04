@@ -90,7 +90,8 @@ export class JobRunner {
       const isI2V = workflowId.includes('_i2v');
       if (isI2V) {
         // Use test fixture image for i2v warmup
-        const testImagePath = path.join(__dirname, '../../test/fixtures/slothi.jpg');
+        // __dirname is worker/dist/ at runtime, so go up one level to worker/
+        const testImagePath = path.join(__dirname, '../test/fixtures/slothi.jpg');
         assets.startImage = { path: testImagePath };
         logger.info(`Using test image for i2v warmup: ${testImagePath}`);
       }
