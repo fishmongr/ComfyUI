@@ -75,7 +75,7 @@ export class WorkflowConfigLoader {
 
       // Log all available workflows in config
       const allWorkflows = Object.keys(this.config.workflowDependencies);
-      logger.info(`Supported workflows in config: ${allWorkflows.join(', ')}`);
+      logger.info(`Supported workflows in config (${allWorkflows.length}):\n  - ${allWorkflows.join('\n  - ')}`);
 
       // Validate preferred workflows against available ones
       this.validatePreferredWorkflows();
@@ -109,8 +109,8 @@ export class WorkflowConfigLoader {
     );
 
     if (invalidWorkflows.length > 0) {
-      logger.error(`Invalid PREFERRED_WORKFLOW_IDS found and will be skipped: ${invalidWorkflows.join(', ')}`);
-      logger.info(`Available workflows: ${availableInConfig.join(', ')}`);
+      logger.error(`Invalid PREFERRED_WORKFLOW_IDS found and will be skipped:\n  - ${invalidWorkflows.join('\n  - ')}`);
+      logger.info(`Available workflows:\n  - ${availableInConfig.join('\n  - ')}`);
     }
 
     if (validWorkflows.length > 0) {
@@ -258,7 +258,11 @@ export class WorkflowConfigLoader {
     }
 
     const available = Array.from(this.availableWorkflows);
-    logger.info(`Available workflows: ${available.length > 0 ? available.join(', ') : '(none)'}`);
+    if (available.length > 0) {
+      logger.info(`Available workflows (${available.length}):\n  - ${available.join('\n  - ')}`);
+    } else {
+      logger.info('Available workflows: (none)');
+    }
 
     return available;
   }

@@ -280,7 +280,7 @@ export class SogniClient extends EventEmitter {
    */
   setAvailableWorkflows(workflows: WorkflowId[]) {
     this.availableWorkflows = [...workflows];
-    logger.info(`Set available workflows: ${workflows.join(', ')}`);
+    logger.info(`Set available workflows (${workflows.length}):\n  - ${workflows.join('\n  - ')}`);
   }
 
   /**

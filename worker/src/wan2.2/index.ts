@@ -59,7 +59,11 @@ async function main() {
 
   // Check initial availability
   let availableWorkflows = configLoader.scanAvailableWorkflows(config.comfyRoot);
-  logger.info(`Initially available workflows: ${availableWorkflows.length > 0 ? availableWorkflows.join(', ') : '(none)'}`);
+  if (availableWorkflows.length > 0) {
+    logger.info(`Initially available workflows (${availableWorkflows.length}):\n  - ${availableWorkflows.join('\n  - ')}`);
+  } else {
+    logger.info('Initially available workflows: (none)');
+  }
 
   // Track workflows that have templates
   const getReadyWorkflows = (): WorkflowId[] => {
@@ -295,7 +299,7 @@ async function main() {
         process.exit(3);
       }
 
-      logger.info(`All models present. Ready workflows: ${readyWorkflows.join(', ')}`);
+      logger.info(`All models present. Ready workflows (${readyWorkflows.length}):\n  - ${readyWorkflows.join('\n  - ')}`);
       await connectAndSetupSogni();
     }
   }
@@ -354,7 +358,7 @@ async function main() {
       process.exit(3);
     }
 
-    logger.info(`Ready workflows: ${readyWorkflows.join(', ')}`);
+    logger.info(`Ready workflows (${readyWorkflows.length}):\n  - ${readyWorkflows.join('\n  - ')}`);
     await connectAndSetupSogni();
   }
 }
