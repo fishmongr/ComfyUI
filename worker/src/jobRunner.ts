@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
 import { WorkerConfig } from './config.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -85,14 +86,14 @@ export class JobRunner {
         },
       };
 
-      // Build assets map - i2v workflows need a start image
+      // Build assets map - i2v workflows need a reference image
       const assets: Record<string, { path: string }> = {};
       const isI2V = workflowId.includes('_i2v');
       if (isI2V) {
         // Use test fixture image for i2v warmup
         // __dirname is worker/dist/ at runtime, so go up one level to worker/
         const testImagePath = path.join(__dirname, '../test/fixtures/slothi.jpg');
-        assets.startImage = { path: testImagePath };
+        assets.referenceImage = { path: testImagePath };
         logger.info(`Using test image for i2v warmup: ${testImagePath}`);
       }
 
@@ -136,12 +137,21 @@ export class JobRunner {
         session.close();
       }
     } catch (error) {
-      logger.error('Warmup job failed', { error: (error as Error).message });
+      const err = error as Error & { node_errors?: Record<string, unknown>; comfyError?: unknown };
+      const logData: Record<string, unknown> = { error: err.message };
+      if (err.node_errors) logData.node_errors = err.node_errors;
+      if (err.comfyError) logData.comfyError = err.comfyError;
+      logger.error('Warmup job failed', logData);
       return false;
     }
   }
 
   async run(job: SogniJobPayload) {
+    // Generate imageId if not provided (matching automatic-query behavior)
+    if (!job.imageId) {
+      job.imageId = randomUUID().toUpperCase();
+    }
+
     logger.info(`Starting job ${job.jobID} (${job.workflowId})`);
 
     const activeJob: ActiveJob = {
@@ -153,7 +163,10 @@ export class JobRunner {
       sentJobStart: false,
       cancelled: false,
       nsfwFailure: false,
-      seed: job.clientParams.seed ?? Math.floor(Math.random() * 2147483647),
+      // Handle seed: -1 means "generate random seed" (matching automatic-query behavior)
+      seed: (job.clientParams.seed === undefined || job.clientParams.seed === null || job.clientParams.seed === -1)
+        ? Math.floor(Math.random() * 4294967296)
+        : job.clientParams.seed,
       // Preview tracking
       previewCount: job.previews ?? 0,
       requestedPreviewSteps: [],
@@ -183,6 +196,20 @@ export class JobRunner {
       const assetDownloadStart = Date.now();
       const assets = await this.assetManager.prepare(job);
       activeJob.timings.assetDownload = (Date.now() - assetDownloadStart) / 1000;
+
+      // For remote ComfyUI, upload assets and replace local paths with ComfyUI filenames
+      if (this.config.isRemoteComfy && Object.keys(assets).length > 0) {
+        for (const [key, asset] of Object.entries(assets)) {
+          const buffer = await fs.readFile(asset.path);
+          const filename = path.basename(asset.path);
+          // Detect asset type from extension
+          const ext = filename.split('.').pop()?.toLowerCase() || '';
+          const assetType = ['mp4', 'mov', 'avi', 'webm'].includes(ext) ? 'video' : 'image';
+          const comfyFilename = await activeJob.session.uploadAsset(buffer, filename, assetType);
+          // Replace the local path with just the ComfyUI filename
+          assets[key] = { path: comfyFilename };
+        }
+      }
 
       // Build workflow
       const template = await this.templates.getTemplate(
@@ -268,7 +295,32 @@ export class JobRunner {
       logger.info(`Job ${job.jobID} completed`, { timings: result.timings });
     } catch (error) {
       if (!activeJob.cancelled && !activeJob.nsfwFailure) {
-        logger.error('Job failed', { jobID: job.jobID, error: (error as Error).message });
+        const err = error as Error & { node_errors?: Record<string, unknown>; comfyError?: unknown };
+
+        // Build detailed error message including node errors
+        let detailedMessage = err.message;
+        if (err.node_errors && Object.keys(err.node_errors).length > 0) {
+          // Extract the most useful info from node_errors
+          const nodeErrorSummary = Object.entries(err.node_errors)
+            .map(([nodeId, nodeErr]) => {
+              const ne = nodeErr as { errors?: Array<{ type?: string; message?: string; details?: string }> };
+              if (ne.errors?.length) {
+                const firstErr = ne.errors[0];
+                return `[Node ${nodeId}] ${firstErr.type}: ${firstErr.message}${firstErr.details ? ` - ${firstErr.details}` : ''}`;
+              }
+              return `[Node ${nodeId}] ${JSON.stringify(nodeErr)}`;
+            })
+            .join('; ');
+          detailedMessage = `${err.message} | ${nodeErrorSummary}`;
+        }
+
+        const logData: Record<string, unknown> = {
+          jobID: job.jobID,
+          error: detailedMessage,
+        };
+        if (err.node_errors) logData.node_errors = err.node_errors;
+        if (err.comfyError) logData.comfyError = err.comfyError;
+        logger.error('Job failed', logData);
 
         // Send error result with timings
         const result: JobResultPayload = {
@@ -283,14 +335,14 @@ export class JobRunner {
 
         this.sogniSocket.jobResult(result);
         this.sogniSocket.jobError({
-          error_message: (error as Error).message,
+          error_message: detailedMessage,
           jobID: job.jobID,
           error: 'genfailure',
           isFromWorker: true,
           imgID: job.imageId,
         });
       }
-      throw error;
+      // Don't re-throw - error has been fully handled (logged + sent to Sogni)
     } finally {
       this.activeJobs.delete(job.jobID);
       activeJob.session.close();
@@ -299,40 +351,64 @@ export class JobRunner {
 
   /**
    * Cancel an active job.
+   * @param jobId - Job ID to cancel
+   * @param userCanceled - Whether this was a user-initiated cancellation
+   * @param skipNotifications - If true, don't send notifications to Sogni (e.g., when socket is disconnected)
    */
-  async cancel(jobId: string, userCanceled = false): Promise<void> {
+  async cancel(jobId: string, userCanceled = false, skipNotifications = false): Promise<void> {
     const activeJob = this.activeJobs.get(jobId);
     if (!activeJob) {
       return;
     }
 
-    logger.info(`Cancelling job ${jobId}`);
+    logger.info(`Cancelling job ${jobId}${skipNotifications ? ' (socket disconnected)' : ''}`);
     activeJob.cancelled = true;
 
     // Interrupt the ComfyUI session
     await activeJob.session.interrupt();
 
-    // Send cancellation result
-    const result: JobResultPayload = {
-      jobID: jobId,
-      imgID: activeJob.job.imageId,
-      performedStepCount: activeJob.lastStep,
-      lastSeed: activeJob.seed,
-      userCanceled,
-      triggeredNSFWFilter: false,
-      timings: ensureCompleteTimings(activeJob.timings),
-    };
+    // Send cancellation result (unless socket is disconnected)
+    if (!skipNotifications) {
+      const result: JobResultPayload = {
+        jobID: jobId,
+        imgID: activeJob.job.imageId,
+        performedStepCount: activeJob.lastStep,
+        lastSeed: activeJob.seed,
+        userCanceled,
+        triggeredNSFWFilter: false,
+        timings: ensureCompleteTimings(activeJob.timings),
+      };
 
-    this.sogniSocket.jobResult(result);
+      this.sogniSocket.jobResult(result);
 
-    // Only send jobCompleted if not a user cancel
-    if (!userCanceled) {
-      this.sogniSocket.jobCompleted(jobId);
+      // Only send jobCompleted if not a user cancel
+      if (!userCanceled) {
+        this.sogniSocket.jobCompleted(jobId);
+      }
     }
 
     // Clean up
     activeJob.session.close();
     this.activeJobs.delete(jobId);
+  }
+
+  /**
+   * Cancel all active jobs due to socket disconnect.
+   * This interrupts ComfyUI without trying to send notifications.
+   */
+  async cancelAllDueToDisconnect(): Promise<void> {
+    const activeJobIds = Array.from(this.activeJobs.keys());
+
+    if (activeJobIds.length === 0) {
+      return;
+    }
+
+    logger.info(`Socket disconnected - cancelling ${activeJobIds.length} active job(s): ${activeJobIds.join(', ')}`);
+
+    // Cancel all active jobs in parallel
+    await Promise.all(
+      activeJobIds.map(jobId => this.cancel(jobId, false, true))
+    );
   }
 
   /**
@@ -375,13 +451,23 @@ export class JobRunner {
     const { session, promptId, job } = activeJob;
     if (!promptId) throw new Error('No prompt ID');
 
+    const isVideo = isVideoWorkflow(job.workflowId);
+
     // Calculate which steps should have previews
-    // Similar to automatic-query: every 5 steps, limited by previewCount
+    // For video jobs: always upload previews when available (not limited by previewCount)
+    // For image jobs: every 5 steps, limited by previewCount
     const calculateAllowedPreviewSteps = (): number[] => {
+      const steps = job.clientParams.steps || 20;
+
+      // Video jobs always allow previews at every step
+      if (isVideo) {
+        return Array.from({ length: steps }, (_, i) => i);
+      }
+
+      // Image jobs use previewCount limit
       if (!activeJob.previewCount || activeJob.previewCount <= 0) {
         return [];
       }
-      const steps = job.clientParams.steps || 20;
       const previewSteps: number[] = [];
       for (let step = 5; step < steps - 2; step += 5) {
         previewSteps.push(step);
@@ -391,6 +477,7 @@ export class JobRunner {
 
     const allowedPreviewSteps = calculateAllowedPreviewSteps();
     let lastLoggedPercent = -10; // Start at -10 so first update logs
+    let lastReportedPreviewCount = 0; // Track how many previews we've reported
 
     return new Promise<void>((resolve, reject) => {
       session.watchPrompt(promptId, {
@@ -404,12 +491,20 @@ export class JobRunner {
             lastLoggedPercent = percent;
           }
 
-          // Check if we should have captured a preview at any step we might have missed
-          const hasNewPreview = allowedPreviewSteps.some(
-            step => step > activeJob.lastProcessedPreviewStep &&
-                   step <= progress.value &&
-                   !activeJob.requestedPreviewSteps.includes(step)
-          );
+          // Check if we have a new preview since last progress update
+          // For video jobs: check if we've uploaded any new previews
+          // For image jobs: check if we're at an allowed preview step
+          const hasNewPreview = isVideo
+            ? activeJob.requestedPreviewSteps.length > lastReportedPreviewCount
+            : allowedPreviewSteps.some(
+                step => step > activeJob.lastProcessedPreviewStep &&
+                       step <= progress.value &&
+                       !activeJob.requestedPreviewSteps.includes(step)
+              );
+
+          if (hasNewPreview) {
+            lastReportedPreviewCount = activeJob.requestedPreviewSteps.length;
+          }
 
           activeJob.lastProcessedPreviewStep = progress.value;
 
@@ -424,21 +519,28 @@ export class JobRunner {
 
         // Handle preview images from ComfyUI
         onPreview: async (previewData: PreviewData) => {
-          // Skip if job is done/cancelled or no previews requested
-          if (activeJob.cancelled || activeJob.nsfwFailure || activeJob.previewCount <= 0) {
+          // Skip if job is done/cancelled
+          if (activeJob.cancelled || activeJob.nsfwFailure) {
             return;
           }
 
-          // Check if this step is in our allowed preview steps
           const currentStep = previewData.step;
-          if (!allowedPreviewSteps.includes(currentStep)) {
-            return;
-          }
 
-          // Don't upload the same step twice
+          // Don't upload the same step twice (applies to both image and video)
           if (activeJob.requestedPreviewSteps.includes(currentStep)) {
             return;
           }
+
+          // For image jobs, check previewCount limit and allowed steps
+          if (!isVideo) {
+            if (activeJob.previewCount <= 0) {
+              return;
+            }
+            if (!allowedPreviewSteps.includes(currentStep)) {
+              return;
+            }
+          }
+
           activeJob.requestedPreviewSteps.push(currentStep);
 
           // Skip uploading if there's already a pending upload
@@ -447,7 +549,7 @@ export class JobRunner {
           }
 
           // Run NSFW check on preview (skip for video workflows)
-          if (!job.disableSafety && !isVideoWorkflow(job.workflowId)) {
+          if (!job.disableSafety && !isVideo) {
             const base64 = previewData.buffer.toString('base64');
             const { isNSFW } = await detectNSFW(base64, job.workflowId);
             if (isNSFW) {
@@ -458,7 +560,7 @@ export class JobRunner {
             }
           }
 
-          // Upload the preview
+          // Upload the preview (always an image)
           activeJob.pendingPreviewUpload = this.sogniAssets.upload('image', {
             jobId: job.jobID,
             imageId: job.imageId,
@@ -496,7 +598,10 @@ export class JobRunner {
     const uploads: NonNullable<JobResultPayload['artifacts']> = [];
 
     for (const artifact of artifacts) {
-      const buffer = await fs.readFile(artifact.path);
+      // For remote ComfyUI, download via API; for local, read from filesystem
+      const buffer = this.config.isRemoteComfy
+        ? await session.downloadArtifact(artifact)
+        : await fs.readFile(artifact.path);
       const resource = this.detectResource(artifact.path);
 
       // Run NSFW check on final images (disabled for video)
@@ -536,14 +641,20 @@ export class JobRunner {
         }
       }
 
-      // Upload the artifact
-      const ok = await this.sogniAssets.upload(resource, {
+      // Upload the artifact - use imageId for images, id for media
+      const uploadPayload = {
         jobId: job.jobID,
-        imageId: job.imageId,
         buffer,
         contentType: this.detectMime(artifact.path),
         artifactType: 'complete',
-      });
+        ...(resource === 'image' ? { imageId: job.imageId } : { id: job.imageId }),
+      };
+      const ok = await this.sogniAssets.upload(resource, uploadPayload);
+
+      // Fail the job if the final artifact upload failed
+      if (!ok) {
+        throw new Error(`Failed to upload final ${resource} artifact`);
+      }
 
       uploads.push({
         nodeId: artifact.nodeId,
@@ -558,12 +669,12 @@ export class JobRunner {
   private detectResource(filePath: string) {
     const ext = path.extname(filePath).toLowerCase();
     if (ext === '.mp4' || ext === '.mov') {
-      return 'video' as const;
+      return 'media' as const;
     }
     if (['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) {
       return 'image' as const;
     }
-    return 'asset' as const;
+    return 'image' as const;
   }
 
   private detectMime(filePath: string) {

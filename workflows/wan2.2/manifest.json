@@ -26,8 +26,8 @@
         "filenamePrefix": { "node": "83", "path": "inputs.filename_prefix" }
       },
       "assets": {
-        "start_image": { "node": "80", "path": "inputs.image", "jobKey": "startImage", "optional": true, "defaultAsset": "image" },
-        "end_image": { "node": "89", "path": "inputs.image", "jobKey": "endImage", "optional": true }
+        "start_image": { "node": "80", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
+        "end_image": { "node": "89", "path": "inputs.image", "jobKey": "referenceImageEnd", "optional": true }
       },
       "limits": {
         "width": { "min": 512, "max": 1536, "step": 64 },
@@ -66,8 +66,8 @@
         "filenamePrefix": { "node": "83", "path": "inputs.filename_prefix" }
       },
       "assets": {
-        "start_image": { "node": "80", "path": "inputs.image", "jobKey": "startImage", "optional": true, "defaultAsset": "image" },
-        "end_image": { "node": "89", "path": "inputs.image", "jobKey": "endImage", "optional": true }
+        "start_image": { "node": "80", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
+        "end_image": { "node": "89", "path": "inputs.image", "jobKey": "referenceImageEnd", "optional": true }
       },
       "limits": {
         "width": { "min": 512, "max": 1536, "step": 64 },
@@ -259,8 +259,8 @@
         "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" }
       },
       "assets": {
-        "character_image": { "node": "62", "path": "inputs.image", "jobKey": "characterImage", "optional": true, "defaultAsset": "image" },
-        "driving_video": { "node": "90", "path": "inputs.file", "jobKey": "drivingVideo", "optional": true, "defaultAsset": "video" }
+        "character_image": { "node": "62", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
+        "driving_video": { "node": "90", "path": "inputs.file", "jobKey": "video", "optional": true, "defaultAsset": "video" }
       },
       "metadata": {
         "defaults": {
@@ -297,8 +297,8 @@
         "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" }
       },
       "assets": {
-        "character_image": { "node": "62", "path": "inputs.image", "jobKey": "characterImage", "optional": true, "defaultAsset": "image" },
-        "driving_video": { "node": "90", "path": "inputs.file", "jobKey": "drivingVideo", "optional": true, "defaultAsset": "video" }
+        "character_image": { "node": "62", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
+        "driving_video": { "node": "90", "path": "inputs.file", "jobKey": "video", "optional": true, "defaultAsset": "video" }
       },
       "metadata": {
         "defaults": {
@@ -336,8 +336,8 @@
         "sam2Coordinates": { "node": "95", "path": "inputs.coordinates_positive" }
       },
       "assets": {
-        "character_image": { "node": "62", "path": "inputs.image", "jobKey": "characterImage", "optional": true, "defaultAsset": "image" },
-        "source_video": { "node": "90", "path": "inputs.file", "jobKey": "sourceVideo", "optional": true, "defaultAsset": "video" }
+        "character_image": { "node": "62", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
+        "source_video": { "node": "90", "path": "inputs.file", "jobKey": "video", "optional": true, "defaultAsset": "video" }
       },
       "metadata": {
         "defaults": {
@@ -375,8 +375,8 @@
         "sam2Coordinates": { "node": "95", "path": "inputs.coordinates_positive" }
       },
       "assets": {
-        "character_image": { "node": "62", "path": "inputs.image", "jobKey": "characterImage", "optional": true, "defaultAsset": "image" },
-        "source_video": { "node": "90", "path": "inputs.file", "jobKey": "sourceVideo", "optional": true, "defaultAsset": "video" }
+        "character_image": { "node": "62", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
+        "source_video": { "node": "90", "path": "inputs.file", "jobKey": "video", "optional": true, "defaultAsset": "video" }
       },
       "metadata": {
         "defaults": {

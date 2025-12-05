@@ -20,9 +20,10 @@ export type WorkflowId =
   | 'wan_v2.2-14b-fp8_animate-replace';
 
 export interface AssetReference {
-  type: 'image' | 'video' | 'audio' | 'motion' | 'mask' | 'camera';
+  type: 'image' | 'video' | 'audio';
   url?: string;
-  signedDownloadType?: 'image' | 'video' | 'asset';
+  /** The type to use when requesting a signed download URL from the API */
+  signedDownloadType?: string;
   filename?: string;
   localPath?: string;
   jobField?: string;
@@ -84,8 +85,9 @@ export interface JobLifecycleEvent {
 
 export interface ArtifactUploadRequest {
   jobId: string;
-  imageId?: string;
-  type: 'video' | 'image' | 'preview' | 'metadata';
+  imageId?: string; // For image resources
+  id?: string; // For media resources
+  type: 'media' | 'image' | 'preview';
   mimeType: string;
   data: Buffer;
   filename: string;

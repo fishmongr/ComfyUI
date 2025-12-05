@@ -1,9 +1,10 @@
-import axios from 'axios';
 import fs from 'node:fs';
 import path from 'node:path';
 import { WorkflowId } from '../types.js';
 import { logger } from '../logger.js';
 import { WorkerConfig } from '../config.js';
+import { ComfySession, RemoteModelInfo } from '../comfy/session.js';
+import { httpClient } from '../utils/httpClient.js';
 
 /**
  * Model file descriptor from the Sogni API config.
@@ -64,7 +65,8 @@ export class WorkflowConfigLoader {
 
     try {
       logger.info(`Loading workflow configuration from: ${configUrl}`);
-      const response = await axios.get(configUrl, { timeout: 30000 });
+
+      const response = await httpClient.get(configUrl);
 
       if (response.data.status !== 'success') {
         throw new Error(`API returned status: ${response.data.status}`);
@@ -195,6 +197,153 @@ export class WorkflowConfigLoader {
   }
 
   /**
+   * Check which models are available on a remote ComfyUI server.
+   * Maps model files from config to their availability on the remote server.
+   *
+   * Supports both standard models/ paths and custom_nodes/ paths.
+   * The ComfyUI /models API exposes custom_nodes as a folder with full relative paths.
+   */
+  checkRemoteModels(remoteModels: RemoteModelInfo): Map<string, boolean> {
+    if (!this.config) {
+      throw new Error('Configuration not loaded');
+    }
+
+    const status = new Map<string, boolean>();
+
+    for (const [, group] of Object.entries(this.config.downloads)) {
+      for (const file of group.files) {
+        const exists = this.checkRemoteModelExists(file, remoteModels);
+        status.set(file.tensorFile, exists);
+      }
+    }
+
+    return status;
+  }
+
+  /**
+   * Check if a specific model file exists on the remote server.
+   */
+  private checkRemoteModelExists(file: ModelFileDescriptor, remoteModels: RemoteModelInfo): boolean {
+    const normalized = file.destinationFolder.replace(/^ComfyUI[\\/]/, '');
+
+    // Check if this is a custom_nodes path
+    if (normalized.startsWith('custom_nodes/') || normalized.startsWith('custom_nodes\\')) {
+      // For custom_nodes, the API returns full relative paths like:
+      // "comfyui_controlnet_aux\ckpts\yzd-v\DWPose\yolox_l.onnx"
+      const customNodesModels = remoteModels.folders.get('custom_nodes') || [];
+
+      // Build the expected relative path (without the custom_nodes/ prefix)
+      // E.g., "custom_nodes/comfyui_controlnet_aux/ckpts/..." -> "comfyui_controlnet_aux/ckpts/.../filename"
+      const relativePath = normalized
+        .replace(/^custom_nodes[\\/]/, '')
+        .replace(/\\/g, '/');
+      const expectedPath = `${relativePath}/${file.tensorFile}`;
+
+      // Check if any model in custom_nodes matches (normalize slashes for comparison)
+      const exists = customNodesModels.some(m => {
+        const normalizedModel = m.replace(/\\/g, '/');
+        return normalizedModel === expectedPath ||
+               normalizedModel.endsWith(`/${file.tensorFile}`);
+      });
+
+      return exists;
+    }
+
+    // Standard models/ path
+    if (normalized.startsWith('models/') || normalized.startsWith('models\\')) {
+      const folder = this.extractFolderName(file.destinationFolder);
+      const modelsInFolder = remoteModels.folders.get(folder) || [];
+
+      // Check if the model file exists in the folder
+      return modelsInFolder.some(
+        m => m === file.tensorFile || m.endsWith(`/${file.tensorFile}`) || m.endsWith(`\\${file.tensorFile}`)
+      );
+    }
+
+    // Unknown path structure - log warning and assume it exists
+    logger.warn(`Unknown model path structure for ${file.tensorFile}: ${file.destinationFolder}`);
+    return true;
+  }
+
+  /**
+   * Extract the model folder name from a destination folder path.
+   * E.g., "ComfyUI/models/vae" -> "vae"
+   */
+  private extractFolderName(destinationFolder: string): string {
+    // Remove ComfyUI/ prefix and models/ prefix
+    const normalized = destinationFolder
+      .replace(/^ComfyUI[\\/]/, '')
+      .replace(/^models[\\/]/, '');
+    // Get the first path segment
+    const parts = normalized.split(/[\\/]/);
+    return parts[0] || normalized;
+  }
+
+  /**
+   * Scan available workflows using remote ComfyUI API.
+   * Use this instead of scanAvailableWorkflows when connecting to a remote server.
+   */
+  async scanAvailableWorkflowsRemote(session: ComfySession): Promise<WorkflowId[]> {
+    if (!this.config) {
+      return [];
+    }
+
+    logger.info('Checking model availability on remote ComfyUI server...');
+    const remoteModels = await session.fetchAllRemoteModels();
+
+    const downloadedModels = this.checkRemoteModels(remoteModels);
+    const available: WorkflowId[] = [];
+    const workflowsToCheck = this.getTargetWorkflows();
+
+    for (const workflowId of workflowsToCheck) {
+      const requiredFiles = this.getRequiredFilesForWorkflow(workflowId);
+      const allRequiredPresent = requiredFiles
+        .every(f => downloadedModels.get(f.tensorFile));
+
+      if (allRequiredPresent) {
+        available.push(workflowId);
+      }
+    }
+
+    return available;
+  }
+
+  /**
+   * Update available workflows using remote ComfyUI API.
+   * Use this instead of updateAvailableWorkflows when connecting to a remote server.
+   */
+  async updateAvailableWorkflowsRemote(session: ComfySession, logMissing = true): Promise<WorkflowId[]> {
+    if (!this.config) {
+      throw new Error('Configuration not loaded');
+    }
+
+    logger.info('Updating workflow availability from remote ComfyUI server...');
+    const remoteModels = await session.fetchAllRemoteModels();
+
+    const downloadedModels = this.checkRemoteModels(remoteModels);
+    this.availableWorkflows.clear();
+
+    const workflowsToCheck = this.getTargetWorkflows();
+
+    for (const workflowId of workflowsToCheck) {
+      const requiredFiles = this.getRequiredFilesForWorkflow(workflowId);
+      const missingFiles = requiredFiles.filter(
+        f => !downloadedModels.get(f.tensorFile)
+      );
+
+      if (missingFiles.length === 0) {
+        this.availableWorkflows.add(workflowId);
+      } else if (logMissing) {
+        for (const file of missingFiles) {
+          logger.warn(`Missing required model on remote server for ${workflowId}: ${file.tensorFile}`);
+        }
+      }
+    }
+
+    return Array.from(this.availableWorkflows);
+  }
+
+  /**
    * Silently scan for available workflows without logging warnings.
    * Useful for secondary workers polling for model availability.
    */
@@ -265,6 +414,13 @@ export class WorkflowConfigLoader {
    */
   isWorkflowAvailable(workflowId: WorkflowId): boolean {
     return this.availableWorkflows.has(workflowId);
+  }
+
+  /**
+   * Mark a workflow as available (used in trust mode).
+   */
+  markWorkflowAvailable(workflowId: WorkflowId): void {
+    this.availableWorkflows.add(workflowId);
   }
 
   /**

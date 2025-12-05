@@ -7,6 +7,7 @@ import { SogniClient } from '../sogni/client.js';
 import { SogniAssetClient } from '../sogni/assets.js';
 import { JobRunner } from '../jobRunner.js';
 import { JobQueue } from '../jobQueue.js';
+import { ComfySession } from '../comfy/session.js';
 import { SogniJobPayload, WorkflowId } from '../types.js';
 import { startHealthServer, HealthStatus } from '../health.js';
 import { initializeNSFWModel } from '../services/safety.js';
@@ -31,8 +32,15 @@ async function main() {
 
   logger.info(`Comfy Worker initializing (env: ${config.sogniEnv})`);
   logger.info(`GPU Configuration: GPU ${config.gpuIndex + 1} of ${config.gpuCount} (${config.isPrimaryWorker ? 'PRIMARY' : 'SECONDARY'} worker)`);
+  logger.info(`ComfyUI endpoint: ${config.comfyUrl} (${config.isRemoteComfy ? 'REMOTE' : 'LOCAL'})`);
 
-  if (config.isPrimaryWorker) {
+  if (config.isRemoteComfy) {
+    if (config.trustRemoteModels) {
+      logger.info('Remote ComfyUI mode - trusting all models exist (TRUST_REMOTE_MODELS=1)');
+    } else {
+      logger.info('Remote ComfyUI mode - will check models via API, no local downloads');
+    }
+  } else if (config.isPrimaryWorker) {
     logger.info('Primary worker - will download missing models');
   } else {
     logger.info('Secondary worker - will scan for models downloaded by primary');
@@ -57,8 +65,24 @@ async function main() {
   // Load local workflow templates
   const templates = await WorkflowTemplateManager.create(config.workflowManifest);
 
+  // Create a temporary ComfySession for model checking (used for remote mode)
+  let remoteCheckSession: ComfySession | null = null;
+
   // Check initial availability (silently - will log ready workflows later)
-  let availableWorkflows = configLoader.scanAvailableWorkflows(config.comfyRoot);
+  // For remote ComfyUI with trust mode, skip verification - assume all workflows available
+  // For remote ComfyUI without trust, check via API
+  // For local, check the filesystem
+  let availableWorkflows: WorkflowId[];
+  if (config.isRemoteComfy && config.trustRemoteModels) {
+    // Trust mode: assume all target workflows are available
+    availableWorkflows = configLoader.getTargetWorkflows();
+    logger.info(`Trust mode: assuming all ${availableWorkflows.length} target workflows are available`);
+  } else if (config.isRemoteComfy) {
+    remoteCheckSession = new ComfySession(config);
+    availableWorkflows = await configLoader.scanAvailableWorkflowsRemote(remoteCheckSession);
+  } else {
+    availableWorkflows = configLoader.scanAvailableWorkflows(config.comfyRoot);
+  }
 
   // Track workflows that have templates
   const getReadyWorkflows = (): WorkflowId[] => {
@@ -99,12 +123,29 @@ async function main() {
     // Run warmup job to prime ComfyUI before connecting to Sogni
     // This ensures the first real job doesn't have cold-start latency
     // Uses 1 frame (single image) to minimize warmup time
-    // Prefer i2v_lightx2v for warmup as it's the most commonly used workflow
+    // For remote mode: prefer t2v (no input image needed)
+    // For local mode: prefer i2v_lightx2v (most commonly used)
     if (ENABLE_WARMUP && readyWorkflows.length > 0) {
-      const preferredWarmup: WorkflowId = 'wan_v2.2-14b-fp8_i2v_lightx2v';
-      const warmupWorkflow = readyWorkflows.includes(preferredWarmup)
-        ? preferredWarmup
-        : readyWorkflows[0];
+      let warmupWorkflow: WorkflowId;
+
+      if (config.isRemoteComfy) {
+        // Remote mode: use T2V workflow since it doesn't require uploading test images
+        const preferredRemoteWarmup: WorkflowId = 'wan_v2.2-14b-fp8_t2v_lightx2v';
+        const fallbackRemoteWarmup: WorkflowId = 'wan_v2.2-14b-fp8_t2v';
+        warmupWorkflow = readyWorkflows.includes(preferredRemoteWarmup)
+          ? preferredRemoteWarmup
+          : readyWorkflows.includes(fallbackRemoteWarmup)
+            ? fallbackRemoteWarmup
+            : readyWorkflows.find(w => w.includes('_t2v')) || readyWorkflows[0];
+        logger.info(`Remote mode: using T2V workflow for warmup (no input image needed)`);
+      } else {
+        // Local mode: prefer i2v_lightx2v
+        const preferredWarmup: WorkflowId = 'wan_v2.2-14b-fp8_i2v_lightx2v';
+        warmupWorkflow = readyWorkflows.includes(preferredWarmup)
+          ? preferredWarmup
+          : readyWorkflows[0];
+      }
+
       const warmupSuccess = await runner.runWarmup(warmupWorkflow);
       if (!warmupSuccess) {
         logger.error('Warmup failed - cannot continue without successful warmup');
@@ -133,9 +174,14 @@ async function main() {
 
       queue.enqueue(async () => {
         try {
-          // Check if workflow models are available, download if needed (primary only)
+          // Check if workflow models are available
           if (!configLoader.isWorkflowAvailable(workflowId)) {
-            if (config.isPrimaryWorker) {
+            // Remote mode: cannot download, just error out
+            if (config.isRemoteComfy) {
+              throw new Error(`Workflow ${workflowId} not available on remote ComfyUI server`);
+            }
+            // Primary worker: download if needed
+            else if (config.isPrimaryWorker && !config.disableAutomaticDownloads) {
               logger.info(`Models for ${workflowId} not available, attempting download...`);
               sogniSocket.setDownloadingModel(true);
 
@@ -157,15 +203,17 @@ async function main() {
                 lastReportedWorkflows.add(workflowId);
               }
             } else {
-              throw new Error(`Workflow ${workflowId} not available and secondary workers cannot download`);
+              throw new Error(`Workflow ${workflowId} not available and cannot download (secondary worker or downloads disabled)`);
             }
           }
 
           await runner.run(job);
         } catch (error) {
-          logger.error('Job failed', { jobID: job.jobID, error: (error as Error).message });
+          // This catch handles errors from model availability/download checks above
+          // runner.run() handles its own errors internally and doesn't re-throw
+          logger.error('Job setup failed', { jobID: job.jobID, error: (error as Error).message });
           sogniSocket.sendJobError(job.jobID, job.imageId, {
-            error: 'jobExecutionFailed',
+            error: 'jobSetupFailed',
             error_message: (error as Error).message,
             isFromWorker: true,
           });
@@ -177,6 +225,11 @@ async function main() {
     sogniSocket.on('cancel', async ({ jobID }: { jobID: string }) => {
       await runner.cancel(jobID, true);
       logger.info(`Cancel signal forwarded for job ${jobID}`);
+    });
+
+    // Handle socket disconnect - cancel any active jobs in ComfyUI
+    sogniSocket.on('close', async () => {
+      await runner.cancelAllDueToDisconnect();
     });
 
     // Log when connected (workerInfo will be sent on 'authenticated' automatically)
@@ -192,7 +245,13 @@ async function main() {
   };
 
   // Function to check for newly available workflows and notify Sogni
-  const checkAndReportNewWorkflows = () => {
+  // For remote mode, this is a no-op since we can't detect remote model changes easily
+  const checkAndReportNewWorkflows = async () => {
+    if (config.isRemoteComfy) {
+      // Skip periodic checks for remote mode - models are managed externally
+      return;
+    }
+
     const currentAvailable = configLoader.scanAvailableWorkflows(config.comfyRoot);
     configLoader.updateAvailableWorkflows(config.comfyRoot, false);
 
@@ -209,8 +268,39 @@ async function main() {
     }
   };
 
+  // REMOTE COMFY MODE: Check models via API (or trust), no downloads
+  if (config.isRemoteComfy) {
+    if (config.trustRemoteModels) {
+      // Trust mode: mark all target workflows as available
+      logger.info('Remote ComfyUI mode - trusting all models exist...');
+      for (const workflowId of configLoader.getTargetWorkflows()) {
+        configLoader.markWorkflowAvailable(workflowId);
+      }
+    } else {
+      // Verify mode: check via API
+      logger.info('Remote ComfyUI mode - checking model availability via API...');
+
+      // Use the session we created earlier for model checking
+      if (remoteCheckSession) {
+        await configLoader.updateAvailableWorkflowsRemote(remoteCheckSession);
+        remoteCheckSession.close();
+        remoteCheckSession = null;
+      }
+    }
+
+    const readyWorkflows = getReadyWorkflows();
+
+    if (readyWorkflows.length === 0) {
+      logger.error('No workflows available on remote ComfyUI server. Exiting...');
+      logger.error('Ensure the remote ComfyUI server has the required models installed.');
+      process.exit(3);
+    }
+
+    logger.info(`Remote ComfyUI ready. Available workflows (${readyWorkflows.length}):\n  - ${readyWorkflows.join('\n  - ')}`);
+    await connectAndSetupSogni();
+  }
   // PRIMARY WORKER: Download models and connect when at least one is ready
-  if (config.isPrimaryWorker && !config.disableAutomaticDownloads) {
+  else if (config.isPrimaryWorker && !config.disableAutomaticDownloads) {
     const missingFiles = configLoader.getMissingFiles(config.comfyRoot);
 
     if (missingFiles.length > 0) {
@@ -230,11 +320,11 @@ async function main() {
         logger.info('Starting background download of remaining models...');
         sogniSocket.setDownloadingModel(true);
 
-        downloadManager.ensureModelsForWorkflow(config.comfyRoot, missingFiles).then(success => {
+        downloadManager.ensureModelsForWorkflow(config.comfyRoot, missingFiles).then(async success => {
           sogniSocket.setDownloadingModel(false);
           if (success) {
             logger.info('Background model download completed');
-            checkAndReportNewWorkflows();
+            await checkAndReportNewWorkflows();
           } else {
             logger.warn('Some background model downloads failed');
           }
@@ -339,8 +429,8 @@ async function main() {
     await connectAndSetupSogni();
 
     // Continue scanning for new models in background
-    setInterval(() => {
-      checkAndReportNewWorkflows();
+    setInterval(async () => {
+      await checkAndReportNewWorkflows();
     }, MODEL_SCAN_INTERVAL_MS);
   }
   // DISABLED DOWNLOADS (primary but no auto-download)

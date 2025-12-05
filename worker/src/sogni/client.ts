@@ -1,11 +1,11 @@
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import WebSocket from 'ws';
-import axios from 'axios';
 import { WorkerConfig } from '../config.js';
 import { logger } from '../logger.js';
 import { SogniJobPayload, WorkflowId, JobTimings, JobResultPayload } from '../types.js';
 import { HardwareInfo, getHardwareInfo, getNetworkGroup, isRunningInDocker } from '../hardware.js';
+import { httpClient } from '../utils/httpClient.js';
 
 // Package version - should match package.json
 const WORKER_VERSION = '0.1.0';
@@ -179,6 +179,8 @@ export class SogniClient extends EventEmitter {
 
   /**
    * Send job progress update.
+   * @param step - Current step (ComfyUI sends 1-indexed, convert to 0-indexed for Sogni)
+   * @param stepCount - Total number of steps
    */
   jobProgress(
     jobId: string,
@@ -189,8 +191,8 @@ export class SogniClient extends EventEmitter {
     this.send('jobProgress', {
       jobID: jobId,
       imgID: imageId,
-      value: progress.value,
-      max: progress.max,
+      step: progress.value - 1,  // ComfyUI is 1-indexed, Sogni expects 0-indexed
+      stepCount: progress.max,
       hasImage,
     });
   }
@@ -258,14 +260,17 @@ export class SogniClient extends EventEmitter {
 
   /**
    * Upload a preview image during job execution.
+   * @param step - Current step (0-indexed)
+   * @param stepCount - Total number of steps
    */
-  sendPreview(jobId: string, imageId: string | undefined, step: number) {
+  sendPreview(jobId: string, imageId: string | undefined, step: number, stepCount: number) {
     // Preview upload is handled by the asset client
     // This just notifies Sogni that a preview is available
     this.send('jobProgress', {
       jobID: jobId,
       imgID: imageId,
       step,
+      stepCount,
       hasImage: true,
     });
   }
@@ -480,14 +485,8 @@ export class SogniClient extends EventEmitter {
       case 'authenticated': {
         logger.info('Authenticated with Sogni socket');
 
-        // Send worker info after authentication
+        // Send worker info after authentication (includes full workerModels list)
         this.sendWorkerInfo();
-
-        // Notify about available workflows if this is a reconnection
-        if (this.initialConnectionMade && this.availableWorkflows.length > 0) {
-          logger.info(`Reconnected, re-sending ${this.availableWorkflows.length} available models`);
-          this.send('workerModelsChange', { added: this.availableWorkflows });
-        }
 
         this.initialConnectionMade = true;
         this.emit('authenticated');
@@ -510,7 +509,7 @@ export class SogniClient extends EventEmitter {
 
   private async validateClientKey(retry = 0): Promise<void> {
     try {
-      await axios.post(
+      await httpClient.post(
         `${this.config.sogniHosts.socketApi}/v1/client/key`,
         this.config.apiKey,
         { headers: { 'Content-Type': 'text/plain' } },

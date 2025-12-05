@@ -15,7 +15,7 @@ export interface NodeFieldRef {
 export interface AssetValidation {
   /**
    * At least one of these asset keys must be provided.
-   * Keys are the jobKey values from assets (e.g., 'startImage', 'endImage').
+   * Keys are the jobKey values from assets (e.g., 'referenceImage', 'referenceImageEnd').
    */
   requireAtLeastOneOf?: string[];
 }

@@ -45,6 +45,10 @@ export interface WorkerConfig {
   downloadTimeoutMs: number;
   enablePreviewStreaming: boolean;
   disableAutomaticDownloads: boolean;
+  /** True when connecting to a remote ComfyUI instance (non-localhost) */
+  isRemoteComfy: boolean;
+  /** Skip model verification for remote instances - trust all models exist */
+  trustRemoteModels: boolean;
 }
 
 const numeric = (value: string | undefined, fallback: number) => {
@@ -54,6 +58,20 @@ const numeric = (value: string | undefined, fallback: number) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
 };
+
+/**
+ * Check if a host is a local/loopback address.
+ * Returns false (i.e., "is remote") for any non-localhost address.
+ */
+function isLocalHost(host: string): boolean {
+  const localAddresses = [
+    '127.0.0.1',
+    'localhost',
+    '0.0.0.0',
+    '::1',
+  ];
+  return localAddresses.includes(host.toLowerCase());
+}
 
 export function loadConfig(): WorkerConfig {
   const apiKey = process.env.API_KEY;
@@ -73,6 +91,12 @@ export function loadConfig(): WorkerConfig {
   const comfyUrl = `http://${comfyHost}:${comfyPort}`;
   const comfyWsUrl = `${comfyUrl.replace('http', 'ws')}/ws`;
   const comfyClientIdPrefix = process.env.COMFY_CLIENT_PREFIX || 'comfy-worker';
+  const isRemoteComfy = !isLocalHost(comfyHost);
+  // Trust that remote server has all models - skip API verification
+  // Defaults to true for remote connections (set TRUST_REMOTE_MODELS=0 to verify via API)
+  const trustRemoteModels = isRemoteComfy
+    ? process.env.TRUST_REMOTE_MODELS !== '0'
+    : process.env.TRUST_REMOTE_MODELS === '1';
 
   const workerType = process.env.SOGNI_WORKER_TYPE || 'Comfy.FastWorker';
   const gpuIndex = numeric(process.env.GPU_INDEX, 0);
@@ -109,6 +133,8 @@ export function loadConfig(): WorkerConfig {
     downloadTimeoutMs: numeric(process.env.COMFY_DOWNLOAD_TIMEOUT_MS || process.env.WAN_DOWNLOAD_TIMEOUT_MS, 20000),
     enablePreviewStreaming: process.env.COMFY_ENABLE_PREVIEWS === '1' || process.env.WAN_ENABLE_PREVIEWS === '1',
     disableAutomaticDownloads,
+    isRemoteComfy,
+    trustRemoteModels,
   };
 }
 

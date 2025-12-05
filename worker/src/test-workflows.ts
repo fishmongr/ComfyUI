@@ -72,7 +72,7 @@ interface TestConfig {
 }
 
 const DEFAULT_CONFIG: TestConfig = {
-  frames: 80,        // 5 seconds at 16fps
+  frames: 81,        // 5 seconds at 16fps (WAN 2.2 quirk: request +1 frames)
   fps: 16,
   width: 480,
   height: 480,
@@ -124,7 +124,7 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
       prompt: 'The subject slowly turns their head and smiles warmly at the camera, gentle movement',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
-        startImage: { path: TEST_ASSETS.image },
+        referenceImage: { path: TEST_ASSETS.image },
       },
     },
     {
@@ -142,7 +142,7 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
       prompt: 'A smooth transition between the start and end frames with natural motion',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
-        startImage: { path: TEST_ASSETS.image },
+        referenceImage: { path: TEST_ASSETS.image },
         endImage: { path: TEST_ASSETS.image },
       },
     },

@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import axios from 'axios';
 import { logger } from '../logger.js';
 import { ModelFileDescriptor } from '../workflows/configLoader.js';
+import { getHttpsAgent } from '../utils/httpClient.js';
 
 /**
  * Download result for a single file.
@@ -259,6 +260,7 @@ export class ModelDownloadManager {
         headers: {
           'User-Agent': 'SogniWorker/1.0',
         },
+        httpsAgent: getHttpsAgent(),
       });
 
       const totalSize = parseInt(response.headers['content-length'], 10) || expectedSize || 0;

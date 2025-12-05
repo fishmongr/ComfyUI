@@ -6,6 +6,14 @@ import {
   WorkflowTemplateDescriptor,
 } from './templateManager.js';
 
+/**
+ * Generate a random seed for ComfyUI.
+ * Uses the same range as automatic-query (0 to 2^32-1).
+ */
+function getRandomSeed(): number {
+  return Math.floor(Math.random() * 4294967296);
+}
+
 export interface AssetMap {
   [key: string]: {
     path: string;
@@ -63,7 +71,12 @@ export function buildWorkflowPrompt(
   );
   const shift = pickNumber(job, ['shift', 'samplingShift']) ?? (defaults.shift as number) ?? 8;
   const baseFps = pickNumber(job, ['fps', 'frameRate']) ?? (defaults.fps as number) ?? 16;
-  const seed = pickNumber(job, ['seed']) ?? randomInt(0, 2 ** 32);
+
+  // Handle seed: -1 means "generate random seed" (matching automatic-query behavior)
+  let seed = pickNumber(job, ['seed']);
+  if (seed === undefined || seed === null || seed === -1) {
+    seed = getRandomSeed();
+  }
 
   // Check if interpolation is requested
   const interpolation = job.clientParams.interpolation as InterpolationMethod | undefined;

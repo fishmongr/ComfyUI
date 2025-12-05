@@ -5,13 +5,18 @@ import { logger } from '../logger.js';
 
 const { HttpsAgent } = Agent;
 
-export type AssetResource = 'image' | 'video' | 'asset';
+/**
+ * Resource types for signed URL requests.
+ * - image: Static images (PNG, JPG, WebP) - uses imageId parameter
+ * - media: Video and audio files (MP4, WAV, MP3) - uses id parameter
+ */
+export type AssetResource = 'image' | 'media';
 
 export interface SignedUrlRequest {
   resource: AssetResource;
   jobId: string;
-  imageId?: string;
-  assetId?: string;
+  imageId?: string; // For image resource
+  id?: string; // For media resource
   type?: string;
 }
 
@@ -44,17 +49,18 @@ export class SogniAssetClient {
   /**
    * Download an asset from Sogni using a signed URL.
    * Supports both direct URLs and signed download requests.
+   * Throws on failure so caller can handle the error appropriately.
    */
   async download(req: SignedUrlRequest): Promise<Buffer | null> {
+    const { downloadUrl } = await this.fetchSignedUrl(req, 'download');
+    if (!downloadUrl) {
+      logger.warn('Download URL missing from Sogni response', {
+        jobId: req.jobId,
+        resource: req.resource,
+      });
+      throw new Error('Download URL missing from Sogni response');
+    }
     try {
-      const { downloadUrl } = await this.fetchSignedUrl(req, 'download');
-      if (!downloadUrl) {
-        logger.warn('Download URL missing from Sogni response', {
-          jobId: req.jobId,
-          resource: req.resource,
-        });
-        return null;
-      }
       const response = await axios.get<ArrayBuffer>(downloadUrl, {
         responseType: 'arraybuffer',
         timeout: this.config.downloadTimeoutMs,
@@ -62,12 +68,19 @@ export class SogniAssetClient {
       });
       return Buffer.from(response.data);
     } catch (error) {
+      const axiosError = error as { response?: { status?: number; statusText?: string }; message?: string };
+      const status = axiosError.response?.status;
+      const statusText = axiosError.response?.statusText || '';
+      const errorMsg = status
+        ? `Download failed: ${status} ${statusText}`
+        : `Download failed: ${axiosError.message || 'Unknown error'}`;
+
       logger.warn('Failed to download asset from Sogni', {
-        error: (error as Error).message,
+        error: errorMsg,
         jobId: req.jobId,
         resource: req.resource,
       });
-      return null;
+      throw new Error(errorMsg);
     }
   }
 
@@ -75,14 +88,15 @@ export class SogniAssetClient {
    * Upload an artifact to Sogni via signed URL.
    * Implements retry logic matching automatic-query behavior.
    *
-   * @param resource - The resource type ('video', 'image', or 'asset')
+   * @param resource - The resource type ('image' or 'media')
    * @param payload - Upload details including buffer and metadata
    */
   async upload(
     resource: AssetResource,
     payload: {
       jobId: string;
-      imageId?: string;
+      imageId?: string; // For image resource
+      id?: string; // For media resource
       buffer: Buffer;
       contentType: string;
       artifactType: string;
@@ -97,6 +111,7 @@ export class SogniAssetClient {
             resource,
             jobId: payload.jobId,
             imageId: payload.imageId,
+            id: payload.id,
             type: payload.artifactType,
           },
           'upload',
@@ -153,7 +168,7 @@ export class SogniAssetClient {
 
   /**
    * Fetch a signed URL for upload or download.
-   * Matches the API format used by automatic-query.
+   * Image endpoints use imageId, media endpoints use id.
    */
   private async fetchSignedUrl(
     req: SignedUrlRequest,
@@ -161,15 +176,24 @@ export class SogniAssetClient {
   ): Promise<{ uploadUrl?: string; downloadUrl?: string }> {
     const url = `${this.config.sogniHosts.api}/v1/${req.resource}/${op}Url`;
 
+    // Build request body based on resource type
+    const data: Record<string, string | undefined> = {
+      type: req.type,
+      jobId: req.jobId,
+    };
+
+    // Image endpoints use imageId, media endpoints use id
+    if (req.resource === 'image') {
+      data.imageId = req.imageId;
+    } else {
+      data.id = req.id;
+    }
+
     const config: AxiosRequestConfig = {
       method: 'GET',
       url,
       headers: { 'Content-Type': 'application/json' },
-      data: {
-        type: req.type,
-        jobId: req.jobId,
-        imageId: req.imageId,
-      },
+      data,
       timeout: 10000,
       httpsAgent: this.httpsAgent,
     };
@@ -177,11 +201,10 @@ export class SogniAssetClient {
     const response = await axios.request<SignedUrlResponse>(config);
 
     // Handle both response formats (nested data or flat)
-    const data = response.data.data || response.data;
+    const responseData = response.data.data || response.data;
     return {
-      uploadUrl: data.uploadUrl,
-      downloadUrl: data.downloadUrl,
+      uploadUrl: responseData.uploadUrl,
+      downloadUrl: responseData.downloadUrl,
     };
   }
 }
-

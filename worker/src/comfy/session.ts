@@ -22,9 +22,24 @@ export interface PromptHandlers {
 }
 
 export interface ComfyArtifact {
+  /** Local file path (only valid for local ComfyUI) */
   path: string;
+  /** Filename on the ComfyUI server */
+  filename: string;
+  /** Subfolder on the ComfyUI server */
+  subfolder: string;
+  /** Type (usually 'output') */
+  type: string;
   mimeType?: string;
   nodeId: string;
+}
+
+/**
+ * Remote model info fetched from ComfyUI API.
+ */
+export interface RemoteModelInfo {
+  /** Map of folder name -> list of model filenames */
+  folders: Map<string, string[]>;
 }
 
 export class ComfySession {
@@ -70,16 +85,62 @@ export class ComfySession {
 
   async queuePrompt(prompt: Record<string, unknown>) {
     await this.connect();
-    const response = await this.client.queuePrompt(0, { prompt, workflow: null });
-    if ('error' in response) {
-      const error = new Error(response.error ?? 'Comfy queue error');
-      // Attach node_errors if present
-      if ('node_errors' in response) {
-        (error as any).node_errors = (response as any).node_errors;
+
+    // Use native fetch to capture full error response body
+    // (client.fetchApi throws on non-2xx before we can read the body)
+    const url = new URL(this.config.comfyUrl);
+    const promptUrl = `${url.origin}${url.pathname.replace(/\/$/, '')}/prompt`;
+
+    const response = await fetch(promptUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, client_id: this.clientId }),
+    });
+
+    // Always try to parse response body for error details
+    let data: {
+      prompt_id?: string;
+      error?: { type?: string; message?: string; details?: string; extra_info?: unknown };
+      node_errors?: Record<string, unknown>;
+    };
+
+    try {
+      data = await response.json();
+    } catch {
+      // If JSON parsing fails, throw with status info
+      throw new Error(`ComfyUI returned ${response.status} ${response.statusText} (non-JSON response)`);
+    }
+
+    if (!response.ok || data.error) {
+      // Build detailed error message from ComfyUI response
+      let errorMessage = `ComfyUI error (${response.status})`;
+      if (data.error) {
+        const parts = [data.error.type, data.error.message, data.error.details].filter(Boolean);
+        if (parts.length > 0) {
+          errorMessage = parts.join(': ');
+        }
       }
+
+      const error = new Error(errorMessage);
+
+      // Attach node_errors for detailed node-level error info
+      if (data.node_errors && Object.keys(data.node_errors).length > 0) {
+        (error as any).node_errors = data.node_errors;
+      }
+
+      // Attach the full error response for debugging
+      if (data.error) {
+        (error as any).comfyError = data.error;
+      }
+
       throw error;
     }
-    return response.prompt_id;
+
+    if (!data.prompt_id) {
+      throw new Error('ComfyUI did not return a prompt_id');
+    }
+
+    return data.prompt_id;
   }
 
   watchPrompt(promptId: string, handlers: PromptHandlers) {
@@ -160,14 +221,131 @@ export class ComfySession {
           return;
         }
         for (const item of items) {
-          const resolved = this.resolveOutputPath(item);
-          if (resolved) {
-            artifacts.push({ path: resolved, nodeId, mimeType: item?.mime });
+          const filename = item?.filename;
+          if (!filename) {
+            continue;
           }
+          const type = item?.type || 'output';
+          const subfolder = item?.subfolder || '';
+          const localPath = path.resolve(process.cwd(), 'output', subfolder || type, filename);
+
+          artifacts.push({
+            path: localPath,
+            filename,
+            subfolder,
+            type,
+            nodeId,
+            mimeType: item?.mime,
+          });
         }
       });
     });
     return artifacts;
+  }
+
+  /**
+   * Download an artifact from the remote ComfyUI server.
+   * Uses the /view endpoint to fetch output files.
+   */
+  async downloadArtifact(artifact: ComfyArtifact): Promise<Buffer> {
+    await this.connect();
+
+    const params = new URLSearchParams({
+      filename: artifact.filename,
+      type: artifact.type,
+    });
+    if (artifact.subfolder) {
+      params.set('subfolder', artifact.subfolder);
+    }
+
+    const response = await this.client.fetchApi(`/view?${params.toString()}`);
+    if (!response.ok) {
+      throw new Error(`Failed to download artifact ${artifact.filename}: ${response.status} ${response.statusText}`);
+    }
+
+    const arrayBuffer = await response.arrayBuffer();
+    return Buffer.from(arrayBuffer);
+  }
+
+  /**
+   * Upload a file to the remote ComfyUI server's input folder.
+   * Supports images and videos for different workflow types.
+   * Returns the filename that can be used in workflows.
+   *
+   * @param buffer - File content
+   * @param filename - Original filename (used for extension detection)
+   * @param type - 'image' or 'video' (determines which endpoint to use)
+   */
+  async uploadAsset(buffer: Buffer, filename: string, type: 'image' | 'video' = 'image'): Promise<string> {
+    await this.connect();
+
+    const url = new URL(this.config.comfyUrl);
+    // ComfyUI uses /upload/image for images, we'll use the same for videos
+    // as they go to the input folder
+    const uploadUrl = `${url.origin}${url.pathname.replace(/\/$/, '')}/upload/image`;
+
+    // Create multipart boundary
+    const boundary = `----FormBoundary${Date.now()}`;
+    const crlf = '\r\n';
+
+    // Determine content type based on file extension
+    const ext = filename.split('.').pop()?.toLowerCase() || '';
+    let contentType = 'application/octet-stream';
+    if (['jpg', 'jpeg'].includes(ext)) contentType = 'image/jpeg';
+    else if (ext === 'png') contentType = 'image/png';
+    else if (ext === 'webp') contentType = 'image/webp';
+    else if (ext === 'mp4') contentType = 'video/mp4';
+    else if (ext === 'mov') contentType = 'video/quicktime';
+
+    // Build multipart body manually
+    const parts: Buffer[] = [];
+
+    // File part
+    parts.push(Buffer.from(
+      `--${boundary}${crlf}` +
+      `Content-Disposition: form-data; name="image"; filename="${filename}"${crlf}` +
+      `Content-Type: ${contentType}${crlf}${crlf}`
+    ));
+    parts.push(buffer);
+    parts.push(Buffer.from(crlf));
+
+    // Overwrite field
+    parts.push(Buffer.from(
+      `--${boundary}${crlf}` +
+      `Content-Disposition: form-data; name="overwrite"${crlf}${crlf}` +
+      `true${crlf}`
+    ));
+
+    // Final boundary
+    parts.push(Buffer.from(`--${boundary}--${crlf}`));
+
+    const body = Buffer.concat(parts);
+
+    const response = await fetch(uploadUrl, {
+      method: 'POST',
+      body,
+      headers: {
+        'Content-Type': `multipart/form-data; boundary=${boundary}`,
+        'Content-Length': String(body.length),
+      },
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      throw new Error(`Failed to upload ${type} to ComfyUI: ${response.status} ${text}`);
+    }
+
+    const result = await response.json() as { name: string; subfolder?: string; type?: string };
+    logger.info(`Uploaded ${type} to ComfyUI: ${result.name}`);
+    return result.name;
+  }
+
+  /**
+   * Upload an image to the remote ComfyUI server's input folder.
+   * @deprecated Use uploadAsset instead
+   */
+  async uploadImage(buffer: Buffer, filename: string): Promise<string> {
+    return this.uploadAsset(buffer, filename, 'image');
   }
 
   async interrupt() {
@@ -180,14 +358,62 @@ export class ComfySession {
     this.client.close();
   }
 
-  private resolveOutputPath(item: any) {
-    const filename = item?.filename;
-    const type = item?.type || 'output';
-    if (!filename) {
-      return null;
-    }
-    const subfolder = item?.subfolder || type;
-    return path.resolve(process.cwd(), 'output', subfolder, filename);
+  /**
+   * Fetch all available model folder types from the ComfyUI server.
+   * Returns an array of folder names (e.g., ["checkpoints", "vae", "loras"]).
+   */
+  async fetchModelFolders(): Promise<string[]> {
+    await this.connect();
+    const response = await this.client.fetchApi('/models');
+    const folders: string[] = await response.json();
+    return folders;
   }
+
+  /**
+   * Fetch all model filenames in a specific folder from the ComfyUI server.
+   */
+  async fetchModelsInFolder(folder: string): Promise<string[]> {
+    await this.connect();
+    const response = await this.client.fetchApi(`/models/${encodeURIComponent(folder)}`);
+    if (!response.ok) {
+      logger.warn(`Failed to fetch models in folder ${folder}: ${response.status}`);
+      return [];
+    }
+    const models: string[] = await response.json();
+    return models;
+  }
+
+  /**
+   * Fetch all available models from the remote ComfyUI server.
+   * Returns a map of folder -> model filenames.
+   */
+  async fetchAllRemoteModels(): Promise<RemoteModelInfo> {
+    const folders = await this.fetchModelFolders();
+    const result: RemoteModelInfo = { folders: new Map() };
+
+    // Fetch models in parallel for each folder
+    const folderPromises = folders.map(async (folder) => {
+      const models = await this.fetchModelsInFolder(folder);
+      return { folder, models };
+    });
+
+    const folderResults = await Promise.all(folderPromises);
+    for (const { folder, models } of folderResults) {
+      result.folders.set(folder, models);
+    }
+
+    return result;
+  }
+
+  /**
+   * Check if a specific model file exists on the remote ComfyUI server.
+   * @param folder The model folder (e.g., "checkpoints", "vae")
+   * @param filename The model filename to check
+   */
+  async hasRemoteModel(folder: string, filename: string): Promise<boolean> {
+    const models = await this.fetchModelsInFolder(folder);
+    return models.some(m => m === filename || m.endsWith(`/${filename}`));
+  }
+
 }
 
