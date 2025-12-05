@@ -70,7 +70,7 @@ export function loadConfig(): WorkerConfig {
 
   const comfyHost = process.env.COMFY_HOST || '127.0.0.1';
   const comfyPort = process.env.COMFY_PORT || '8188';
-  const comfyUrl = process.env.COMFY_API_URL || `http://${comfyHost}:${comfyPort}`;
+  const comfyUrl = `http://${comfyHost}:${comfyPort}`;
   const comfyWsUrl = `${comfyUrl.replace('http', 'ws')}/ws`;
   const comfyClientIdPrefix = process.env.COMFY_CLIENT_PREFIX || 'comfy-worker';
 
