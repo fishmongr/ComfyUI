@@ -100,6 +100,7 @@ export function buildWorkflowPrompt(
 
   // Process assets and track which job keys are present
   const providedAssetKeys = new Set<string>();
+  const defaultAssets = template.defaultAssets ?? {};
 
   Object.entries(template.descriptor.assets ?? {}).forEach(([assetKey, ref]) => {
     const lookupKeys = Array.isArray(ref.jobKey)
@@ -120,6 +121,12 @@ export function buildWorkflowPrompt(
         }
       });
       setNodeValue(graph, ref, asset.path);
+    } else if (ref.defaultAsset && defaultAssets[ref.defaultAsset]) {
+      // Use default asset from manifest when no asset is provided
+      const defaultPath = defaultAssets[ref.defaultAsset];
+      setNodeValue(graph, ref, defaultPath);
+      // Track as provided so validation passes
+      lookupKeys.forEach((key) => providedAssetKeys.add(key));
     } else if (ref.optional) {
       // Remove optional asset node and any references to it
       removeNodeAndReferences(graph, ref.node);
@@ -128,7 +135,7 @@ export function buildWorkflowPrompt(
     }
   });
 
-  // Validate requireAtLeastOneOf constraint
+  // Validate requireAtLeastOneOf constraint (skip if default assets were used)
   const validation = template.descriptor.validation;
   if (validation?.requireAtLeastOneOf && validation.requireAtLeastOneOf.length > 0) {
     const hasAtLeastOne = validation.requireAtLeastOneOf.some(
@@ -349,12 +356,12 @@ function createVFINode(
     // RIFE interpolation
     return {
       inputs: {
-        ckpt_name: 'rife49.pth', // RIFE 4.9 is recommended
+        ckpt_name: 'rife47.pth', // RIFE 4.7 - default and well-tested
         frames: [sourceNodeId, sourceSlot],
         clear_cache_after_n_frames: 10,
         multiplier: 2,
         fast_mode: true,
-        ensemble: false,
+        ensemble: false, // ensemble=true is higher quality but 2x slower
         scale_factor: 1.0,
       },
       class_type: 'RIFE VFI',

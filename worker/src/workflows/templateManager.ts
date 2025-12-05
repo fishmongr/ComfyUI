@@ -8,6 +8,8 @@ export interface NodeFieldRef {
   optional?: boolean;
   description?: string;
   jobKey?: string | string[];
+  /** Reference to a key in the manifest's defaultAssets for fallback */
+  defaultAsset?: string;
 }
 
 export interface AssetValidation {
@@ -33,6 +35,8 @@ export interface WorkflowTemplateDescriptor {
 
 export interface WorkflowManifest {
   version: string;
+  /** Default asset paths by type (e.g., { image: "test-assets/placeholder.jpg" }) */
+  defaultAssets?: Record<string, string>;
   templates: WorkflowTemplateDescriptor[];
 }
 
@@ -40,6 +44,8 @@ export interface WorkflowTemplateInstance {
   descriptor: WorkflowTemplateDescriptor;
   graph: Record<string, unknown>;
   path: string;
+  /** Default asset paths from the manifest */
+  defaultAssets?: Record<string, string>;
 }
 
 function cloneDeep<T>(value: T): T {
@@ -95,7 +101,12 @@ export class WorkflowTemplateManager {
       ? descriptor.path
       : path.join(this.baseDir, descriptor.path);
     const graph = await this.loadGraph(templatePath);
-    return { descriptor, path: templatePath, graph };
+    return {
+      descriptor,
+      path: templatePath,
+      graph,
+      defaultAssets: this.manifest.defaultAssets,
+    };
   }
 
   private pickDescriptor(workflowId: WorkflowId, variant?: string) {
