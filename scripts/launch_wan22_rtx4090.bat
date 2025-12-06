@@ -1,10 +1,13 @@
 @echo off
-REM Optimized Launch Script for Wan 2.2 i2v on RTX 4090
+REM ==============================================================================
+REM Optimized Launch Script for Wan 2.2 on RTX 4090
+REM ==============================================================================
 REM Target: 80-100s per pass @ 832x1216, two-pass workflow
-REM Updated: Removed --force-channels-last (not compatible with video models)
+REM Updated: Fixed SageAttention detection, removed save_env.py dependency
+REM ==============================================================================
 
 echo ========================================
-echo Wan 2.2 i2v - RTX 4090 Optimized Launch
+echo Wan 2.2 - RTX 4090 Optimized Launch
 echo ========================================
 echo.
 
@@ -18,7 +21,7 @@ REM ========================================
 REM Enable CUDA memory optimizations (more conservative for 24GB)
 set PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:256,expandable_segments:True
 
-REM Enable PyTorch compile
+REM Enable PyTorch compile (RTX 4090 can handle this)
 set TORCH_COMPILE=1
 set TORCH_COMPILE_MODE=max-autotune
 
@@ -47,20 +50,36 @@ echo.
 REM Activate virtual environment
 call venv\Scripts\activate.bat
 
-REM Save environment snapshot before launch
-python scripts\save_env.py docs\env_snapshot_rtx4090.json
+REM Check if SageAttention is available
+echo Checking for SageAttention...
+python -c "import sageattention" 2>nul
+if %ERRORLEVEL% EQU 0 (
+    echo   SageAttention: AVAILABLE - will use --use-sage-attention
+    set SAGE_FLAG=--use-sage-attention
+) else (
+    echo   SageAttention: NOT INSTALLED - using PyTorch attention
+    echo.
+    echo   To install SageAttention on Windows for better performance:
+    echo   1. pip install triton-windows==3.3.1
+    echo   2. pip install https://github.com/woct0rdho/SageAttention/releases/download/v2.2.0-windows/sageattention-2.2.0+cu128torch2.7.1-cp312-cp312-win_amd64.whl
+    echo.
+    set SAGE_FLAG=--use-pytorch-cross-attention
+)
+
+echo.
 
 REM Launch ComfyUI with optimized flags for 24GB VRAM
 python main.py ^
   --normalvram ^
   --reserve-vram 4 ^
   --cuda-malloc ^
+  %SAGE_FLAG% ^
   --preview-method auto ^
   --verbose INFO
 
 REM Note: 
 REM - normalvram instead of highvram (24GB needs careful management)
 REM - reserve-vram 4 to prevent OOM on two-pass workflows
-REM - Removed --force-channels-last (not compatible with video models)
+REM - SageAttention is optimal if available, falls back to PyTorch SDPA
 
 pause

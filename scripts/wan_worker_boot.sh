@@ -1,23 +1,45 @@
 #!/usr/bin/env bash
+# ==============================================================================
+# ComfyUI Wan Worker Boot Script
+# ==============================================================================
+# Starts ComfyUI server and NodeJS supervisor for processing Wan workflows.
+# Handles volume initialization, GPU detection, and process management.
+#
+# Environment Variables:
+#   COMFY_EXTRA_ARGS     - Additional args for ComfyUI (e.g., --use-sage-attention)
+#   COMFY_ATTENTION      - Attention backend: sage, flash, pytorch, xformers
+#   PYTORCH_CUDA_ALLOC_CONF - CUDA memory allocator settings
+#   TORCH_COMPILE        - Enable/disable torch.compile (0 or 1)
+#   WAN_WORKFLOW_GROUP   - Which workflows to enable: all, t2v, i2v, s2v, animate
+#   STARTUP_DELAY        - Seconds to wait before starting (for multi-worker setups)
+# ==============================================================================
 
-set -euo pipefail
+set -Eeuo pipefail
+
+# Apply startup delay to prevent race conditions when multiple workers start simultaneously
+if [ -n "${STARTUP_DELAY:-}" ] && [ "${STARTUP_DELAY}" -gt 0 ]; then
+    echo "🕐 Applying startup delay of ${STARTUP_DELAY} seconds..."
+    sleep "${STARTUP_DELAY}"
+    echo "✅ Startup delay complete"
+fi
 
 COMFY_BIN="${COMFY_BIN:-python}"
 COMFY_HOST="${COMFY_HOST:-0.0.0.0}"
 COMFY_PORT="${COMFY_PORT:-8188}"
 COMFY_EXTRA_ARGS="${COMFY_EXTRA_ARGS:-}"
-WAN_CLIENT_ID="${WAN_CLIENT_ID:-wan-fast-worker}"
+COMFY_ATTENTION="${COMFY_ATTENTION:-}"
+COMFY_ROOT="${COMFY_ROOT:-/opt/comfy}"
+WAN_CLIENT_ID="${WAN_CLIENT_ID:-comfy-worker}"
 WAN_WORKFLOW_GROUP="${WAN_WORKFLOW_GROUP:-all}"
-WAN_DOWNLOAD_SCRIPT="${WAN_DOWNLOAD_SCRIPT:-scripts/download_models.py}"
 WAN_SUPERVISOR_ENTRY="${WAN_SUPERVISOR_ENTRY:-worker/dist/wan2.2/index.js}"
-WAN_MODELS_DIR="${WAN_MODELS_DIR:-}"
-WAN_SKIP_DOWNLOAD="${WAN_SKIP_DOWNLOAD:-0}"
+WAN_SKIP_DOWNLOAD="${WAN_SKIP_DOWNLOAD:-1}"
 WAN_HEALTH_TIMEOUT="${WAN_HEALTH_TIMEOUT:-300}"
 WAN_READY_ENDPOINT="${WAN_READY_ENDPOINT:-/system_stats}"
 WAN_PREWARM_HOOK="${WAN_PREWARM_HOOK:-}"
+HEALTH_PORT="${HEALTH_PORT:-8000}"
 
 log() {
-  printf '[wan-worker][%s] %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >&2
+  printf '[comfy-worker][%s] %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >&2
 }
 
 die() {
@@ -25,36 +47,237 @@ die() {
   exit 1
 }
 
+# ==============================================================================
+# Volume and Data Initialization
+# ==============================================================================
+init_volumes() {
+  log "Initializing persistent volumes..."
+
+  # Create base directory structures
+  mkdir -p /data/config \
+           /data/.cache/pip \
+           /data/.cache/huggingface/transformers \
+           /data/.cache/torch \
+           /data/.config \
+           /data/.local/share
+
+  # Create model subdirectories (match Sogni API destinationFolder structure)
+  mkdir -p /data-models/vae \
+           /data-models/text_encoders \
+           /data-models/diffusion_models \
+           /data-models/loras \
+           /data-models/clip_vision \
+           /data-models/audio_encoders \
+           /data-models/sam2
+
+  # Sync baked config data to volume (adds new files, preserves existing)
+  if [ -d "/baked-data/config" ]; then
+    rsync -a --ignore-existing /baked-data/config/ /data/config/ 2>/dev/null || true
+  fi
+
+  # ===========================================================================
+  # Simple Symlinks (replace entire directory)
+  # These directories have NO baked content - purely runtime downloads
+  # ===========================================================================
+  log "Setting up model and cache symlinks..."
+
+  # Models directory - all model files go here via Sogni API downloads
+  if [ -d "${COMFY_ROOT}/models" ] && [ ! -L "${COMFY_ROOT}/models" ]; then
+    rm -rf "${COMFY_ROOT}/models"
+  fi
+  ln -sfT /data-models "${COMFY_ROOT}/models"
+  log "  Linked: ${COMFY_ROOT}/models -> /data-models"
+
+  # Cache directory
+  if [ -d "/root/.cache" ] && [ ! -L "/root/.cache" ]; then
+    rm -rf "/root/.cache"
+  fi
+  ln -sfT /data/.cache "/root/.cache"
+  log "  Linked: /root/.cache -> /data/.cache"
+
+  # ===========================================================================
+  # Custom Node Assets (sync-then-symlink to preserve baked + add downloaded)
+  # These directories may have BAKED content from the Docker image that we
+  # need to preserve, plus runtime downloads that should persist.
+  # ===========================================================================
+  log "Setting up custom node asset persistence..."
+
+  # List of custom_node asset directories that need persistence
+  # Format: "custom_node_name/asset_subdirectory"
+  # Add new entries here as needed for additional custom nodes
+  CUSTOM_NODE_ASSETS=(
+    "comfyui_controlnet_aux/ckpts"
+    "ComfyUI-Frame-Interpolation/ckpts"
+  )
+
+  for asset_path in "${CUSTOM_NODE_ASSETS[@]}"; do
+    src="${COMFY_ROOT}/custom_nodes/${asset_path}"
+    # Store in volume under custom_nodes/ subdirectory to keep organized
+    dst="/data-models/custom_nodes/${asset_path}"
+
+    # Create destination directory
+    mkdir -p "$dst"
+
+    # If source exists and is NOT already a symlink, sync its contents to volume
+    # This preserves baked files (from Docker image) in the volume
+    if [ -d "$src" ] && [ ! -L "$src" ]; then
+      log "  Syncing baked assets: ${asset_path}"
+      rsync -a --ignore-existing "$src/" "$dst/" 2>/dev/null || true
+      # Now remove the original directory
+      rm -rf "$src"
+    fi
+
+    # Create parent directories if needed and symlink
+    mkdir -p "$(dirname "$src")"
+    ln -sfT "$dst" "$src"
+    log "  Linked: ${asset_path} -> volume ($(find "$dst" -type f 2>/dev/null | wc -l) files)"
+  done
+
+  # Log volume structure for debugging
+  log "Volume structure summary:"
+  log "  /data-models: $(du -sh /data-models 2>/dev/null | cut -f1) total"
+  log "  /data: $(du -sh /data 2>/dev/null | cut -f1) total"
+
+  # Set proper ownership and permissions
+  chown -R root:root /data/.cache /data/.config /data/.local 2>/dev/null || true
+  chmod -R 755 /data/.cache /data/.config /data/.local 2>/dev/null || true
+
+  log "Volume initialization complete"
+}
+
+# ==============================================================================
+# GPU Detection and Configuration
+# ==============================================================================
 ensure_gpu() {
   if ! command -v nvidia-smi >/dev/null 2>&1; then
     die "nvidia-smi not found; ensure NVIDIA Container Toolkit is configured"
   fi
+
   log "Validating GPU availability"
   nvidia-smi || die "GPU check failed"
+
+  # Detect GPU details
+  local gpu_name gpu_memory gpu_driver
+  gpu_name=$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -1)
+  gpu_memory=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader 2>/dev/null | head -1)
+  gpu_driver=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1)
+
+  log "GPU: ${gpu_name:-unknown} | VRAM: ${gpu_memory:-unknown} | Driver: ${gpu_driver:-unknown}"
+
+  # Log CUDA info
+  if command -v nvcc >/dev/null 2>&1; then
+    local cuda_version
+    cuda_version=$(nvcc --version 2>/dev/null | grep "release" | sed 's/.*release \([0-9.]*\).*/\1/')
+    log "CUDA: ${cuda_version:-unknown}"
+  fi
+
+  # Auto-configure based on GPU type if COMFY_EXTRA_ARGS not set
+  if [ -z "${COMFY_EXTRA_ARGS}" ]; then
+    local gpu_lower
+    gpu_lower=$(echo "${gpu_name}" | tr '[:upper:]' '[:lower:]')
+
+    case "${gpu_lower}" in
+      *5090*|*"rtx 50"*)
+        # RTX 5090 - CRITICAL: --highvram causes OOM, use --normalvram
+        COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-sage-attention"
+        log "Auto-configured for RTX 5090 (Blackwell)"
+        ;;
+      *"pro 6000"*|*"rtx pro"*)
+        # RTX Pro 6000 (96GB) - can use --gpu-only
+        COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --disable-pinned-memory --use-sage-attention"
+        log "Auto-configured for RTX Pro 6000 (96GB)"
+        ;;
+      *h100*|*h200*)
+        # H100/H200 - use FlashAttention
+        COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --use-flash-attention"
+        log "Auto-configured for H100/H200 (Hopper)"
+        ;;
+      *b100*|*b200*)
+        # B100/B200 datacenter - massive VRAM
+        COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --disable-pinned-memory --use-sage-attention"
+        log "Auto-configured for B100/B200 (Blackwell Datacenter)"
+        ;;
+      *4090*)
+        # RTX 4090 - 24GB, needs careful management
+        COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention"
+        log "Auto-configured for RTX 4090 (Ada)"
+        ;;
+      *4080*)
+        # RTX 4080 - 16GB
+        COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --use-sage-attention"
+        log "Auto-configured for RTX 4080"
+        ;;
+      *a100*)
+        # A100 - datacenter
+        COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --use-sage-attention"
+        log "Auto-configured for A100 (Ampere)"
+        ;;
+      *)
+        # Generic fallback
+        COMFY_EXTRA_ARGS="--normalvram --cuda-malloc"
+        log "Auto-configured with generic settings"
+        ;;
+    esac
+  fi
 }
 
-download_models() {
-  if [[ "${WAN_SKIP_DOWNLOAD}" == "1" ]]; then
-    log "WAN_SKIP_DOWNLOAD=1, skipping model sync"
-    return
+# ==============================================================================
+# ComfyUI Launch
+# ==============================================================================
+build_comfy_args() {
+  local args="--listen ${COMFY_HOST} --port ${COMFY_PORT} --disable-auto-launch"
+
+  # Add attention backend flag if specified
+  case "${COMFY_ATTENTION}" in
+    sage)
+      args="${args} --use-sage-attention"
+      log "Attention backend: SageAttention"
+      ;;
+    flash)
+      args="${args} --use-flash-attention"
+      log "Attention backend: FlashAttention"
+      ;;
+    pytorch)
+      args="${args} --use-pytorch-cross-attention"
+      log "Attention backend: PyTorch SDPA"
+      ;;
+    xformers)
+      log "Attention backend: xformers (if available)"
+      ;;
+    "")
+      log "Attention backend: auto (will use best available)"
+      ;;
+    *)
+      log "Unknown attention backend: ${COMFY_ATTENTION}, using auto"
+      ;;
+  esac
+
+  # Add extra args (may include attention override)
+  if [[ -n "${COMFY_EXTRA_ARGS}" ]]; then
+    args="${args} ${COMFY_EXTRA_ARGS}"
   fi
 
-  local args=( "${WAN_DOWNLOAD_SCRIPT}" "--workflow" "${WAN_WORKFLOW_GROUP}" )
-  if [[ -n "${WAN_MODELS_DIR}" ]]; then
-    args+=( "--models-dir" "${WAN_MODELS_DIR}" )
-  fi
-
-  log "Ensuring Wan 2.2 models for '${WAN_WORKFLOW_GROUP}' workflow"
-  "${COMFY_BIN}" "${args[@]}" || die "Model download script failed"
+  echo "${args}"
 }
 
 start_comfy() {
+  local comfy_args
+  comfy_args=$(build_comfy_args)
+
   log "Starting ComfyUI server on ${COMFY_HOST}:${COMFY_PORT}"
-  "${COMFY_BIN}" main.py \
-    --listen "${COMFY_HOST}" \
-    --port "${COMFY_PORT}" \
-    --disable-gui \
-    ${COMFY_EXTRA_ARGS} &
+  log "ComfyUI args: ${comfy_args}"
+
+  # Log environment settings
+  log "PYTORCH_CUDA_ALLOC_CONF: ${PYTORCH_CUDA_ALLOC_CONF:-not set}"
+  log "TORCH_COMPILE: ${TORCH_COMPILE:-not set}"
+  log "OMP_NUM_THREADS: ${OMP_NUM_THREADS:-not set}"
+  log "LD_PRELOAD: ${LD_PRELOAD:-not set}"
+
+  # Change to ComfyUI root directory
+  cd "${COMFY_ROOT}"
+
+  # shellcheck disable=SC2086
+  "${COMFY_BIN}" main.py ${comfy_args} &
   COMFY_PID=$!
   log "ComfyUI PID ${COMFY_PID}"
 }
@@ -87,16 +310,23 @@ run_prewarm_hook() {
   fi
 }
 
+# ==============================================================================
+# Node.js Supervisor
+# ==============================================================================
 start_supervisor() {
   if [[ ! -f "${WAN_SUPERVISOR_ENTRY}" ]]; then
     die "Supervisor entry '${WAN_SUPERVISOR_ENTRY}' not found"
   fi
   log "Starting NodeJS supervisor (${WAN_SUPERVISOR_ENTRY})"
+  cd "${COMFY_ROOT}"
   node "${WAN_SUPERVISOR_ENTRY}" &
   SUPERVISOR_PID=$!
   log "Supervisor PID ${SUPERVISOR_PID}"
 }
 
+# ==============================================================================
+# Shutdown Handler
+# ==============================================================================
 shutdown() {
   local code=$?
   log "Received shutdown signal (code ${code})"
@@ -113,13 +343,16 @@ shutdown() {
   exit "${code}"
 }
 
+# ==============================================================================
+# Main Execution
+# ==============================================================================
+init_volumes
 ensure_gpu
-download_models
 start_comfy
 trap shutdown EXIT INT TERM
 wait_for_comfy
 run_prewarm_hook
 start_supervisor
 
+# Wait for supervisor (primary process)
 wait "${SUPERVISOR_PID}"
-

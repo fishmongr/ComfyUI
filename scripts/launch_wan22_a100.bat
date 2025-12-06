@@ -1,10 +1,13 @@
 @echo off
-REM Optimized Launch Script for Wan 2.2 i2v on A100
+REM ==============================================================================
+REM Optimized Launch Script for Wan 2.2 on A100
+REM ==============================================================================
 REM Target: 75-95s per pass @ 832x1216, two-pass workflow
-REM Updated: Removed --force-channels-last (not compatible with video models)
+REM Updated: Fixed SageAttention detection, removed save_env.py dependency
+REM ==============================================================================
 
 echo ========================================
-echo Wan 2.2 i2v - A100 Optimized Launch
+echo Wan 2.2 - A100 Optimized Launch
 echo ========================================
 echo.
 
@@ -47,19 +50,35 @@ echo.
 REM Activate virtual environment
 call venv\Scripts\activate.bat
 
-REM Save environment snapshot
-python scripts\save_env.py docs\env_snapshot_a100.json
+REM Check if SageAttention is available
+echo Checking for SageAttention...
+python -c "import sageattention" 2>nul
+if %ERRORLEVEL% EQU 0 (
+    echo   SageAttention: AVAILABLE - will use --use-sage-attention
+    set SAGE_FLAG=--use-sage-attention
+) else (
+    echo   SageAttention: NOT INSTALLED - using PyTorch attention
+    echo.
+    echo   To install SageAttention on Windows for better performance:
+    echo   1. pip install triton-windows==3.3.1
+    echo   2. pip install https://github.com/woct0rdho/SageAttention/releases/download/v2.2.0-windows/sageattention-2.2.0+cu128torch2.7.1-cp312-cp312-win_amd64.whl
+    echo.
+    set SAGE_FLAG=--use-pytorch-cross-attention
+)
+
+echo.
 
 REM Launch ComfyUI with optimized flags for A100 (Ampere architecture)
 python main.py ^
   --gpu-only ^
   --cuda-malloc ^
+  %SAGE_FLAG% ^
   --preview-method auto ^
   --verbose INFO
 
 REM Note:
 REM - gpu-only for maximum speed (40/80GB VRAM is plenty)
-REM - Removed --force-channels-last (not compatible with video models)
-REM - Use FlashAttention via launch flag if needed: --use-flash-attention
+REM - SageAttention is optimal if available, falls back to PyTorch SDPA
+REM - For FlashAttention (if installed), use --use-flash-attention instead
 
 pause

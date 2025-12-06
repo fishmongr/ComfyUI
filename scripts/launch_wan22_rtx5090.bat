@@ -1,11 +1,14 @@
 @echo off
-REM Optimized Launch Script for Wan 2.2 i2v on RTX 5090
+REM ==============================================================================
+REM Optimized Launch Script for Wan 2.2 on RTX 5090
+REM ==============================================================================
 REM Target: 67-80s per pass @ 832x1216, two-pass workflow
 REM Created: 2025-11-23
-REM Updated: Removed --force-channels-last (not compatible with video models)
+REM Updated: Fixed SageAttention detection, removed save_env.py dependency
+REM ==============================================================================
 
 echo ========================================
-echo Wan 2.2 i2v - RTX 5090 Optimized Launch
+echo Wan 2.2 - RTX 5090 Optimized Launch
 echo ========================================
 echo.
 
@@ -52,27 +55,44 @@ echo.
 REM Activate virtual environment
 call venv\Scripts\activate.bat
 
-REM Save environment snapshot before launch
-echo Saving environment snapshot...
-python scripts\save_env.py docs\env_snapshot_rtx5090.json
+REM Check if SageAttention is available
+echo Checking for SageAttention...
+python -c "import sageattention" 2>nul
+if %ERRORLEVEL% EQU 0 (
+    echo   SageAttention: AVAILABLE - will use --use-sage-attention
+    set SAGE_FLAG=--use-sage-attention
+) else (
+    echo   SageAttention: NOT INSTALLED - using PyTorch attention
+    echo.
+    echo   To install SageAttention on Windows for better performance:
+    echo   1. pip install triton-windows==3.3.1
+    echo   2. pip install https://github.com/woct0rdho/SageAttention/releases/download/v2.2.0-windows/sageattention-2.2.0+cu128torch2.7.1-cp312-cp312-win_amd64.whl
+    echo.
+    set SAGE_FLAG=--use-pytorch-cross-attention
+)
 
-REM Launch ComfyUI with optimized flags
-REM --normalvram: Most stable for large models, unloads models between passes
-REM --reserve-vram 2: Reserve 2GB for activations (less reservation = more for models)
-REM Lower reservation allows full model loading, ComfyUI will auto-unload between passes
+echo.
+
+REM Launch ComfyUI with optimized flags for RTX 5090 (Blackwell)
+REM CRITICAL: Do NOT use --highvram on Blackwell - causes OOM due to pinned memory issues!
+REM --normalvram: Required for stability on Blackwell architecture
+REM --disable-pinned-memory: Required for Blackwell stability
+REM --reserve-vram 2: Reserve 2GB for activations
 python main.py ^
   --normalvram ^
   --reserve-vram 2 ^
   --cuda-malloc ^
+  --disable-pinned-memory ^
+  %SAGE_FLAG% ^
   --preview-method auto ^
   --verbose INFO
 
 REM Note: 
-REM - --normalvram: Most stable option, prevents OOM at cost of some offloading on 81+ frames
-REM - --reserve-vram 4: Reserves 4GB for activations
-REM - --highvram and --gpu-only: Cause OOM on 81 frames (tested and failed)
-REM - PyTorch attention: Auto-enabled by ComfyUI on NVIDIA + PyTorch 2.x (cannot disable)
-REM - TORCH_COMPILE=0: Compile adds VRAM overhead
+REM - CRITICAL: --highvram causes OOM on RTX 5090 (Blackwell pinned memory issue)
+REM - --normalvram + --disable-pinned-memory: Required for Blackwell stability
+REM - --use-sage-attention: Optimal attention backend for Blackwell (if installed)
+REM - PyTorch attention: Auto-fallback if SageAttention not available
+REM - TORCH_COMPILE=0: Compile adds VRAM overhead, not stable on Blackwell yet
 REM - Optimal frame counts: 25-61 frames (no offloading), 81+ frames (some offloading)
 REM - For best performance: Use 61 frames (~93s, no offloading)
 
