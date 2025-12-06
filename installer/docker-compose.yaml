@@ -1,0 +1,54 @@
+# ==============================================================================
+# Sogni Comfy Worker - Docker Compose Configuration
+# ==============================================================================
+# For local deployment of the Wan 2.2 video generation worker.
+# Models are downloaded at runtime from the Sogni API.
+# ==============================================================================
+
+services:
+  comfy-worker:
+    # Shared memory for video generation (8GB recommended)
+    shm_size: 8g
+    env_file:
+      - .env
+    # Always pull latest image on start
+    image: sogni/comfy-worker:latest
+    # Restart policy - survives reboots unless manually stopped
+    restart: unless-stopped
+    # Always check for updates on start
+    pull_policy: always
+    ports:
+      - "${COMFY_PORT:-8188}:8188"
+      - "${HEALTH_PORT:-8000}:8000"
+    volumes:
+      # Persistent storage for config and cache (huggingface, torch, pip)
+      # Named comfy-* to avoid conflicts with existing Flux worker volumes
+      - ./comfy-data:/data
+      # Persistent storage for models and custom node assets (50GB+)
+      # Contains: diffusion_models, vae, text_encoders, loras, custom_nodes/*
+      - ./comfy-data-models:/data-models
+      # Input/output directories for workflow processing
+      - ./comfy-input:/opt/comfy/input
+      - ./comfy-output:/opt/comfy/output
+    stop_signal: SIGTERM
+    # Log rotation to prevent disk filling
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 30s
+      retries: 10
+      start_period: 300s
+
+

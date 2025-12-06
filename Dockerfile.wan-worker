@@ -1,0 +1,172 @@
+# ==============================================================================
+# ComfyUI Wan Worker - Multi-GPU Optimized Dockerfile
+# ==============================================================================
+# Supports: RTX 4090 (SM89), H100 (SM90), RTX 5090/Pro 6000 (SM100)
+# Models are downloaded at runtime from Sogni API, keeping image size minimal.
+#
+# Build Examples:
+#   # Blackwell (RTX 5090, RTX Pro 6000):
+#   docker build --build-arg GPU_ARCH=sm100 -f Dockerfile.wan-worker -t sogni/comfy-worker:blackwell .
+#
+#   # Hopper (H100):
+#   docker build --build-arg GPU_ARCH=sm90 -f Dockerfile.wan-worker -t sogni/comfy-worker:hopper .
+#
+#   # Ada Lovelace (RTX 4090):
+#   docker build --build-arg GPU_ARCH=sm89 -f Dockerfile.wan-worker -t sogni/comfy-worker:ada .
+#
+#   # Multi-arch (all supported GPUs - larger binary):
+#   docker build --build-arg GPU_ARCH=all -f Dockerfile.wan-worker -t sogni/comfy-worker:latest .
+# ==============================================================================
+
+# Use PyTorch 2.7.0 with CUDA 12.8 for Blackwell (SM100) support
+FROM pytorch/pytorch:2.7.0-cuda12.8-cudnn9-runtime
+
+ARG DEBIAN_FRONTEND=noninteractive
+ARG PIP_PREFER_BINARY=1
+
+# GPU architecture selection (sm89=Ada, sm90=Hopper, sm100=Blackwell, all=multi-arch)
+ARG GPU_ARCH=all
+
+# Core environment variables
+ENV PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=0 \
+    PATH="/opt/comfy/.venv/bin:/usr/local/bin:${PATH}" \
+    CUDA_HOME=/usr/local/cuda \
+    CUDA_MODULE_LOADING=LAZY \
+    # Performance defaults (can be overridden at runtime)
+    OMP_NUM_THREADS=8 \
+    MKL_NUM_THREADS=8 \
+    # ComfyUI root
+    COMFY_ROOT=/opt/comfy \
+    # Cache directories for persistence
+    HF_HOME=/data/.cache/huggingface \
+    TORCH_HOME=/data/.cache/torch \
+    XDG_CACHE_HOME=/data/.cache
+
+WORKDIR /opt/comfy
+
+# Install system dependencies with apt cache
+RUN --mount=type=cache,target=/var/cache/apt \
+    apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    git \
+    curl \
+    ca-certificates \
+    ffmpeg \
+    libgl1 \
+    libglib2.0-0 \
+    wget \
+    jq \
+    rsync \
+    ninja-build \
+    # Memory leak prevention - critical for long-running video generation
+    libgoogle-perftools-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Set LD_PRELOAD for tcmalloc AFTER the package is installed
+ENV LD_PRELOAD=libtcmalloc.so
+
+# Install Node.js 20 LTS
+RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
+    apt-get install -y --no-install-recommends nodejs && \
+    npm install -g corepack@latest && \
+    corepack enable && \
+    rm -rf /var/lib/apt/lists/*
+
+# Create virtual environment
+RUN python3 -m venv /opt/comfy/.venv
+
+# Upgrade pip and install build tools with cache
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --upgrade pip setuptools wheel packaging ninja
+
+# Copy and install ComfyUI requirements
+COPY requirements.txt requirements_interpolation.txt pyproject.toml README.md ./
+
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -r requirements.txt && \
+    pip install -r requirements_interpolation.txt
+
+# Install additional performance packages
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install \
+    triton \
+    huggingface_hub \
+    accelerate \
+    xformers
+
+# Build SageAttention from source with GPU-specific optimizations
+COPY build/sageattention /tmp/sageattention
+
+RUN --mount=type=cache,target=/root/.cache/pip \
+    cd /tmp/sageattention && \
+    case "${GPU_ARCH}" in \
+      sm89|ada) export TORCH_CUDA_ARCH_LIST="8.9" ;; \
+      sm90|hopper) export TORCH_CUDA_ARCH_LIST="9.0" ;; \
+      sm100|blackwell) export TORCH_CUDA_ARCH_LIST="10.0" ;; \
+      all|multi|*) export TORCH_CUDA_ARCH_LIST="8.9;9.0;10.0" ;; \
+    esac && \
+    export MAX_JOBS=8 EXT_PARALLEL=4 NVCC_APPEND_FLAGS="--threads 8" && \
+    pip install -e . && \
+    rm -rf /tmp/sageattention
+
+# Install FlashAttention for Hopper (H100) - optional, falls back gracefully
+RUN --mount=type=cache,target=/root/.cache/pip \
+    if [ "${GPU_ARCH}" = "sm90" ] || [ "${GPU_ARCH}" = "hopper" ] || [ "${GPU_ARCH}" = "all" ]; then \
+      pip install flash-attn --no-build-isolation 2>/dev/null || \
+      echo "FlashAttention build skipped (optional for Hopper)" ; \
+    fi
+
+# Copy worker package manifests for npm install
+COPY worker/package.json worker/package-lock.json ./worker/
+
+# Install Node.js dependencies with cache
+RUN --mount=type=cache,target=/root/.npm \
+    cd worker && npm ci --omit=dev
+
+# Copy rest of project (ComfyUI code, workflows, scripts)
+COPY . .
+
+# Build TypeScript worker
+RUN cd worker && npm run build
+
+# Ensure entrypoint is executable
+RUN chmod +x scripts/wan_worker_boot.sh
+
+# Create baked data directories that will be synced to volumes
+# Create baked-data directory for config that gets synced to volume at boot
+RUN mkdir -p /baked-data/config
+
+# Copy default configuration to baked data
+COPY data/config /baked-data/config 2>/dev/null || true
+
+# Configure git for extensions
+RUN git config --global --add safe.directory '*'
+
+# Declare volumes for persistent storage
+# Persistent volumes for runtime data
+# /data - Config and cache (HF_HOME, TORCH_HOME, XDG_CACHE_HOME all point here)
+# /data-models - Models downloaded via Sogni API + custom node assets
+#   Boot script creates symlinks:
+#     ${COMFY_ROOT}/models -> /data-models
+#     ${COMFY_ROOT}/custom_nodes/*/ckpts -> /data-models/custom_nodes/*/ckpts
+VOLUME /data
+VOLUME /data-models
+
+# Runtime environment variables (overridable)
+ENV WAN_WORKFLOW_GROUP=all \
+    COMFY_PORT=8188 \
+    COMFY_HOST=0.0.0.0 \
+    WAN_CLIENT_ID=comfy-worker \
+    NODE_ENV=production \
+    # Skip internal download script - models downloaded by Node supervisor
+    WAN_SKIP_DOWNLOAD=1
+
+EXPOSE 8188
+EXPOSE 8000
+
+# Health check - video generation can take longer, so generous timeouts
+HEALTHCHECK --interval=30s --timeout=30s --start-period=300s --retries=10 \
+    CMD curl --fail http://localhost:8000/health || exit 1
+
+ENTRYPOINT ["./scripts/wan_worker_boot.sh"]

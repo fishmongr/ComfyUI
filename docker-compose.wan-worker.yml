@@ -1,0 +1,244 @@
+# ==============================================================================
+# Docker Compose for ComfyUI Wan Worker
+# ==============================================================================
+# Usage:
+#   # Build and run for specific GPU:
+#   GPU_ARCH=sm100 docker compose -f docker-compose.wan-worker.yml up --build
+#
+#   # Run with pre-built image:
+#   docker compose -f docker-compose.wan-worker.yml --profile blackwell up
+#
+#   # Run specific workflow group:
+#   WAN_WORKFLOW_GROUP=i2v docker compose -f docker-compose.wan-worker.yml up
+# ==============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # Main worker service (default: multi-arch build)
+  # ---------------------------------------------------------------------------
+  comfy-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.wan-worker
+      args:
+        GPU_ARCH: ${GPU_ARCH:-all}
+    image: sogni/comfy-worker:${GPU_ARCH:-latest}
+    container_name: comfy-worker
+    # Increased shared memory for video generation
+    shm_size: 8g
+    runtime: nvidia
+    env_file:
+      - .env
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    ports:
+      - "${COMFY_PORT:-8188}:8188"
+      - "${HEALTH_PORT:-8000}:8000"
+    environment:
+      # Core settings
+      - WAN_WORKFLOW_GROUP=${WAN_WORKFLOW_GROUP:-all}
+      - WAN_CLIENT_ID=${WAN_CLIENT_ID:-comfy-worker}
+      - COMFY_PORT=8188
+      - COMFY_HOST=0.0.0.0
+      - HEALTH_PORT=8000
+      # GPU-specific settings (auto-detected if not set)
+      - PYTORCH_CUDA_ALLOC_CONF=${PYTORCH_CUDA_ALLOC_CONF:-}
+      - TORCH_COMPILE=${TORCH_COMPILE:-0}
+      - TORCH_COMPILE_MODE=${TORCH_COMPILE_MODE:-reduce-overhead}
+      - OMP_NUM_THREADS=${OMP_NUM_THREADS:-8}
+      - CUDA_MODULE_LOADING=LAZY
+      - COMFY_EXTRA_ARGS=${COMFY_EXTRA_ARGS:-}
+      # Auth and API
+      - API_KEY=${API_KEY:-}
+      - NFT_TOKEN_ID=${NFT_TOKEN_ID:-}
+      - SOGNI_ENV=${SOGNI_ENV:-production}
+      # Model config
+      - WAN_SKIP_DOWNLOAD=1
+      - HF_TOKEN=${HF_TOKEN:-}
+    volumes:
+      # /data volume - Config and cache persistence
+      # Named comfy-* to avoid conflicts with existing Flux worker volumes
+      # Contents: /data/config, /data/.cache/{huggingface,torch,pip}
+      # Boot script symlinks: /root/.cache -> /data/.cache
+      - ${DATA_DIR:-./comfy-data}:/data
+      # /data-models volume - Models and custom node assets (50GB+)
+      # Contents: vae/, text_encoders/, diffusion_models/, custom_nodes/
+      # Boot script symlinks:
+      #   ${COMFY_ROOT}/models -> /data-models
+      #   ${COMFY_ROOT}/custom_nodes/*/ckpts -> /data-models/custom_nodes/*/ckpts
+      - ${MODELS_DIR:-./comfy-data-models}:/data-models
+      # Input/output directories for workflow processing
+      - ${INPUT_DIR:-./comfy-input}:/opt/comfy/input
+      - ${OUTPUT_DIR:-./comfy-output}:/opt/comfy/output
+    stop_signal: SIGTERM
+    # Restart policy - survives reboots unless manually stopped
+    restart: unless-stopped
+    # Always pull latest image on start
+    pull_policy: ${PULL_POLICY:-always}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 30s
+      retries: 10
+      start_period: 300s
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"      # Larger for video generation logs
+        max-file: "5"        # Keep more log files
+
+  # ---------------------------------------------------------------------------
+  # RTX 5090 / Blackwell Optimized (32GB VRAM)
+  # IMPORTANT: --highvram causes OOM on Blackwell, use --normalvram
+  # ---------------------------------------------------------------------------
+  comfy-worker-blackwell:
+    extends:
+      service: comfy-worker
+    profiles:
+      - blackwell
+      - rtx5090
+    build:
+      args:
+        GPU_ARCH: sm100
+    image: sogni/comfy-worker:blackwell
+    container_name: comfy-worker-blackwell
+    environment:
+      - PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:1024,expandable_segments:True
+      - TORCH_COMPILE=0
+      - OMP_NUM_THREADS=16
+      # CRITICAL: Use --normalvram + --disable-pinned-memory for Blackwell stability
+      - COMFY_EXTRA_ARGS=--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-sage-attention
+
+  # ---------------------------------------------------------------------------
+  # RTX Pro 6000 / Blackwell Workstation (96GB VRAM)
+  # ---------------------------------------------------------------------------
+  comfy-worker-rtxpro6000:
+    extends:
+      service: comfy-worker
+    profiles:
+      - rtxpro6000
+      - workstation
+    build:
+      args:
+        GPU_ARCH: sm100
+    image: sogni/comfy-worker:rtxpro6000
+    container_name: comfy-worker-rtxpro6000
+    environment:
+      - PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:2048,expandable_segments:True
+      - TORCH_COMPILE=1
+      - TORCH_COMPILE_MODE=max-autotune
+      - OMP_NUM_THREADS=32
+      # 96GB VRAM - can use --gpu-only safely
+      - COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-sage-attention
+
+  # ---------------------------------------------------------------------------
+  # B100 / Blackwell Datacenter (180GB VRAM)
+  # ---------------------------------------------------------------------------
+  comfy-worker-b100:
+    extends:
+      service: comfy-worker
+    profiles:
+      - b100
+    build:
+      args:
+        GPU_ARCH: sm100
+    image: sogni/comfy-worker:b100
+    container_name: comfy-worker-b100
+    environment:
+      - PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:4096,expandable_segments:True
+      - TORCH_COMPILE=1
+      - TORCH_COMPILE_MODE=max-autotune
+      - OMP_NUM_THREADS=64
+      - COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-sage-attention
+
+  # ---------------------------------------------------------------------------
+  # B200 / Blackwell Datacenter (192GB VRAM)
+  # ---------------------------------------------------------------------------
+  comfy-worker-b200:
+    extends:
+      service: comfy-worker
+    profiles:
+      - b200
+    build:
+      args:
+        GPU_ARCH: sm100
+    image: sogni/comfy-worker:b200
+    container_name: comfy-worker-b200
+    environment:
+      - PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:4096,expandable_segments:True
+      - TORCH_COMPILE=1
+      - TORCH_COMPILE_MODE=max-autotune
+      - OMP_NUM_THREADS=64
+      - COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-sage-attention
+
+  # ---------------------------------------------------------------------------
+  # H100 / Hopper Optimized (80-94GB VRAM)
+  # ---------------------------------------------------------------------------
+  comfy-worker-hopper:
+    extends:
+      service: comfy-worker
+    profiles:
+      - hopper
+      - h100
+    build:
+      args:
+        GPU_ARCH: sm90
+    image: sogni/comfy-worker:hopper
+    container_name: comfy-worker-hopper
+    environment:
+      - PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:2048,expandable_segments:True
+      - TORCH_COMPILE=1
+      - TORCH_COMPILE_MODE=max-autotune
+      - OMP_NUM_THREADS=32
+      - COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --use-flash-attention
+
+  # ---------------------------------------------------------------------------
+  # H200 / Hopper Enhanced (141GB VRAM)
+  # ---------------------------------------------------------------------------
+  comfy-worker-h200:
+    extends:
+      service: comfy-worker
+    profiles:
+      - h200
+    build:
+      args:
+        GPU_ARCH: sm90
+    image: sogni/comfy-worker:h200
+    container_name: comfy-worker-h200
+    environment:
+      - PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:4096,expandable_segments:True
+      - TORCH_COMPILE=1
+      - TORCH_COMPILE_MODE=max-autotune
+      - OMP_NUM_THREADS=64
+      - COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --use-flash-attention
+
+  # ---------------------------------------------------------------------------
+  # RTX 4090 / Ada Lovelace Optimized (24GB VRAM)
+  # ---------------------------------------------------------------------------
+  comfy-worker-ada:
+    extends:
+      service: comfy-worker
+    profiles:
+      - ada
+      - rtx4090
+    build:
+      args:
+        GPU_ARCH: sm89
+    image: sogni/comfy-worker:ada
+    container_name: comfy-worker-ada
+    environment:
+      - PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:256,expandable_segments:True
+      - TORCH_COMPILE=1
+      - TORCH_COMPILE_MODE=max-autotune
+      - OMP_NUM_THREADS=8
+      - COMFY_EXTRA_ARGS=--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention
+
+# Shared network for multi-worker setups
+networks:
+  default:
+    name: comfy-worker-net
