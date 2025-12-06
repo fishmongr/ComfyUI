@@ -105,7 +105,7 @@ export class ComfySession {
     };
 
     try {
-      data = await response.json();
+      data = await response.json() as typeof data;
     } catch {
       // If JSON parsing fails, throw with status info
       throw new Error(`ComfyUI returned ${response.status} ${response.statusText} (non-JSON response)`);
@@ -227,7 +227,7 @@ export class ComfySession {
           }
           const type = item?.type || 'output';
           const subfolder = item?.subfolder || '';
-          const localPath = path.resolve(process.cwd(), 'output', subfolder || type, filename);
+          const localPath = path.resolve(this.config.comfyRoot, 'output', subfolder || type, filename);
 
           artifacts.push({
             path: localPath,

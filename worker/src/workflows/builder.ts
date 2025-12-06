@@ -94,7 +94,7 @@ export function buildWorkflowPrompt(
   setParam(graph, template.descriptor, 'shift', shift);
   // Set fps to base fps - will be updated after interpolation injection
   setParam(graph, template.descriptor, 'fps', baseFps);
-  setParam(graph, template.descriptor, 'filenamePrefix', buildFilename(job, width, height, frames, outputFps, seed));
+  setParam(graph, template.descriptor, 'filenamePrefix', buildFilename(job, template.descriptor.id, width, height, frames, outputFps, seed));
 
   // Apply any additional parameters from manifest that are in clientParams
   // Note: lightning is handled at template selection time, not here
@@ -277,14 +277,16 @@ function clamp(value: number, bounds?: { min?: number; max?: number }) {
 
 function buildFilename(
   job: SogniJobPayload,
+  workflowId: string,
   width: number,
   height: number,
   frames: number,
   fps: number,
   seed: number,
 ) {
-  const timestamp = new Date().toISOString().replace(/[:.]/g, '');
-  return `video/${job.jobID}_seed${seed}_${width}x${height}_${frames}f_${fps}fps_${timestamp}_`;
+  // Extract model type from workflow ID (e.g., "wan22-t2v-lightning" or "wan22-t2v-full")
+  const modelName = workflowId.replace(/^wan_v2\.2-14b-fp8_?/, '').replace(/_/g, '-') || workflowId;
+  return `video/${job.jobID}_${modelName}_seed${seed}_${width}x${height}_${frames}f_${fps}fps`;
 }
 
 /**
