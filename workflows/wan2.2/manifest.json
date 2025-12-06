@@ -82,7 +82,7 @@
           "fps": 16,
           "shift": 8.0,
           "steps": 20,
-          "cfg": 3.5
+          "cfg": 4.0
         }
       }
     },
@@ -232,8 +232,110 @@
           "fps": 16,
           "shift": 8.0,
           "steps": 20,
-          "cfg": 3.5
+          "cfg": 6.0
         }
+      }
+    },
+    {
+      "id": "wan22-s2v-batch-lightning",
+      "workflowId": "wan_v2.2-14b-fp8_s2v_batch_lightx2v",
+      "path": "s2v_batch.json",
+      "version": "2.2.0",
+      "parameters": {
+        "positivePrompt": { "node": "93", "path": "inputs.text" },
+        "negativePrompt": { "node": "89", "path": "inputs.text" },
+        "width": [
+          { "node": "98", "path": "inputs.width" },
+          { "node": "130", "path": "inputs.width", "optional": true },
+          { "node": "133", "path": "inputs.width", "optional": true }
+        ],
+        "height": [
+          { "node": "98", "path": "inputs.height" },
+          { "node": "130", "path": "inputs.height", "optional": true },
+          { "node": "133", "path": "inputs.height", "optional": true }
+        ],
+        "seed": [
+          { "node": "86", "path": "inputs.seed" },
+          { "node": "131", "path": "inputs.seed" },
+          { "node": "134", "path": "inputs.seed" }
+        ],
+        "shift": { "node": "103", "path": "inputs.shift" },
+        "fps": { "node": "94", "path": "inputs.fps" },
+        "filenamePrefix": { "node": "108", "path": "inputs.filename_prefix" },
+        "audioStart": { "node": "121", "path": "inputs.start_index" },
+        "audioDuration": { "node": "121", "path": "inputs.duration" }
+      },
+      "assets": {
+        "audio": { "node": "119", "path": "inputs.audio", "jobKey": "audio", "optional": true, "defaultAsset": "audio" },
+        "reference_image": { "node": "97", "path": "inputs.image", "optional": true, "jobKey": "referenceImage", "defaultAsset": "image" }
+      },
+      "limits": {
+        "width": { "min": 512, "max": 1024, "step": 64 },
+        "height": { "min": 512, "max": 1024, "step": 64 }
+      },
+      "metadata": {
+        "defaults": {
+          "width": 640,
+          "height": 640,
+          "frames": 231,
+          "fps": 16,
+          "shift": 8.0,
+          "steps": 4,
+          "cfg": 1.0,
+          "audioDuration": 14.4375
+        },
+        "description": "S2V Batch workflow - generates 231 frames (~14.4s) using 3 batches of 77 frames each"
+      }
+    },
+    {
+      "id": "wan22-s2v-batch-full",
+      "workflowId": "wan_v2.2-14b-fp8_s2v_batch",
+      "path": "s2v_batch_full.json",
+      "version": "2.2.0",
+      "parameters": {
+        "positivePrompt": { "node": "93", "path": "inputs.text" },
+        "negativePrompt": { "node": "89", "path": "inputs.text" },
+        "width": [
+          { "node": "98", "path": "inputs.width" },
+          { "node": "130", "path": "inputs.width", "optional": true },
+          { "node": "133", "path": "inputs.width", "optional": true }
+        ],
+        "height": [
+          { "node": "98", "path": "inputs.height" },
+          { "node": "130", "path": "inputs.height", "optional": true },
+          { "node": "133", "path": "inputs.height", "optional": true }
+        ],
+        "seed": [
+          { "node": "86", "path": "inputs.seed" },
+          { "node": "131", "path": "inputs.seed" },
+          { "node": "134", "path": "inputs.seed" }
+        ],
+        "shift": { "node": "103", "path": "inputs.shift" },
+        "fps": { "node": "94", "path": "inputs.fps" },
+        "filenamePrefix": { "node": "108", "path": "inputs.filename_prefix" },
+        "audioStart": { "node": "121", "path": "inputs.start_index" },
+        "audioDuration": { "node": "121", "path": "inputs.duration" }
+      },
+      "assets": {
+        "audio": { "node": "119", "path": "inputs.audio", "jobKey": "audio", "optional": true, "defaultAsset": "audio" },
+        "reference_image": { "node": "97", "path": "inputs.image", "optional": true, "jobKey": "referenceImage", "defaultAsset": "image" }
+      },
+      "limits": {
+        "width": { "min": 512, "max": 1024, "step": 64 },
+        "height": { "min": 512, "max": 1024, "step": 64 }
+      },
+      "metadata": {
+        "defaults": {
+          "width": 640,
+          "height": 640,
+          "frames": 231,
+          "fps": 16,
+          "shift": 8.0,
+          "steps": 20,
+          "cfg": 6.0,
+          "audioDuration": 14.4375
+        },
+        "description": "S2V Batch workflow (full quality) - generates 231 frames (~14.4s) using 3 batches of 77 frames each"
       }
     },
     {
@@ -308,7 +410,7 @@
           "fps": 16,
           "shift": 8.0,
           "steps": 20,
-          "cfg": 3.5
+          "cfg": 4.0
         }
       }
     },
@@ -386,7 +488,7 @@
           "fps": 16,
           "shift": 8.0,
           "steps": 20,
-          "cfg": 3.5
+          "cfg": 4.0
         }
       }
     }

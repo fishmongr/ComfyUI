@@ -1,0 +1,456 @@
+{
+  "84": {
+    "inputs": {
+      "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "type": "wan",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "Load CLIP"
+    }
+  },
+  "86": {
+    "inputs": {
+      "seed": 788979557527396,
+      "steps": 4,
+      "cfg": 1.0,
+      "sampler_name": "uni_pc",
+      "scheduler": "simple",
+      "denoise": 1.0,
+      "model": [
+        "103",
+        0
+      ],
+      "positive": [
+        "98",
+        0
+      ],
+      "negative": [
+        "98",
+        1
+      ],
+      "latent_image": [
+        "98",
+        2
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "KSampler (First Batch)"
+    }
+  },
+  "87": {
+    "inputs": {
+      "samples": [
+        "141",
+        0
+      ],
+      "vae": [
+        "90",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "VAE Decode"
+    }
+  },
+  "89": {
+    "inputs": {
+      "text": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走",
+      "clip": [
+        "84",
+        0
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "CLIP Text Encode (Negative Prompt)"
+    }
+  },
+  "90": {
+    "inputs": {
+      "vae_name": "wan_2.1_vae.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE"
+    }
+  },
+  "93": {
+    "inputs": {
+      "text": "high quality, smooth motion, cinematic, well-synchronized with audio, dynamic movement",
+      "clip": [
+        "84",
+        0
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "CLIP Text Encode (Positive Prompt)"
+    }
+  },
+  "94": {
+    "inputs": {
+      "fps": 16.0,
+      "images": [
+        "143",
+        0
+      ],
+      "audio": [
+        "121",
+        0
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Create Video"
+    }
+  },
+  "95": {
+    "inputs": {
+      "unet_name": "wan2.2_s2v_14B_fp8_scaled.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Load S2V Model"
+    }
+  },
+  "97": {
+    "inputs": {
+      "image": "reference-image.jpg"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Reference Image"
+    }
+  },
+  "98": {
+    "inputs": {
+      "width": 640,
+      "height": 640,
+      "length": 77,
+      "batch_size": 1,
+      "positive": [
+        "93",
+        0
+      ],
+      "negative": [
+        "89",
+        0
+      ],
+      "vae": [
+        "90",
+        0
+      ],
+      "audio_encoder_output": [
+        "122",
+        0
+      ],
+      "ref_image": [
+        "97",
+        0
+      ]
+    },
+    "class_type": "WanSoundImageToVideo",
+    "_meta": {
+      "title": "WanSoundImageToVideo (First Batch)"
+    }
+  },
+  "103": {
+    "inputs": {
+      "shift": 8.0,
+      "model": [
+        "107",
+        0
+      ]
+    },
+    "class_type": "ModelSamplingSD3",
+    "_meta": {
+      "title": "ModelSamplingSD3"
+    }
+  },
+  "107": {
+    "inputs": {
+      "model": [
+        "95",
+        0
+      ],
+      "lora_name": "wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors",
+      "strength_model": 1.0
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "Lightning LoRA"
+    }
+  },
+  "108": {
+    "inputs": {
+      "filename_prefix": "video/sound_video_%width%x%height%_231f_14.4s_s2v_batch_%year%%month%%day%_%hour%%minute%%second%",
+      "format": "auto",
+      "codec": "auto",
+      "video": [
+        "94",
+        0
+      ]
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Save Video"
+    }
+  },
+  "119": {
+    "inputs": {
+      "audio": "audio-file.wav"
+    },
+    "class_type": "LoadAudio",
+    "_meta": {
+      "title": "Load Audio"
+    }
+  },
+  "120": {
+    "inputs": {
+      "audio_encoder_name": "wav2vec2_large_english_fp16.safetensors"
+    },
+    "class_type": "AudioEncoderLoader",
+    "_meta": {
+      "title": "Load Audio Encoder"
+    }
+  },
+  "121": {
+    "inputs": {
+      "audio": ["119", 0],
+      "start_index": 0.0,
+      "duration": 14.4375
+    },
+    "class_type": "TrimAudioDuration",
+    "_meta": {
+      "title": "Trim Audio Duration"
+    }
+  },
+  "122": {
+    "inputs": {
+      "audio_encoder": [
+        "120",
+        0
+      ],
+      "audio": [
+        "121",
+        0
+      ]
+    },
+    "class_type": "AudioEncoderEncode",
+    "_meta": {
+      "title": "Encode Audio"
+    }
+  },
+  "130": {
+    "inputs": {
+      "positive": [
+        "93",
+        0
+      ],
+      "negative": [
+        "89",
+        0
+      ],
+      "vae": [
+        "90",
+        0
+      ],
+      "video_latent": [
+        "86",
+        0
+      ],
+      "audio_encoder_output": [
+        "122",
+        0
+      ],
+      "ref_image": [
+        "97",
+        0
+      ],
+      "length": 77
+    },
+    "class_type": "WanSoundImageToVideoExtend",
+    "_meta": {
+      "title": "S2V Extend (Batch 2)"
+    }
+  },
+  "131": {
+    "inputs": {
+      "seed": 788979557527397,
+      "steps": 4,
+      "cfg": 1.0,
+      "sampler_name": "uni_pc",
+      "scheduler": "simple",
+      "denoise": 1.0,
+      "model": [
+        "103",
+        0
+      ],
+      "positive": [
+        "130",
+        0
+      ],
+      "negative": [
+        "130",
+        1
+      ],
+      "latent_image": [
+        "130",
+        2
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "KSampler (Batch 2)"
+    }
+  },
+  "132": {
+    "inputs": {
+      "samples1": [
+        "86",
+        0
+      ],
+      "samples2": [
+        "131",
+        0
+      ],
+      "dim": "t"
+    },
+    "class_type": "LatentConcat",
+    "_meta": {
+      "title": "Concat Batch 1+2"
+    }
+  },
+  "133": {
+    "inputs": {
+      "positive": [
+        "93",
+        0
+      ],
+      "negative": [
+        "89",
+        0
+      ],
+      "vae": [
+        "90",
+        0
+      ],
+      "video_latent": [
+        "132",
+        0
+      ],
+      "audio_encoder_output": [
+        "122",
+        0
+      ],
+      "ref_image": [
+        "97",
+        0
+      ],
+      "length": 77
+    },
+    "class_type": "WanSoundImageToVideoExtend",
+    "_meta": {
+      "title": "S2V Extend (Batch 3)"
+    }
+  },
+  "134": {
+    "inputs": {
+      "seed": 788979557527398,
+      "steps": 4,
+      "cfg": 1.0,
+      "sampler_name": "uni_pc",
+      "scheduler": "simple",
+      "denoise": 1.0,
+      "model": [
+        "103",
+        0
+      ],
+      "positive": [
+        "133",
+        0
+      ],
+      "negative": [
+        "133",
+        1
+      ],
+      "latent_image": [
+        "133",
+        2
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "KSampler (Batch 3)"
+    }
+  },
+  "135": {
+    "inputs": {
+      "samples1": [
+        "132",
+        0
+      ],
+      "samples2": [
+        "134",
+        0
+      ],
+      "dim": "t"
+    },
+    "class_type": "LatentConcat",
+    "_meta": {
+      "title": "Concat All Batches"
+    }
+  },
+  "140": {
+    "inputs": {
+      "samples": [
+        "135",
+        0
+      ],
+      "dim": "t",
+      "index": 0,
+      "amount": 1
+    },
+    "class_type": "LatentCut",
+    "_meta": {
+      "title": "Cut First Frame (Fix Overbake)"
+    }
+  },
+  "141": {
+    "inputs": {
+      "samples1": [
+        "140",
+        0
+      ],
+      "samples2": [
+        "135",
+        0
+      ],
+      "dim": "t"
+    },
+    "class_type": "LatentConcat",
+    "_meta": {
+      "title": "Duplicate First Frame"
+    }
+  },
+  "143": {
+    "inputs": {
+      "image": [
+        "87",
+        0
+      ],
+      "batch_index": 3,
+      "length": 4096
+    },
+    "class_type": "ImageFromBatch",
+    "_meta": {
+      "title": "Skip First Frames (Fix Overbake)"
+    }
+  }
+}
+

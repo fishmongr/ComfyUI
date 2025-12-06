@@ -10,12 +10,14 @@ export type WorkflowId =
   | 'wan_v2.2-14b-fp8_t2v_lightx2v'
   | 'wan_v2.2-14b-fp8_i2v_lightx2v'
   | 'wan_v2.2-14b-fp8_s2v_lightx2v'
+  | 'wan_v2.2-14b-fp8_s2v_batch_lightx2v'
   | 'wan_v2.2-14b-fp8_animate-move_lightx2v'
   | 'wan_v2.2-14b-fp8_animate-replace_lightx2v'
   // Full (20-step, no LoRA)
   | 'wan_v2.2-14b-fp8_t2v'
   | 'wan_v2.2-14b-fp8_i2v'
   | 'wan_v2.2-14b-fp8_s2v'
+  | 'wan_v2.2-14b-fp8_s2v_batch'
   | 'wan_v2.2-14b-fp8_animate-move'
   | 'wan_v2.2-14b-fp8_animate-replace';
 
