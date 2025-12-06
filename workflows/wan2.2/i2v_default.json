@@ -211,11 +211,25 @@
       "title": "VAE Decode"
     }
   },
+  "93": {
+    "inputs": {
+      "image": [
+        "85",
+        0
+      ],
+      "batch_index": 1,
+      "length": 4096
+    },
+    "class_type": "ImageFromBatch",
+    "_meta": {
+      "title": "ImageFromBatch (Skip Overbaked First Frame)"
+    }
+  },
   "86": {
     "inputs": {
       "fps": 16.0,
       "images": [
-        "85",
+        "93",
         0
       ]
     },
@@ -233,7 +247,7 @@
       "sampler_name": "euler",
       "scheduler": "simple",
       "start_at_step": 2,
-      "end_at_step": 4,
+      "end_at_step": 10000,
       "return_with_leftover_noise": "disable",
       "model": [
         "74",

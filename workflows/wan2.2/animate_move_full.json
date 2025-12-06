@@ -60,7 +60,7 @@
       "add_noise": "enable",
       "noise_seed": 42,
       "steps": 20,
-      "cfg": 3.5,
+      "cfg": 4.0,
       "sampler_name": "euler",
       "scheduler": "simple",
       "start_at_step": 0,

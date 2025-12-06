@@ -78,7 +78,7 @@
       "add_noise": "enable",
       "noise_seed": 42,
       "steps": 20,
-      "cfg": 3.5,
+      "cfg": 4.0,
       "sampler_name": "euler",
       "scheduler": "simple",
       "start_at_step": 0,
@@ -307,19 +307,10 @@
     },
     "class_type": "WanAnimateToVideo"
   },
-  "114": {
-    "inputs": {
-      "image": ["8", 0],
-      "batch_index": 1,
-      "length": 4096
-    },
-    "class_type": "ImageFromBatch",
-    "_meta": { "title": "ImageFromBatch (Skip Overbaked First Frame)" }
-  },
   "109": {
     "inputs": {
       "fps": 16,
-      "images": ["114", 0]
+      "images": ["8", 0]
     },
     "class_type": "CreateVideo"
   }

@@ -213,10 +213,24 @@
       "title": "VAE Decode"
     }
   },
+  "91": {
+    "inputs": {
+      "image": [
+        "87",
+        0
+      ],
+      "batch_index": 1,
+      "length": 4096
+    },
+    "class_type": "ImageFromBatch",
+    "_meta": {
+      "title": "ImageFromBatch (Skip Overbaked First Frame)"
+    }
+  },
   "88": {
     "inputs": {
       "images": [
-        "87",
+        "91",
         0
       ],
       "fps": 16.0
