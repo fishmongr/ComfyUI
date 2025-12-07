@@ -5,13 +5,10 @@
 # Starts ComfyUI server and NodeJS supervisor for processing Wan workflows.
 # Handles volume initialization, GPU detection, and process management.
 #
-# Environment Variables:
-#   COMFY_EXTRA_ARGS     - Additional args for ComfyUI (e.g., --use-sage-attention)
-#   COMFY_ATTENTION      - Attention backend: sage, flash, pytorch, xformers
-#   PYTORCH_CUDA_ALLOC_CONF - CUDA memory allocator settings
-#   TORCH_COMPILE        - Enable/disable torch.compile (0 or 1)
-#   WAN_WORKFLOW_GROUP   - Which workflows to enable: all, t2v, i2v, s2v, animate
-#   STARTUP_DELAY        - Seconds to wait before starting (for multi-worker setups)
+# All GPU-specific settings are auto-configured based on hardware detection.
+# Required environment variables (from .env file):
+#   API_KEY        - Sogni API key
+#   NFT_TOKEN_ID   - Fast Worker NFT token
 # ==============================================================================
 
 set -Eeuo pipefail
@@ -26,8 +23,8 @@ fi
 COMFY_BIN="${COMFY_BIN:-python}"
 COMFY_HOST="${COMFY_HOST:-0.0.0.0}"
 COMFY_PORT="${COMFY_PORT:-8188}"
-COMFY_EXTRA_ARGS="${COMFY_EXTRA_ARGS:-}"
-COMFY_ATTENTION="${COMFY_ATTENTION:-}"
+# COMFY_EXTRA_ARGS is set by GPU auto-detection, not user-configurable
+COMFY_EXTRA_ARGS=""
 COMFY_ROOT="${COMFY_ROOT:-/opt/comfy}"
 WAN_CLIENT_ID="${WAN_CLIENT_ID:-comfy-worker}"
 WAN_WORKFLOW_GROUP="${WAN_WORKFLOW_GROUP:-all}"
@@ -171,53 +168,173 @@ ensure_gpu() {
     log "CUDA: ${cuda_version:-unknown}"
   fi
 
-  # Auto-configure based on GPU type if COMFY_EXTRA_ARGS not set
-  if [ -z "${COMFY_EXTRA_ARGS}" ]; then
-    local gpu_lower
-    gpu_lower=$(echo "${gpu_name}" | tr '[:upper:]' '[:lower:]')
+  # Auto-configure based on GPU type
+  # These settings can all be overridden via environment variables
+  local gpu_lower
+  gpu_lower=$(echo "${gpu_name}" | tr '[:upper:]' '[:lower:]')
 
-    case "${gpu_lower}" in
-      *5090*|*"rtx 50"*)
-        # RTX 5090 - CRITICAL: --highvram causes OOM, use --normalvram
-        COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-sage-attention"
-        log "Auto-configured for RTX 5090 (Blackwell)"
-        ;;
-      *"pro 6000"*|*"rtx pro"*)
-        # RTX Pro 6000 (96GB) - can use --gpu-only
-        COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --disable-pinned-memory --use-sage-attention"
-        log "Auto-configured for RTX Pro 6000 (96GB)"
-        ;;
-      *h100*|*h200*)
-        # H100/H200 - use FlashAttention
+  # Determine GPU class for configuration
+  local gpu_class="generic"
+  case "${gpu_lower}" in
+    *5090*|*"rtx 50"*)
+      gpu_class="blackwell_consumer"
+      ;;
+    *"pro 6000"*|*"rtx pro"*)
+      gpu_class="blackwell_workstation"
+      ;;
+    *b100*|*b200*)
+      gpu_class="blackwell_datacenter"
+      ;;
+    *h100*|*h200*)
+      gpu_class="hopper"
+      ;;
+    *4090*)
+      gpu_class="ada_high"
+      ;;
+    *4080*)
+      gpu_class="ada_mid"
+      ;;
+    *a100*)
+      gpu_class="ampere_datacenter"
+      ;;
+    *3090*)
+      gpu_class="ampere_consumer"
+      ;;
+  esac
+
+  log "Detected GPU class: ${gpu_class}"
+
+  # Check if FlashAttention is available (for H100/Hopper)
+  local has_flash_attn=false
+  if python -c "import flash_attn" 2>/dev/null; then
+    has_flash_attn=true
+    log "FlashAttention available"
+  fi
+
+  # MANDATORY auto-configuration of COMFY_EXTRA_ARGS based on GPU
+  # These settings are NOT user-overridable to prevent quality manipulation
+  case "${gpu_class}" in
+    blackwell_consumer)
+      # RTX 5090 - CRITICAL: --highvram causes OOM, use --normalvram
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-sage-attention"
+      ;;
+    blackwell_workstation)
+      # RTX Pro 6000 (96GB) - can use --gpu-only
+      COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --disable-pinned-memory --use-sage-attention"
+      ;;
+    blackwell_datacenter)
+      # B100/B200 - massive VRAM
+      COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --disable-pinned-memory --use-sage-attention"
+      ;;
+    hopper)
+      # H100/H200 - use FlashAttention if available, else SageAttention
+      if [ "$has_flash_attn" = true ]; then
         COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --use-flash-attention"
-        log "Auto-configured for H100/H200 (Hopper)"
-        ;;
-      *b100*|*b200*)
-        # B100/B200 datacenter - massive VRAM
-        COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --disable-pinned-memory --use-sage-attention"
-        log "Auto-configured for B100/B200 (Blackwell Datacenter)"
-        ;;
-      *4090*)
-        # RTX 4090 - 24GB, needs careful management
-        COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention"
-        log "Auto-configured for RTX 4090 (Ada)"
-        ;;
-      *4080*)
-        # RTX 4080 - 16GB
-        COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --use-sage-attention"
-        log "Auto-configured for RTX 4080"
-        ;;
-      *a100*)
-        # A100 - datacenter
+      else
         COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --use-sage-attention"
-        log "Auto-configured for A100 (Ampere)"
-        ;;
-      *)
-        # Generic fallback
-        COMFY_EXTRA_ARGS="--normalvram --cuda-malloc"
-        log "Auto-configured with generic settings"
-        ;;
-    esac
+        log "FlashAttention not available, using SageAttention for H100"
+      fi
+      ;;
+    ada_high)
+      # RTX 4090 - 24GB, needs careful management
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention"
+      ;;
+    ada_mid)
+      # RTX 4080 - 16GB
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --use-sage-attention"
+      ;;
+    ampere_datacenter)
+      # A100 - datacenter
+      COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --use-sage-attention"
+      ;;
+    ampere_consumer)
+      # RTX 3090 - 24GB
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention"
+      ;;
+    *)
+      # Generic fallback
+      COMFY_EXTRA_ARGS="--normalvram --cuda-malloc --use-sage-attention"
+      ;;
+  esac
+  log "GPU-optimized COMFY_EXTRA_ARGS: ${COMFY_EXTRA_ARGS}"
+
+  # MANDATORY auto-configuration of PYTORCH_CUDA_ALLOC_CONF
+  # NOT user-overridable to ensure optimal memory management
+  case "${gpu_class}" in
+    blackwell_consumer)
+      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:1024,expandable_segments:True"
+      ;;
+    blackwell_workstation|blackwell_datacenter|hopper)
+      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:2048,expandable_segments:True"
+      ;;
+    ada_high|ampere_consumer)
+      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:256,expandable_segments:True"
+      ;;
+    ada_mid)
+      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:128,expandable_segments:True"
+      ;;
+    ampere_datacenter)
+      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:512,expandable_segments:True"
+      ;;
+    *)
+      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:256,expandable_segments:True"
+      ;;
+  esac
+  log "GPU-optimized PYTORCH_CUDA_ALLOC_CONF: ${PYTORCH_CUDA_ALLOC_CONF}"
+
+  # MANDATORY auto-configuration of OMP_NUM_THREADS
+  case "${gpu_class}" in
+    blackwell_datacenter|hopper)
+      export OMP_NUM_THREADS=64
+      ;;
+    blackwell_workstation)
+      export OMP_NUM_THREADS=32
+      ;;
+    blackwell_consumer)
+      export OMP_NUM_THREADS=16
+      ;;
+    *)
+      export OMP_NUM_THREADS=8
+      ;;
+  esac
+  log "GPU-optimized OMP_NUM_THREADS: ${OMP_NUM_THREADS}"
+
+  # MANDATORY auto-configuration of TORCH_COMPILE
+  # Disabled for consumer GPUs (compilation overhead), enabled for datacenter
+  case "${gpu_class}" in
+    blackwell_workstation|blackwell_datacenter|hopper)
+      export TORCH_COMPILE=1
+      export TORCH_COMPILE_MODE="max-autotune"
+      log "GPU-optimized TORCH_COMPILE=1 (datacenter GPU)"
+      ;;
+    *)
+      export TORCH_COMPILE=0
+      log "GPU-optimized TORCH_COMPILE=0 (consumer GPU - faster startup)"
+      ;;
+  esac
+}
+
+# ==============================================================================
+# Attention Backend Validation / Fallback
+# ==============================================================================
+ensure_attention_backend() {
+  # If COMFY_EXTRA_ARGS requests SageAttention, verify it imports; otherwise fall back
+  if [[ "${COMFY_EXTRA_ARGS}" == *"--use-sage-attention"* ]]; then
+    if python - <<'PY' >/dev/null 2>&1
+import sys
+try:
+    import sageattention  # noqa: F401
+except Exception:
+    sys.exit(1)
+sys.exit(0)
+PY
+    then
+      log "SageAttention import check: OK"
+    else
+      log "SageAttention import failed; falling back to PyTorch SDPA"
+      COMFY_EXTRA_ARGS="${COMFY_EXTRA_ARGS/--use-sage-attention/--use-pytorch-cross-attention}"
+      log "Updated COMFY_EXTRA_ARGS: ${COMFY_EXTRA_ARGS}"
+    fi
   fi
 }
 
@@ -226,9 +343,11 @@ ensure_gpu() {
 # ==============================================================================
 build_comfy_args() {
   local args="--listen ${COMFY_HOST} --port ${COMFY_PORT} --disable-auto-launch"
+  # Default to empty to avoid unbound variable if not provided
+  local attention="${COMFY_ATTENTION:-}"
 
   # Add attention backend flag if specified
-  case "${COMFY_ATTENTION}" in
+  case "${attention}" in
     sage)
       args="${args} --use-sage-attention"
       log "Attention backend: SageAttention"
@@ -248,7 +367,7 @@ build_comfy_args() {
       log "Attention backend: auto (will use best available)"
       ;;
     *)
-      log "Unknown attention backend: ${COMFY_ATTENTION}, using auto"
+      log "Unknown attention backend: ${attention}, using auto"
       ;;
   esac
 
@@ -348,6 +467,7 @@ shutdown() {
 # ==============================================================================
 init_volumes
 ensure_gpu
+ensure_attention_backend
 start_comfy
 trap shutdown EXIT INT TERM
 wait_for_comfy

@@ -1,69 +1,33 @@
 # ==============================================================================
-# ComfyUI Wan Worker - Multi-GPU Optimized Dockerfile
+# ComfyUI Wan Worker Dockerfile
 # ==============================================================================
-# Supports: RTX 4090 (SM89), H100 (SM90), RTX 5090/Pro 6000 (SM100)
-# Models are downloaded at runtime from Sogni API, keeping image size minimal.
-#
-# Build Examples:
-#   # Blackwell (RTX 5090, RTX Pro 6000):
-#   docker build --build-arg GPU_ARCH=sm100 -f Dockerfile.wan-worker -t sogni/comfy-worker:blackwell .
-#
-#   # Hopper (H100):
-#   docker build --build-arg GPU_ARCH=sm90 -f Dockerfile.wan-worker -t sogni/comfy-worker:hopper .
-#
-#   # Ada Lovelace (RTX 4090):
-#   docker build --build-arg GPU_ARCH=sm89 -f Dockerfile.wan-worker -t sogni/comfy-worker:ada .
-#
-#   # Multi-arch (all supported GPUs - larger binary):
-#   docker build --build-arg GPU_ARCH=all -f Dockerfile.wan-worker -t sogni/comfy-worker:latest .
+# Build: docker build -f Dockerfile.wan-worker -t sogni/comfy-worker:local .
+# Run:   docker-compose -f docker-compose.wan-worker.yml up
 # ==============================================================================
 
-# Use PyTorch 2.7.0 with CUDA 12.8 for Blackwell (SM100) support
 FROM pytorch/pytorch:2.7.0-cuda12.8-cudnn9-runtime
 
 ARG DEBIAN_FRONTEND=noninteractive
-ARG PIP_PREFER_BINARY=1
 
-# GPU architecture selection (sm89=Ada, sm90=Hopper, sm100=Blackwell, all=multi-arch)
-ARG GPU_ARCH=all
-
-# Core environment variables
 ENV PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=0 \
     PATH="/opt/comfy/.venv/bin:/usr/local/bin:${PATH}" \
-    CUDA_HOME=/usr/local/cuda \
     CUDA_MODULE_LOADING=LAZY \
-    # Performance defaults (can be overridden at runtime)
     OMP_NUM_THREADS=8 \
     MKL_NUM_THREADS=8 \
-    # ComfyUI root
     COMFY_ROOT=/opt/comfy \
-    # Cache directories for persistence
     HF_HOME=/data/.cache/huggingface \
     TORCH_HOME=/data/.cache/torch \
     XDG_CACHE_HOME=/data/.cache
 
 WORKDIR /opt/comfy
 
-# Install system dependencies with apt cache
-RUN --mount=type=cache,target=/var/cache/apt \
-    apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    git \
-    curl \
-    ca-certificates \
-    ffmpeg \
-    libgl1 \
-    libglib2.0-0 \
-    wget \
-    jq \
-    rsync \
-    ninja-build \
-    # Memory leak prevention - critical for long-running video generation
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential git curl ca-certificates ffmpeg \
+    libgl1 libglib2.0-0 wget jq rsync \
     libgoogle-perftools-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Set LD_PRELOAD for tcmalloc AFTER the package is installed
 ENV LD_PRELOAD=libtcmalloc.so
 
 # Install Node.js 20 LTS
@@ -76,97 +40,87 @@ RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
 # Create virtual environment
 RUN python3 -m venv /opt/comfy/.venv
 
-# Upgrade pip and install build tools with cache
-RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --upgrade pip setuptools wheel packaging ninja
+# Optional: use host-prepared wheels to avoid re-downloading (slow links)
+ARG USE_LOCAL_WHEELS=1
+RUN mkdir -p /pip-packages
+COPY pip-packages/ /pip-packages/
 
-# Copy and install ComfyUI requirements
+# Install Python dependencies - DOWNLOAD FIRST, then install
 COPY requirements.txt requirements_interpolation.txt pyproject.toml README.md ./
 
-RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install -r requirements.txt && \
-    pip install -r requirements_interpolation.txt
+# Upgrade pip
+RUN pip install --upgrade pip==24.0 packaging==24.2 setuptools wheel
 
-# Install additional performance packages
-RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install \
-    triton \
-    huggingface_hub \
-    accelerate \
-    xformers
+# DOWNLOAD PHASE - all to /wheels unless using local cache
+# Download torch + nvidia (~2GB) - the big one, cached first
+RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download torch torchvision torchaudio -d /wheels; else echo "Using /pip-packages for torch stack"; fi
 
-# Build SageAttention from source with GPU-specific optimizations
+# Download xformers (torch already in /wheels, skipped)
+RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download xformers -d /wheels; else echo "Using /pip-packages for xformers"; fi
+
+# Download requirements.txt deps (torch/xformers already in /wheels, skipped)
+RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download -r requirements.txt -d /wheels; else echo "Using /pip-packages for requirements.txt"; fi
+
+# Download interpolation deps
+RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download -r requirements_interpolation.txt -d /wheels; else echo "Using /pip-packages for requirements_interpolation.txt"; fi
+
+# Download remaining tools (pin versions for custom node compat)
+RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download accelerate "huggingface_hub==0.23.0" "diffusers==0.25.0" "matplotlib>=3.8.0" "hydra-core>=1.3.2" -d /wheels; else echo "Using /pip-packages for pinned extra deps"; fi
+
+# INSTALL PHASE - prefer local wheels (/pip-packages) and /wheels
+RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels torch torchvision torchaudio
+RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels xformers
+RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt
+RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_interpolation.txt
+RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels accelerate "huggingface_hub==0.23.0" "diffusers==0.25.0" "matplotlib>=3.8.0" "hydra-core>=1.3.2"
+
+# Cleanup wheels to reduce image size (keep /pip-packages for diagnostics)
+RUN rm -rf /wheels
+
+# Install SageAttention (Triton-only, no CUDA compilation needed)
 COPY build/sageattention /tmp/sageattention
-
-RUN --mount=type=cache,target=/root/.cache/pip \
-    cd /tmp/sageattention && \
-    case "${GPU_ARCH}" in \
-      sm89|ada) export TORCH_CUDA_ARCH_LIST="8.9" ;; \
-      sm90|hopper) export TORCH_CUDA_ARCH_LIST="9.0" ;; \
-      sm100|blackwell) export TORCH_CUDA_ARCH_LIST="10.0" ;; \
-      all|multi|*) export TORCH_CUDA_ARCH_LIST="8.9;9.0;10.0" ;; \
-    esac && \
-    export MAX_JOBS=8 EXT_PARALLEL=4 NVCC_APPEND_FLAGS="--threads 8" && \
-    pip install -e . && \
+RUN cd /tmp/sageattention && \
+    SAGEATTN_SKIP_CUDA_BUILD=1 pip install . && \
     rm -rf /tmp/sageattention
 
-# Install FlashAttention for Hopper (H100) - optional, falls back gracefully
-RUN --mount=type=cache,target=/root/.cache/pip \
-    if [ "${GPU_ARCH}" = "sm90" ] || [ "${GPU_ARCH}" = "hopper" ] || [ "${GPU_ARCH}" = "all" ]; then \
-      pip install flash-attn --no-build-isolation 2>/dev/null || \
-      echo "FlashAttention build skipped (optional for Hopper)" ; \
-    fi
+# Install FlashAttention for H100/Hopper (optional, graceful fallback)
+RUN pip install flash-attn --no-build-isolation 2>/dev/null || \
+    echo "FlashAttention not available (OK - only needed for H100)"
 
-# Copy worker package manifests for npm install
+# Install Node.js dependencies
 COPY worker/package.json worker/package-lock.json ./worker/
+RUN cd worker && npm ci
 
-# Install Node.js dependencies with cache
-RUN --mount=type=cache,target=/root/.npm \
-    cd worker && npm ci --omit=dev
-
-# Copy rest of project (ComfyUI code, workflows, scripts)
+# Copy project files
 COPY . .
 
 # Build TypeScript worker
 RUN cd worker && npm run build
 
-# Ensure entrypoint is executable
-RUN chmod +x scripts/wan_worker_boot.sh
+# Remove dev dependencies after build to keep image small
+RUN cd worker && npm prune --omit=dev
 
-# Create baked data directories that will be synced to volumes
-# Create baked-data directory for config that gets synced to volume at boot
-RUN mkdir -p /baked-data/config
+# Setup
+RUN chmod +x scripts/wan_worker_boot.sh && \
+    mkdir -p /baked-data/config && \
+    git config --global --add safe.directory '*'
 
-# Copy default configuration to baked data
-COPY data/config /baked-data/config 2>/dev/null || true
+COPY data/config/ /baked-data/config/
 
-# Configure git for extensions
-RUN git config --global --add safe.directory '*'
-
-# Declare volumes for persistent storage
-# Persistent volumes for runtime data
-# /data - Config and cache (HF_HOME, TORCH_HOME, XDG_CACHE_HOME all point here)
-# /data-models - Models downloaded via Sogni API + custom node assets
-#   Boot script creates symlinks:
-#     ${COMFY_ROOT}/models -> /data-models
-#     ${COMFY_ROOT}/custom_nodes/*/ckpts -> /data-models/custom_nodes/*/ckpts
 VOLUME /data
 VOLUME /data-models
 
-# Runtime environment variables (overridable)
 ENV WAN_WORKFLOW_GROUP=all \
     COMFY_PORT=8188 \
     COMFY_HOST=0.0.0.0 \
     WAN_CLIENT_ID=comfy-worker \
     NODE_ENV=production \
-    # Skip internal download script - models downloaded by Node supervisor
     WAN_SKIP_DOWNLOAD=1
 
 EXPOSE 8188
 EXPOSE 8000
 
-# Health check - video generation can take longer, so generous timeouts
 HEALTHCHECK --interval=30s --timeout=30s --start-period=300s --retries=10 \
-    CMD curl --fail http://localhost:8000/health || exit 1
+    CMD curl --fail http://localhost:8000/startup || exit 1
 
 ENTRYPOINT ["./scripts/wan_worker_boot.sh"]

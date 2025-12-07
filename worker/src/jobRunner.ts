@@ -275,7 +275,7 @@ export class JobRunner {
 
       // Start 1-second ETA logging with callback to send jobETA events
       startETALogging(activeJob.etaState, (etaSeconds) => {
-        this.sogniSocket.jobETA(job.jobID, job.imageId, etaSeconds);
+        this.sogniSocket.jobETA(etaSeconds);
       });
 
       // Wait for completion with progress

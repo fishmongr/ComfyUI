@@ -35,10 +35,10 @@ __pycache__/
 worker/node_modules/
 worker/dist/
 worker/downloads/
-worker/test/
 worker/test-assets/
 worker/.env
 worker/tsconfig.tsbuildinfo
+!worker/test/fixtures/**
 
 # Test files
 tests/
@@ -51,7 +51,7 @@ output/
 input/
 temp/
 models/
-custom_nodes/
+custom_nodes/ComfyUI-Manager/
 user/
 downloads/
 

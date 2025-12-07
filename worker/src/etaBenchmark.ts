@@ -1,0 +1,930 @@
+/**
+ * ETA Benchmark Storage and GPU Baselines
+ *
+ * This module provides:
+ * 1. GPU-specific baseline performance data
+ * 2. Historical job performance storage
+ * 3. Accuracy tracking for ETA predictions
+ * 4. Persistent benchmark data for continuous improvement
+ */
+
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { WorkflowId, WorkflowParameters } from './types.js';
+import { HardwareInfo } from './hardware.js';
+import { logger } from './logger.js';
+
+/**
+ * GPU baseline performance data (16GB+ VRAM only - minimum worker requirement).
+ * Maps GPU model patterns to expected milliseconds per step at reference resolution (640x640).
+ *
+ * These are calibrated starting points that get refined by actual job performance.
+ * Base times are for 20-step full sampling; lightning (4-step) workflows typically
+ * have similar per-step times but fewer total steps.
+ */
+const GPU_BASELINES: Record<string, {
+  /** Expected ms per step at 640x640 resolution */
+  msPerStepBase: number;
+  /** Resolution scaling factor (higher = worse scaling with resolution) */
+  resolutionScaling: number;
+  /** Frame scaling factor (linear multiplier per frame) */
+  frameScaling: number;
+}> = {
+  // NVIDIA RTX 50 series (Blackwell) - All 16GB+
+  'RTX 5090': { msPerStepBase: 2000, resolutionScaling: 1.7, frameScaling: 1.0 },  // 32GB
+  'RTX 5080': { msPerStepBase: 2600, resolutionScaling: 1.8, frameScaling: 1.0 },  // 16GB
+  'RTX 5070 Ti': { msPerStepBase: 3200, resolutionScaling: 1.9, frameScaling: 1.0 }, // 16GB
+
+  // NVIDIA RTX 40 series (16GB+ only)
+  'RTX 4090': { msPerStepBase: 2500, resolutionScaling: 1.8, frameScaling: 1.0 },  // 24GB
+  'RTX 4080 SUPER': { msPerStepBase: 3000, resolutionScaling: 1.85, frameScaling: 1.0 }, // 16GB
+  'RTX 4080': { msPerStepBase: 3200, resolutionScaling: 1.9, frameScaling: 1.0 },  // 16GB
+
+  // NVIDIA RTX 30 series (16GB+ only)
+  'RTX 3090 Ti': { msPerStepBase: 3200, resolutionScaling: 1.85, frameScaling: 1.0 }, // 24GB
+  'RTX 3090': { msPerStepBase: 3500, resolutionScaling: 1.9, frameScaling: 1.0 },  // 24GB
+
+  // Tesla/Datacenter GPUs (16GB+ only)
+  'H100': { msPerStepBase: 1500, resolutionScaling: 1.6, frameScaling: 1.0 },      // 80GB
+  'A100': { msPerStepBase: 2000, resolutionScaling: 1.7, frameScaling: 1.0 },      // 40GB/80GB
+  'L40S': { msPerStepBase: 2800, resolutionScaling: 1.75, frameScaling: 1.0 },     // 48GB
+  'L40': { msPerStepBase: 3000, resolutionScaling: 1.8, frameScaling: 1.0 },       // 48GB
+  'A10': { msPerStepBase: 4500, resolutionScaling: 2.0, frameScaling: 1.0 },       // 24GB
+  'A6000': { msPerStepBase: 3500, resolutionScaling: 1.9, frameScaling: 1.0 },     // 48GB
+  'A5000': { msPerStepBase: 4200, resolutionScaling: 1.95, frameScaling: 1.0 },    // 24GB
+  'A4500': { msPerStepBase: 5000, resolutionScaling: 2.0, frameScaling: 1.0 },     // 20GB
+  'A4000': { msPerStepBase: 5500, resolutionScaling: 2.05, frameScaling: 1.0 },    // 16GB
+  'V100': { msPerStepBase: 5000, resolutionScaling: 2.0, frameScaling: 1.0 },      // 16GB/32GB
+  'T4': { msPerStepBase: 10000, resolutionScaling: 2.5, frameScaling: 1.0 },       // 16GB
+
+  // Default fallback (assumes 16GB+ capable GPU)
+  'default': { msPerStepBase: 5000, resolutionScaling: 2.0, frameScaling: 1.0 },
+};
+
+/**
+ * Reference resolution for baseline calculations (pixels)
+ */
+const REFERENCE_RESOLUTION = 640 * 640;
+
+/**
+ * Reference frame count for baseline calculations
+ */
+const REFERENCE_FRAMES = 81;
+
+/**
+ * Historical job performance record
+ */
+export interface JobPerformanceRecord {
+  /** Job ID */
+  jobId: string;
+  /** Workflow executed */
+  workflowId: WorkflowId;
+  /** GPU model used */
+  gpuModel: string;
+  /** Resolution (width x height) */
+  resolution: { width: number; height: number };
+  /** Number of frames generated */
+  frames: number;
+  /** Number of steps per phase */
+  stepsPerPhase: number;
+  /** Number of render phases */
+  phases: number;
+  /** Actual milliseconds per step (measured) */
+  actualMsPerStep: number;
+  /** Total inference time in seconds */
+  totalInferenceSeconds: number;
+  /** Timestamp of job completion */
+  timestamp: number;
+
+  // Enhanced timing breakdown
+  /** Model load time in ms (0 if hot/cached) */
+  modelLoadMs?: number;
+  /** Whether this was a cold start (first job or model switch) */
+  wasColdStart?: boolean;
+  /** First step overhead in ms (first step often slower) */
+  firstStepOverheadMs?: number;
+  /** VAE decode time in ms */
+  vaeDecodeMs?: number;
+  /** Video encoding time in ms */
+  videoEncodeMs?: number;
+  /** Interpolation time in ms (FILM/RIFE) */
+  interpolationMs?: number;
+  /** Asset upload time in ms */
+  uploadMs?: number;
+  /** Standard deviation of step times */
+  stepTimeStdDev?: number;
+}
+
+/**
+ * ETA prediction accuracy record
+ */
+export interface PredictionAccuracyRecord {
+  /** Job ID */
+  jobId: string;
+  /** Workflow */
+  workflowId: WorkflowId;
+  /** Predicted ETA at 25% progress (seconds) */
+  eta25: number;
+  /** Predicted ETA at 50% progress (seconds) */
+  eta50: number;
+  /** Predicted ETA at 75% progress (seconds) */
+  eta75: number;
+  /** Actual remaining time at 25% progress */
+  actual25: number;
+  /** Actual remaining time at 50% progress */
+  actual50: number;
+  /** Actual remaining time at 75% progress */
+  actual75: number;
+  /** Prediction error percentages */
+  errorPercent25: number;
+  errorPercent50: number;
+  errorPercent75: number;
+  /** Average absolute error percentage */
+  avgErrorPercent: number;
+  /** Timestamp */
+  timestamp: number;
+}
+
+/**
+ * Model load performance tracking
+ */
+export interface ModelLoadStats {
+  /** Average cold start time in ms */
+  avgColdStartMs: number;
+  /** Average hot start time in ms (model already loaded) */
+  avgHotStartMs: number;
+  /** Number of cold start samples */
+  coldStartSamples: number;
+  /** Number of hot start samples */
+  hotStartSamples: number;
+  /** Last cold start timestamp */
+  lastColdStart: number;
+}
+
+/**
+ * Post-processing phase timing
+ */
+export interface PostProcessingStats {
+  /** Average VAE decode time per frame in ms */
+  avgVaeDecodePerFrameMs: number;
+  /** Average video encoding time per frame in ms */
+  avgVideoEncodePerFrameMs: number;
+  /** Average FILM interpolation time per frame in ms */
+  avgFilmInterpolationPerFrameMs: number;
+  /** Average RIFE interpolation time per frame in ms */
+  avgRifeInterpolationPerFrameMs: number;
+  /** Average upload time per MB */
+  avgUploadMsPerMB: number;
+  /** Sample counts */
+  sampleCounts: {
+    vaeDecode: number;
+    videoEncode: number;
+    filmInterpolation: number;
+    rifeInterpolation: number;
+    upload: number;
+  };
+}
+
+/**
+ * Step timing variance tracking
+ */
+export interface StepVarianceStats {
+  /** Average first-step overhead as multiplier (e.g., 1.5 = 50% slower) */
+  firstStepOverheadMultiplier: number;
+  /** Average coefficient of variation (stdDev/mean) for step times */
+  avgStepTimeCV: number;
+  /** Number of samples */
+  sampleCount: number;
+}
+
+/**
+ * Persistent benchmark data structure
+ */
+export interface BenchmarkData {
+  /** Schema version for future migrations */
+  version: number;
+  /** GPU model this data is for */
+  gpuModel: string;
+  /** Historical job records */
+  jobs: JobPerformanceRecord[];
+  /** Prediction accuracy records */
+  accuracy: PredictionAccuracyRecord[];
+  /** Learned adjustments per workflow */
+  workflowAdjustments: Record<string, {
+    /** Multiplier to apply to baseline estimates */
+    multiplier: number;
+    /** Number of samples used to calculate this */
+    sampleCount: number;
+    /** Last updated timestamp */
+    lastUpdated: number;
+  }>;
+  /** Model load performance (cold vs hot) */
+  modelLoadStats: Record<string, ModelLoadStats>;
+  /** Post-processing timing stats */
+  postProcessingStats: PostProcessingStats;
+  /** Step timing variance */
+  stepVarianceStats: StepVarianceStats;
+  /** Overall statistics */
+  stats: {
+    totalJobsTracked: number;
+    avgPredictionError: number;
+    lastUpdated: number;
+    /** Best prediction error achieved */
+    bestPredictionError: number;
+    /** Jobs since last improvement */
+    jobsSinceImprovement: number;
+  };
+}
+
+/**
+ * Current schema version for data migrations
+ */
+const CURRENT_SCHEMA_VERSION = 3;
+
+/**
+ * Benchmark storage manager
+ *
+ * Designed for Docker deployments:
+ * - Atomic writes to prevent corruption on container restart
+ * - GPU-specific data files for multi-GPU setups
+ * - Schema versioning for safe upgrades
+ * - Configurable storage path via environment variable
+ */
+export class ETABenchmarkStorage {
+  private data: BenchmarkData | null = null;
+  private readonly dataDir: string;
+  private readonly dataPath: string;
+  private readonly gpuModel: string;
+  private saveDebounceTimer: NodeJS.Timeout | null = null;
+  private isDirty = false;
+
+  constructor(storagePath: string, gpuModel: string) {
+    // Support environment variable override for Docker volume mounting
+    const basePath = process.env.ETA_BENCHMARK_PATH || storagePath;
+    this.dataDir = basePath;
+    // GPU-specific filename for multi-GPU Docker setups
+    const safeGpuName = gpuModel.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
+    this.dataPath = path.join(basePath, `eta_benchmark_${safeGpuName}.json`);
+    this.gpuModel = gpuModel;
+  }
+
+  /**
+   * Initialize the benchmark storage, loading existing data if available.
+   * Docker-safe: automatically creates directories, validates data integrity.
+   *
+   * Storage location: ComfyUI/user/default/eta_benchmarks/
+   * This directory is automatically persisted in Docker setups since
+   * the user/ directory is typically mounted alongside models/.
+   */
+  async initialize(): Promise<void> {
+    try {
+      // Ensure data directory exists (important for Docker volumes)
+      // This creates the full path including parent directories
+      await fs.mkdir(this.dataDir, { recursive: true });
+      logger.debug(`ETA benchmark directory: ${this.dataDir}`);
+
+      const content = await fs.readFile(this.dataPath, 'utf-8');
+      const loadedData = JSON.parse(content) as BenchmarkData;
+
+      // Validate data structure
+      if (!this.validateData(loadedData)) {
+        logger.warn('Benchmark data validation failed, creating fresh data');
+        this.data = this.createEmptyData();
+        return;
+      }
+
+      // Migrate data if needed
+      this.data = this.migrateData(loadedData);
+
+      // Check if GPU changed - if so, keep accuracy data but clear job-specific data
+      if (this.data.gpuModel !== this.gpuModel) {
+        logger.info(`GPU changed from ${this.data.gpuModel} to ${this.gpuModel}, resetting job baselines`);
+        this.data.gpuModel = this.gpuModel;
+        this.data.jobs = [];
+        this.data.workflowAdjustments = {};
+        this.isDirty = true;
+        await this.save();
+      }
+
+      logger.info(`Loaded ETA benchmark data: ${this.data.jobs.length} historical jobs`);
+    } catch (error: any) {
+      if (error.code === 'ENOENT') {
+        logger.info('No existing benchmark data found, starting fresh');
+      } else if (error instanceof SyntaxError) {
+        logger.warn('Benchmark data corrupted, creating fresh data');
+      } else {
+        logger.warn(`Failed to load benchmark data: ${error.message}`);
+      }
+      this.data = this.createEmptyData();
+    }
+  }
+
+  /**
+   * Validate loaded data structure.
+   */
+  private validateData(data: any): data is BenchmarkData {
+    return (
+      data &&
+      typeof data === 'object' &&
+      typeof data.version === 'number' &&
+      typeof data.gpuModel === 'string' &&
+      Array.isArray(data.jobs) &&
+      Array.isArray(data.accuracy) &&
+      typeof data.workflowAdjustments === 'object' &&
+      typeof data.stats === 'object'
+    );
+  }
+
+  /**
+   * Migrate data from older schema versions.
+   */
+  private migrateData(data: BenchmarkData): BenchmarkData {
+    let migrated = { ...data };
+
+    // Version 1 -> 2: Added modelLoadStats, postProcessingStats, stepVarianceStats
+    if (migrated.version < 2) {
+      migrated.modelLoadStats = migrated.modelLoadStats || {};
+      migrated.postProcessingStats = migrated.postProcessingStats || this.createEmptyData().postProcessingStats;
+      migrated.stepVarianceStats = migrated.stepVarianceStats || this.createEmptyData().stepVarianceStats;
+      migrated.version = 2;
+      this.isDirty = true;
+      logger.info('Migrated benchmark data from v1 to v2');
+    }
+
+    // Version 2 -> 3: Added Docker-friendly fields
+    if (migrated.version < 3) {
+      // Clean up any jobs with invalid timestamps (far future or past)
+      const now = Date.now();
+      const oneYearMs = 365 * 24 * 60 * 60 * 1000;
+      migrated.jobs = migrated.jobs.filter(job =>
+        job.timestamp > now - oneYearMs && job.timestamp < now + oneYearMs
+      );
+      migrated.accuracy = migrated.accuracy.filter(acc =>
+        acc.timestamp > now - oneYearMs && acc.timestamp < now + oneYearMs
+      );
+      migrated.version = 3;
+      this.isDirty = true;
+      logger.info('Migrated benchmark data from v2 to v3');
+    }
+
+    return migrated;
+  }
+
+  private createEmptyData(): BenchmarkData {
+    return {
+      version: CURRENT_SCHEMA_VERSION,
+      gpuModel: this.gpuModel,
+      jobs: [],
+      accuracy: [],
+      workflowAdjustments: {},
+      modelLoadStats: {},
+      postProcessingStats: {
+        avgVaeDecodePerFrameMs: 50, // Default estimates
+        avgVideoEncodePerFrameMs: 20,
+        avgFilmInterpolationPerFrameMs: 100,
+        avgRifeInterpolationPerFrameMs: 80,
+        avgUploadMsPerMB: 200,
+        sampleCounts: {
+          vaeDecode: 0,
+          videoEncode: 0,
+          filmInterpolation: 0,
+          rifeInterpolation: 0,
+          upload: 0,
+        },
+      },
+      stepVarianceStats: {
+        firstStepOverheadMultiplier: 1.5, // First step typically 50% slower
+        avgStepTimeCV: 0.1, // 10% coefficient of variation default
+        sampleCount: 0,
+      },
+      stats: {
+        totalJobsTracked: 0,
+        avgPredictionError: 0,
+        lastUpdated: Date.now(),
+        bestPredictionError: 100,
+        jobsSinceImprovement: 0,
+      },
+    };
+  }
+
+  /**
+   * Get baseline ms per step for this GPU and job parameters.
+   */
+  getBaselineMsPerStep(
+    workflowId: WorkflowId,
+    params: { width: number; height: number; frames: number }
+  ): number {
+    // Find matching GPU baseline
+    const baseline = this.findGpuBaseline();
+
+    // Calculate resolution scaling
+    const resolution = params.width * params.height;
+    const resolutionRatio = resolution / REFERENCE_RESOLUTION;
+    const resolutionFactor = Math.pow(resolutionRatio, baseline.resolutionScaling / 2);
+
+    // Calculate frame scaling (linear for video generation)
+    const frameRatio = params.frames / REFERENCE_FRAMES;
+    const frameFactor = frameRatio * baseline.frameScaling;
+
+    // Base estimate
+    let estimate = baseline.msPerStepBase * resolutionFactor * Math.sqrt(frameFactor);
+
+    // Apply learned workflow adjustment if available
+    if (this.data?.workflowAdjustments[workflowId]) {
+      const adj = this.data.workflowAdjustments[workflowId];
+      if (adj.sampleCount >= 2) {
+        estimate *= adj.multiplier;
+      }
+    }
+
+    // Also check historical data for similar jobs
+    const historicalEstimate = this.getHistoricalEstimate(workflowId, params);
+    if (historicalEstimate) {
+      // Blend baseline with historical data (70% historical if available)
+      estimate = estimate * 0.3 + historicalEstimate * 0.7;
+    }
+
+    return estimate;
+  }
+
+  /**
+   * Get model load time estimate.
+   * @param workflowId - The workflow being loaded
+   * @param isColdStart - Whether this is a cold start (model not cached)
+   */
+  getModelLoadEstimate(workflowId: WorkflowId, isColdStart: boolean): number {
+    if (!this.data) return isColdStart ? 30000 : 1000; // Default: 30s cold, 1s hot
+
+    const stats = this.data.modelLoadStats[workflowId];
+    if (!stats) {
+      // No data for this workflow, use defaults
+      return isColdStart ? 30000 : 1000;
+    }
+
+    if (isColdStart) {
+      return stats.coldStartSamples > 0 ? stats.avgColdStartMs : 30000;
+    } else {
+      return stats.hotStartSamples > 0 ? stats.avgHotStartMs : 1000;
+    }
+  }
+
+  /**
+   * Get post-processing time estimate.
+   */
+  getPostProcessingEstimate(params: {
+    frames: number;
+    interpolation?: 'film' | 'rife' | 'none';
+    fileSizeMB?: number;
+  }): {
+    vaeDecodeMs: number;
+    videoEncodeMs: number;
+    interpolationMs: number;
+    uploadMs: number;
+    totalMs: number;
+  } {
+    const stats = this.data?.postProcessingStats || this.createEmptyData().postProcessingStats;
+
+    const vaeDecodeMs = params.frames * stats.avgVaeDecodePerFrameMs;
+    const videoEncodeMs = params.frames * stats.avgVideoEncodePerFrameMs;
+
+    let interpolationMs = 0;
+    if (params.interpolation === 'film') {
+      interpolationMs = params.frames * stats.avgFilmInterpolationPerFrameMs;
+    } else if (params.interpolation === 'rife') {
+      interpolationMs = params.frames * stats.avgRifeInterpolationPerFrameMs;
+    }
+
+    // Estimate upload time (default 5MB if unknown)
+    const fileSizeMB = params.fileSizeMB || 5;
+    const uploadMs = fileSizeMB * stats.avgUploadMsPerMB;
+
+    return {
+      vaeDecodeMs,
+      videoEncodeMs,
+      interpolationMs,
+      uploadMs,
+      totalMs: vaeDecodeMs + videoEncodeMs + interpolationMs + uploadMs,
+    };
+  }
+
+  /**
+   * Get first-step overhead multiplier.
+   */
+  getFirstStepOverhead(): number {
+    return this.data?.stepVarianceStats.firstStepOverheadMultiplier || 1.5;
+  }
+
+  /**
+   * Get step time coefficient of variation (for confidence intervals).
+   */
+  getStepTimeCV(): number {
+    return this.data?.stepVarianceStats.avgStepTimeCV || 0.1;
+  }
+
+  /**
+   * Calculate confidence interval for ETA.
+   * @param etaSeconds - Point estimate of ETA
+   * @param sampleCount - Number of step timing samples
+   * @returns { min, max } bounds in seconds
+   */
+  getConfidenceInterval(etaSeconds: number, sampleCount: number): { min: number; max: number } {
+    const cv = this.getStepTimeCV();
+
+    // Confidence interval narrows with more samples
+    // Use t-distribution approximation for small samples
+    let confidenceFactor: number;
+    if (sampleCount < 3) {
+      confidenceFactor = 0.5; // 50% uncertainty with <3 samples
+    } else if (sampleCount < 10) {
+      confidenceFactor = 0.3; // 30% uncertainty with 3-9 samples
+    } else if (sampleCount < 20) {
+      confidenceFactor = 0.2; // 20% uncertainty with 10-19 samples
+    } else {
+      confidenceFactor = cv + 0.05; // Use actual variance + 5% buffer
+    }
+
+    return {
+      min: Math.max(0, Math.round(etaSeconds * (1 - confidenceFactor))),
+      max: Math.round(etaSeconds * (1 + confidenceFactor)),
+    };
+  }
+
+  /**
+   * Record model load time.
+   */
+  recordModelLoadTime(workflowId: WorkflowId, loadTimeMs: number, isColdStart: boolean): void {
+    if (!this.data) return;
+
+    if (!this.data.modelLoadStats[workflowId]) {
+      this.data.modelLoadStats[workflowId] = {
+        avgColdStartMs: 0,
+        avgHotStartMs: 0,
+        coldStartSamples: 0,
+        hotStartSamples: 0,
+        lastColdStart: 0,
+      };
+    }
+
+    const stats = this.data.modelLoadStats[workflowId];
+    const alpha = 0.3; // EWMA smoothing
+
+    if (isColdStart) {
+      if (stats.coldStartSamples === 0) {
+        stats.avgColdStartMs = loadTimeMs;
+      } else {
+        stats.avgColdStartMs = alpha * loadTimeMs + (1 - alpha) * stats.avgColdStartMs;
+      }
+      stats.coldStartSamples++;
+      stats.lastColdStart = Date.now();
+    } else {
+      if (stats.hotStartSamples === 0) {
+        stats.avgHotStartMs = loadTimeMs;
+      } else {
+        stats.avgHotStartMs = alpha * loadTimeMs + (1 - alpha) * stats.avgHotStartMs;
+      }
+      stats.hotStartSamples++;
+    }
+
+    this.debouncedSave();
+  }
+
+  /**
+   * Record post-processing timing.
+   */
+  recordPostProcessingTiming(timing: {
+    frames: number;
+    vaeDecodeMs?: number;
+    videoEncodeMs?: number;
+    interpolationMs?: number;
+    interpolationType?: 'film' | 'rife';
+    uploadMs?: number;
+    fileSizeMB?: number;
+  }): void {
+    if (!this.data) return;
+
+    const stats = this.data.postProcessingStats;
+    const alpha = 0.3;
+
+    if (timing.vaeDecodeMs && timing.frames > 0) {
+      const perFrame = timing.vaeDecodeMs / timing.frames;
+      if (stats.sampleCounts.vaeDecode === 0) {
+        stats.avgVaeDecodePerFrameMs = perFrame;
+      } else {
+        stats.avgVaeDecodePerFrameMs = alpha * perFrame + (1 - alpha) * stats.avgVaeDecodePerFrameMs;
+      }
+      stats.sampleCounts.vaeDecode++;
+    }
+
+    if (timing.videoEncodeMs && timing.frames > 0) {
+      const perFrame = timing.videoEncodeMs / timing.frames;
+      if (stats.sampleCounts.videoEncode === 0) {
+        stats.avgVideoEncodePerFrameMs = perFrame;
+      } else {
+        stats.avgVideoEncodePerFrameMs = alpha * perFrame + (1 - alpha) * stats.avgVideoEncodePerFrameMs;
+      }
+      stats.sampleCounts.videoEncode++;
+    }
+
+    if (timing.interpolationMs && timing.frames > 0 && timing.interpolationType) {
+      const perFrame = timing.interpolationMs / timing.frames;
+      if (timing.interpolationType === 'film') {
+        if (stats.sampleCounts.filmInterpolation === 0) {
+          stats.avgFilmInterpolationPerFrameMs = perFrame;
+        } else {
+          stats.avgFilmInterpolationPerFrameMs = alpha * perFrame + (1 - alpha) * stats.avgFilmInterpolationPerFrameMs;
+        }
+        stats.sampleCounts.filmInterpolation++;
+      } else {
+        if (stats.sampleCounts.rifeInterpolation === 0) {
+          stats.avgRifeInterpolationPerFrameMs = perFrame;
+        } else {
+          stats.avgRifeInterpolationPerFrameMs = alpha * perFrame + (1 - alpha) * stats.avgRifeInterpolationPerFrameMs;
+        }
+        stats.sampleCounts.rifeInterpolation++;
+      }
+    }
+
+    if (timing.uploadMs && timing.fileSizeMB && timing.fileSizeMB > 0) {
+      const perMB = timing.uploadMs / timing.fileSizeMB;
+      if (stats.sampleCounts.upload === 0) {
+        stats.avgUploadMsPerMB = perMB;
+      } else {
+        stats.avgUploadMsPerMB = alpha * perMB + (1 - alpha) * stats.avgUploadMsPerMB;
+      }
+      stats.sampleCounts.upload++;
+    }
+
+    this.debouncedSave();
+  }
+
+  /**
+   * Record step timing variance.
+   */
+  recordStepVariance(firstStepMs: number, avgStepMs: number, stdDevMs: number): void {
+    if (!this.data || avgStepMs <= 0) return;
+
+    const stats = this.data.stepVarianceStats;
+    const alpha = 0.2;
+
+    // First step overhead as multiplier
+    const firstStepMultiplier = firstStepMs / avgStepMs;
+    if (stats.sampleCount === 0) {
+      stats.firstStepOverheadMultiplier = firstStepMultiplier;
+    } else {
+      stats.firstStepOverheadMultiplier = alpha * firstStepMultiplier + (1 - alpha) * stats.firstStepOverheadMultiplier;
+    }
+
+    // Coefficient of variation
+    const cv = stdDevMs / avgStepMs;
+    if (stats.sampleCount === 0) {
+      stats.avgStepTimeCV = cv;
+    } else {
+      stats.avgStepTimeCV = alpha * cv + (1 - alpha) * stats.avgStepTimeCV;
+    }
+
+    stats.sampleCount++;
+    this.debouncedSave();
+  }
+
+  /**
+   * Find the best matching GPU baseline.
+   */
+  private findGpuBaseline(): typeof GPU_BASELINES[string] {
+    // Try exact match first
+    for (const [pattern, baseline] of Object.entries(GPU_BASELINES)) {
+      if (pattern !== 'default' && this.gpuModel.includes(pattern)) {
+        return baseline;
+      }
+    }
+    return GPU_BASELINES['default'];
+  }
+
+  /**
+   * Get historical estimate from similar past jobs.
+   */
+  private getHistoricalEstimate(
+    workflowId: WorkflowId,
+    params: { width: number; height: number; frames: number }
+  ): number | null {
+    if (!this.data || this.data.jobs.length === 0) {
+      return null;
+    }
+
+    // Find jobs with matching workflow and similar parameters
+    const targetResolution = params.width * params.height;
+    const similarJobs = this.data.jobs.filter(job => {
+      if (job.workflowId !== workflowId) return false;
+
+      const jobResolution = job.resolution.width * job.resolution.height;
+      const resolutionDiff = Math.abs(jobResolution - targetResolution) / targetResolution;
+
+      // Within 30% resolution difference
+      return resolutionDiff < 0.3;
+    });
+
+    if (similarJobs.length === 0) {
+      return null;
+    }
+
+    // Weight recent jobs more heavily
+    const now = Date.now();
+    let weightedSum = 0;
+    let totalWeight = 0;
+
+    for (const job of similarJobs) {
+      // Decay weight by age (half-life of 7 days)
+      const ageMs = now - job.timestamp;
+      const ageDays = ageMs / (1000 * 60 * 60 * 24);
+      const weight = Math.pow(0.5, ageDays / 7);
+
+      // Scale the historical ms/step to account for resolution difference
+      const jobResolution = job.resolution.width * job.resolution.height;
+      const resolutionScale = Math.sqrt(targetResolution / jobResolution);
+
+      weightedSum += job.actualMsPerStep * resolutionScale * weight;
+      totalWeight += weight;
+    }
+
+    return totalWeight > 0 ? weightedSum / totalWeight : null;
+  }
+
+  /**
+   * Record a completed job's performance.
+   */
+  async recordJobPerformance(record: JobPerformanceRecord): Promise<void> {
+    if (!this.data) {
+      this.data = this.createEmptyData();
+    }
+
+    // Add the record
+    this.data.jobs.push(record);
+
+    // Keep only last 100 jobs to prevent unbounded growth
+    if (this.data.jobs.length > 100) {
+      this.data.jobs = this.data.jobs.slice(-100);
+    }
+
+    // Update workflow adjustment
+    this.updateWorkflowAdjustment(record);
+
+    // Update stats
+    this.data.stats.totalJobsTracked++;
+    this.data.stats.lastUpdated = Date.now();
+
+    // Debounced save
+    this.debouncedSave();
+
+    logger.info(
+      `Recorded job performance: ${record.workflowId} @ ${record.resolution.width}x${record.resolution.height}, ` +
+      `${record.actualMsPerStep.toFixed(0)}ms/step`
+    );
+  }
+
+  /**
+   * Update workflow adjustment based on observed performance.
+   */
+  private updateWorkflowAdjustment(record: JobPerformanceRecord): void {
+    if (!this.data) return;
+
+    const baseline = this.getBaselineMsPerStep(record.workflowId, {
+      width: record.resolution.width,
+      height: record.resolution.height,
+      frames: record.frames,
+    });
+
+    const observedMultiplier = record.actualMsPerStep / baseline;
+
+    const existing = this.data.workflowAdjustments[record.workflowId];
+    if (existing) {
+      // Exponential moving average of the multiplier
+      const alpha = 0.3;
+      existing.multiplier = existing.multiplier * (1 - alpha) + observedMultiplier * alpha;
+      existing.sampleCount++;
+      existing.lastUpdated = Date.now();
+    } else {
+      this.data.workflowAdjustments[record.workflowId] = {
+        multiplier: observedMultiplier,
+        sampleCount: 1,
+        lastUpdated: Date.now(),
+      };
+    }
+  }
+
+  /**
+   * Record prediction accuracy for a completed job.
+   */
+  async recordAccuracy(record: PredictionAccuracyRecord): Promise<void> {
+    if (!this.data) {
+      this.data = this.createEmptyData();
+    }
+
+    this.data.accuracy.push(record);
+
+    // Keep only last 50 accuracy records
+    if (this.data.accuracy.length > 50) {
+      this.data.accuracy = this.data.accuracy.slice(-50);
+    }
+
+    // Update average error
+    const recentAccuracy = this.data.accuracy.slice(-20);
+    const avgError = recentAccuracy.reduce((sum, r) => sum + r.avgErrorPercent, 0) / recentAccuracy.length;
+    this.data.stats.avgPredictionError = avgError;
+    this.data.stats.lastUpdated = Date.now();
+
+    this.debouncedSave();
+
+    logger.info(
+      `Recorded prediction accuracy for ${record.jobId}: ` +
+      `25%=${record.errorPercent25.toFixed(1)}%, 50%=${record.errorPercent50.toFixed(1)}%, ` +
+      `75%=${record.errorPercent75.toFixed(1)}%, avg=${record.avgErrorPercent.toFixed(1)}%`
+    );
+  }
+
+  /**
+   * Get current statistics.
+   */
+  getStats(): BenchmarkData['stats'] | null {
+    return this.data?.stats || null;
+  }
+
+  /**
+   * Get number of historical jobs for a workflow.
+   */
+  getJobCountForWorkflow(workflowId: WorkflowId): number {
+    return this.data?.jobs.filter(j => j.workflowId === workflowId).length || 0;
+  }
+
+  private debouncedSave(): void {
+    this.isDirty = true;
+    if (this.saveDebounceTimer) {
+      clearTimeout(this.saveDebounceTimer);
+    }
+    // Debounce saves to prevent excessive I/O in containers
+    this.saveDebounceTimer = setTimeout(() => {
+      this.save().catch(err => logger.warn(`Failed to save benchmark data: ${err.message}`));
+    }, 5000);
+  }
+
+  /**
+   * Atomic save - write to temp file then rename.
+   * This prevents data corruption if container restarts mid-write.
+   */
+  private async save(): Promise<void> {
+    if (!this.data || !this.isDirty) return;
+
+    const tempPath = `${this.dataPath}.tmp`;
+
+    try {
+      // Ensure directory exists (may be a new Docker volume)
+      await fs.mkdir(path.dirname(this.dataPath), { recursive: true });
+
+      // Write to temp file
+      const content = JSON.stringify(this.data, null, 2);
+      await fs.writeFile(tempPath, content, { encoding: 'utf-8' });
+
+      // Atomic rename (preserves data if process crashes)
+      await fs.rename(tempPath, this.dataPath);
+
+      this.isDirty = false;
+    } catch (error: any) {
+      // Clean up temp file if it exists
+      try {
+        await fs.unlink(tempPath);
+      } catch {
+        // Ignore cleanup errors
+      }
+      logger.warn(`Failed to save benchmark data: ${error.message}`);
+    }
+  }
+
+  /**
+   * Force save (call on shutdown).
+   * Important for Docker containers to flush data before exit.
+   */
+  async flush(): Promise<void> {
+    if (this.saveDebounceTimer) {
+      clearTimeout(this.saveDebounceTimer);
+      this.saveDebounceTimer = null;
+    }
+    this.isDirty = true; // Force save even if not dirty
+    await this.save();
+    logger.info('ETA benchmark data flushed to disk');
+  }
+
+  /**
+   * Get the storage path (useful for logging in Docker).
+   */
+  getStoragePath(): string {
+    return this.dataPath;
+  }
+}
+
+/**
+ * Normalize GPU model name for matching.
+ */
+export function normalizeGpuModel(gpuBrand: string): string {
+  // Extract the relevant model number
+  const match = gpuBrand.match(/(RTX\s*\d{4}(?:\s*Ti)?|GTX\s*\d{4}(?:\s*Ti)?|A100|A10|V100|T4)/i);
+  return match ? match[1].replace(/\s+/g, ' ').toUpperCase() : gpuBrand;
+}
+

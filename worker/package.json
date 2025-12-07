@@ -9,7 +9,10 @@
     "start": "node dist/wan2.2/index.js",
     "dev": "tsx watch src/wan2.2/index.ts",
     "test:workflows": "tsx src/test-workflows.ts",
-    "lint": "eslint . --ext .ts"
+    "lint": "eslint . --ext .ts",
+    "pack-installer": "node scripts/pack-installer.js",
+    "pack-installer:windows": "node scripts/pack-installer.js windows",
+    "pack-installer:linux": "node scripts/pack-installer.js linux"
   },
   "dependencies": {
     "@stable-canvas/comfyui-client": "^1.5.0",

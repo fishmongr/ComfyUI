@@ -1,0 +1,541 @@
+{
+  "version": 2,
+  "gpuModel": "RTX 5090",
+  "jobs": [
+    {
+      "jobId": "eta-test-1765007743751",
+      "workflowId": "wan_v2.2-14b-fp8_t2v_lightx2v",
+      "gpuModel": "RTX 5090",
+      "resolution": {
+        "width": 640,
+        "height": 640
+      },
+      "frames": 49,
+      "stepsPerPhase": 2,
+      "phases": 2,
+      "actualMsPerStep": 18187.666666666668,
+      "totalInferenceSeconds": 54.563,
+      "timestamp": 1765007798328,
+      "modelLoadMs": 23183,
+      "wasColdStart": true,
+      "stepTimeStdDev": 1.5
+    },
+    {
+      "jobId": "eta-test-1765007861297",
+      "workflowId": "wan_v2.2-14b-fp8_t2v_lightx2v",
+      "gpuModel": "RTX 5090",
+      "resolution": {
+        "width": 640,
+        "height": 640
+      },
+      "frames": 49,
+      "stepsPerPhase": 20,
+      "phases": 1,
+      "actualMsPerStep": 600,
+      "totalInferenceSeconds": 0.6,
+      "timestamp": 1765007861910,
+      "wasColdStart": true
+    },
+    {
+      "jobId": "eta-test-1765007880046",
+      "workflowId": "wan_v2.2-14b-fp8_t2v_lightx2v",
+      "gpuModel": "RTX 5090",
+      "resolution": {
+        "width": 640,
+        "height": 640
+      },
+      "frames": 49,
+      "stepsPerPhase": 2,
+      "phases": 2,
+      "actualMsPerStep": 6927,
+      "totalInferenceSeconds": 20.781,
+      "timestamp": 1765007900840,
+      "modelLoadMs": 6049,
+      "wasColdStart": true,
+      "stepTimeStdDev": 9
+    },
+    {
+      "jobId": "eta-test-1765007916374",
+      "workflowId": "wan_v2.2-14b-fp8_t2v_lightx2v",
+      "gpuModel": "RTX 5090",
+      "resolution": {
+        "width": 640,
+        "height": 640
+      },
+      "frames": 49,
+      "stepsPerPhase": 2,
+      "phases": 2,
+      "actualMsPerStep": 6853.666666666667,
+      "totalInferenceSeconds": 20.561,
+      "timestamp": 1765007936948,
+      "modelLoadMs": 5781,
+      "wasColdStart": true,
+      "stepTimeStdDev": 1
+    },
+    {
+      "jobId": "eta-test-1765007996640",
+      "workflowId": "wan_v2.2-14b-fp8_t2v_lightx2v",
+      "gpuModel": "RTX 5090",
+      "resolution": {
+        "width": 640,
+        "height": 640
+      },
+      "frames": 49,
+      "stepsPerPhase": 2,
+      "phases": 2,
+      "actualMsPerStep": 6848.333333333333,
+      "totalInferenceSeconds": 20.545,
+      "timestamp": 1765008017198,
+      "modelLoadMs": 5658,
+      "wasColdStart": true,
+      "stepTimeStdDev": 5
+    },
+    {
+      "jobId": "eta-test-1765008039833",
+      "workflowId": "wan_v2.2-14b-fp8_t2v",
+      "gpuModel": "RTX 5090",
+      "resolution": {
+        "width": 640,
+        "height": 640
+      },
+      "frames": 49,
+      "stepsPerPhase": 10,
+      "phases": 2,
+      "actualMsPerStep": 7707.210526315789,
+      "totalInferenceSeconds": 146.437,
+      "timestamp": 1765008186283,
+      "modelLoadMs": 9457,
+      "wasColdStart": true,
+      "stepTimeStdDev": 261.7860131226727
+    },
+    {
+      "jobId": "eta-test-1765008194632",
+      "workflowId": "wan_v2.2-14b-fp8_t2v",
+      "gpuModel": "RTX 5090",
+      "resolution": {
+        "width": 640,
+        "height": 640
+      },
+      "frames": 49,
+      "stepsPerPhase": 10,
+      "phases": 2,
+      "actualMsPerStep": 7701.1578947368425,
+      "totalInferenceSeconds": 146.322,
+      "timestamp": 1765008340967,
+      "modelLoadMs": 9513,
+      "wasColdStart": true,
+      "stepTimeStdDev": 257.77407205191116
+    },
+    {
+      "jobId": "eta-test-1765008369416",
+      "workflowId": "wan_v2.2-14b-fp8_t2v",
+      "gpuModel": "RTX 5090",
+      "resolution": {
+        "width": 720,
+        "height": 1280
+      },
+      "frames": 49,
+      "stepsPerPhase": 10,
+      "phases": 2,
+      "actualMsPerStep": 26979.78947368421,
+      "totalInferenceSeconds": 512.616,
+      "timestamp": 1765008882045,
+      "modelLoadMs": 28075,
+      "wasColdStart": true,
+      "stepTimeStdDev": 909.2899838287801
+    },
+    {
+      "jobId": "eta-test-1765008890909",
+      "workflowId": "wan_v2.2-14b-fp8_t2v_lightx2v",
+      "gpuModel": "RTX 5090",
+      "resolution": {
+        "width": 640,
+        "height": 640
+      },
+      "frames": 49,
+      "stepsPerPhase": 2,
+      "phases": 2,
+      "actualMsPerStep": 8168,
+      "totalInferenceSeconds": 24.504,
+      "timestamp": 1765008915426,
+      "modelLoadMs": 7730,
+      "wasColdStart": true,
+      "stepTimeStdDev": 2
+    },
+    {
+      "jobId": "live-eta-1765009459742",
+      "workflowId": "wan_v2.2-14b-fp8_t2v",
+      "gpuModel": "RTX 5090",
+      "resolution": {
+        "width": 640,
+        "height": 640
+      },
+      "frames": 49,
+      "stepsPerPhase": 10,
+      "phases": 2,
+      "actualMsPerStep": 7194.736842105263,
+      "totalInferenceSeconds": 136.7,
+      "timestamp": 1765009609073,
+      "modelLoadMs": 12624,
+      "wasColdStart": true,
+      "firstStepOverheadMs": 542,
+      "stepTimeStdDev": 244.8286948945119
+    },
+    {
+      "jobId": "live-eta-1765009699501",
+      "workflowId": "wan_v2.2-14b-fp8_t2v",
+      "gpuModel": "RTX 5090",
+      "resolution": {
+        "width": 640,
+        "height": 640
+      },
+      "frames": 49,
+      "stepsPerPhase": 10,
+      "phases": 2,
+      "actualMsPerStep": 7164.421052631579,
+      "totalInferenceSeconds": 136.124,
+      "timestamp": 1765009845202,
+      "modelLoadMs": 9570,
+      "wasColdStart": true,
+      "stepTimeStdDev": 261.2787405184556
+    },
+    {
+      "jobId": "live-eta-1765009862627",
+      "workflowId": "wan_v2.2-14b-fp8_t2v",
+      "gpuModel": "RTX 5090",
+      "resolution": {
+        "width": 720,
+        "height": 1280
+      },
+      "frames": 49,
+      "stepsPerPhase": 10,
+      "phases": 2,
+      "actualMsPerStep": 25495.105263157893,
+      "totalInferenceSeconds": 484.407,
+      "timestamp": 1765010375253,
+      "modelLoadMs": 28212,
+      "wasColdStart": true,
+      "stepTimeStdDev": 917.8419267331027
+    },
+    {
+      "jobId": "live-eta-1765010523642",
+      "workflowId": "wan_v2.2-14b-fp8_t2v",
+      "gpuModel": "RTX 5090",
+      "resolution": {
+        "width": 640,
+        "height": 640
+      },
+      "frames": 49,
+      "stepsPerPhase": 10,
+      "phases": 2,
+      "actualMsPerStep": 7226.684210526316,
+      "totalInferenceSeconds": 137.307,
+      "timestamp": 1765010671695,
+      "modelLoadMs": 10739,
+      "wasColdStart": true,
+      "stepTimeStdDev": 253.0050504546347
+    },
+    {
+      "jobId": "live-eta-1765010732769",
+      "workflowId": "wan_v2.2-14b-fp8_t2v",
+      "gpuModel": "RTX 5090",
+      "resolution": {
+        "width": 640,
+        "height": 640
+      },
+      "frames": 49,
+      "stepsPerPhase": 10,
+      "phases": 2,
+      "actualMsPerStep": 7232.789473684211,
+      "totalInferenceSeconds": 137.423,
+      "timestamp": 1765010879666,
+      "modelLoadMs": 9466,
+      "wasColdStart": true,
+      "stepTimeStdDev": 267.4972770139411
+    },
+    {
+      "jobId": "live-eta-1765010924870",
+      "workflowId": "wan_v2.2-14b-fp8_t2v_lightx2v",
+      "gpuModel": "RTX 5090",
+      "resolution": {
+        "width": 640,
+        "height": 640
+      },
+      "frames": 49,
+      "stepsPerPhase": 2,
+      "phases": 2,
+      "actualMsPerStep": 5669.333333333333,
+      "totalInferenceSeconds": 17.008,
+      "timestamp": 1765010949994,
+      "modelLoadMs": 8108,
+      "wasColdStart": true,
+      "stepTimeStdDev": 2.5
+    }
+  ],
+  "accuracy": [
+    {
+      "jobId": "eta-test-1765007743751",
+      "workflowId": "wan_v2.2-14b-fp8_t2v_lightx2v",
+      "eta25": 73,
+      "eta50": 29,
+      "eta75": 28,
+      "actual25": 31.387,
+      "actual50": 28.742,
+      "actual75": 5.981,
+      "errorPercent25": 132.58036766814286,
+      "errorPercent50": 0.8976410827360625,
+      "errorPercent75": 368.1491389399766,
+      "avgErrorPercent": 167.20904923028516,
+      "timestamp": 1765007798328
+    },
+    {
+      "jobId": "eta-test-1765007880046",
+      "workflowId": "wan_v2.2-14b-fp8_t2v_lightx2v",
+      "eta25": 22,
+      "eta50": 12,
+      "eta75": 11,
+      "actual25": 14.739,
+      "actual50": 12.129,
+      "actual75": 6.066,
+      "errorPercent25": 49.26385779225184,
+      "errorPercent50": 1.0635666584219603,
+      "errorPercent75": 81.33860863831191,
+      "avgErrorPercent": 43.88867769632858,
+      "timestamp": 1765007900840
+    },
+    {
+      "jobId": "eta-test-1765007916374",
+      "workflowId": "wan_v2.2-14b-fp8_t2v_lightx2v",
+      "eta25": 21,
+      "eta50": 12,
+      "eta75": 11,
+      "actual25": 14.787,
+      "actual50": 12.16,
+      "actual75": 5.94,
+      "errorPercent25": 42.016636234530324,
+      "errorPercent50": 1.3157894736842117,
+      "errorPercent75": 85.18518518518518,
+      "avgErrorPercent": 42.83920363113324,
+      "timestamp": 1765007936948
+    },
+    {
+      "jobId": "eta-test-1765007996640",
+      "workflowId": "wan_v2.2-14b-fp8_t2v_lightx2v",
+      "eta25": 21,
+      "eta50": 12,
+      "eta75": 11,
+      "actual25": 14.893,
+      "actual50": 12.276,
+      "actual75": 5.98,
+      "errorPercent25": 41.005841670583486,
+      "errorPercent50": 2.248289345063537,
+      "errorPercent75": 83.94648829431436,
+      "avgErrorPercent": 42.4002064366538,
+      "timestamp": 1765008017198
+    },
+    {
+      "jobId": "eta-test-1765008039833",
+      "workflowId": "wan_v2.2-14b-fp8_t2v",
+      "eta25": 100,
+      "eta50": 71,
+      "eta75": 38,
+      "actual25": 110.394,
+      "actual50": 75.877,
+      "actual75": 38.151,
+      "errorPercent25": 9.415366777179923,
+      "errorPercent50": 6.4275076768981325,
+      "errorPercent75": 0.3957956541113033,
+      "avgErrorPercent": 5.412890036063119,
+      "timestamp": 1765008186283
+    },
+    {
+      "jobId": "eta-test-1765008194632",
+      "workflowId": "wan_v2.2-14b-fp8_t2v",
+      "eta25": 101,
+      "eta50": 72,
+      "eta75": 38,
+      "actual25": 109.918,
+      "actual50": 75.173,
+      "actual75": 38.059,
+      "errorPercent25": 8.113320839171024,
+      "errorPercent50": 4.220930387240101,
+      "errorPercent75": 0.15502246511993878,
+      "avgErrorPercent": 4.1630912305103545,
+      "timestamp": 1765008340967
+    },
+    {
+      "jobId": "eta-test-1765008369416",
+      "workflowId": "wan_v2.2-14b-fp8_t2v",
+      "eta25": 356,
+      "eta50": 249,
+      "eta75": 126,
+      "actual25": 387.656,
+      "actual50": 262.739,
+      "actual75": 133.135,
+      "errorPercent25": 8.166002847885757,
+      "errorPercent50": 5.229143751022869,
+      "errorPercent75": 5.359221842490698,
+      "avgErrorPercent": 6.2514561471331085,
+      "timestamp": 1765008882045
+    },
+    {
+      "jobId": "eta-test-1765008890909",
+      "workflowId": "wan_v2.2-14b-fp8_t2v_lightx2v",
+      "eta25": 27,
+      "eta50": 14,
+      "eta75": 13,
+      "actual25": 16.78,
+      "actual50": 14.114,
+      "actual75": 6.159,
+      "errorPercent25": 60.90584028605481,
+      "errorPercent50": 0.8077086580700068,
+      "errorPercent75": 111.07322617308004,
+      "avgErrorPercent": 57.595591705734954,
+      "timestamp": 1765008915426
+    },
+    {
+      "jobId": "live-eta-1765009459742",
+      "workflowId": "wan_v2.2-14b-fp8_t2v",
+      "eta25": 12,
+      "eta50": 9,
+      "eta75": 7,
+      "actual25": 110.286,
+      "actual50": 76.096,
+      "actual75": 38.061,
+      "errorPercent25": 89.11919917305914,
+      "errorPercent50": 88.17283431455004,
+      "errorPercent75": 81.6084706129634,
+      "avgErrorPercent": 86.30016803352419,
+      "timestamp": 1765009609073
+    },
+    {
+      "jobId": "live-eta-1765009699501",
+      "workflowId": "wan_v2.2-14b-fp8_t2v",
+      "eta25": 100,
+      "eta50": 71,
+      "eta75": 38,
+      "actual25": 109.563,
+      "actual50": 75.052,
+      "actual75": 38.056,
+      "errorPercent25": 8.728311565035643,
+      "errorPercent50": 5.398923413100259,
+      "errorPercent75": 0.1471515661130896,
+      "avgErrorPercent": 4.758128848082998,
+      "timestamp": 1765009845202
+    },
+    {
+      "jobId": "live-eta-1765009862627",
+      "workflowId": "wan_v2.2-14b-fp8_t2v",
+      "eta25": 356,
+      "eta50": 249,
+      "eta75": 126,
+      "actual25": 387.547,
+      "actual50": 262.433,
+      "actual75": 132.967,
+      "errorPercent25": 8.14017396599639,
+      "errorPercent50": 5.118639805207422,
+      "errorPercent75": 5.2396459271849505,
+      "avgErrorPercent": 6.166153232796255,
+      "timestamp": 1765010375253
+    },
+    {
+      "jobId": "live-eta-1765010523642",
+      "workflowId": "wan_v2.2-14b-fp8_t2v",
+      "eta25": 102,
+      "eta50": 72,
+      "eta75": 38,
+      "actual25": 110.399,
+      "actual50": 75.607,
+      "actual75": 38.217,
+      "errorPercent25": 7.6078587668366575,
+      "errorPercent50": 4.77072228761887,
+      "errorPercent75": 0.5678101368500896,
+      "avgErrorPercent": 4.315463730435206,
+      "timestamp": 1765010671695
+    },
+    {
+      "jobId": "live-eta-1765010732769",
+      "workflowId": "wan_v2.2-14b-fp8_t2v",
+      "eta25": 101,
+      "eta50": 72,
+      "eta75": 38,
+      "actual25": 110.575,
+      "actual50": 75.615,
+      "actual75": 38.385,
+      "errorPercent25": 8.659281030974455,
+      "errorPercent50": 4.780797460821259,
+      "errorPercent75": 1.0029959619643039,
+      "avgErrorPercent": 4.814358151253339,
+      "timestamp": 1765010879666
+    },
+    {
+      "jobId": "live-eta-1765010924870",
+      "workflowId": "wan_v2.2-14b-fp8_t2v_lightx2v",
+      "eta25": 4,
+      "eta50": 6,
+      "eta75": 9,
+      "actual25": 17.008,
+      "actual50": 14.342,
+      "actual75": 6.205,
+      "errorPercent25": 76.48165569143931,
+      "errorPercent50": 58.1648305675638,
+      "errorPercent75": 45.04431909750201,
+      "avgErrorPercent": 59.89693511883504,
+      "timestamp": 1765010949994
+    }
+  ],
+  "workflowAdjustments": {
+    "wan_v2.2-14b-fp8_t2v_lightx2v": {
+      "multiplier": 1.0901284434778808,
+      "sampleCount": 7,
+      "lastUpdated": 1765010949994
+    },
+    "wan_v2.2-14b-fp8_t2v": {
+      "multiplier": 1.268582982053708,
+      "sampleCount": 8,
+      "lastUpdated": 1765010879666
+    }
+  },
+  "modelLoadStats": {
+    "wan_v2.2-14b-fp8_t2v_lightx2v": {
+      "avgColdStartMs": 9814.36718,
+      "avgHotStartMs": 0,
+      "coldStartSamples": 6,
+      "hotStartSamples": 0,
+      "lastColdStart": 1765010932985
+    },
+    "wan_v2.2-14b-fp8_t2v": {
+      "avgColdStartMs": 13666.3663912,
+      "avgHotStartMs": 0,
+      "coldStartSamples": 8,
+      "hotStartSamples": 0,
+      "lastColdStart": 1765010742242
+    }
+  },
+  "postProcessingStats": {
+    "avgVaeDecodePerFrameMs": 50,
+    "avgVideoEncodePerFrameMs": 20,
+    "avgFilmInterpolationPerFrameMs": 100,
+    "avgRifeInterpolationPerFrameMs": 80,
+    "avgUploadMsPerMB": 200,
+    "sampleCounts": {
+      "vaeDecode": 0,
+      "videoEncode": 0,
+      "filmInterpolation": 0,
+      "rifeInterpolation": 0,
+      "upload": 0
+    }
+  },
+  "stepVarianceStats": {
+    "firstStepOverheadMultiplier": 1.1068283343969367,
+    "avgStepTimeCV": 0.49996925568758016,
+    "sampleCount": 1
+  },
+  "stats": {
+    "totalJobsTracked": 15,
+    "avgPredictionError": 38.28652665919781,
+    "lastUpdated": 1765010949994,
+    "bestPredictionError": 100,
+    "jobsSinceImprovement": 0
+  }
+}

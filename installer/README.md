@@ -140,44 +140,26 @@ First run may take 10-30 minutes to download models. Subsequent starts are much 
 
 ## Multi-GPU Setup
 
-For systems with multiple GPUs, create separate `.env` files:
+For systems with multiple GPUs, use the generator script:
 
-1. Copy `.env` to `.env1`, `.env2`, etc.
-2. Set different `NFT_TOKEN_ID` for each (same `API_KEY` is OK)
-3. Create `docker-compose-multi.yaml`:
-   ```yaml
-   services:
-     worker1:
-       extends:
-         file: docker-compose.yaml
-         service: comfy-worker
-       env_file: .env1
-       environment:
-         - STARTUP_DELAY=0
-       deploy:
-         resources:
-           reservations:
-             devices:
-               - driver: nvidia
-                 device_ids: ['0']
-                 capabilities: [gpu]
-     worker2:
-       extends:
-         file: docker-compose.yaml
-         service: comfy-worker
-       env_file: .env2
-       environment:
-         - STARTUP_DELAY=30
-       deploy:
-         resources:
-           reservations:
-             devices:
-               - driver: nvidia
-                 device_ids: ['1']
-                 capabilities: [gpu]
-   ```
+### Windows
+```
+worker-generator.bat
+```
 
-4. Run: `docker compose -f docker-compose-multi.yaml up -d`
+### Linux
+```bash
+./worker-generator.sh
+```
+
+This will:
+1. Detect your GPUs automatically
+2. Create `.env0`, `.env1`, etc. for each GPU
+3. Generate `docker-compose-generated.yml`
+
+Then:
+1. Edit each `.envN` file with the `NFT_TOKEN_ID` for that GPU (same `API_KEY` is OK)
+2. Run: `docker compose -f docker-compose-generated.yml up -d`
 
 ---
 

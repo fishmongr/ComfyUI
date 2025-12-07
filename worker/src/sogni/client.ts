@@ -206,14 +206,11 @@ export class SogniClient extends EventEmitter {
 
   /**
    * Send job ETA update (every 1 second during inference).
+   * Client caches jobID/imgID from previous events.
    * @param etaSeconds - Estimated seconds remaining until job completion
    */
-  jobETA(jobId: string, imageId: string | undefined, etaSeconds: number) {
-    this.send('jobETA', {
-      jobID: jobId,
-      imgID: imageId,
-      etaSeconds,
-    });
+  jobETA(etaSeconds: number) {
+    this.send('jobETA', { etaSeconds });
   }
 
   /**

@@ -36,12 +36,30 @@ export interface WorkflowConfig {
 }
 
 /**
+ * VRAM requirements for different model sizes (in GB).
+ * Workflows with these patterns in their ID require the specified VRAM.
+ */
+const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: string }[] = [
+  { pattern: /14b/i, minVramGB: 24, label: '14B' },
+  { pattern: /6b/i, minVramGB: 16, label: '6B' },
+  // Image models and others default to 16GB minimum (no pattern match needed)
+];
+
+/**
+ * Default minimum VRAM for workflows without a specific size pattern.
+ */
+const DEFAULT_MIN_VRAM_GB = 16;
+
+/**
  * Tracks which workflows are available based on downloaded models.
  */
 export class WorkflowConfigLoader {
   private config: WorkflowConfig | null = null;
   private availableWorkflows: Set<WorkflowId> = new Set();
   private preferredWorkflows: WorkflowId[] | null = null;
+  private vramGB: number | null = null;
+  private vramFilteredWorkflows: WorkflowId[] = [];
+  private hasLoggedVramFiltering = false;
 
   constructor(
     private readonly workerConfig: WorkerConfig,
@@ -55,6 +73,89 @@ export class WorkflowConfigLoader {
     } else {
       logger.info('PREFERRED_WORKFLOW_IDS not set - will support all available workflows');
     }
+  }
+
+  /**
+   * Set the available VRAM for filtering workflows.
+   * Must be called before getTargetWorkflows() for VRAM filtering to take effect.
+   */
+  setVRAM(vramGB: number | null): void {
+    this.vramGB = vramGB;
+    if (vramGB !== null) {
+      logger.info(`VRAM constraint set: ${vramGB}GB`);
+    }
+  }
+
+  /**
+   * Check if a workflow meets the VRAM requirements.
+   */
+  private workflowMeetsVramRequirement(workflowId: WorkflowId): boolean {
+    if (this.vramGB === null) {
+      // No VRAM info available - allow all workflows
+      return true;
+    }
+
+    // Check each model size pattern
+    for (const { pattern, minVramGB, label } of MODEL_VRAM_REQUIREMENTS) {
+      if (pattern.test(workflowId)) {
+        if (this.vramGB < minVramGB) {
+          return false;
+        }
+        return true;
+      }
+    }
+
+    // No specific pattern matched - use default minimum
+    return this.vramGB >= DEFAULT_MIN_VRAM_GB;
+  }
+
+  /**
+   * Filter workflows based on VRAM requirements.
+   * Returns the filtered list and logs any excluded workflows (only on first call).
+   */
+  private filterWorkflowsByVram(workflows: WorkflowId[]): WorkflowId[] {
+    if (this.vramGB === null) {
+      return workflows;
+    }
+
+    const filtered: WorkflowId[] = [];
+    const excluded: { workflowId: WorkflowId; reason: string }[] = [];
+
+    for (const workflowId of workflows) {
+      if (this.workflowMeetsVramRequirement(workflowId)) {
+        filtered.push(workflowId);
+      } else {
+        // Find the requirement that excluded this workflow
+        for (const { pattern, minVramGB, label } of MODEL_VRAM_REQUIREMENTS) {
+          if (pattern.test(workflowId)) {
+            excluded.push({
+              workflowId,
+              reason: `${label} model requires ${minVramGB}GB VRAM (have ${this.vramGB}GB)`,
+            });
+            break;
+          }
+        }
+      }
+    }
+
+    // Log excluded workflows only once
+    if (excluded.length > 0 && !this.hasLoggedVramFiltering) {
+      this.hasLoggedVramFiltering = true;
+      logger.info(`VRAM filtering: excluded ${excluded.length} workflow(s) due to insufficient VRAM (${this.vramGB}GB):`);
+      for (const { workflowId, reason } of excluded) {
+        logger.info(`  - ${workflowId}: ${reason}`);
+      }
+      this.vramFilteredWorkflows = excluded.map(e => e.workflowId);
+    }
+
+    return filtered;
+  }
+
+  /**
+   * Get workflows that were excluded due to VRAM constraints.
+   */
+  getVramFilteredWorkflows(): WorkflowId[] {
+    return this.vramFilteredWorkflows;
   }
 
   /**
@@ -125,13 +226,16 @@ export class WorkflowConfigLoader {
   }
 
   /**
-   * Get the list of workflows to support (preferred or all).
+   * Get the list of workflows to support (preferred or all), filtered by VRAM requirements.
    */
   getTargetWorkflows(): WorkflowId[] {
     if (!this.config) {
       return [];
     }
-    return this.preferredWorkflows || Object.keys(this.config.workflowDependencies) as WorkflowId[];
+    const baseWorkflows = this.preferredWorkflows || Object.keys(this.config.workflowDependencies) as WorkflowId[];
+
+    // Apply VRAM filtering
+    return this.filterWorkflowsByVram(baseWorkflows);
   }
 
   /**

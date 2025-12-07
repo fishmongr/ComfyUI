@@ -74,6 +74,11 @@ async function main() {
   const configLoader = new WorkflowConfigLoader(config);
   await configLoader.loadConfiguration();
 
+  // Set VRAM constraint for workflow filtering
+  // This filters out workflows that require more VRAM than available
+  // (e.g., 14B models require 24GB, 6B models require 16GB)
+  configLoader.setVRAM(hardwareInfo.vram);
+
   logger.info(`ComfyUI root: ${config.comfyRoot}`);
 
   // Initialize model download manager for on-demand downloads
