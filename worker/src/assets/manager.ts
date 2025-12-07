@@ -4,6 +4,7 @@ import { SogniJobPayload, AssetReference } from '../types.js';
 import { SogniAssetClient, AssetResource } from '../sogni/assets.js';
 import { AssetMap } from '../workflows/builder.js';
 import { httpClient } from '../utils/httpClient.js';
+import { logger } from '../logger.js';
 
 interface DownloadPlan {
   key: string;
@@ -18,6 +19,9 @@ export class JobAssetManager {
     this.rootDir = baseDir || path.resolve(process.cwd(), 'downloads', 'comfy-assets');
   }
 
+  /**
+   * Prepare assets for a job by downloading them to a job-specific directory.
+   */
   async prepare(job: SogniJobPayload): Promise<AssetMap> {
     const jobDir = path.join(this.rootDir, job.jobID);
     await fs.mkdir(jobDir, { recursive: true });
@@ -113,6 +117,137 @@ export class JobAssetManager {
       default:
         // Default to image for unknown types (backwards compatible)
         return 'image';
+    }
+  }
+
+  /**
+   * Clean up downloaded assets for a completed job.
+   * Removes the job-specific directory and all its contents.
+   *
+   * Important for Docker deployments to prevent disk space exhaustion.
+   */
+  async cleanup(jobId: string): Promise<void> {
+    const jobDir = path.join(this.rootDir, jobId);
+    try {
+      await fs.rm(jobDir, { recursive: true, force: true });
+      logger.debug(`Cleaned up job assets: ${jobDir}`);
+    } catch (error) {
+      // Don't fail if cleanup fails - directory may not exist or already be cleaned
+      logger.warn(`Failed to cleanup job assets for ${jobId}: ${(error as Error).message}`);
+    }
+  }
+
+  /**
+   * Clean up old job directories that may have been left behind.
+   * Useful for Docker containers that may have crashed without proper cleanup.
+   *
+   * @param maxAgeMs - Maximum age in milliseconds (default: 24 hours)
+   */
+  async cleanupOldJobs(maxAgeMs = 24 * 60 * 60 * 1000): Promise<void> {
+    await JobAssetManager.cleanupStaleDirectories(this.rootDir, maxAgeMs);
+  }
+
+  /**
+   * Static method to clean up stale job directories.
+   * Can be called at startup without a full JobAssetManager instance.
+   *
+   * @param baseDir - Base directory for job assets (default: downloads/comfy-assets)
+   * @param maxAgeMs - Maximum age in milliseconds (default: 24 hours)
+   */
+  static async cleanupStaleDirectories(
+    baseDir?: string,
+    maxAgeMs = 24 * 60 * 60 * 1000
+  ): Promise<void> {
+    const rootDir = baseDir || path.resolve(process.cwd(), 'downloads', 'comfy-assets');
+
+    try {
+      const entries = await fs.readdir(rootDir, { withFileTypes: true });
+      const now = Date.now();
+      let cleanedCount = 0;
+
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+
+        const dirPath = path.join(rootDir, entry.name);
+        try {
+          const stats = await fs.stat(dirPath);
+          const age = now - stats.mtimeMs;
+
+          if (age > maxAgeMs) {
+            await fs.rm(dirPath, { recursive: true, force: true });
+            cleanedCount++;
+            logger.debug(`Cleaned up stale job directory: ${entry.name} (age: ${Math.round(age / 1000 / 60)}min)`);
+          }
+        } catch {
+          // Ignore errors for individual directories
+        }
+      }
+
+      if (cleanedCount > 0) {
+        logger.info(`Cleaned up ${cleanedCount} stale job asset directories`);
+      }
+    } catch (error) {
+      // Root directory may not exist yet - that's fine
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        logger.warn(`Failed to cleanup old jobs: ${(error as Error).message}`);
+      }
+    }
+  }
+
+  /**
+   * Clean up old output files from ComfyUI output directory.
+   * Important for Docker deployments to prevent disk space exhaustion.
+   *
+   * @param comfyRoot - ComfyUI root directory
+   * @param maxAgeMs - Maximum age in milliseconds (default: 24 hours)
+   */
+  static async cleanupStaleOutputFiles(
+    comfyRoot: string,
+    maxAgeMs = 24 * 60 * 60 * 1000
+  ): Promise<void> {
+    const outputDirs = [
+      path.join(comfyRoot, 'output', 'video'),
+      path.join(comfyRoot, 'output', 'image'),
+      path.join(comfyRoot, 'output'),
+    ];
+
+    let totalCleaned = 0;
+    let totalSizeFreed = 0;
+
+    for (const outputDir of outputDirs) {
+      try {
+        const entries = await fs.readdir(outputDir, { withFileTypes: true });
+        const now = Date.now();
+
+        for (const entry of entries) {
+          if (entry.isDirectory()) continue; // Skip subdirectories
+
+          const filePath = path.join(outputDir, entry.name);
+          try {
+            const stats = await fs.stat(filePath);
+            const age = now - stats.mtimeMs;
+
+            if (age > maxAgeMs) {
+              await fs.unlink(filePath);
+              totalCleaned++;
+              totalSizeFreed += stats.size;
+              logger.debug(`Cleaned up stale output: ${entry.name} (age: ${Math.round(age / 1000 / 60)}min)`);
+            }
+          } catch {
+            // Ignore errors for individual files
+          }
+        }
+      } catch (error) {
+        // Directory may not exist - that's fine
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          logger.debug(`Could not scan output directory ${outputDir}: ${(error as Error).message}`);
+        }
+      }
+    }
+
+    if (totalCleaned > 0) {
+      const sizeMB = (totalSizeFreed / 1024 / 1024).toFixed(1);
+      logger.info(`Cleaned up ${totalCleaned} stale output files (freed ${sizeMB}MB)`);
     }
   }
 }

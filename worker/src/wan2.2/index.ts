@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { loadConfig } from '../config.js';
 import { logger, registerAdditionalEventMetadata } from '../logger.js';
 import { WorkflowTemplateManager } from '../workflows/templateManager.js';
@@ -11,6 +12,9 @@ import { ComfySession } from '../comfy/session.js';
 import { SogniJobPayload, WorkflowId } from '../types.js';
 import { startHealthServer, HealthStatus } from '../health.js';
 import { initializeNSFWModel } from '../services/safety.js';
+import { getHardwareInfo } from '../hardware.js';
+import { initializeETASystem, shutdownETASystem } from '../eta.js';
+import { JobAssetManager } from '../assets/manager.js';
 
 const VERBOSE_LOGGING = !process.env.DATA_DOG_API_KEY;
 const MODEL_SCAN_INTERVAL_MS = 10000; // How often secondary workers scan for new models
@@ -48,6 +52,23 @@ async function main() {
 
   // Initialize NSFW model (currently a stub for video workflows)
   await initializeNSFWModel();
+
+  // Initialize ETA system with GPU info for accurate predictions
+  // Store benchmark data in ComfyUI's user directory for automatic Docker persistence
+  // (user/ directory is typically mounted alongside models/)
+  const hardwareInfo = await getHardwareInfo();
+  const etaStoragePath = path.join(config.comfyRoot || process.cwd(), 'user', 'default', 'eta_benchmarks');
+  await initializeETASystem(hardwareInfo.gpuBrand, etaStoragePath);
+
+  // Clean up any stale job asset directories from previous runs
+  // Important for Docker containers that may have crashed without proper cleanup
+  await JobAssetManager.cleanupStaleDirectories();
+
+  // Clean up old output files from ComfyUI (for local ComfyUI only)
+  // This prevents disk space exhaustion in Docker deployments
+  if (!config.isRemoteComfy) {
+    await JobAssetManager.cleanupStaleOutputFiles(config.comfyRoot);
+  }
 
   // Load workflow configuration from Sogni API
   const configLoader = new WorkflowConfigLoader(config);
@@ -451,6 +472,10 @@ async function main() {
 // Graceful shutdown handler
 async function gracefulShutdown(reason: string) {
   logger.info(`Graceful shutdown initiated: ${reason}`);
+
+  // Flush ETA benchmark data
+  await shutdownETASystem();
+
   // Allow time for cleanup
   setTimeout(() => {
     process.exit(0);

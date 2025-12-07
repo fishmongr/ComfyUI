@@ -15,6 +15,17 @@ import { ComfySession, PreviewData } from './comfy/session.js';
 import { logger } from './logger.js';
 import { checkIfPromptIsNSFW, detectNSFW } from './services/safety.js';
 import { validateMetadata } from './services/metadata.js';
+import {
+  ETAState,
+  createETAState,
+  updateETAState,
+  formatETA,
+  startETALogging,
+  stopETALogging,
+  recordJobCompletion,
+  markModelLoadStart,
+  markModelLoadComplete,
+} from './eta.js';
 
 /**
  * Active job context with timing information.
@@ -38,6 +49,8 @@ interface ActiveJob {
   lastProcessedPreviewStep: number;
   pendingPreviewUpload?: Promise<boolean>;
   nsfwPreviewsDetected: boolean;
+  // ETA tracking
+  etaState: ETAState;
 }
 
 export class JobRunner {
@@ -172,6 +185,8 @@ export class JobRunner {
       requestedPreviewSteps: [],
       lastProcessedPreviewStep: 0,
       nsfwPreviewsDetected: false,
+      // ETA tracking - pass job params for accurate batch workflow phase calculation
+      etaState: createETAState(job.workflowId, job.jobID, job.clientParams),
     };
 
     this.activeJobs.set(job.jobID, activeJob);
@@ -221,11 +236,15 @@ export class JobRunner {
       // Check if we need model init (workflow changed)
       const needsModelInit = this.currentlyLoadedWorkflow !== job.workflowId;
 
+      // Update ETA state with cold start info
+      activeJob.etaState.wasColdStart = needsModelInit;
+
       if (needsModelInit) {
         // Workflow is different - send initiatingModel, track model init time
         logger.info(`Switching workflow from ${this.currentlyLoadedWorkflow || '(none)'} to ${job.workflowId}`);
         this.sogniSocket.initiatingModel(job.jobID, job.imageId);
         activeJob.modelInitStart = Date.now();
+        markModelLoadStart(activeJob.etaState);
         this.currentlyLoadedWorkflow = job.workflowId;
       } else {
         // Same workflow - send jobStarted immediately, start inference timing
@@ -242,11 +261,22 @@ export class JobRunner {
         activeJob.timings.modelInit = (Date.now() - activeJob.modelInitStart) / 1000;
         delete activeJob.modelInitStart;
 
+        // Record model load completion for ETA benchmarking
+        markModelLoadComplete(activeJob.etaState);
+
         // Now send jobStarted and begin inference tracking
         this.sogniSocket.jobStarted(job.jobID, job.imageId);
         activeJob.sentJobStart = true;
         activeJob.inferenceStart = Date.now();
       }
+
+      // Reset ETA inference start timestamp now that actual inference begins
+      activeJob.etaState.inferenceStartTimestamp = Date.now();
+
+      // Start 1-second ETA logging with callback to send jobETA events
+      startETALogging(activeJob.etaState, (etaSeconds) => {
+        this.sogniSocket.jobETA(job.jobID, job.imageId, etaSeconds);
+      });
 
       // Wait for completion with progress
       await this.awaitCompletion(activeJob);
@@ -291,6 +321,11 @@ export class JobRunner {
 
       this.sogniSocket.jobResult(result);
       this.sogniSocket.jobCompleted(job.jobID);
+
+      // Record ETA benchmark data for accuracy tracking
+      // Pass upload time in ms for post-processing benchmark
+      const uploadMs = (activeJob.timings.assetUpload || 0) * 1000;
+      await recordJobCompletion(activeJob.etaState, undefined, uploadMs);
 
       logger.info(`Job ${job.jobID} completed`, { timings: result.timings });
     } catch (error) {
@@ -344,6 +379,21 @@ export class JobRunner {
       }
       // Don't re-throw - error has been fully handled (logged + sent to Sogni)
     } finally {
+      // Ensure ETA logging is stopped
+      stopETALogging(activeJob.etaState);
+
+      // Clean up downloaded assets (always, even on failure/cancellation)
+      // This ensures disk space is freed for Docker deployments
+      await this.assetManager.cleanup(job.jobID).catch(() => {});
+
+      // Clean up any remaining output artifacts (for local ComfyUI only)
+      // This catches artifacts from failed/cancelled jobs that didn't go through publishArtifacts
+      if (!this.config.isRemoteComfy && activeJob.promptId) {
+        await this.cleanupJobArtifacts(activeJob).catch((err) => {
+          logger.debug(`Artifact cleanup skipped: ${err.message}`);
+        });
+      }
+
       this.activeJobs.delete(job.jobID);
       activeJob.session.close();
     }
@@ -363,6 +413,9 @@ export class JobRunner {
 
     logger.info(`Cancelling job ${jobId}${skipNotifications ? ' (socket disconnected)' : ''}`);
     activeJob.cancelled = true;
+
+    // Stop ETA logging
+    stopETALogging(activeJob.etaState);
 
     // Interrupt the ComfyUI session
     await activeJob.session.interrupt();
@@ -417,6 +470,9 @@ export class JobRunner {
   private handleNSFWDetected(activeJob: ActiveJob, wasPromptCheck: boolean): void {
     activeJob.nsfwFailure = true;
     activeJob.cancelled = true;
+
+    // Stop ETA logging
+    stopETALogging(activeJob.etaState);
 
     const { jobID, imageId } = activeJob.job;
 
@@ -484,10 +540,18 @@ export class JobRunner {
         onProgress: async (progress: { value: number; max: number }) => {
           activeJob.lastStep = progress.value;
 
-          // Log progress every 10%
+          // Calculate ETA
+          const etaResult = updateETAState(activeJob.etaState, progress);
+
+          // Log progress every 10% with ETA
           const percent = Math.round((progress.value / progress.max) * 100);
           if (percent >= lastLoggedPercent + 10) {
-            logger.info(`Job ${job.jobID} progress: ${percent}% (${progress.value}/${progress.max})`);
+            const phaseInfo = etaResult.totalPhases > 1
+              ? ` [phase ${etaResult.currentPhase}/${etaResult.totalPhases}]`
+              : '';
+            logger.info(
+              `Job ${job.jobID} progress: ${etaResult.overallProgress}% (${progress.value}/${progress.max})${phaseInfo} ETA: ${formatETA(etaResult.etaSeconds)}`
+            );
             lastLoggedPercent = percent;
           }
 
@@ -508,12 +572,14 @@ export class JobRunner {
 
           activeJob.lastProcessedPreviewStep = progress.value;
 
-          // Send progress update
+          // Send progress update with ETA and confidence interval
           this.sogniSocket.jobProgress(
             job.jobID,
             job.imageId,
             progress,
             hasNewPreview, // hasImage - true if we have a pending preview
+            etaResult.etaSeconds,
+            etaResult.confidenceInterval,
           );
         },
 
@@ -656,6 +722,18 @@ export class JobRunner {
         throw new Error(`Failed to upload final ${resource} artifact`);
       }
 
+      // Clean up local file after successful upload (for local ComfyUI only)
+      // This saves disk space, especially important for Docker deployments
+      if (!this.config.isRemoteComfy && ok) {
+        try {
+          await fs.unlink(artifact.path);
+          logger.debug(`Cleaned up local artifact: ${artifact.path}`);
+        } catch (cleanupError) {
+          // Don't fail the job if cleanup fails - file will be cleaned up eventually
+          logger.warn(`Failed to clean up artifact ${artifact.path}: ${(cleanupError as Error).message}`);
+        }
+      }
+
       uploads.push({
         nodeId: artifact.nodeId,
         file: path.basename(artifact.path),
@@ -675,6 +753,33 @@ export class JobRunner {
       return 'image' as const;
     }
     return 'image' as const;
+  }
+
+  /**
+   * Clean up any artifacts generated for a job.
+   * Called in finally block to catch failed/cancelled jobs.
+   * For Docker deployments, this prevents disk space from filling up.
+   */
+  private async cleanupJobArtifacts(activeJob: ActiveJob): Promise<void> {
+    if (!activeJob.promptId) return;
+
+    try {
+      // Collect artifacts from ComfyUI history
+      const artifacts = await activeJob.session.collectArtifacts(activeJob.promptId);
+
+      for (const artifact of artifacts) {
+        try {
+          // Check if file still exists (may have been cleaned up in publishArtifacts)
+          await fs.access(artifact.path);
+          await fs.unlink(artifact.path);
+          logger.debug(`Cleaned up artifact: ${artifact.path}`);
+        } catch {
+          // File doesn't exist or can't be deleted - that's fine
+        }
+      }
+    } catch {
+      // Can't get artifacts (job may have failed before generating any)
+    }
   }
 
   private detectMime(filePath: string) {

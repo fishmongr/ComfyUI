@@ -1,0 +1,961 @@
+/**
+ * ETA Calculator for ComfyUI video generation jobs.
+ *
+ * Provides accurate time-remaining estimates by:
+ * 1. Tracking render phase transitions (multi-sampler workflows)
+ * 2. Using exponential weighted moving average (EWMA) for step timing
+ * 3. Accounting for workflow-specific phase counts
+ * 4. GPU-specific baseline performance data
+ * 5. Historical job performance learning
+ * 6. Continuous 1-second ETA logging
+ * 7. Accuracy tracking and benchmarking
+ */
+
+import { WorkflowId, WorkflowParameters } from './types.js';
+import { ETABenchmarkStorage, JobPerformanceRecord, PredictionAccuracyRecord, normalizeGpuModel } from './etaBenchmark.js';
+import { logger } from './logger.js';
+
+// Global benchmark storage (initialized per-worker)
+let benchmarkStorage: ETABenchmarkStorage | null = null;
+let gpuModel: string = 'Unknown';
+
+/**
+ * Initialize the ETA system with GPU info and storage path.
+ * Call this once during worker startup.
+ *
+ * Storage location: {storagePath}/eta_benchmark_{gpu}.json
+ * Default path: ComfyUI/user/default/eta_benchmarks/
+ *
+ * Docker persistence:
+ * - Data is stored in ComfyUI's user directory, which is typically
+ *   mounted alongside the models directory for persistence
+ * - No additional volume mounts needed for benchmark data
+ * - Set ETA_BENCHMARK_PATH env var to override if needed
+ * - Data is stored per-GPU to support multi-GPU setups
+ *
+ * @param gpuBrand - GPU brand string from hardware detection
+ * @param storagePath - Base path for benchmark data
+ */
+export async function initializeETASystem(
+  gpuBrand: string,
+  storagePath: string
+): Promise<void> {
+  gpuModel = normalizeGpuModel(gpuBrand);
+  benchmarkStorage = new ETABenchmarkStorage(storagePath, gpuModel);
+  await benchmarkStorage.initialize();
+  logger.info(`ETA system initialized for GPU: ${gpuModel}`);
+  logger.info(`ETA benchmark storage: ${benchmarkStorage.getStoragePath()}`);
+}
+
+/**
+ * Shutdown the ETA system (flush pending data).
+ */
+export async function shutdownETASystem(): Promise<void> {
+  if (benchmarkStorage) {
+    await benchmarkStorage.flush();
+  }
+}
+
+/**
+ * Get the benchmark storage instance.
+ */
+export function getBenchmarkStorage(): ETABenchmarkStorage | null {
+  return benchmarkStorage;
+}
+
+/**
+ * Base workflow phase configurations.
+ * Maps workflow IDs to their expected number of render phases (KSampler nodes).
+ *
+ * For batch workflows, this is the default - actual phases may be calculated
+ * based on the requested frames.
+ */
+const BASE_WORKFLOW_PHASES: Record<string, number> = {
+  // T2V workflows: 2 phases (high-noise + low-noise models)
+  'wan_v2.2-14b-fp8_t2v': 2,
+  'wan_v2.2-14b-fp8_t2v_lightx2v': 2,
+
+  // I2V workflows: 2 phases (high-noise + low-noise models)
+  'wan_v2.2-14b-fp8_i2v': 2,
+  'wan_v2.2-14b-fp8_i2v_lightx2v': 2,
+
+  // S2V single: 1 phase
+  'wan_v2.2-14b-fp8_s2v': 1,
+  'wan_v2.2-14b-fp8_s2v_lightx2v': 1,
+
+  // S2V batch: base is 3 phases, but depends on requested frames
+  'wan_v2.2-14b-fp8_s2v_batch': 3,
+  'wan_v2.2-14b-fp8_s2v_batch_lightx2v': 3,
+
+  // Animate workflows: 1 phase
+  'wan_v2.2-14b-fp8_animate-move': 1,
+  'wan_v2.2-14b-fp8_animate-move_lightx2v': 1,
+  'wan_v2.2-14b-fp8_animate-replace': 1,
+  'wan_v2.2-14b-fp8_animate-replace_lightx2v': 1,
+};
+
+/**
+ * Frames per batch segment for S2V batch workflows.
+ * Each segment generates 77 frames.
+ */
+const S2V_BATCH_FRAMES_PER_SEGMENT = 77;
+
+/**
+ * Calculate expected phases for a workflow based on job parameters.
+ *
+ * For batch workflows (s2v_batch), the number of phases depends on the
+ * requested frame count:
+ * - 77 frames → 1 phase
+ * - 154 frames → 2 phases
+ * - 231 frames → 3 phases
+ * - etc.
+ */
+export function calculateWorkflowPhases(
+  workflowId: WorkflowId,
+  params?: Partial<WorkflowParameters>
+): number {
+  // Check if this is a batch workflow
+  const isBatchWorkflow = workflowId.includes('_s2v_batch');
+
+  if (isBatchWorkflow && params?.frames) {
+    // Calculate phases based on requested frames
+    // Each batch handles ~77 frames
+    const phases = Math.ceil(params.frames / S2V_BATCH_FRAMES_PER_SEGMENT);
+    return Math.max(1, phases);
+  }
+
+  return BASE_WORKFLOW_PHASES[workflowId] ?? 1;
+}
+
+/**
+ * Get the expected number of render phases for a workflow.
+ * For simple usage without job parameters.
+ */
+export function getWorkflowPhaseCount(workflowId: WorkflowId): number {
+  return BASE_WORKFLOW_PHASES[workflowId] ?? 1;
+}
+
+export interface ETAState {
+  /** Current render phase (1-indexed) */
+  currentPhase: number;
+  /** Total expected phases for this workflow */
+  totalPhases: number;
+  /** Steps completed in current phase */
+  stepsInPhase: number;
+  /** Max steps for current phase (from ComfyUI progress.max) */
+  maxStepsInPhase: number;
+  /** Total steps completed across all phases */
+  totalStepsCompleted: number;
+  /** Exponentially weighted moving average of step duration (ms) */
+  ewmaStepDurationMs: number;
+  /** Timestamp of last step completion */
+  lastStepTimestamp: number;
+  /** Timestamp when inference started */
+  inferenceStartTimestamp: number;
+  /** Last reported step value (to detect phase transitions) */
+  lastStepValue: number;
+  /** Number of step samples collected (for EWMA warm-up) */
+  sampleCount: number;
+  /** History of recent step durations for variance analysis */
+  recentStepDurations: number[];
+
+  // Benchmark and accuracy tracking
+  /** Job ID for tracking */
+  jobId: string;
+  /** Workflow ID */
+  workflowId: WorkflowId;
+  /** Job parameters for benchmark storage */
+  jobParams: {
+    width: number;
+    height: number;
+    frames: number;
+    steps: number;
+    interpolation?: 'film' | 'rife' | 'none';
+  };
+  /** Initial baseline estimate (from GPU + historical data) */
+  baselineMsPerStep: number;
+  /** ETA predictions at milestones for accuracy tracking */
+  predictions: {
+    at25?: { etaSeconds: number; timestamp: number };
+    at50?: { etaSeconds: number; timestamp: number };
+    at75?: { etaSeconds: number; timestamp: number };
+  };
+  /** 1-second logging interval timer */
+  loggingInterval?: NodeJS.Timeout;
+  /** Last logged ETA for change detection */
+  lastLoggedEtaSeconds: number;
+
+  // Cold/hot model tracking
+  /** Whether this job required a cold model load */
+  wasColdStart: boolean;
+  /** Model load start timestamp */
+  modelLoadStartTimestamp?: number;
+  /** Model load duration in ms */
+  modelLoadDurationMs?: number;
+
+  // First-step tracking
+  /** Duration of the first step in ms (for overhead calculation) */
+  firstStepDurationMs?: number;
+  /** Whether we've passed the first step */
+  passedFirstStep: boolean;
+
+  // Variance tracking
+  /** Sum of squared step durations (for std dev calculation) */
+  stepDurationSumSquares: number;
+  /** Sum of step durations */
+  stepDurationSum: number;
+
+  // Post-processing tracking
+  /** VAE decode start timestamp */
+  vaeDecodeStartTimestamp?: number;
+  /** Video encoding start timestamp */
+  videoEncodeStartTimestamp?: number;
+
+  // Phase transition tracking
+  /** Average phase transition overhead in ms (model switching time) */
+  phaseTransitionOverheadMs?: number;
+}
+
+/**
+ * Create initial ETA state for a new job.
+ *
+ * @param workflowId - The workflow being executed
+ * @param jobId - Job ID for tracking
+ * @param params - Job parameters (used for phase calculation and baseline lookup)
+ * @param isColdStart - Whether this requires a model load (cold start)
+ */
+export function createETAState(
+  workflowId: WorkflowId,
+  jobId: string,
+  params: Partial<WorkflowParameters>,
+  isColdStart = false
+): ETAState {
+  const width = params.width || 640;
+  const height = params.height || 640;
+  const frames = params.frames || 81;
+  const steps = params.steps || 20;
+  const interpolation = params.interpolation as 'film' | 'rife' | 'none' | undefined;
+
+  // Get baseline from benchmark storage if available
+  let baselineMsPerStep = DEFAULT_MS_PER_STEP;
+  if (benchmarkStorage) {
+    baselineMsPerStep = benchmarkStorage.getBaselineMsPerStep(workflowId, { width, height, frames });
+  }
+
+  return {
+    currentPhase: 1,
+    totalPhases: calculateWorkflowPhases(workflowId, params),
+    stepsInPhase: 0,
+    maxStepsInPhase: 0,
+    totalStepsCompleted: 0,
+    ewmaStepDurationMs: baselineMsPerStep, // Initialize with baseline instead of 0
+    lastStepTimestamp: 0,
+    inferenceStartTimestamp: Date.now(),
+    lastStepValue: 0,
+    sampleCount: 0,
+    recentStepDurations: [],
+    // Benchmark tracking
+    jobId,
+    workflowId,
+    jobParams: { width, height, frames, steps, interpolation },
+    baselineMsPerStep,
+    predictions: {},
+    lastLoggedEtaSeconds: -1,
+    // Cold/hot tracking
+    wasColdStart: isColdStart,
+    passedFirstStep: false,
+    // Variance tracking
+    stepDurationSumSquares: 0,
+    stepDurationSum: 0,
+  };
+}
+
+/**
+ * Mark that model loading has started.
+ */
+export function markModelLoadStart(state: ETAState): void {
+  state.modelLoadStartTimestamp = Date.now();
+}
+
+/**
+ * Mark that model loading has completed.
+ */
+export function markModelLoadComplete(state: ETAState): void {
+  if (state.modelLoadStartTimestamp) {
+    state.modelLoadDurationMs = Date.now() - state.modelLoadStartTimestamp;
+
+    // Record to benchmark storage
+    if (benchmarkStorage) {
+      benchmarkStorage.recordModelLoadTime(
+        state.workflowId,
+        state.modelLoadDurationMs,
+        state.wasColdStart
+      );
+    }
+
+    logger.info(
+      `Model load complete: ${(state.modelLoadDurationMs / 1000).toFixed(1)}s ` +
+      `(${state.wasColdStart ? 'cold' : 'hot'} start)`
+    );
+  }
+}
+
+/**
+ * Get initial ETA estimate before inference starts.
+ * Useful for showing users an estimate immediately when job is queued.
+ *
+ * @param state - ETA state created for the job
+ * @returns Initial ETA estimate in seconds
+ */
+export function getInitialETAEstimate(state: ETAState): {
+  etaSeconds: number;
+  confidenceInterval: { min: number; max: number };
+  breakdown: {
+    modelLoadSeconds: number;
+    inferenceSeconds: number;
+    postProcessingSeconds: number;
+    uploadSeconds: number;
+  };
+} {
+  // Estimate model load time
+  let modelLoadMs = 0;
+  if (state.wasColdStart && benchmarkStorage) {
+    modelLoadMs = benchmarkStorage.getModelLoadEstimate(state.workflowId, true);
+  }
+
+  // Calculate total steps
+  const stepsPerPhase = state.jobParams.steps;
+  const totalSteps = stepsPerPhase * state.totalPhases;
+
+  // Estimate inference time using baseline
+  const inferenceMs = totalSteps * state.baselineMsPerStep;
+
+  // Get post-processing estimates
+  let postProcessingMs = 0;
+  let uploadMs = 0;
+  if (benchmarkStorage) {
+    const postProc = benchmarkStorage.getPostProcessingEstimate({
+      frames: state.jobParams.frames,
+      interpolation: state.jobParams.interpolation,
+      fileSizeMB: estimateFileSizeMB(state.jobParams),
+    });
+    postProcessingMs = postProc.vaeDecodeMs + postProc.videoEncodeMs + postProc.interpolationMs;
+    uploadMs = postProc.uploadMs;
+  }
+
+  const totalMs = modelLoadMs + inferenceMs + postProcessingMs + uploadMs;
+  const etaSeconds = Math.round(totalMs / 1000);
+
+  // Get confidence interval (wider for initial estimate)
+  let confidenceInterval = { min: etaSeconds, max: etaSeconds };
+  if (benchmarkStorage) {
+    // Use 0 samples to get widest interval
+    confidenceInterval = benchmarkStorage.getConfidenceInterval(etaSeconds, 0);
+  } else {
+    // 50% margin for initial estimate
+    confidenceInterval = {
+      min: Math.round(etaSeconds * 0.5),
+      max: Math.round(etaSeconds * 1.5),
+    };
+  }
+
+  return {
+    etaSeconds,
+    confidenceInterval,
+    breakdown: {
+      modelLoadSeconds: Math.round(modelLoadMs / 1000),
+      inferenceSeconds: Math.round(inferenceMs / 1000),
+      postProcessingSeconds: Math.round(postProcessingMs / 1000),
+      uploadSeconds: Math.round(uploadMs / 1000),
+    },
+  };
+}
+
+/**
+ * Default ms per step when no baseline is available.
+ * Conservative estimate for unknown hardware.
+ */
+const DEFAULT_MS_PER_STEP = 6000;
+
+/**
+ * EWMA smoothing factor.
+ * - Higher values (closer to 1) = more responsive to recent changes
+ * - Lower values = smoother, more stable estimates
+ * 0.2 provides good balance between stability and responsiveness
+ */
+const EWMA_ALPHA = 0.2;
+
+/**
+ * Number of recent samples to keep for variance analysis
+ */
+const RECENT_SAMPLES_COUNT = 10;
+
+/**
+ * Minimum samples needed before trusting EWMA
+ */
+const MIN_SAMPLES_FOR_EWMA = 3;
+
+export interface ETAResult {
+  /** Estimated seconds remaining until job completion */
+  etaSeconds: number;
+  /** Current phase number (1-indexed) */
+  currentPhase: number;
+  /** Total phases in workflow */
+  totalPhases: number;
+  /** Overall progress percentage (0-100) */
+  overallProgress: number;
+  /** Confidence level: 'low' (warming up), 'medium', 'high' */
+  confidence: 'low' | 'medium' | 'high';
+  /** Average step duration in seconds (for debugging) */
+  avgStepDurationSec: number;
+
+  // Enhanced estimation data
+  /** Confidence interval bounds in seconds */
+  confidenceInterval: { min: number; max: number };
+  /** Breakdown of remaining time by phase */
+  breakdown: {
+    /** Remaining inference time */
+    inferenceSeconds: number;
+    /** Estimated post-processing time (VAE decode, encoding, etc.) */
+    postProcessingSeconds: number;
+    /** Estimated upload time */
+    uploadSeconds: number;
+  };
+  /** Whether we're in the first step (typically slower) */
+  isFirstStep: boolean;
+}
+
+/**
+ * Update ETA state with new progress and calculate ETA.
+ *
+ * @param state - Current ETA state (will be mutated)
+ * @param progress - ComfyUI progress event { value: number, max: number }
+ * @returns ETA calculation result
+ */
+export function updateETAState(
+  state: ETAState,
+  progress: { value: number; max: number }
+): ETAResult {
+  const now = Date.now();
+  const { value, max } = progress;
+
+  // Detect phase transition: step value decreased or max changed significantly
+  // This happens when a new KSampler node starts executing
+  const phaseTransition =
+    value < state.lastStepValue ||
+    (state.maxStepsInPhase > 0 && max !== state.maxStepsInPhase && value <= 2);
+
+  if (phaseTransition && state.lastStepValue > 0) {
+    // Track phase transition overhead time
+    // This is the time between last step of previous phase and first step of new phase
+    if (state.lastStepTimestamp > 0) {
+      const transitionTime = now - state.lastStepTimestamp;
+      // Track phase transition overhead (typically includes model switching)
+      if (!state.phaseTransitionOverheadMs) {
+        state.phaseTransitionOverheadMs = transitionTime;
+      } else {
+        // EWMA of transition times
+        state.phaseTransitionOverheadMs =
+          0.3 * transitionTime + 0.7 * state.phaseTransitionOverheadMs;
+      }
+    }
+
+    // New phase started
+    state.currentPhase++;
+    state.stepsInPhase = 0;
+
+    // If we've exceeded our expected phases, adjust upward
+    // This handles cases where we didn't know the exact phase count upfront
+    if (state.currentPhase > state.totalPhases) {
+      // Estimate how many more phases based on progress pattern
+      // If we keep hitting phases, assume at least one more after this
+      state.totalPhases = state.currentPhase + 1;
+    }
+
+    // Don't count phase transition time as step time - reset timestamp
+    // This prevents the first step of new phase from having inflated time
+    state.lastStepTimestamp = now;
+  }
+
+  // Update phase info
+  state.maxStepsInPhase = max;
+  state.stepsInPhase = value;
+
+  // Calculate step duration if we have a previous timestamp
+  if (state.lastStepTimestamp > 0 && value > state.lastStepValue) {
+    const stepDuration = now - state.lastStepTimestamp;
+    const stepsJumped = value - state.lastStepValue;
+
+    // Handle case where multiple steps completed at once
+    const durationPerStep = stepDuration / stepsJumped;
+
+    // Ignore unreasonably fast steps (likely cached/skipped)
+    // and unreasonably slow steps (likely includes other processing)
+    const isReasonable = durationPerStep > 100 && durationPerStep < 300000; // 100ms to 5min
+
+    if (isReasonable) {
+      // Track first step overhead (first step of first phase is typically slower)
+      if (!state.passedFirstStep && state.currentPhase === 1 && value === 1) {
+        state.firstStepDurationMs = durationPerStep;
+      }
+      state.passedFirstStep = true;
+
+      // Update variance tracking
+      state.stepDurationSum += durationPerStep;
+      state.stepDurationSumSquares += durationPerStep * durationPerStep;
+
+      // Update EWMA
+      if (state.sampleCount === 0) {
+        // First sample: initialize
+        state.ewmaStepDurationMs = durationPerStep;
+      } else {
+        // EWMA update: new_avg = alpha * new_value + (1 - alpha) * old_avg
+        state.ewmaStepDurationMs =
+          EWMA_ALPHA * durationPerStep + (1 - EWMA_ALPHA) * state.ewmaStepDurationMs;
+      }
+
+      state.sampleCount++;
+
+      // Track recent samples for variance analysis
+      state.recentStepDurations.push(durationPerStep);
+      if (state.recentStepDurations.length > RECENT_SAMPLES_COUNT) {
+        state.recentStepDurations.shift();
+      }
+    }
+
+    state.totalStepsCompleted += stepsJumped;
+  } else if (state.lastStepTimestamp === 0) {
+    // First progress event - record timestamp but don't calculate duration
+    state.totalStepsCompleted = value;
+  }
+
+  state.lastStepTimestamp = now;
+  state.lastStepValue = value;
+
+  // Calculate remaining work
+  const stepsRemainingThisPhase = max - value;
+  const phasesRemaining = Math.max(0, state.totalPhases - state.currentPhase);
+
+  // Estimate steps per phase based on current phase's max
+  // For dual-model workflows (t2v/i2v), each phase has same step count
+  const stepsPerPhase = max;
+
+  const totalRemainingSteps =
+    stepsRemainingThisPhase + phasesRemaining * stepsPerPhase;
+
+  // Add phase transition overhead for remaining phases
+  // This accounts for model switching time between phases
+  const phaseTransitionOverhead = phasesRemaining > 0 && state.phaseTransitionOverheadMs
+    ? phasesRemaining * state.phaseTransitionOverheadMs
+    : 0;
+
+  // Calculate ETA
+  let etaSeconds: number;
+  let confidence: 'low' | 'medium' | 'high';
+
+  if (state.sampleCount < MIN_SAMPLES_FOR_EWMA) {
+    // Not enough samples - use elapsed time to estimate
+    const elapsedMs = now - state.inferenceStartTimestamp;
+    const completedSteps = state.totalStepsCompleted || 1;
+    const estimatedMsPerStep = elapsedMs / completedSteps;
+
+    etaSeconds = (totalRemainingSteps * estimatedMsPerStep + phaseTransitionOverhead) / 1000;
+    confidence = 'low';
+  } else {
+    // Use EWMA for estimation plus phase transition overhead
+    etaSeconds = (totalRemainingSteps * state.ewmaStepDurationMs + phaseTransitionOverhead) / 1000;
+
+    // Determine confidence based on sample count and variance
+    if (state.sampleCount >= 10) {
+      confidence = 'high';
+    } else {
+      confidence = 'medium';
+    }
+  }
+
+  // Calculate overall progress as percentage
+  const totalExpectedSteps = state.totalPhases * stepsPerPhase;
+  const overallCompleted =
+    (state.currentPhase - 1) * stepsPerPhase + value;
+  const overallProgress = Math.min(
+    100,
+    Math.round((overallCompleted / totalExpectedSteps) * 100)
+  );
+
+  // Calculate post-processing time estimate
+  let postProcessingMs = 0;
+  let uploadMs = 0;
+  if (benchmarkStorage) {
+    const postProc = benchmarkStorage.getPostProcessingEstimate({
+      frames: state.jobParams.frames,
+      interpolation: state.jobParams.interpolation,
+      fileSizeMB: estimateFileSizeMB(state.jobParams),
+    });
+    postProcessingMs = postProc.vaeDecodeMs + postProc.videoEncodeMs + postProc.interpolationMs;
+    uploadMs = postProc.uploadMs;
+  }
+
+  // Total ETA includes inference + post-processing + upload
+  const inferenceEtaSeconds = etaSeconds;
+  const postProcessingSeconds = postProcessingMs / 1000;
+  const uploadSeconds = uploadMs / 1000;
+  const totalEtaSeconds = inferenceEtaSeconds + postProcessingSeconds + uploadSeconds;
+
+  const finalEtaSeconds = Math.max(0, Math.round(totalEtaSeconds));
+
+  // Calculate confidence interval
+  let confidenceInterval = { min: finalEtaSeconds, max: finalEtaSeconds };
+  if (benchmarkStorage) {
+    confidenceInterval = benchmarkStorage.getConfidenceInterval(finalEtaSeconds, state.sampleCount);
+  } else {
+    // Simple fallback confidence interval
+    const margin = state.sampleCount < 5 ? 0.4 : state.sampleCount < 10 ? 0.25 : 0.15;
+    confidenceInterval = {
+      min: Math.max(0, Math.round(finalEtaSeconds * (1 - margin))),
+      max: Math.round(finalEtaSeconds * (1 + margin)),
+    };
+  }
+
+  // Track predictions at milestones for accuracy measurement
+  const timestamp = now;
+  if (overallProgress >= 25 && !state.predictions.at25) {
+    state.predictions.at25 = { etaSeconds: finalEtaSeconds, timestamp };
+  }
+  if (overallProgress >= 50 && !state.predictions.at50) {
+    state.predictions.at50 = { etaSeconds: finalEtaSeconds, timestamp };
+  }
+  if (overallProgress >= 75 && !state.predictions.at75) {
+    state.predictions.at75 = { etaSeconds: finalEtaSeconds, timestamp };
+  }
+
+  // Determine if we're on the first step (typically slower)
+  const isFirstStep = state.currentPhase === 1 && value === 1 && !state.passedFirstStep;
+
+  return {
+    etaSeconds: finalEtaSeconds,
+    currentPhase: state.currentPhase,
+    totalPhases: state.totalPhases,
+    overallProgress,
+    confidence,
+    avgStepDurationSec: state.ewmaStepDurationMs / 1000,
+    confidenceInterval,
+    breakdown: {
+      inferenceSeconds: Math.round(inferenceEtaSeconds),
+      postProcessingSeconds: Math.round(postProcessingSeconds),
+      uploadSeconds: Math.round(uploadSeconds),
+    },
+    isFirstStep,
+  };
+}
+
+/**
+ * Estimate video file size in MB based on parameters.
+ */
+function estimateFileSizeMB(params: { width: number; height: number; frames: number }): number {
+  // Rough estimate: ~0.5 bits per pixel per frame for compressed video
+  const bitsPerPixelPerFrame = 0.5;
+  const totalBits = params.width * params.height * params.frames * bitsPerPixelPerFrame;
+  const bytes = totalBits / 8;
+  return bytes / (1024 * 1024);
+}
+
+/**
+ * Format ETA for display.
+ * @param seconds - ETA in seconds
+ * @returns Human-readable string like "2m 30s" or "8m 15s"
+ */
+export function formatETA(seconds: number): string {
+  // Always round to whole seconds
+  const roundedSeconds = Math.round(seconds);
+
+  if (roundedSeconds < 60) {
+    return `${roundedSeconds}s`;
+  }
+
+  const minutes = Math.floor(roundedSeconds / 60);
+  const remainingSeconds = roundedSeconds % 60;
+
+  if (minutes < 60) {
+    return remainingSeconds > 0
+      ? `${minutes}m ${remainingSeconds}s`
+      : `${minutes}m`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+
+  return remainingMinutes > 0
+    ? `${hours}h ${remainingMinutes}m`
+    : `${hours}h`;
+}
+
+/**
+ * Override phase count for specific workflow variations.
+ * Call this when you detect a batch workflow with a different segment count.
+ */
+export function setPhaseCount(state: ETAState, phases: number): void {
+  state.totalPhases = phases;
+}
+
+/**
+ * Callback for ETA updates (called every 1 second).
+ */
+export type ETACallback = (etaSeconds: number) => void;
+
+/**
+ * Start continuous 1-second ETA logging.
+ * This logs the current ETA every second until stopped.
+ *
+ * @param state - ETA state to track
+ * @param onETA - Optional callback called every second with the current ETA
+ */
+export function startETALogging(state: ETAState, onETA?: ETACallback): void {
+  if (state.loggingInterval) {
+    return; // Already running
+  }
+
+  state.loggingInterval = setInterval(() => {
+    // Only log if we have step timing data
+    if (state.sampleCount > 0 && state.maxStepsInPhase > 0) {
+      const etaResult = calculateCurrentETA(state);
+
+      // Call the ETA callback every second (regardless of whether it changed)
+      if (onETA) {
+        onETA(etaResult.etaSeconds);
+      }
+
+      // Only log if ETA changed significantly (more than 1 second)
+      if (Math.abs(etaResult.etaSeconds - state.lastLoggedEtaSeconds) >= 1) {
+        state.lastLoggedEtaSeconds = etaResult.etaSeconds;
+
+        const phaseInfo = state.totalPhases > 1
+          ? ` [phase ${state.currentPhase}/${state.totalPhases}]`
+          : '';
+
+        const confidenceInfo = etaResult.confidenceInterval.min !== etaResult.confidenceInterval.max
+          ? ` (${formatETA(etaResult.confidenceInterval.min)}-${formatETA(etaResult.confidenceInterval.max)})`
+          : '';
+
+        const breakdownInfo = etaResult.breakdown.postProcessingSeconds > 0
+          ? ` [infer: ${formatETA(etaResult.breakdown.inferenceSeconds)}, post: ${formatETA(etaResult.breakdown.postProcessingSeconds)}]`
+          : '';
+
+        logger.debug(
+          `ETA: ${formatETA(etaResult.etaSeconds)}${confidenceInfo}${phaseInfo} | ` +
+          `${etaResult.overallProgress}% | ` +
+          `${(state.ewmaStepDurationMs / 1000).toFixed(1)}s/step${breakdownInfo}`
+        );
+      }
+    }
+  }, 1000);
+}
+
+/**
+ * Stop ETA logging.
+ */
+export function stopETALogging(state: ETAState): void {
+  if (state.loggingInterval) {
+    clearInterval(state.loggingInterval);
+    state.loggingInterval = undefined;
+  }
+}
+
+/**
+ * Calculate current ETA without updating state (for logging).
+ */
+function calculateCurrentETA(state: ETAState): ETAResult {
+  const stepsRemainingThisPhase = state.maxStepsInPhase - state.stepsInPhase;
+  const phasesRemaining = Math.max(0, state.totalPhases - state.currentPhase);
+  const stepsPerPhase = state.maxStepsInPhase || 20;
+  const totalRemainingSteps = stepsRemainingThisPhase + phasesRemaining * stepsPerPhase;
+
+  // Include phase transition overhead
+  const phaseTransitionOverhead = phasesRemaining > 0 && state.phaseTransitionOverheadMs
+    ? phasesRemaining * state.phaseTransitionOverheadMs
+    : 0;
+
+  const inferenceEtaSeconds = (totalRemainingSteps * state.ewmaStepDurationMs + phaseTransitionOverhead) / 1000;
+
+  // Get post-processing estimates
+  let postProcessingSeconds = 0;
+  let uploadSeconds = 0;
+  if (benchmarkStorage) {
+    const postProc = benchmarkStorage.getPostProcessingEstimate({
+      frames: state.jobParams.frames,
+      interpolation: state.jobParams.interpolation,
+      fileSizeMB: estimateFileSizeMB(state.jobParams),
+    });
+    postProcessingSeconds = (postProc.vaeDecodeMs + postProc.videoEncodeMs + postProc.interpolationMs) / 1000;
+    uploadSeconds = postProc.uploadMs / 1000;
+  }
+
+  const totalEtaSeconds = inferenceEtaSeconds + postProcessingSeconds + uploadSeconds;
+
+  const totalExpectedSteps = state.totalPhases * stepsPerPhase;
+  const overallCompleted = (state.currentPhase - 1) * stepsPerPhase + state.stepsInPhase;
+  const overallProgress = Math.min(100, Math.round((overallCompleted / totalExpectedSteps) * 100));
+
+  const confidence = state.sampleCount >= 10 ? 'high' : state.sampleCount >= 3 ? 'medium' : 'low';
+  const finalEtaSeconds = Math.max(0, Math.round(totalEtaSeconds));
+
+  // Calculate confidence interval
+  let confidenceInterval = { min: finalEtaSeconds, max: finalEtaSeconds };
+  if (benchmarkStorage) {
+    confidenceInterval = benchmarkStorage.getConfidenceInterval(finalEtaSeconds, state.sampleCount);
+  } else {
+    const margin = state.sampleCount < 5 ? 0.4 : state.sampleCount < 10 ? 0.25 : 0.15;
+    confidenceInterval = {
+      min: Math.max(0, Math.round(finalEtaSeconds * (1 - margin))),
+      max: Math.round(finalEtaSeconds * (1 + margin)),
+    };
+  }
+
+  return {
+    etaSeconds: finalEtaSeconds,
+    currentPhase: state.currentPhase,
+    totalPhases: state.totalPhases,
+    overallProgress,
+    confidence,
+    avgStepDurationSec: state.ewmaStepDurationMs / 1000,
+    confidenceInterval,
+    breakdown: {
+      inferenceSeconds: Math.round(inferenceEtaSeconds),
+      postProcessingSeconds: Math.round(postProcessingSeconds),
+      uploadSeconds: Math.round(uploadSeconds),
+    },
+    isFirstStep: state.currentPhase === 1 && state.stepsInPhase === 1 && !state.passedFirstStep,
+  };
+}
+
+/**
+ * Record job completion and calculate accuracy metrics.
+ * Call this when a job finishes successfully.
+ */
+export async function recordJobCompletion(
+  state: ETAState,
+  postProcessingMs?: number,
+  uploadMs?: number,
+  fileSizeMB?: number
+): Promise<void> {
+  stopETALogging(state);
+
+  if (!benchmarkStorage) {
+    return;
+  }
+
+  const now = Date.now();
+  const totalInferenceMs = now - state.inferenceStartTimestamp;
+  const totalInferenceSeconds = totalInferenceMs / 1000;
+
+  // Calculate actual ms per step
+  const totalSteps = state.totalStepsCompleted || 1;
+  const actualMsPerStep = totalInferenceMs / totalSteps;
+
+  // Calculate step time standard deviation
+  let stepTimeStdDev: number | undefined;
+  if (state.sampleCount > 1) {
+    const mean = state.stepDurationSum / state.sampleCount;
+    const variance = (state.stepDurationSumSquares / state.sampleCount) - (mean * mean);
+    stepTimeStdDev = Math.sqrt(Math.max(0, variance));
+  }
+
+  // Record job performance with enhanced data
+  const performanceRecord: JobPerformanceRecord = {
+    jobId: state.jobId,
+    workflowId: state.workflowId,
+    gpuModel,
+    resolution: { width: state.jobParams.width, height: state.jobParams.height },
+    frames: state.jobParams.frames,
+    stepsPerPhase: state.maxStepsInPhase || state.jobParams.steps,
+    phases: state.currentPhase, // Actual phases completed
+    actualMsPerStep,
+    totalInferenceSeconds,
+    timestamp: now,
+    // Enhanced timing data
+    modelLoadMs: state.modelLoadDurationMs,
+    wasColdStart: state.wasColdStart,
+    firstStepOverheadMs: state.firstStepDurationMs,
+    stepTimeStdDev,
+  };
+
+  await benchmarkStorage.recordJobPerformance(performanceRecord);
+
+  // Record step variance for future confidence intervals
+  if (state.firstStepDurationMs && state.sampleCount > 1 && stepTimeStdDev !== undefined) {
+    const avgStepMs = state.stepDurationSum / state.sampleCount;
+    benchmarkStorage.recordStepVariance(state.firstStepDurationMs, avgStepMs, stepTimeStdDev);
+  }
+
+  // Record post-processing timing if provided
+  if (postProcessingMs || uploadMs) {
+    benchmarkStorage.recordPostProcessingTiming({
+      frames: state.jobParams.frames,
+      vaeDecodeMs: postProcessingMs, // Simplified - would ideally separate VAE and encode
+      uploadMs,
+      fileSizeMB,
+    });
+  }
+
+  // Calculate prediction accuracy if we have milestones
+  if (state.predictions.at25 || state.predictions.at50 || state.predictions.at75) {
+    const accuracyRecord: PredictionAccuracyRecord = {
+      jobId: state.jobId,
+      workflowId: state.workflowId,
+      eta25: state.predictions.at25?.etaSeconds || 0,
+      eta50: state.predictions.at50?.etaSeconds || 0,
+      eta75: state.predictions.at75?.etaSeconds || 0,
+      actual25: state.predictions.at25
+        ? (now - state.predictions.at25.timestamp) / 1000
+        : 0,
+      actual50: state.predictions.at50
+        ? (now - state.predictions.at50.timestamp) / 1000
+        : 0,
+      actual75: state.predictions.at75
+        ? (now - state.predictions.at75.timestamp) / 1000
+        : 0,
+      errorPercent25: 0,
+      errorPercent50: 0,
+      errorPercent75: 0,
+      avgErrorPercent: 0,
+      timestamp: now,
+    };
+
+    // Calculate error percentages
+    if (accuracyRecord.actual25 > 0 && accuracyRecord.eta25 > 0) {
+      accuracyRecord.errorPercent25 = Math.abs(
+        (accuracyRecord.eta25 - accuracyRecord.actual25) / accuracyRecord.actual25 * 100
+      );
+    }
+    if (accuracyRecord.actual50 > 0 && accuracyRecord.eta50 > 0) {
+      accuracyRecord.errorPercent50 = Math.abs(
+        (accuracyRecord.eta50 - accuracyRecord.actual50) / accuracyRecord.actual50 * 100
+      );
+    }
+    if (accuracyRecord.actual75 > 0 && accuracyRecord.eta75 > 0) {
+      accuracyRecord.errorPercent75 = Math.abs(
+        (accuracyRecord.eta75 - accuracyRecord.actual75) / accuracyRecord.actual75 * 100
+      );
+    }
+
+    // Average of non-zero errors
+    const errors = [
+      accuracyRecord.errorPercent25,
+      accuracyRecord.errorPercent50,
+      accuracyRecord.errorPercent75,
+    ].filter(e => e > 0);
+    accuracyRecord.avgErrorPercent = errors.length > 0
+      ? errors.reduce((a, b) => a + b, 0) / errors.length
+      : 0;
+
+    await benchmarkStorage.recordAccuracy(accuracyRecord);
+  }
+
+  // Log final benchmark summary
+  const stats = benchmarkStorage.getStats();
+  logger.info(
+    `Job ${state.jobId} complete: ${totalInferenceSeconds.toFixed(1)}s total, ` +
+    `${(actualMsPerStep / 1000).toFixed(2)}s/step avg | ` +
+    `Historical accuracy: ${stats?.avgPredictionError.toFixed(1) || '?'}% avg error`
+  );
+}
+

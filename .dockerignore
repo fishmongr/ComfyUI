@@ -1,10 +1,75 @@
-.git
-**/__pycache__
-**/*.pyc
-node_modules
-worker/node_modules
-output
-downloads
-venv
-.venv
+# ==============================================================================
+# Docker Build Ignore File
+# ==============================================================================
+# Excludes development, test, and runtime artifacts from Docker build context
+# to speed up builds and reduce image size.
 
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# Documentation (not needed in runtime image)
+*.md
+!README.md
+docs/
+CODEOWNERS
+LICENSE
+
+# Development environments
+venv/
+.venv/
+.vs/
+.vscode/
+.idea/
+*.code-workspace
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+.eggs/
+
+# Worker development artifacts (built fresh in Docker)
+worker/node_modules/
+worker/dist/
+worker/downloads/
+worker/test/
+worker/test-assets/
+worker/.env
+worker/tsconfig.tsbuildinfo
+
+# Test files
+tests/
+tests-unit/
+benchmarks/
+pytest.ini
+
+# Runtime data directories (mounted as volumes)
+output/
+input/
+temp/
+models/
+custom_nodes/
+user/
+downloads/
+
+# Log files
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Installer scripts (Windows/Linux native install)
+installer/
+
+# Example/sample files
+*.example
+extra_model_paths.yaml.example
+
+# OpenAPI specs (generated)
+openapi.yaml
+filtered-openapi.yaml
+uv.lock

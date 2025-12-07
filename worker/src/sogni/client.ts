@@ -181,12 +181,17 @@ export class SogniClient extends EventEmitter {
    * Send job progress update.
    * @param step - Current step (ComfyUI sends 1-indexed, convert to 0-indexed for Sogni)
    * @param stepCount - Total number of steps
+   * @param hasImage - Whether a preview image is available
+   * @param etaSeconds - Estimated seconds remaining until job completion
+   * @param etaRange - Confidence interval for ETA (min/max bounds)
    */
   jobProgress(
     jobId: string,
     imageId: string | undefined,
     progress: { value: number; max: number },
     hasImage = false,
+    etaSeconds?: number,
+    etaRange?: { min: number; max: number },
   ) {
     this.send('jobProgress', {
       jobID: jobId,
@@ -194,6 +199,20 @@ export class SogniClient extends EventEmitter {
       step: progress.value - 1,  // ComfyUI is 1-indexed, Sogni expects 0-indexed
       stepCount: progress.max,
       hasImage,
+      ...(etaSeconds !== undefined && { etaSeconds }),
+      ...(etaRange && { etaMin: etaRange.min, etaMax: etaRange.max }),
+    });
+  }
+
+  /**
+   * Send job ETA update (every 1 second during inference).
+   * @param etaSeconds - Estimated seconds remaining until job completion
+   */
+  jobETA(jobId: string, imageId: string | undefined, etaSeconds: number) {
+    this.send('jobETA', {
+      jobID: jobId,
+      imgID: imageId,
+      etaSeconds,
     });
   }
 

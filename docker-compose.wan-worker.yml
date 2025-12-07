@@ -10,6 +10,16 @@
 #
 #   # Run specific workflow group:
 #   WAN_WORKFLOW_GROUP=i2v docker compose -f docker-compose.wan-worker.yml up
+#
+# Workflow Structure:
+#   Workflows are organized under workflows/{group}/ with a manifest.json.
+#   Example: workflows/wan2.2/manifest.json defines available Wan 2.2 workflows.
+#   Set WAN_WORKFLOW_ROOT to use a different workflow group.
+#
+# Volume Strategy:
+#   /data         - Config and caches (HF_HOME, TORCH_HOME, pip)
+#   /data-models  - Model files downloaded via Sogni API
+#   Boot script symlinks ${COMFY_ROOT}/models -> /data-models
 # ==============================================================================
 
 services:
