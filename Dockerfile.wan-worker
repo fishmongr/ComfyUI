@@ -80,7 +80,7 @@ RUN rm -rf /wheels
 # Install SageAttention with CUDA kernels for optimal performance
 COPY build/sageattention /tmp/sageattention
 RUN cd /tmp/sageattention && \
-    pip install . && \
+    /opt/comfy/.venv/bin/pip install . && \
     rm -rf /tmp/sageattention
 
 # Install FlashAttention for H100/Hopper (optional, graceful fallback)
