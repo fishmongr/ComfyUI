@@ -96,9 +96,6 @@ RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels -r re
 RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_interpolation.txt
 RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels accelerate huggingface_hub diffusers matplotlib hydra-core antlr4-python3-runtime omegaconf
 
-# Cleanup wheels to reduce image size (keep /pip-packages for diagnostics)
-RUN rm -rf /wheels
-
 # Install pre-built SageAttention wheel from builder stage
 COPY --from=sage-build /tmp/wheels/sageattention-*.whl /tmp/
 RUN pip install /tmp/sageattention-*.whl && rm -f /tmp/sageattention-*.whl
@@ -147,6 +144,9 @@ RUN chmod +x scripts/wan_worker_boot.sh && \
     git config --global --add safe.directory '*'
 
 COPY data/config/ /baked-data/config/
+
+# Cleanup wheels to reduce image size (after all pip installs are done)
+RUN rm -rf /wheels
 
 VOLUME /data
 VOLUME /data-models
