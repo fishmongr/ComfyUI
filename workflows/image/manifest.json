@@ -304,7 +304,10 @@
         "seed": { "node": "25", "path": "inputs.noise_seed" },
         "steps": { "node": "48", "path": "inputs.steps" },
         "guidance": { "node": "26", "path": "inputs.guidance" },
-        "contextMethod": { "node": "60", "path": "inputs.reference_latents_method" },
+        "contextMethod": [
+          { "node": "60", "path": "inputs.reference_latents_method" },
+          { "node": "74", "path": "inputs.reference_latents_method" }
+        ],
         "filenamePrefix": { "node": "9", "path": "inputs.filename_prefix" }
       },
       "assets": {
@@ -344,14 +347,14 @@
           "height": 832,
           "steps": 25,
           "guidance": 4,
-          "contextMethod": "offset"
+          "contextMethod": "index"
         },
-        "description": "Flux.2 Dev with context - Uses 3 reference images to guide generation",
+        "description": "Flux.2 Dev with context - Uses 3 reference images to guide generation. Uses 'index' method for multi-reference handling.",
         "tips": [
           "All three reference images are scaled to optimal resolution",
-          "contextMethod 'offset' works well for most use cases",
-          "Use 'uxo/uno' method for style transfer between subjects",
-          "Use 25-30 steps for best quality with context images"
+          "Uses 'index' method for multi-reference by default",
+          "Use 25-30 steps for best quality with context images",
+          "Works best with complementary reference images"
         ]
       }
     },

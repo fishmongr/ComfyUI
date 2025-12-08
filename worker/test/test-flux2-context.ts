@@ -19,14 +19,15 @@ const COMFY_ROOT = path.resolve(__dirname, '../..');
 // Configuration for Flux.2 context test
 const JOB_CONFIG = {
   workflowId: 'flux2-dev' as WorkflowId,
-  templateVariant: 'context-1ref', // Single reference image
-  // Prompt that references the character, style, and colors from the input image
-  prompt: 'The sloth character from the image, in the same colorful neon style with vibrant colors. Keep the exact same character design, colors, and artistic style as the reference.',
-  width: 1024,
-  height: 1024,
-  steps: 25,
-  guidance: 5.0,
-  seed: -1, // Random seed to avoid any caching
+  templateVariant: 't2i', // Text-to-image (no reference needed for this test)
+  prompt: `Character 1: A Chinese man wearing a T-shirt with the text “Z-IMAGE” laughing mockingly and pointing at Character 2.
+Character 2: american fat man wearing a T-shirt with the text “FLUX 2 (so heavy)”, (full body shot:1.2).
+Scene: Dramatic lighting, detailed, (satiric style:1.65), (goofy:1.25), CGI, (realistic image:1.2)`,
+  width: 1248,
+  height: 832,
+  steps: 30,
+  guidance: 4.0,
+  seed: -1, // Random seed
 };
 
 // Use the slothi.jpg fixture as the reference image
@@ -47,7 +48,9 @@ async function runFlux2ContextTest() {
   console.log(`Resolution: ${JOB_CONFIG.width}x${JOB_CONFIG.height}`);
   console.log(`Steps: ${JOB_CONFIG.steps}, Guidance: ${JOB_CONFIG.guidance}`);
   console.log(`Template: ${JOB_CONFIG.workflowId} (${JOB_CONFIG.templateVariant})`);
-  console.log(`Reference: ${REFERENCE_IMAGE}`);
+  if (JOB_CONFIG.templateVariant.includes('context')) {
+    console.log(`Reference: ${REFERENCE_IMAGE}`);
+  }
   console.log(`Prompt: ${JOB_CONFIG.prompt.slice(0, 60)}...`);
   console.log('');
 
@@ -64,12 +67,15 @@ async function runFlux2ContextTest() {
   await session.connect();
   console.log('✓ Connected to ComfyUI\n');
 
-  // 2. Upload the reference image and get the ComfyUI filename
-  console.log('Uploading reference image...');
-  const imageBuffer = fs.readFileSync(REFERENCE_IMAGE);
-  const filename = path.basename(REFERENCE_IMAGE);
-  const comfyFilename = await session.uploadAsset(imageBuffer, filename, 'image');
-  console.log(`✓ Uploaded as: ${comfyFilename}\n`);
+  // 2. Upload the reference image if using context variant
+  let comfyFilename: string | undefined;
+  if (JOB_CONFIG.templateVariant.includes('context')) {
+    console.log('Uploading reference image...');
+    const imageBuffer = fs.readFileSync(REFERENCE_IMAGE);
+    const filename = path.basename(REFERENCE_IMAGE);
+    comfyFilename = await session.uploadAsset(imageBuffer, filename, 'image');
+    console.log(`✓ Uploaded as: ${comfyFilename}\n`);
+  }
 
   // 3. Load templates
   console.log('Loading workflow templates...');
@@ -99,22 +105,25 @@ async function runFlux2ContextTest() {
 
   // 5. Set up assets with the UPLOADED filename (not local path)
   // This matches how jobRunner.ts handles remote assets
-  const assets: AssetMap = {
-    contextImage1: {
+  const assets: AssetMap = {};
+  if (comfyFilename) {
+    assets.contextImage1 = {
       path: comfyFilename, // Use the ComfyUI filename, not local path
-    },
-  };
+    };
+  }
 
   // 6. Build prompt with correct assets
   console.log('Building workflow prompt...');
   const { prompt, seed } = buildWorkflowPrompt(job, template, assets);
   console.log(`✓ Seed: ${seed}`);
 
-  // Verify the LoadImage node has the correct filename
-  const loadImageNode = prompt['46'] as Record<string, unknown>;
-  if (loadImageNode?.inputs) {
-    const imageInput = (loadImageNode.inputs as Record<string, unknown>).image;
-    console.log(`✓ LoadImage node: ${imageInput}\n`);
+  // Verify the LoadImage node has the correct filename (for context variants)
+  if (JOB_CONFIG.templateVariant.includes('context')) {
+    const loadImageNode = prompt['46'] as Record<string, unknown>;
+    if (loadImageNode?.inputs) {
+      const imageInput = (loadImageNode.inputs as Record<string, unknown>).image;
+      console.log(`✓ LoadImage node: ${imageInput}\n`);
+    }
   }
 
   // 7. Queue prompt

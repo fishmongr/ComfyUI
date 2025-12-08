@@ -213,18 +213,22 @@ ensure_gpu() {
 
   # MANDATORY auto-configuration of COMFY_EXTRA_ARGS based on GPU
   # These settings are NOT user-overridable to prevent quality manipulation
+  # NOTE: Blackwell GPUs (SM 12.0) use PyTorch SDPA - SageAttention2 kernels only compiled for SM 8.6/8.9
   case "${gpu_class}" in
     blackwell_consumer)
       # RTX 5090 - CRITICAL: --highvram causes OOM, use --normalvram
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-sage-attention"
+      # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
       ;;
     blackwell_workstation)
       # RTX Pro 6000 (96GB) - can use --gpu-only
-      COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --disable-pinned-memory --use-sage-attention"
+      # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
+      COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
       ;;
     blackwell_datacenter)
       # B100/B200 - massive VRAM
-      COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --disable-pinned-memory --use-sage-attention"
+      # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
+      COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
       ;;
     hopper)
       # H100/H200 - use FlashAttention if available, else SageAttention

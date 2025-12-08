@@ -67,10 +67,11 @@ CUDA_MODULE_LOADING=LAZY
 # ComfyUI launch flags
 # CRITICAL: Use --normalvram NOT --highvram (causes OOM on Blackwell)
 # --disable-pinned-memory is required for Blackwell stability
-COMFY_EXTRA_ARGS=--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-sage-attention
+# Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 
-# Attention backend - SageAttention2++ is optimal for Blackwell
-COMFY_ATTENTION=sage
+# Attention backend - PyTorch SDPA (SageAttention kernels not compiled for Blackwell)
+COMFY_ATTENTION=pytorch
 
 # FP8 compute is natively supported on Blackwell
 COMFY_FP8_COMPUTE=1
@@ -104,10 +105,11 @@ CUDA_MODULE_LOADING=LAZY
 # ComfyUI launch flags
 # --gpu-only is safe with 96GB VRAM
 # Still use --disable-pinned-memory for Blackwell stability
-COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-sage-attention
+# Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
+COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 
-# SageAttention optimal for Blackwell
-COMFY_ATTENTION=sage
+# PyTorch SDPA (SageAttention kernels not compiled for Blackwell)
+COMFY_ATTENTION=pytorch
 
 COMFY_FP8_COMPUTE=1
 EOF
@@ -138,9 +140,10 @@ CUDA_MODULE_LOADING=LAZY
 
 # ComfyUI launch flags
 # --gpu-only with maximum performance settings
-COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-sage-attention
+# Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
+COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 
-COMFY_ATTENTION=sage
+COMFY_ATTENTION=pytorch
 COMFY_FP8_COMPUTE=1
 
 # Multi-GPU / NVLink optimizations
@@ -170,9 +173,10 @@ CUDA_LAUNCH_BLOCKING=0
 CUDA_MODULE_LOADING=LAZY
 
 # ComfyUI launch flags
-COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-sage-attention
+# Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
+COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 
-COMFY_ATTENTION=sage
+COMFY_ATTENTION=pytorch
 COMFY_FP8_COMPUTE=1
 
 # Multi-GPU / NVLink optimizations
@@ -316,7 +320,40 @@ EOF
     ;;
 
   # ===========================================================================
-  # AMPERE ARCHITECTURE (SM80/SM86) - A100, RTX 3090
+  # AMPERE ARCHITECTURE (SM86) - RTX 3090
+  # ===========================================================================
+  rtx3090|"rtx 3090"|3090)
+    cat << 'EOF'
+# RTX 3090 (Ampere SM86) Optimizations
+# 24GB VRAM - same as RTX 4090 but older architecture
+
+# CUDA Memory Allocator - conservative for 24GB
+PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:256,expandable_segments:True
+
+# Disable torch.compile (older architecture, slower compilation)
+TORCH_COMPILE=0
+TORCH_COMPILE_MODE=reduce-overhead
+
+# Thread optimization
+OMP_NUM_THREADS=8
+MKL_NUM_THREADS=8
+
+# CUDA optimizations
+CUDA_LAUNCH_BLOCKING=0
+CUDA_MODULE_LOADING=LAZY
+
+# ComfyUI launch flags
+# --normalvram + --reserve-vram 4 for 24GB VRAM management
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention
+
+COMFY_ATTENTION=sage
+# FP8 not natively supported on Ampere (emulated, slower)
+COMFY_FP8_COMPUTE=0
+EOF
+    ;;
+
+  # ===========================================================================
+  # AMPERE DATACENTER (SM80) - A100
   # ===========================================================================
   a100|ampere)
     cat << 'EOF'

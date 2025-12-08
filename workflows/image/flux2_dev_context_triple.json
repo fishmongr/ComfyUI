@@ -53,7 +53,7 @@
     "class_type": "BasicGuider",
     "inputs": {
       "model": ["12", 0],
-      "conditioning": ["60", 0]
+      "conditioning": ["74", 0]
     }
   },
   "25": {
@@ -153,6 +153,14 @@
       "latent": ["57", 0]
     }
   },
+  "60": {
+    "_meta": { "title": "Multi-Reference Method Selector" },
+    "class_type": "FluxKontextMultiReferenceLatentMethod",
+    "inputs": {
+      "conditioning": ["58", 0],
+      "reference_latents_method": "index"
+    }
+  },
   "70": {
     "_meta": { "title": "Load Reference Image 3" },
     "class_type": "LoadImage",
@@ -179,17 +187,16 @@
     "_meta": { "title": "Add Reference Latent 3 to Conditioning (chained)" },
     "class_type": "ReferenceLatent",
     "inputs": {
-      "conditioning": ["58", 0],
+      "conditioning": ["60", 0],
       "latent": ["72", 0]
     }
   },
-  "60": {
-    "_meta": { "title": "Multi-Reference Method Selector" },
+  "74": {
+    "_meta": { "title": "Multi-Reference Method Selector (final)" },
     "class_type": "FluxKontextMultiReferenceLatentMethod",
     "inputs": {
       "conditioning": ["73", 0],
-      "reference_latents_method": "offset"
+      "reference_latents_method": "index"
     }
   }
 }
-

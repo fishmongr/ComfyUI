@@ -113,11 +113,23 @@ case "${GPU_TYPE}" in
     TAG="ada"
     log_info "Building for Ada Lovelace (RTX 4090) - SM89"
     ;;
+  # Ampere consumer
+  ampere|rtx3090|"rtx 3090"|sm86)
+    GPU_ARCH="sm86"
+    TAG="ampere"
+    log_info "Building for Ampere (RTX 3090 24GB) - SM86"
+    ;;
+  # Ampere datacenter
+  a100|sm80)
+    GPU_ARCH="sm80"
+    TAG="a100"
+    log_info "Building for Ampere Datacenter (A100 40-80GB) - SM80"
+    ;;
   # Multi-arch
   all|multi)
     GPU_ARCH="all"
     TAG="multi"
-    log_info "Building multi-architecture image (SM89 + SM90 + SM100)"
+    log_info "Building multi-architecture image (SM86 + SM89 + SM90 + SM100)"
     log_warn "Multi-arch builds are larger and take longer"
     ;;
   *)
@@ -126,6 +138,7 @@ case "${GPU_TYPE}" in
     log_info "  Blackwell:  blackwell, rtx5090, rtxpro6000, b100, b200"
     log_info "  Hopper:     hopper, h100, h200"
     log_info "  Ada:        ada, rtx4090"
+    log_info "  Ampere:     ampere, rtx3090, a100"
     log_info "  Multi:      all, multi"
     exit 1
     ;;
