@@ -26,7 +26,7 @@
     "inputs": {
       "model": ["37", 0],
       "clip": ["38", 0],
-      "lora_name": "qwen_image_edit_2509_lightning_lora.safetensors",
+      "lora_name": "Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
       "strength_model": 1,
       "strength_clip": 1
     }
