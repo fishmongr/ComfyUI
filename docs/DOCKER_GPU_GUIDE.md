@@ -90,16 +90,16 @@ docker run --gpus all -p 8188:8188 -p 8000:8000 \
   --env-file .env \
   sogni/comfy-worker:latest
 
-# With full configuration
+# With full configuration (example for RTX 4090)
 docker run --gpus all -p 8188:8188 -p 8000:8000 \
   --shm-size=8g \
   -v ./data:/data \
   -v ./data-models:/data-models \
   -e API_KEY=your_api_key \
   -e NFT_TOKEN_ID=your_nft_token \
-  -e PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:1024,expandable_segments:True" \
-  -e COMFY_EXTRA_ARGS="--normalvram --use-sage-attention" \
-  sogni/comfy-worker:blackwell
+  -e PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:256,expandable_segments:True" \
+  -e COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --use-sage-attention" \
+  sogni/comfy-worker:ada
 ```
 
 ## GPU-Specific Optimizations
@@ -325,9 +325,19 @@ COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --use-sage-attention
 
 ## Attention Backends
 
-### SageAttention (Recommended for RTX 4090, RTX 5090)
+The attention backend is auto-configured by GPU detection:
 
-Optimized INT8/FP8 attention with minimal quality loss:
+| GPU Architecture | Backend | Reason |
+|-----------------|---------|--------|
+| Blackwell (RTX 5090, RTX Pro 6000, B100, B200) | PyTorch SDPA | SageAttention2 kernels not compiled for SM 12.0 |
+| Ada (RTX 4090, RTX 4080) | SageAttention | Optimal performance |
+| Ampere Consumer (RTX 3090) | SageAttention | Optimal performance |
+| Ampere Datacenter (A100) | SageAttention | Optimal performance |
+| Hopper (H100, H200) | FlashAttention | Native support |
+
+### SageAttention (Ada, Ampere)
+
+Optimized INT8/FP8 attention with minimal quality loss. **Recommended for RTX 4090, RTX 3090, A100.**
 
 ```bash
 COMFY_EXTRA_ARGS=--use-sage-attention
@@ -335,9 +345,9 @@ COMFY_EXTRA_ARGS=--use-sage-attention
 COMFY_ATTENTION=sage
 ```
 
-### FlashAttention (Recommended for H100)
+### FlashAttention (Hopper)
 
-Optimized for Hopper architecture with FP8 support:
+Optimized for Hopper architecture with native FP8 support. **Recommended for H100, H200.**
 
 ```bash
 COMFY_EXTRA_ARGS=--use-flash-attention
@@ -345,9 +355,9 @@ COMFY_EXTRA_ARGS=--use-flash-attention
 COMFY_ATTENTION=flash
 ```
 
-### PyTorch SDPA (Fallback)
+### PyTorch SDPA (Blackwell, Fallback)
 
-Built-in PyTorch scaled dot product attention:
+Built-in PyTorch scaled dot product attention. **Used for Blackwell GPUs** (RTX 5090, RTX Pro 6000) since SageAttention2 kernels are not compiled for SM 12.0.
 
 ```bash
 COMFY_EXTRA_ARGS=--use-pytorch-cross-attention
