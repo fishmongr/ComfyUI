@@ -105,8 +105,12 @@ RUN git clone https://github.com/Fannovel16/comfyui_controlnet_aux.git custom_no
 # ComfyUI-Frame-Interpolation - for RIFE/FILM interpolation
 RUN git clone https://github.com/Fannovel16/ComfyUI-Frame-Interpolation.git custom_nodes/ComfyUI-Frame-Interpolation && \
     cd custom_nodes/ComfyUI-Frame-Interpolation && \
-    pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
-    pip install -r requirements.txt
+    if [ -f requirements.txt ]; then \
+      pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
+      pip install -r requirements.txt; \
+    else \
+      echo "No requirements.txt found, skipping pip install"; \
+    fi
 
 # Build TypeScript worker
 RUN cd worker && npm run build
