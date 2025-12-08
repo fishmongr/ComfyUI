@@ -41,7 +41,9 @@ export interface WorkflowConfig {
  */
 const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: string }[] = [
   // Video models (Wan 2.2)
-  { pattern: /14b/i, minVramGB: 24, label: '14B' },
+  // 14B FP8 models work on 24GB GPUs (RTX 4090, 3090, etc.)
+  // Using 23GB threshold to accommodate GPUs that report slightly less than 24GB
+  { pattern: /14b/i, minVramGB: 23, label: '14B' },
   { pattern: /6b/i, minVramGB: 16, label: '6B' },
   // Image models (workflow IDs without t2i/i2i suffix - same model for both)
   { pattern: /^flux2-dev$/i, minVramGB: 32, label: 'Flux.2 Dev (32B)' },
