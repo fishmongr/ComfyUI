@@ -1,0 +1,149 @@
+{
+  "37": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "38": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "type": "qwen_image",
+      "device": "default"
+    }
+  },
+  "39": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "qwen_image_vae.safetensors"
+    }
+  },
+  "40": {
+    "_meta": { "title": "Lightning LoRA" },
+    "class_type": "LoraLoader",
+    "inputs": {
+      "model": ["37", 0],
+      "clip": ["38", 0],
+      "lora_name": "qwen_image_edit_2509_lightning_lora.safetensors",
+      "strength_model": 1,
+      "strength_clip": 1
+    }
+  },
+  "66": {
+    "class_type": "ModelSamplingAuraFlow",
+    "inputs": {
+      "model": ["40", 0],
+      "shift": 3
+    }
+  },
+  "75": {
+    "class_type": "CFGNorm",
+    "inputs": {
+      "model": ["66", 0],
+      "strength": 1
+    }
+  },
+  "78": {
+    "_meta": { "title": "Load Context Image 1" },
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "placeholder.jpg"
+    }
+  },
+  "79": {
+    "_meta": { "title": "Load Context Image 2" },
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "placeholder.jpg"
+    }
+  },
+  "80": {
+    "_meta": { "title": "Load Context Image 3" },
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "placeholder.jpg"
+    }
+  },
+  "390": {
+    "_meta": { "title": "Scale Context Image 1" },
+    "class_type": "FluxKontextImageScale",
+    "inputs": {
+      "image": ["78", 0]
+    }
+  },
+  "391": {
+    "_meta": { "title": "Scale Context Image 2" },
+    "class_type": "FluxKontextImageScale",
+    "inputs": {
+      "image": ["79", 0]
+    }
+  },
+  "392": {
+    "_meta": { "title": "Scale Context Image 3" },
+    "class_type": "FluxKontextImageScale",
+    "inputs": {
+      "image": ["80", 0]
+    }
+  },
+  "88": {
+    "class_type": "VAEEncode",
+    "inputs": {
+      "pixels": ["390", 0],
+      "vae": ["39", 0]
+    }
+  },
+  "110": {
+    "class_type": "TextEncodeQwenImageEditPlus",
+    "inputs": {
+      "clip": ["40", 1],
+      "vae": ["39", 0],
+      "image1": ["390", 0],
+      "image2": ["391", 0],
+      "image3": ["392", 0],
+      "prompt": ""
+    }
+  },
+  "111": {
+    "class_type": "TextEncodeQwenImageEditPlus",
+    "inputs": {
+      "clip": ["40", 1],
+      "vae": ["39", 0],
+      "image1": ["390", 0],
+      "image2": ["391", 0],
+      "image3": ["392", 0],
+      "prompt": "Combine the subjects from all three images"
+    }
+  },
+  "3": {
+    "class_type": "KSampler",
+    "inputs": {
+      "model": ["75", 0],
+      "positive": ["111", 0],
+      "negative": ["110", 0],
+      "latent_image": ["88", 0],
+      "seed": 477315547380083,
+      "steps": 4,
+      "cfg": 1.0,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1
+    }
+  },
+  "8": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": ["3", 0],
+      "vae": ["39", 0]
+    }
+  },
+  "60": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "qwen-image-edit-lightning",
+      "images": ["8", 0]
+    }
+  }
+}
+

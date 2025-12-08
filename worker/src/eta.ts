@@ -101,6 +101,10 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'z-image-turbo-bf16': 1,
   // Flux.2 Dev: High-quality 32B param model (32GB+ VRAM)
   'flux2-dev': 1,
+  // Qwen Image Edit: 20-step full quality (16GB+ VRAM)
+  'qwen-image-edit': 1,
+  // Qwen Image Edit Lightning: 4-step fast mode (16GB+ VRAM)
+  'qwen-image-edit-lightning': 1,
 };
 
 /**

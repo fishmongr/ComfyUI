@@ -90,7 +90,7 @@ export class JobRunner {
 
     // Determine variant prefix based on workflow type
     // Qwen uses 'edit' variants, Flux.2 uses 'context' variants
-    const isEditWorkflow = workflowId === 'qwen-image-edit';
+    const isEditWorkflow = workflowId === 'qwen-image-edit' || workflowId === 'qwen-image-edit-lightning';
 
     // Check for context/edit images (1, 2, or 3)
     if (clientParams.hasContextImage1 && clientParams.hasContextImage2 && clientParams.hasContextImage3) {

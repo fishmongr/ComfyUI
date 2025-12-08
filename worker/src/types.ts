@@ -34,7 +34,9 @@ export type WorkflowId =
   | 'flux2-dev'
   // Image: Qwen Image Edit 2509 (16GB+ VRAM)
   // Image editing with natural language prompts
-  | 'qwen-image-edit';
+  // Full version uses 20 steps, lightning uses 4-step LoRA
+  | 'qwen-image-edit'
+  | 'qwen-image-edit-lightning';
 
 export interface AssetReference {
   type: 'image' | 'video' | 'audio';
@@ -166,5 +168,8 @@ export function isVideoWorkflow(workflowId: WorkflowId): boolean {
  */
 export function isImageWorkflow(workflowId: WorkflowId): boolean {
   // Image workflow IDs don't have suffixes - t2i/i2i/edit are template variants
-  return workflowId === 'z-image-turbo-bf16' || workflowId === 'flux2-dev' || workflowId === 'qwen-image-edit';
+  return workflowId === 'z-image-turbo-bf16' ||
+    workflowId === 'flux2-dev' ||
+    workflowId === 'qwen-image-edit' ||
+    workflowId === 'qwen-image-edit-lightning';
 }
