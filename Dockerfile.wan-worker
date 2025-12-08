@@ -92,7 +92,8 @@ RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download -r requirements_interpo
 RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download accelerate huggingface_hub diffusers matplotlib hydra-core antlr4-python3-runtime omegaconf -d /wheels; else echo "Using /pip-packages for extra deps"; fi
 
 # INSTALL PHASE - DO NOT install torch/torchvision/torchaudio (use base image)
-RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels xformers
+# Use --no-deps for xformers to prevent reinstalling torch (saves ~5GB)
+RUN pip install --no-deps --no-index --find-links=/pip-packages --find-links=/wheels xformers
 RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt
 RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_interpolation.txt
 RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels accelerate huggingface_hub diffusers matplotlib hydra-core antlr4-python3-runtime omegaconf
@@ -148,8 +149,10 @@ RUN chmod +x scripts/wan_worker_boot.sh && \
 
 COPY data/config/ /baked-data/config/
 
-# Cleanup wheels to reduce image size (after all pip installs are done)
-RUN rm -rf /wheels
+# Cleanup to reduce image size (after all pip installs are done)
+RUN rm -rf /wheels /pip-packages /root/.cache/pip && \
+    apt-get purge -y build-essential && apt-get autoremove -y && \
+    rm -rf /var/lib/apt/lists/*
 
 VOLUME /data
 VOLUME /data-models
