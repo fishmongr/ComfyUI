@@ -95,6 +95,9 @@ RUN cd worker && npm ci
 COPY . .
 
 # Clone and install custom nodes (baked into image)
+# Remove any pre-existing custom node directories (may exist as empty ckpts folders)
+RUN rm -rf custom_nodes/comfyui_controlnet_aux custom_nodes/ComfyUI-Frame-Interpolation
+
 # comfyui_controlnet_aux - for DWPose (Animate workflows)
 RUN git clone https://github.com/Fannovel16/comfyui_controlnet_aux.git custom_nodes/comfyui_controlnet_aux && \
     cd custom_nodes/comfyui_controlnet_aux && \
