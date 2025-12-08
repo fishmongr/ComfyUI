@@ -7,24 +7,23 @@
 
 # =============================================================================
 # STAGE 1: Build SageAttention wheel with CUDA kernels
+# Uses devel variant of SAME base image to ensure Python + Torch ABI match
 # =============================================================================
-FROM nvidia/cuda:12.8.0-devel-ubuntu22.04 AS sage-build
+FROM pytorch/pytorch:2.7.0-cuda12.8-cudnn9-devel AS sage-build
 
-RUN apt-get update && apt-get install -y git build-essential python3-dev python3-pip && \
-    pip install --upgrade pip
+RUN apt-get update && apt-get install -y git build-essential && \
+    pip install --upgrade pip setuptools wheel packaging ninja
 
-# Install torch matching CUDA 12.8
-RUN pip install --pre torch torchvision torchaudio \
-    --index-url https://download.pytorch.org/whl/cu128
+# Target architectures: 8.6=30-series, 8.9=4090/5090 (stable targets)
+# Add 9.0/12.0 later once SageAttention is confirmed stable for Hopper/Blackwell
+ENV TORCH_CUDA_ARCH_LIST="8.6;8.9"
 
-# Target architectures: 8.6=30-series, 8.9=4090/5090, 9.0=H100, 12.0=Blackwell
-ENV TORCH_CUDA_ARCH_LIST="8.6;8.9;9.0;12.0"
-
-# Clone SageAttention and patch setup.py to remove GPU auto-detection
+# Clone SageAttention, strip GPU auto-detection block, build wheel
+# The sed removes lines 112-120 (the "if not compute_capabilities" fallback to torch.cuda detection)
 RUN git clone https://github.com/thu-ml/SageAttention.git /opt/SageAttention && \
-    sed -i '/if not compute_capabilities:/,/Detect GPUs with compute capabilities/d' /opt/SageAttention/setup.py && \
     cd /opt/SageAttention && \
-    python -m pip wheel . -w /tmp/wheels
+    sed -i '/# If not provided, try to detect from local GPUs/,/compute_capabilities.add.*major.*minor/d' setup.py && \
+    pip wheel . --no-build-isolation --no-deps -w /tmp/wheels
 
 # =============================================================================
 # STAGE 2: Runtime image
@@ -75,14 +74,14 @@ COPY requirements.txt requirements_interpolation.txt pyproject.toml README.md ./
 # Upgrade pip
 RUN pip install --upgrade pip==24.0 packaging==24.2 setuptools wheel
 
-# DOWNLOAD PHASE - all to /wheels unless using local cache
-# Download torch + nvidia (~2GB) - the big one, cached first
-RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download torch torchvision torchaudio -d /wheels; else echo "Using /pip-packages for torch stack"; fi
+# IMPORTANT: Do NOT reinstall torch - use the base image's torch 2.7.0
+# This ensures SageAttention wheel (built against same torch) works correctly
 
-# Download xformers (torch already in /wheels, skipped)
+# DOWNLOAD PHASE - all to /wheels unless using local cache (skip torch - use base image)
+# Download xformers
 RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download xformers -d /wheels; else echo "Using /pip-packages for xformers"; fi
 
-# Download requirements.txt deps (torch/xformers already in /wheels, skipped)
+# Download requirements.txt deps (skip torch)
 RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download -r requirements.txt -d /wheels; else echo "Using /pip-packages for requirements.txt"; fi
 
 # Download interpolation deps
@@ -91,15 +90,11 @@ RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download -r requirements_interpo
 # Download remaining tools
 RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download accelerate huggingface_hub diffusers matplotlib hydra-core antlr4-python3-runtime omegaconf -d /wheels; else echo "Using /pip-packages for extra deps"; fi
 
-# INSTALL PHASE - prefer local wheels (/pip-packages) and /wheels
-RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels torch torchvision torchaudio
+# INSTALL PHASE - DO NOT install torch/torchvision/torchaudio (use base image)
 RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels xformers
 RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt
 RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_interpolation.txt
 RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels accelerate huggingface_hub diffusers matplotlib hydra-core antlr4-python3-runtime omegaconf
-
-# Cleanup wheels to reduce image size (keep /pip-packages for diagnostics)
-RUN rm -rf /wheels
 
 # Install pre-built SageAttention wheel from builder stage
 COPY --from=sage-build /tmp/wheels/sageattention-*.whl /tmp/
@@ -149,6 +144,9 @@ RUN chmod +x scripts/wan_worker_boot.sh && \
     git config --global --add safe.directory '*'
 
 COPY data/config/ /baked-data/config/
+
+# Cleanup wheels to reduce image size (after all pip installs are done)
+RUN rm -rf /wheels
 
 VOLUME /data
 VOLUME /data-models
