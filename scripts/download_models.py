@@ -6,6 +6,7 @@ This script downloads models for:
 - Wan 2.2 video workflows (T2V, I2V, S2V, Animate)
 - Z-Image Turbo (fast text-to-image, 16GB+ VRAM)
 - Flux.2 Dev (high-quality text/image-to-image, 32GB+ VRAM)
+- Qwen Image Edit 2509 (image editing, 16GB+ VRAM)
 
 Requires: huggingface_hub package and HF_TOKEN environment variable or login.
 
@@ -20,6 +21,7 @@ Usage:
     python scripts/download_models.py --workflow t2v
     python scripts/download_models.py --workflow z-image-turbo
     python scripts/download_models.py --workflow flux2-dev
+    python scripts/download_models.py --workflow qwen-image-edit
 
     # Download to custom directory
     python scripts/download_models.py --models-dir /path/to/models
@@ -325,6 +327,46 @@ MODELS = {
             "sha256": "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5"
         },
     ],
+
+    # Qwen Image Edit 2509 models (image editing, 16GB+ VRAM)
+    "qwen-image-edit": [
+        {
+            "name": "Qwen Image Edit 2509 Diffusion Model (FP8)",
+            "repo": "Comfy-Org/Qwen-Image-Edit_ComfyUI",
+            "filename": "split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+            "local_path": "models/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+            "size": "19 GB",
+            "size_bytes": 20430698424,
+            "sha256": "318568f61951ab9da21100c7b896e3c1da67f0d2efad6421545e022cfaa2b2b4"
+        },
+        {
+            "name": "Qwen Image Edit Text Encoder (Qwen 2.5 VL 7B FP8)",
+            "repo": "Comfy-Org/Qwen-Image_ComfyUI",
+            "filename": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+            "local_path": "models/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+            "size": "8.74 GB",
+            "size_bytes": 9384670680,
+            "sha256": "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4"
+        },
+        {
+            "name": "Qwen Image VAE",
+            "repo": "Comfy-Org/Qwen-Image_ComfyUI",
+            "filename": "split_files/vae/qwen_image_vae.safetensors",
+            "local_path": "models/vae/qwen_image_vae.safetensors",
+            "size": "242 MB",
+            "size_bytes": 253806246,
+            "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
+        },
+        {
+            "name": "Qwen Image Edit 2509 Lightning 4-Step LoRA",
+            "repo": "lightx2v/Qwen-Image-Lightning",
+            "filename": "Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
+            "local_path": "models/loras/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
+            "size": "810 MB",
+            "size_bytes": 849608296,
+            "sha256": "2a32ce938ec71db2b49a817b4844ae86995569518dea56ee0ddc209cbe8e1377"
+        },
+    ],
 }
 
 # Workflow to model group mapping
@@ -337,10 +379,11 @@ WORKFLOW_MODELS = {
     # Image workflows
     "z-image-turbo": ["z-image-turbo"],
     "flux2-dev": ["flux2-dev"],
+    "qwen-image-edit": ["qwen-image-edit"],
     # Aggregate workflows
     "all-video": ["shared", "t2v", "i2v", "s2v", "animate", "dwpose"],
-    "all-image": ["z-image-turbo", "flux2-dev"],
-    "all": ["shared", "t2v", "i2v", "s2v", "animate", "dwpose", "z-image-turbo", "flux2-dev"],
+    "all-image": ["z-image-turbo", "flux2-dev", "qwen-image-edit"],
+    "all": ["shared", "t2v", "i2v", "s2v", "animate", "dwpose", "z-image-turbo", "flux2-dev", "qwen-image-edit"],
 }
 
 # Workflows that should be auto-downloaded on all workers
@@ -429,6 +472,7 @@ Examples:
     python scripts/download_models.py --workflow t2v         # T2V models only
     python scripts/download_models.py --workflow z-image-turbo  # Z-Image Turbo models
     python scripts/download_models.py --workflow flux2-dev   # Flux.2 Dev (requires 32GB+ VRAM)
+    python scripts/download_models.py --workflow qwen-image-edit  # Qwen Image Edit 2509
     python scripts/download_models.py --workflow all-video   # All video models
     python scripts/download_models.py --workflow all-image   # All image models
     python scripts/download_models.py --list                 # List all models
