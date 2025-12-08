@@ -1,15 +1,7 @@
 # ==============================================================================
 # Sogni Comfy Worker - Docker Compose
 # ==============================================================================
-# Start with profiles:
-#   docker compose -f docker-compose.wan-worker.yml --profile blackwell up -d
-#   docker compose -f docker-compose.wan-worker.yml --profile ada up -d
-#   docker compose -f docker-compose.wan-worker.yml --profile ampere up -d
-#   docker compose -f docker-compose.wan-worker.yml --profile hopper up -d
-#
-# Or use default (latest image with runtime GPU detection):
-#   docker compose -f docker-compose.wan-worker.yml up -d
-#
+# Start: docker compose -f docker-compose.wan-worker.yml up -d
 # Stop:  docker compose -f docker-compose.wan-worker.yml down
 # Logs:  docker compose -f docker-compose.wan-worker.yml logs -f
 #
@@ -18,92 +10,31 @@
 #   NFT_TOKEN_ID=your_nft_token
 # ==============================================================================
 
-# Common configuration anchor
-x-comfy-worker: &comfy-worker-base
-  shm_size: 8g
-  runtime: nvidia
-  env_file:
-    - .env
-  restart: unless-stopped
-  pull_policy: always
-  ports:
-    - "8188:8188"
-    - "8000:8000"
-  volumes:
-    - ./comfy-data:/data
-    - ./models:/data-models
-    - ./comfy-input:/opt/comfy/input
-    - ./comfy-output:/opt/comfy/output
-  stop_signal: SIGTERM
-  logging:
-    driver: json-file
-    options:
-      max-size: "50m"
-      max-file: "5"
-  deploy:
-    resources:
-      reservations:
-        devices:
-          - driver: nvidia
-            count: 1
-            capabilities: [gpu]
-
 services:
-  # Default service (uses runtime GPU detection)
   comfy-worker:
-    <<: *comfy-worker-base
     image: sogni/comfy-worker:latest
-
-  # RTX 5090 / Blackwell
-  comfy-worker-blackwell:
-    <<: *comfy-worker-base
-    image: sogni/comfy-worker:blackwell
-    profiles: ["blackwell"]
-
-  # RTX 4090 / Ada Lovelace
-  comfy-worker-ada:
-    <<: *comfy-worker-base
-    image: sogni/comfy-worker:ada
-    profiles: ["ada"]
-
-  # RTX 3090 / Ampere consumer
-  comfy-worker-ampere:
-    <<: *comfy-worker-base
-    image: sogni/comfy-worker:ampere
-    profiles: ["ampere"]
-
-  # A100 / Ampere datacenter
-  comfy-worker-a100:
-    <<: *comfy-worker-base
-    image: sogni/comfy-worker:a100
-    profiles: ["a100"]
-
-  # H100 / Hopper
-  comfy-worker-hopper:
-    <<: *comfy-worker-base
-    image: sogni/comfy-worker:hopper
-    profiles: ["hopper"]
-
-  # H200 / Hopper enhanced
-  comfy-worker-h200:
-    <<: *comfy-worker-base
-    image: sogni/comfy-worker:h200
-    profiles: ["h200"]
-
-  # RTX Pro 6000 / Blackwell workstation
-  comfy-worker-rtxpro6000:
-    <<: *comfy-worker-base
-    image: sogni/comfy-worker:rtxpro6000
-    profiles: ["rtxpro6000"]
-
-  # B100 / Blackwell datacenter
-  comfy-worker-b100:
-    <<: *comfy-worker-base
-    image: sogni/comfy-worker:b100
-    profiles: ["b100"]
-
-  # B200 / Blackwell datacenter
-  comfy-worker-b200:
-    <<: *comfy-worker-base
-    image: sogni/comfy-worker:b200
-    profiles: ["b200"]
+    shm_size: 8g
+    runtime: nvidia
+    env_file:
+      - .env
+    restart: unless-stopped
+    pull_policy: always
+    ports:
+      - "8188:8188"
+      - "8000:8000"
+    volumes:
+      - ./comfy-data:/data
+      - ./models:/data-models
+    stop_signal: SIGTERM
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

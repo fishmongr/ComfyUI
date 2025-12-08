@@ -21,7 +21,7 @@ The worker automatically detects your GPU at startup and configures optimal sett
 
 > **Note:** Blackwell GPUs (RTX 5090, RTX Pro 6000, B100, B200) use PyTorch SDPA for attention because SageAttention2 kernels are not currently compiled for SM 12.0 architecture.
 
-All settings can be overridden via environment variables if needed.
+All optimization settings are automatic and cannot be overridden by users.
 
 ---
 
@@ -56,22 +56,6 @@ docker compose -f docker-compose.wan-worker.yml up
 
 The image uses runtime GPU detection, so you don't need separate builds for different GPUs.
 
-### Optional: GPU-Specific Builds
-
-For slightly smaller images optimized for specific GPUs, you can build with a target architecture:
-
-```shell
-# Blackwell (RTX 5090, RTX Pro 6000) - only if deploying exclusively to these
-docker build --build-arg GPU_ARCH=sm100 -f Dockerfile.wan-worker -t sogni/comfy-worker:dev .
-```
-
-| GPU_ARCH | GPUs | Notes |
-|----------|------|-------|
-| `all` (default) | All supported GPUs | **Recommended** - works everywhere |
-| `sm89` | RTX 4090, RTX 4080 | Ada Lovelace only |
-| `sm90` | H100, H200 | Hopper only |
-| `sm100` | RTX 5090, RTX Pro 6000 | Blackwell only |
-
 ### Testing with Custom Configuration
 
 Create a `.env` file:
@@ -83,7 +67,7 @@ SOGNI_ENV=staging  # or production
 
 Run:
 ```shell
-docker compose -f docker-compose.wan-worker.yml --profile blackwell up
+docker compose -f docker-compose.wan-worker.yml up
 ```
 
 ### Debugging with Interactive Shell
