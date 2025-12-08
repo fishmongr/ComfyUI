@@ -69,18 +69,18 @@ if exist "venv\Scripts\activate.bat" (
 echo.
 
 REM Check if SageAttention is available
+REM NOTE: Most SageAttention wheels are compiled for SM 8.9 (Ada), not SM 12.0 (Blackwell)
+REM If you see "no kernel image available" errors, use PyTorch SDPA instead
 echo Checking for SageAttention...
 python -c "import sageattention" 2>nul
 if %ERRORLEVEL% EQU 0 (
-    echo   SageAttention: AVAILABLE - will use --use-sage-attention
-    set SAGE_FLAG=--use-sage-attention
+    echo   SageAttention: AVAILABLE
+    echo   WARNING: Most SageAttention builds are NOT compiled for Blackwell (SM 12.0)
+    echo   If you see CUDA kernel errors, switch to PyTorch attention instead
+    echo   Using PyTorch SDPA (safer for RTX 5090 Blackwell)
+    set SAGE_FLAG=--use-pytorch-cross-attention
 ) else (
     echo   SageAttention: NOT INSTALLED - using PyTorch attention
-    echo.
-    echo   To install SageAttention on Windows for better performance:
-    echo   1. pip install triton-windows==3.3.1
-    echo   2. pip install https://github.com/woct0rdho/SageAttention/releases/download/v2.2.0-windows/sageattention-2.2.0+cu128torch2.7.1-cp312-cp312-win_amd64.whl
-    echo.
     set SAGE_FLAG=--use-pytorch-cross-attention
 )
 
@@ -103,8 +103,8 @@ python main.py ^
 REM Note: 
 REM - CRITICAL: --highvram causes OOM on RTX 5090 (Blackwell pinned memory issue)
 REM - --normalvram + --disable-pinned-memory: Required for Blackwell stability
-REM - --use-sage-attention: Optimal attention backend for Blackwell (if installed)
-REM - PyTorch attention: Auto-fallback if SageAttention not available
+REM - PyTorch SDPA: Default for Blackwell (SM 12.0) - SageAttention often not compiled for SM 12.0
+REM - If using SageAttention, ensure it's compiled for SM 12.0 (Blackwell) or you'll get kernel errors
 REM - TORCH_COMPILE=0: Compile adds VRAM overhead, not stable on Blackwell yet
 REM - Optimal frame counts: 25-61 frames (no offloading), 81+ frames (some offloading)
 REM - For best performance: Use 61 frames (~93s, no offloading)

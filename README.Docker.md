@@ -12,11 +12,14 @@ The worker automatically detects your GPU at startup and configures optimal sett
 
 | GPU | Auto-configured Settings |
 |-----|-------------------------|
-| RTX 5090 | `--normalvram --reserve-vram 2 --disable-pinned-memory --use-sage-attention` |
-| RTX Pro 6000 | `--gpu-only --disable-pinned-memory --use-sage-attention` |
+| RTX 5090 | `--normalvram --reserve-vram 2 --disable-pinned-memory --use-pytorch-cross-attention` |
+| RTX Pro 6000 | `--gpu-only --disable-pinned-memory --use-pytorch-cross-attention` |
 | H100/H200 | `--gpu-only --use-flash-attention` |
 | RTX 4090 | `--normalvram --reserve-vram 4 --use-sage-attention` |
+| RTX 3090 | `--normalvram --reserve-vram 4 --use-sage-attention` |
 | A100 | `--gpu-only --use-sage-attention` |
+
+> **Note:** Blackwell GPUs (RTX 5090, RTX Pro 6000, B100, B200) use PyTorch SDPA for attention because SageAttention2 kernels are not currently compiled for SM 12.0 architecture.
 
 All settings can be overridden via environment variables if needed.
 
@@ -239,8 +242,12 @@ The boot script (`scripts/wan_worker_boot.sh`) creates symlinks:
 
 The RTX 5090 has known issues with `--highvram` due to pinned memory incompatibility with Blackwell architecture. The boot script automatically uses:
 ```
---normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-sage-attention
+--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 ```
+
+### SageAttention CUDA Kernel Errors on Blackwell
+
+If you see errors like "no kernel image is available for execution on the device" when using SageAttention on RTX 5090/Blackwell GPUs, this is because the SageAttention2 kernels are not compiled for SM 12.0 (Blackwell) architecture. The boot script now uses PyTorch SDPA for Blackwell GPUs to avoid these errors.
 
 ### Docker GPU Not Detected
 
@@ -274,7 +281,7 @@ First run downloads ~50GB of models. To speed up subsequent deployments:
 ## Notes
 
 - **tcmalloc**: The container uses tcmalloc (`LD_PRELOAD=libtcmalloc.so`) to prevent memory leaks during long-running video generation.
-- **SageAttention**: Built from source for GPU-specific optimizations. Provides significant speedup for attention operations.
+- **SageAttention**: Built from source for GPU-specific optimizations (SM 8.6, 8.9). Provides significant speedup for attention operations on Ada and Ampere GPUs. Blackwell GPUs use PyTorch SDPA instead.
 - **Health Checks**: The health endpoint at `:8000/health` returns worker status including model availability and job queue state.
 
 ---

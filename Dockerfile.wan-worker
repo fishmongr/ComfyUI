@@ -15,9 +15,10 @@ RUN apt-get update && apt-get install -y git build-essential && \
     pip install --upgrade pip setuptools wheel packaging ninja
 
 # Target architectures for SageAttention CUDA kernels:
-# 8.6=RTX 30-series, 8.9=RTX 4090/5090
-# H100 (9.0) and Blackwell (12.0) require more build resources - compile separately when needed
-ENV TORCH_CUDA_ARCH_LIST="8.6;8.9"
+# 8.0=A100 (Ampere datacenter), 8.6=RTX 3090 (Ampere consumer), 8.9=RTX 4090 (Ada)
+# H100 (9.0) and RTX 5090/Blackwell (12.0) require more build resources - compile separately when needed
+# NOTE: RTX 5090 is SM 12.0, NOT 8.9. The boot script falls back to PyTorch SDPA for Blackwell GPUs.
+ENV TORCH_CUDA_ARCH_LIST="8.0;8.6;8.9"
 
 # Clone SageAttention, strip GPU auto-detection block, build wheel
 # The sed removes lines 112-120 (the "if not compute_capabilities" fallback to torch.cuda detection)

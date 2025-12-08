@@ -111,9 +111,9 @@ Uses `API_KEY` and `NFT_TOKEN_ID` environment variables (NOT username/password).
 
 | GPU | VRAM | Attention | torch.compile |
 |-----|------|-----------|---------------|
+| RTX 5090 | 32GB | PyTorch SDPA | No |
 | RTX 4090 | 24GB | SageAttention | Yes |
-| RTX 5090 | 32GB | SageAttention | Yes |
+| RTX 3090 | 24GB | SageAttention | No |
 | H100 | 80GB | FlashAttention | Yes |
 | A100 | 40/80GB | SageAttention | Yes |
-| RTX 3090 | 24GB | SageAttention | Yes |
 

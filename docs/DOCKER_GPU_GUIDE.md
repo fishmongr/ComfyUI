@@ -34,7 +34,8 @@ The installer handles Docker setup, GPU detection, and configuration automatical
 | **H200** | Hopper | SM90 | 141GB | `--profile h200` |
 | **RTX 4090** | Ada Lovelace | SM89 | 24GB | `--profile ada` |
 | **RTX 4080** | Ada Lovelace | SM89 | 16GB | `--profile ada` |
-| A100 | Ampere | SM80 | 40/80GB | Generic build |
+| **RTX 3090** | Ampere | SM86 | 24GB | `--profile ampere` |
+| **A100** | Ampere | SM80 | 40/80GB | `--profile a100` |
 
 ## Quick Start
 
@@ -49,6 +50,12 @@ The installer handles Docker setup, GPU detection, and configuration automatical
 
 # RTX 4090 / Ada Lovelace
 ./scripts/docker-build.sh ada
+
+# RTX 3090 / Ampere consumer
+./scripts/docker-build.sh ampere
+
+# A100 / Ampere datacenter
+./scripts/docker-build.sh a100
 
 # Multi-architecture (supports all GPUs, larger image)
 ./scripts/docker-build.sh all
@@ -65,6 +72,9 @@ docker compose -f docker-compose.wan-worker.yml --profile hopper up
 
 # RTX 4090 / Ada
 docker compose -f docker-compose.wan-worker.yml --profile ada up
+
+# RTX 3090 / Ampere
+docker compose -f docker-compose.wan-worker.yml --profile ampere up
 ```
 
 ### Running with Docker CLI
@@ -103,7 +113,7 @@ The `--highvram` flag causes OOM errors on Blackwell architecture due to pinned 
 **Key Features:**
 - 32GB GDDR7 VRAM - good for most workflows
 - Native FP8 tensor cores with improved throughput
-- SageAttention2++ provides best performance
+- PyTorch SDPA for attention (SageAttention2 kernels not yet compiled for Blackwell SM 12.0)
 - Requires `--disable-pinned-memory` flag for stability
 
 **Recommended Settings:**
@@ -112,14 +122,15 @@ PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:1024,expandable_segments:True
 TORCH_COMPILE=0  # Disable until PyTorch Blackwell support matures
 OMP_NUM_THREADS=16
 # CRITICAL: --normalvram + --disable-pinned-memory required for stability
-COMFY_EXTRA_ARGS=--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-sage-attention
+# Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 ```
 
 **Notes:**
 - **NEVER** use `--highvram` - causes OOM on Blackwell
 - Always include `--disable-pinned-memory`
 - `--normalvram` provides stable memory management
-- SageAttention is optimal for Blackwell
+- Uses PyTorch SDPA (SageAttention2 kernels not compiled for Blackwell SM 12.0)
 
 ---
 
@@ -138,7 +149,8 @@ TORCH_COMPILE=1
 TORCH_COMPILE_MODE=max-autotune
 OMP_NUM_THREADS=32
 # --gpu-only is safe with 96GB, still need --disable-pinned-memory for Blackwell
-COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-sage-attention
+# Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
+COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 ```
 
 **Notes:**
@@ -161,7 +173,8 @@ PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:4096,expandable_segments:True
 TORCH_COMPILE=1
 TORCH_COMPILE_MODE=max-autotune
 OMP_NUM_THREADS=64
-COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-sage-attention
+# Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
+COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 
 # Multi-GPU / NVLink optimizations
 NCCL_P2P_LEVEL=NVL
@@ -234,6 +247,53 @@ COMFY_EXTRA_ARGS=--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attentio
 - Use `--normalvram` instead of `--highvram`
 - 61 frames is optimal (no offloading), 81+ may require offloading
 - Lower `--reserve-vram` if you need more model memory
+
+---
+
+### RTX 3090 (Ampere SM86) - 24GB VRAM
+
+**Key Features:**
+- 24GB VRAM - same as RTX 4090 but older architecture
+- SageAttention provides best performance
+- FP8 not natively supported (emulated, slower than Ada)
+- Slightly slower than RTX 4090 due to older architecture
+
+**Recommended Settings:**
+```bash
+PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:256,expandable_segments:True
+TORCH_COMPILE=0  # Disabled - slower compilation on Ampere
+OMP_NUM_THREADS=8
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention
+```
+
+**Notes:**
+- Use `--normalvram` with `--reserve-vram 4` for stability
+- 61 frames optimal, 81+ frames may require offloading
+- SageAttention provides significant speedup over PyTorch SDPA
+- Consider using FP16 instead of FP8 for better quality/speed tradeoff
+
+---
+
+### A100 (Ampere SM80) - 40/80GB VRAM
+
+**Key Features:**
+- 40GB (PCIe) or 80GB (SXM) VRAM
+- Datacenter-grade with NVLink support
+- SageAttention provides best performance
+
+**Recommended Settings:**
+```bash
+PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:512,expandable_segments:True
+TORCH_COMPILE=1
+TORCH_COMPILE_MODE=max-autotune
+OMP_NUM_THREADS=16
+COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --use-sage-attention
+```
+
+**Notes:**
+- Use `--gpu-only` with 80GB models
+- 40GB models may need `--normalvram` for larger workflows
+- SageAttention optimal for A100
 
 ## Environment Variables
 
