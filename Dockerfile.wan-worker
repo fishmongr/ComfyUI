@@ -14,9 +14,9 @@ FROM pytorch/pytorch:2.7.0-cuda12.8-cudnn9-devel AS sage-build
 RUN apt-get update && apt-get install -y git build-essential && \
     pip install --upgrade pip setuptools wheel packaging ninja
 
-# Target architectures: 8.6=30-series, 8.9=4090/5090 (stable targets)
-# Add 9.0/12.0 later once SageAttention is confirmed stable for Hopper/Blackwell
-ENV TORCH_CUDA_ARCH_LIST="8.6;8.9"
+# Target architectures for SageAttention CUDA kernels:
+# 8.6=RTX 30-series, 8.9=RTX 4090/5090, 9.0=H100/Hopper, 12.0=Blackwell
+ENV TORCH_CUDA_ARCH_LIST="8.6;8.9;9.0;12.0"
 
 # Clone SageAttention, strip GPU auto-detection block, build wheel
 # The sed removes lines 112-120 (the "if not compute_capabilities" fallback to torch.cuda detection)
