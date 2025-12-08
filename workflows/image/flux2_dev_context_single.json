@@ -53,7 +53,7 @@
     "class_type": "BasicGuider",
     "inputs": {
       "model": ["12", 0],
-      "conditioning": ["53", 0]
+      "conditioning": ["43", 0]
     }
   },
   "25": {
@@ -77,6 +77,34 @@
       "device": "default"
     }
   },
+  "43": {
+    "class_type": "ReferenceLatent",
+    "inputs": {
+      "conditioning": ["26", 0],
+      "latent": ["44", 0]
+    }
+  },
+  "44": {
+    "class_type": "VAEEncode",
+    "inputs": {
+      "pixels": ["45", 0],
+      "vae": ["10", 0]
+    }
+  },
+  "45": {
+    "class_type": "ImageScaleToTotalPixels",
+    "inputs": {
+      "image": ["46", 0],
+      "upscale_method": "lanczos",
+      "megapixels": 1
+    }
+  },
+  "46": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "placeholder.jpg"
+    }
+  },
   "47": {
     "class_type": "EmptyFlux2LatentImage",
     "inputs": {
@@ -92,32 +120,5 @@
       "width": 1248,
       "height": 832
     }
-  },
-  "50": {
-    "class_type": "LoadImage",
-    "inputs": {
-      "image": "placeholder.jpg"
-    }
-  },
-  "51": {
-    "class_type": "FluxKontextImageScale",
-    "inputs": {
-      "image": ["50", 0]
-    }
-  },
-  "52": {
-    "class_type": "VAEEncode",
-    "inputs": {
-      "pixels": ["51", 0],
-      "vae": ["10", 0]
-    }
-  },
-  "53": {
-    "class_type": "ReferenceLatent",
-    "inputs": {
-      "conditioning": ["26", 0],
-      "latent": ["52", 0]
-    }
   }
 }
-

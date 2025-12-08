@@ -110,12 +110,14 @@ async function runFlux2ContextTest() {
   const { prompt, seed } = buildWorkflowPrompt(job, template, assets);
   console.log(`✓ Seed: ${seed}`);
 
-  // Debug: verify the LoadImage node has the correct filename
-  const loadImageNode = prompt['50'] as Record<string, unknown>;
-  if (loadImageNode?.inputs) {
-    const imageInput = (loadImageNode.inputs as Record<string, unknown>).image;
-    console.log(`✓ LoadImage node 50 image: ${imageInput}\n`);
-  }
+  // Debug: dump key nodes
+  console.log('\n--- KEY NODES IN PROMPT ---');
+  console.log('Node 46 (LoadImage):', JSON.stringify(prompt['46'], null, 2));
+  console.log('Node 45 (ImageScale):', JSON.stringify(prompt['45'], null, 2));
+  console.log('Node 44 (VAEEncode):', JSON.stringify(prompt['44'], null, 2));
+  console.log('Node 43 (ReferenceLatent):', JSON.stringify(prompt['43'], null, 2));
+  console.log('Node 22 (BasicGuider):', JSON.stringify(prompt['22'], null, 2));
+  console.log('--- END KEY NODES ---\n');
 
   // 7. Queue prompt
   console.log('Queueing job...');

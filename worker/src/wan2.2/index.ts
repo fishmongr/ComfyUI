@@ -206,6 +206,19 @@ async function main() {
         return;
       }
 
+      // Check if workflow was filtered out due to VRAM requirements
+      // This prevents downloading models that won't run on this GPU
+      const vramFilteredWorkflows = configLoader.getVramFilteredWorkflows();
+      if (vramFilteredWorkflows.includes(workflowId)) {
+        logger.warn(`Rejecting job ${job.jobID}: workflow ${workflowId} requires more VRAM than available`);
+        sogniSocket.sendJobError(job.jobID, job.imageId, {
+          error: 'insufficientVRAM',
+          error_message: `Workflow ${workflowId} requires more VRAM than this GPU has available`,
+          isFromWorker: true,
+        });
+        return;
+      }
+
       if (VERBOSE_LOGGING) {
         logger.info(`Job request received: ${job.jobID} (${workflowId})`);
       }

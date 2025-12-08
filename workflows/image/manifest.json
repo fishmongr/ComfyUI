@@ -190,7 +190,7 @@
       },
       "assets": {
         "contextImage1": {
-          "node": "50",
+          "node": "46",
           "path": "inputs.image",
           "jobKey": ["contextImage1"],
           "optional": false

@@ -1,5 +1,5 @@
 /**
- * ETA Calculator for ComfyUI video generation jobs.
+ * ETA Calculator for ComfyUI generation jobs (video and image).
  *
  * Provides accurate time-remaining estimates by:
  * 1. Tracking render phase transitions (multi-sampler workflows)
@@ -9,9 +9,12 @@
  * 5. Historical job performance learning
  * 6. Continuous 1-second ETA logging
  * 7. Accuracy tracking and benchmarking
+ *
+ * Supports both video workflows (Wan 2.2) and image workflows (Z-Image, Flux.2).
+ * Image workflows use frames=1 and skip video-specific post-processing.
  */
 
-import { WorkflowId, WorkflowParameters } from './types.js';
+import { WorkflowId, WorkflowParameters, isImageWorkflow } from './types.js';
 import { ETABenchmarkStorage, JobPerformanceRecord, PredictionAccuracyRecord, normalizeGpuModel } from './etaBenchmark.js';
 import { logger } from './logger.js';
 
@@ -92,6 +95,12 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'wan_v2.2-14b-fp8_animate-move_lightx2v': 1,
   'wan_v2.2-14b-fp8_animate-replace': 1,
   'wan_v2.2-14b-fp8_animate-replace_lightx2v': 1,
+
+  // Image workflows: 1 phase (single diffusion pass)
+  // Z-Image Turbo: Fast 6B param model (16GB+ VRAM)
+  'z-image-turbo-bf16': 1,
+  // Flux.2 Dev: High-quality 32B param model (32GB+ VRAM)
+  'flux2-dev': 1,
 };
 
 /**
@@ -232,9 +241,13 @@ export function createETAState(
 ): ETAState {
   const width = params.width || 640;
   const height = params.height || 640;
-  const frames = params.frames || 81;
+  // Image workflows produce 1 frame; video workflows default to 81
+  const frames = params.frames || (isImageWorkflow(workflowId) ? 1 : 81);
   const steps = params.steps || 20;
-  const interpolation = params.interpolation as 'film' | 'rife' | 'none' | undefined;
+  // Interpolation only applies to video workflows
+  const interpolation = isImageWorkflow(workflowId)
+    ? undefined
+    : (params.interpolation as 'film' | 'rife' | 'none' | undefined);
 
   // Get baseline from benchmark storage if available
   let baselineMsPerStep = DEFAULT_MS_PER_STEP;
@@ -649,10 +662,19 @@ export function updateETAState(
 }
 
 /**
- * Estimate video file size in MB based on parameters.
+ * Estimate output file size in MB based on parameters.
+ * Handles both video files (multi-frame) and image files (single frame).
  */
 function estimateFileSizeMB(params: { width: number; height: number; frames: number }): number {
-  // Rough estimate: ~0.5 bits per pixel per frame for compressed video
+  if (params.frames <= 1) {
+    // Image file estimate: ~3 bytes per pixel for PNG (varies by content)
+    // Typical range: 0.5-5 MB for 512-1024px images
+    const bytesPerPixel = 3;
+    const bytes = params.width * params.height * bytesPerPixel;
+    return bytes / (1024 * 1024);
+  }
+
+  // Video file estimate: ~0.5 bits per pixel per frame for compressed video
   const bitsPerPixelPerFrame = 0.5;
   const totalBits = params.width * params.height * params.frames * bitsPerPixelPerFrame;
   const bytes = totalBits / 8;
