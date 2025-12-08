@@ -284,6 +284,64 @@
           "Use 25-30 steps for best quality with context images"
         ]
       }
+    },
+    {
+      "id": "qwen-image-edit-2509",
+      "workflowId": "qwen-image-edit",
+      "variant": "edit",
+      "isDefault": true,
+      "path": "qwen_image_edit_2509.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": { "node": "111", "path": "inputs.prompt" },
+        "seed": { "node": "3", "path": "inputs.seed" },
+        "steps": { "node": "3", "path": "inputs.steps" },
+        "cfg": { "node": "3", "path": "inputs.cfg" },
+        "sampler": { "node": "3", "path": "inputs.sampler_name" },
+        "scheduler": { "node": "3", "path": "inputs.scheduler" },
+        "shift": { "node": "66", "path": "inputs.shift" },
+        "cfgNormStrength": { "node": "75", "path": "inputs.strength" },
+        "filenamePrefix": { "node": "60", "path": "inputs.filename_prefix" }
+      },
+      "assets": {
+        "sourceImage": {
+          "node": "78",
+          "path": "inputs.image",
+          "jobKey": ["sourceImage", "startingImage", "inputImage", "guideImage"],
+          "optional": false
+        }
+      },
+      "limits": {
+        "steps": { "min": 4, "max": 50, "step": 1, "default": 20 },
+        "cfg": { "min": 1.0, "max": 4.0, "step": 0.1, "default": 2.5 },
+        "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
+        "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
+      },
+      "allowedValues": {
+        "sampler": ["euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
+        "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 16,
+        "defaults": {
+          "steps": 20,
+          "cfg": 2.5,
+          "shift": 3.0,
+          "cfgNormStrength": 1.0,
+          "sampler": "euler",
+          "scheduler": "simple"
+        },
+        "description": "Qwen Image Edit 2509 - AI-powered image editing with natural language prompts. Edit, transform, or replace elements in images.",
+        "tips": [
+          "Use 20 steps with CFG 2.5 for optimal quality (default)",
+          "For faster 4-step generation, use the Lightning LoRA variant with CFG 1.0",
+          "Describe the edit naturally: 'Replace the cat with a dalmatian'",
+          "Works best when edits are clearly described",
+          "Input images are automatically scaled to ~1M pixels for optimal processing",
+          "Supports both English and Chinese prompts"
+        ]
+      }
     }
   ]
 }

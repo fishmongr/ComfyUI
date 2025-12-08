@@ -9,6 +9,7 @@
  * Image Workflows:
  * - z-image-turbo: Fast text-to-image (6B params, 16GB+ VRAM)
  * - flux2-dev: High-quality text/image-to-image (32B params, 40GB+ VRAM)
+ * - qwen-image-edit: Image editing with natural language (16GB+ VRAM)
  */
 export type WorkflowId =
   // Video: LightX2V (4-step LoRA distillation)
@@ -30,7 +31,10 @@ export type WorkflowId =
   | 'z-image-turbo-bf16'
   // Image: Flux.2 Dev (32GB+ VRAM)
   // Uses templateVariant='i2i' for image-to-image, default is t2i
-  | 'flux2-dev';
+  | 'flux2-dev'
+  // Image: Qwen Image Edit 2509 (16GB+ VRAM)
+  // Image editing with natural language prompts
+  | 'qwen-image-edit';
 
 export interface AssetReference {
   type: 'image' | 'video' | 'audio';
@@ -160,6 +164,6 @@ export function isVideoWorkflow(workflowId: WorkflowId): boolean {
  * Used to enable image-specific features like NSFW detection.
  */
 export function isImageWorkflow(workflowId: WorkflowId): boolean {
-  // Image workflow IDs don't have suffixes - t2i/i2i are template variants
-  return workflowId === 'z-image-turbo-bf16' || workflowId === 'flux2-dev';
+  // Image workflow IDs don't have suffixes - t2i/i2i/edit are template variants
+  return workflowId === 'z-image-turbo-bf16' || workflowId === 'flux2-dev' || workflowId === 'qwen-image-edit';
 }
