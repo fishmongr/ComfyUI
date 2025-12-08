@@ -78,9 +78,10 @@ RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels accel
 RUN rm -rf /wheels
 
 # Install SageAttention with CUDA kernels for optimal performance
+# --no-build-isolation allows setup.py to access torch from the venv
 COPY build/sageattention /tmp/sageattention
 RUN cd /tmp/sageattention && \
-    /opt/comfy/.venv/bin/pip install . && \
+    /opt/comfy/.venv/bin/pip install --no-build-isolation . && \
     rm -rf /tmp/sageattention
 
 # Install FlashAttention for H100/Hopper (optional, graceful fallback)
