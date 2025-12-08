@@ -162,9 +162,13 @@ export interface MetadataValidationResult {
   };
 }
 
-// Minimum file size to be considered valid (20KB - corrupt images are usually smaller)
-const MIN_VALID_FILE_SIZE = 20000;
-const MIN_VALID_BASE64_SIZE = Math.ceil(MIN_VALID_FILE_SIZE * 1.37); // ~37% larger for base64
+// Minimum file size to be considered valid (corrupt files are usually smaller)
+// Images: 20KB minimum - a corrupt all-black PNG is typically < 5KB
+const MIN_VALID_IMAGE_SIZE = 20000;
+const MIN_VALID_IMAGE_BASE64_SIZE = Math.ceil(MIN_VALID_IMAGE_SIZE * 1.37); // ~37% larger for base64
+
+// Videos: 100KB minimum - even a short valid video is typically > 100KB
+const MIN_VALID_VIDEO_SIZE = 100000;
 
 /**
  * Validate image metadata against expected values.
@@ -188,7 +192,7 @@ export function validateMetadata(
   }
 
   // Check minimum file size
-  const isValidFileSize = base64Image.length >= MIN_VALID_BASE64_SIZE;
+  const isValidFileSize = base64Image.length >= MIN_VALID_IMAGE_BASE64_SIZE;
   if (!isValidFileSize) {
     return {
       valid: false,
@@ -250,4 +254,26 @@ export function validateMetadata(
   const allValid = Object.values(results).every((r) => r.valid);
 
   return { valid: allValid, results };
+}
+
+/**
+ * Validate video file size.
+ * Used to detect corrupted or malformed videos.
+ *
+ * @param buffer - The video file buffer
+ * @returns true if the video size is valid, false otherwise
+ */
+export function validateVideoSize(buffer: Buffer): boolean {
+  return buffer.length >= MIN_VALID_VIDEO_SIZE;
+}
+
+/**
+ * Validate image file size from a buffer.
+ * Used to detect corrupted or malformed images.
+ *
+ * @param buffer - The image file buffer
+ * @returns true if the image size is valid, false otherwise
+ */
+export function validateImageSize(buffer: Buffer): boolean {
+  return buffer.length >= MIN_VALID_IMAGE_SIZE;
 }

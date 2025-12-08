@@ -14,7 +14,7 @@ import { JobAssetManager } from './assets/manager.js';
 import { ComfySession, PreviewData } from './comfy/session.js';
 import { logger } from './logger.js';
 import { checkIfPromptIsNSFW, detectNSFW } from './services/safety.js';
-import { validateMetadata } from './services/metadata.js';
+import { validateMetadata, validateVideoSize, validateImageSize } from './services/metadata.js';
 import { convertImageFormat } from './services/imageConvert.js';
 import {
   ETAState,
@@ -68,6 +68,40 @@ export class JobRunner {
     private readonly sogniAssets: SogniAssetClient,
   ) {
     this.assetManager = new JobAssetManager(this.sogniAssets);
+  }
+
+  /**
+   * Auto-select the appropriate template variant based on job assets.
+   * This matches the automatic-query worker's behavior for reference images.
+   *
+   * Priority:
+   * 1. If both contextImage1 and contextImage2 are provided → 'context-2ref'
+   * 2. If only contextImage1 is provided → 'context-1ref'
+   * 3. If startingImage/guideImage is provided → 'i2i'
+   * 4. Otherwise → undefined (use default t2i)
+   */
+  private autoSelectTemplateVariant(job: SogniJobPayload): string | undefined {
+    const { clientParams } = job;
+
+    // Check for context reference images (for Flux.2 Dev)
+    if (clientParams.hasContextImage1 && clientParams.hasContextImage2) {
+      logger.info(`Auto-selecting context-2ref variant for job ${job.jobID} (2 reference images)`);
+      return 'context-2ref';
+    }
+
+    if (clientParams.hasContextImage1) {
+      logger.info(`Auto-selecting context-1ref variant for job ${job.jobID} (1 reference image)`);
+      return 'context-1ref';
+    }
+
+    // Check for img2img starting image
+    if (clientParams.hasStartingImage) {
+      logger.info(`Auto-selecting i2i variant for job ${job.jobID} (starting image)`);
+      return 'i2i';
+    }
+
+    // Default: use default template (t2i)
+    return undefined;
   }
 
   /**
@@ -227,10 +261,16 @@ export class JobRunner {
         }
       }
 
+      // Determine template variant (auto-select based on assets if not explicitly specified)
+      let templateVariant = job.clientParams.templateVariant as string | undefined;
+      if (!templateVariant) {
+        templateVariant = this.autoSelectTemplateVariant(job);
+      }
+
       // Build workflow
       const template = await this.templates.getTemplate(
         job.workflowId,
-        job.clientParams.templateVariant as string | undefined,
+        templateVariant,
       );
       const { prompt } = buildWorkflowPrompt(job, template, assets);
 
@@ -670,6 +710,19 @@ export class JobRunner {
         ? await session.downloadArtifact(artifact)
         : await fs.readFile(artifact.path);
       const resource = this.detectResource(artifact.path);
+
+      // Validate file size to detect corrupt/malformed artifacts
+      if (resource === 'image' && !validateImageSize(buffer)) {
+        const sizeKB = (buffer.length / 1024).toFixed(1);
+        logger.warn(`Corrupt image detected: file size too small (${sizeKB}KB)`);
+        throw new Error('Corrupt image: file size too small');
+      }
+
+      if (resource === 'media' && !validateVideoSize(buffer)) {
+        const sizeKB = (buffer.length / 1024).toFixed(1);
+        logger.warn(`Corrupt video detected: file size too small (${sizeKB}KB)`);
+        throw new Error('Corrupt video: file size too small');
+      }
 
       // Run NSFW check on final images (disabled for video)
       if (!job.disableSafety && !isVideoWorkflow(job.workflowId) && resource === 'image') {

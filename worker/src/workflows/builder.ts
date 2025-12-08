@@ -96,12 +96,22 @@ export function buildWorkflowPrompt(
   setParam(graph, template.descriptor, 'fps', baseFps);
   setParam(graph, template.descriptor, 'filenamePrefix', buildFilename(job, template.descriptor.id, width, height, frames, outputFps, seed));
 
+  // Handle strength/denoisingStrength for img2img workflows
+  // Accepts either 'strength' or 'denoisingStrength' from clientParams
+  const strength = job.clientParams.strength ?? job.clientParams.denoisingStrength;
+  if (strength !== undefined) {
+    setParam(graph, template.descriptor, 'strength', strength);
+    setParam(graph, template.descriptor, 'denoisingStrength', strength);
+  }
+
   // Apply any additional parameters from manifest that are in clientParams
   // Note: lightning is handled at template selection time, not here
   const handledParams = new Set([
     'positivePrompt', 'negativePrompt', 'width', 'height', 'frames',
     'seed', 'shift', 'fps', 'filenamePrefix', 'prompt', 'text', 'lightning',
     'interpolation', // Handled separately
+    'strength', 'denoisingStrength', // Handled above
+    'hasStartingImage', 'siImageBackgroundColor', // Asset metadata, not workflow params
   ]);
   for (const [key, ref] of Object.entries(template.descriptor.parameters ?? {})) {
     if (handledParams.has(key)) continue;

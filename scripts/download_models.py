@@ -5,7 +5,7 @@ Download all required models for ComfyUI workflows from Hugging Face.
 This script downloads models for:
 - Wan 2.2 video workflows (T2V, I2V, S2V, Animate)
 - Z-Image Turbo (fast text-to-image, 16GB+ VRAM)
-- Flux.2 Dev (high-quality text/image-to-image, 40GB+ VRAM)
+- Flux.2 Dev (high-quality text/image-to-image, 32GB+ VRAM)
 
 Requires: huggingface_hub package and HF_TOKEN environment variable or login.
 
@@ -45,7 +45,7 @@ except ImportError:
 # VRAM requirements per workflow (in GB)
 # Workflows not listed here use the default minimum of 16GB
 WORKFLOW_VRAM_REQUIREMENTS: Dict[str, int] = {
-    "flux2-dev": 40,  # Flux.2 Dev requires 40GB+ VRAM
+    "flux2-dev": 32,  # Flux.2 Dev requires 32GB+ VRAM (RTX 5090 level)
 }
 
 DEFAULT_MIN_VRAM_GB = 16
@@ -295,28 +295,34 @@ MODELS = {
         },
     ],
 
-    # Flux.2 Dev models (high-quality text/image-to-image, 40GB+ VRAM)
+    # Flux.2 Dev models (high-quality text/image-to-image, 32GB+ VRAM)
     "flux2-dev": [
         {
             "name": "Flux.2 Dev Diffusion Model (FP8 Mixed)",
             "repo": "Comfy-Org/flux2-dev",
             "filename": "split_files/diffusion_models/flux2_dev_fp8mixed.safetensors",
             "local_path": "models/diffusion_models/flux2_dev_fp8mixed.safetensors",
-            "size": "33.7 GB"
+            "size": "35.5 GB",
+            "size_bytes": 38117244928,
+            "sha256": "863a82e4ff950a42a6b0e80bea824828f129eb1a8fbbdbd9e8cb29859127b486"
         },
         {
             "name": "Flux.2 Dev Text Encoder (Mistral 3 Small FP8)",
             "repo": "Comfy-Org/flux2-dev",
             "filename": "split_files/text_encoders/mistral_3_small_flux2_fp8.safetensors",
             "local_path": "models/text_encoders/mistral_3_small_flux2_fp8.safetensors",
-            "size": "18 GB"
+            "size": "18 GB",
+            "size_bytes": 19327352832,
+            "sha256": "e3467b7d912a234fb929cdf215dc08efdb011810b44bc21081c4234cc75b370e"
         },
         {
             "name": "Flux.2 Dev VAE",
             "repo": "Comfy-Org/flux2-dev",
             "filename": "split_files/vae/flux2-vae.safetensors",
             "local_path": "models/vae/flux2-vae.safetensors",
-            "size": "168 MB"
+            "size": "336 MB",
+            "size_bytes": 352321536,
+            "sha256": "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5"
         },
     ],
 }
@@ -422,7 +428,7 @@ Examples:
     python scripts/download_models.py                        # Download all models (VRAM-aware)
     python scripts/download_models.py --workflow t2v         # T2V models only
     python scripts/download_models.py --workflow z-image-turbo  # Z-Image Turbo models
-    python scripts/download_models.py --workflow flux2-dev   # Flux.2 Dev (requires 40GB+ VRAM)
+    python scripts/download_models.py --workflow flux2-dev   # Flux.2 Dev (requires 32GB+ VRAM)
     python scripts/download_models.py --workflow all-video   # All video models
     python scripts/download_models.py --workflow all-image   # All image models
     python scripts/download_models.py --list                 # List all models

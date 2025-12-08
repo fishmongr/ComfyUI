@@ -26,9 +26,11 @@ export type WorkflowId =
   | 'wan_v2.2-14b-fp8_animate-move'
   | 'wan_v2.2-14b-fp8_animate-replace'
   // Image: Z-Image Turbo BF16 (16GB+ VRAM)
-  | 'z-image-turbo-bf16_t2i'
-  // Image: Flux.2 Dev (40GB+ VRAM)
-  | 'flux2-dev_t2i';
+  // Uses templateVariant='i2i' for image-to-image, default is t2i
+  | 'z-image-turbo-bf16'
+  // Image: Flux.2 Dev (32GB+ VRAM)
+  // Uses templateVariant='i2i' for image-to-image, default is t2i
+  | 'flux2-dev';
 
 export interface AssetReference {
   type: 'image' | 'video' | 'audio';
@@ -61,6 +63,18 @@ export interface WorkflowParameters {
   templateVariant?: string;
   motionPreset?: string;
   lightning?: boolean; // Use 4-step LoRA for faster generation (default: true)
+  // Image-to-image parameters (matching automatic-query)
+  strength?: number; // Denoising strength for img2img (0.0-1.0, default 1.0 = full regeneration)
+  denoisingStrength?: number; // Alias for strength
+  // Guide image parameters
+  hasStartingImage?: boolean; // Whether a starting image is provided for img2img
+  siImageBackgroundColor?: string; // Background color for transparent starting images
+  // Reference image parameters (for Flux.2 Dev with context images)
+  hasContextImage1?: boolean; // Whether first reference image is provided
+  hasContextImage2?: boolean; // Whether second reference image is provided
+  contextMethod?: 'offset' | 'index' | 'uxo/uno'; // Multi-reference blending method
+  contextSizing?: string; // Optional sizing mode for context images
+  contextReduce?: boolean; // Whether to reduce context image size
   [key: string]: unknown;
 }
 
@@ -146,5 +160,6 @@ export function isVideoWorkflow(workflowId: WorkflowId): boolean {
  * Used to enable image-specific features like NSFW detection.
  */
 export function isImageWorkflow(workflowId: WorkflowId): boolean {
-  return workflowId.startsWith('z-image-turbo') || workflowId.startsWith('flux2-');
+  // Image workflow IDs don't have suffixes - t2i/i2i are template variants
+  return workflowId === 'z-image-turbo-bf16' || workflowId === 'flux2-dev';
 }

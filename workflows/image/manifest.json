@@ -6,7 +6,9 @@
   "templates": [
     {
       "id": "z-image-turbo-bf16-t2i",
-      "workflowId": "z-image-turbo-bf16_t2i",
+      "workflowId": "z-image-turbo-bf16",
+      "variant": "t2i",
+      "isDefault": true,
       "path": "z_image_turbo_t2i.json",
       "version": "1.1.0",
       "parameters": {
@@ -63,8 +65,66 @@
       }
     },
     {
+      "id": "z-image-turbo-bf16-i2i",
+      "workflowId": "z-image-turbo-bf16",
+      "variant": "i2i",
+      "path": "z_image_turbo_i2i.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": { "node": "45", "path": "inputs.text" },
+        "seed": { "node": "44", "path": "inputs.seed" },
+        "steps": { "node": "44", "path": "inputs.steps" },
+        "cfg": { "node": "44", "path": "inputs.cfg" },
+        "sampler": { "node": "44", "path": "inputs.sampler_name" },
+        "scheduler": { "node": "44", "path": "inputs.scheduler" },
+        "denoise": { "node": "44", "path": "inputs.denoise" },
+        "strength": { "node": "44", "path": "inputs.denoise" },
+        "shift": { "node": "47", "path": "inputs.shift" },
+        "filenamePrefix": { "node": "9", "path": "inputs.filename_prefix" }
+      },
+      "assets": {
+        "startingImage": {
+          "node": "41",
+          "path": "inputs.image",
+          "jobKey": ["startingImage", "guideImage", "referenceImage"],
+          "optional": false
+        }
+      },
+      "limits": {
+        "steps": { "min": 4, "max": 16, "step": 1, "default": 9 },
+        "cfg": { "min": 1.0, "max": 3.0, "step": 0.1, "default": 1.0 },
+        "denoise": { "min": 0.1, "max": 1.0, "step": 0.05, "default": 0.7 },
+        "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 }
+      },
+      "allowedValues": {
+        "sampler": ["res_multistep", "res_multistep_cfg_pp", "euler", "dpmpp_2m", "dpmpp_2m_sde"],
+        "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 16,
+        "defaults": {
+          "steps": 9,
+          "cfg": 1.0,
+          "denoise": 0.7,
+          "shift": 3.0,
+          "sampler": "res_multistep",
+          "scheduler": "simple"
+        },
+        "description": "Z-Image Turbo - Image-to-image generation with guide image. Lower denoise preserves more of the original.",
+        "tips": [
+          "denoise 0.3-0.5: Subtle changes, preserve most of original",
+          "denoise 0.5-0.7: Moderate transformation (default)",
+          "denoise 0.7-0.9: Major changes, less of original preserved",
+          "denoise 1.0: Ignore guide image completely (same as t2i)"
+        ]
+      }
+    },
+    {
       "id": "flux2-dev-t2i",
-      "workflowId": "flux2-dev_t2i",
+      "workflowId": "flux2-dev",
+      "variant": "t2i",
+      "isDefault": true,
       "path": "flux2_dev_t2i.json",
       "version": "1.0.0",
       "parameters": {
@@ -85,21 +145,145 @@
       "limits": {
         "width": { "min": 512, "max": 2048, "step": 16, "default": 1248 },
         "height": { "min": 512, "max": 2048, "step": 16, "default": 832 },
-        "steps": { "min": 10, "max": 50, "step": 1, "default": 20 },
-        "guidance": { "min": 1.0, "max": 10.0, "step": 0.5, "default": 4.0 }
+        "steps": { "min": 15, "max": 50, "step": 1, "default": 25 },
+        "guidance": { "min": 2.0, "max": 10.0, "step": 0.5, "default": 4.0 }
       },
       "metadata": {
         "type": "image",
-        "minVramGB": 40,
+        "minVramGB": 32,
         "defaults": {
           "width": 1248,
           "height": 832,
-          "steps": 20,
+          "steps": 25,
           "guidance": 4
         },
-        "description": "Flux.2 Dev - High-quality text-to-image generation using 32B parameter model (requires 40GB+ VRAM)"
+        "description": "Flux.2 Dev - High-quality text-to-image generation. Best-in-class prompt adherence and image quality.",
+        "tips": [
+          "Use 25-30 steps for optimal quality/speed balance",
+          "guidance 3.5-5.0 works best for most prompts",
+          "Higher guidance (6-8) for more literal prompt following",
+          "Flux excels at text rendering, complex scenes, and photorealism",
+          "Be descriptive in prompts - Flux understands natural language well"
+        ]
+      }
+    },
+    {
+      "id": "flux2-dev-context-single",
+      "workflowId": "flux2-dev",
+      "variant": "context-1ref",
+      "path": "flux2_dev_context_single.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": { "node": "6", "path": "inputs.text" },
+        "width": [
+          { "node": "47", "path": "inputs.width" },
+          { "node": "48", "path": "inputs.width" }
+        ],
+        "height": [
+          { "node": "47", "path": "inputs.height" },
+          { "node": "48", "path": "inputs.height" }
+        ],
+        "seed": { "node": "25", "path": "inputs.noise_seed" },
+        "steps": { "node": "48", "path": "inputs.steps" },
+        "guidance": { "node": "26", "path": "inputs.guidance" },
+        "filenamePrefix": { "node": "9", "path": "inputs.filename_prefix" }
+      },
+      "assets": {
+        "contextImage1": {
+          "node": "50",
+          "path": "inputs.image",
+          "jobKey": ["contextImage1"],
+          "optional": false
+        }
+      },
+      "limits": {
+        "width": { "min": 512, "max": 2048, "step": 16, "default": 1248 },
+        "height": { "min": 512, "max": 2048, "step": 16, "default": 832 },
+        "steps": { "min": 15, "max": 50, "step": 1, "default": 25 },
+        "guidance": { "min": 2.0, "max": 10.0, "step": 0.5, "default": 4.0 }
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 32,
+        "defaults": {
+          "width": 1248,
+          "height": 832,
+          "steps": 25,
+          "guidance": 4
+        },
+        "description": "Flux.2 Dev with context - Uses 1 reference image to guide generation",
+        "tips": [
+          "Reference image is scaled to optimal resolution",
+          "Prompt should describe what you want, referencing the input image",
+          "Works best with clear subject matter in reference image",
+          "Use 25-30 steps for best quality with context images",
+          "guidance 4-6 helps maintain reference image characteristics"
+        ]
+      }
+    },
+    {
+      "id": "flux2-dev-context-dual",
+      "workflowId": "flux2-dev",
+      "variant": "context-2ref",
+      "path": "flux2_dev_context.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": { "node": "6", "path": "inputs.text" },
+        "width": [
+          { "node": "47", "path": "inputs.width" },
+          { "node": "48", "path": "inputs.width" }
+        ],
+        "height": [
+          { "node": "47", "path": "inputs.height" },
+          { "node": "48", "path": "inputs.height" }
+        ],
+        "seed": { "node": "25", "path": "inputs.noise_seed" },
+        "steps": { "node": "48", "path": "inputs.steps" },
+        "guidance": { "node": "26", "path": "inputs.guidance" },
+        "contextMethod": { "node": "60", "path": "inputs.reference_latents_method" },
+        "filenamePrefix": { "node": "9", "path": "inputs.filename_prefix" }
+      },
+      "assets": {
+        "contextImage1": {
+          "node": "50",
+          "path": "inputs.image",
+          "jobKey": ["contextImage1"],
+          "optional": false
+        },
+        "contextImage2": {
+          "node": "55",
+          "path": "inputs.image",
+          "jobKey": ["contextImage2"],
+          "optional": false
+        }
+      },
+      "limits": {
+        "width": { "min": 512, "max": 2048, "step": 16, "default": 1248 },
+        "height": { "min": 512, "max": 2048, "step": 16, "default": 832 },
+        "steps": { "min": 15, "max": 50, "step": 1, "default": 25 },
+        "guidance": { "min": 2.0, "max": 10.0, "step": 0.5, "default": 4.0 }
+      },
+      "allowedValues": {
+        "contextMethod": ["offset", "index", "uxo/uno"]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 32,
+        "defaults": {
+          "width": 1248,
+          "height": 832,
+          "steps": 25,
+          "guidance": 4,
+          "contextMethod": "offset"
+        },
+        "description": "Flux.2 Dev with context - Uses 2 reference images to guide generation",
+        "tips": [
+          "Both reference images are scaled to optimal resolution",
+          "contextMethod 'offset' works well for most use cases",
+          "Use 'uxo/uno' method for style transfer between subjects",
+          "Use 25-30 steps for best quality with context images"
+        ]
       }
     }
   ]
 }
-

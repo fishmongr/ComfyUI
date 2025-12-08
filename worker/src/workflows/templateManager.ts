@@ -23,7 +23,10 @@ export interface AssetValidation {
 export interface WorkflowTemplateDescriptor {
   id: string;
   workflowId: WorkflowId;
+  /** Template variant (e.g., 't2i', 'i2i') - templates with same workflowId share model files */
   variant?: string;
+  /** If true, this is the default template for the workflowId when no variant is specified */
+  isDefault?: boolean;
   path: string;
   version: string;
   parameters?: Record<string, NodeFieldRef | NodeFieldRef[]>;
@@ -204,8 +207,10 @@ export class WorkflowTemplateManager {
     if (variant) {
       return candidates[0];
     }
-    // Prefer templates marked as default variant
-    const defaultVariant = candidates.find((tpl) => !tpl.variant || tpl.variant === 'default');
+    // Prefer templates marked as default (isDefault: true or no variant specified)
+    const defaultVariant = candidates.find(
+      (tpl) => tpl.isDefault === true || !tpl.variant || tpl.variant === 'default'
+    );
     return defaultVariant || candidates[0];
   }
 

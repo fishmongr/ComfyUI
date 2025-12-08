@@ -43,9 +43,9 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   // Video models (Wan 2.2)
   { pattern: /14b/i, minVramGB: 24, label: '14B' },
   { pattern: /6b/i, minVramGB: 16, label: '6B' },
-  // Image models
-  { pattern: /^flux2-dev/i, minVramGB: 40, label: 'Flux.2 Dev (32B)' },
-  { pattern: /^z-image-turbo-bf16/i, minVramGB: 16, label: 'Z-Image Turbo BF16 (6B)' },
+  // Image models (workflow IDs without t2i/i2i suffix - same model for both)
+  { pattern: /^flux2-dev$/i, minVramGB: 32, label: 'Flux.2 Dev (32B)' },
+  { pattern: /^z-image-turbo-bf16$/i, minVramGB: 16, label: 'Z-Image Turbo BF16 (6B)' },
 ];
 
 /**

@@ -104,10 +104,19 @@ export class JobAssetManager {
    * Map asset types to API resource endpoints.
    * - image: Static images (PNG, JPG, WebP)
    * - media: Video and audio files
+   *
+   * Also maps automatic-query style asset types:
+   * - startingImage: Guide image for img2img workflows
+   * - cnImage: ControlNet guidance image
+   * - contextImage1/2: Reference images for style transfer
    */
   private mapResource(type: string): AssetResource {
     switch (type) {
       case 'image':
+      case 'startingImage': // img2img guide image
+      case 'cnImage': // ControlNet image
+      case 'contextImage1': // Reference image 1 for style/context transfer
+      case 'contextImage2': // Reference image 2
         return 'image';
 
       case 'video':
