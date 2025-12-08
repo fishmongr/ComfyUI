@@ -25,8 +25,8 @@ export type WorkflowId =
   | 'wan_v2.2-14b-fp8_s2v_batch'
   | 'wan_v2.2-14b-fp8_animate-move'
   | 'wan_v2.2-14b-fp8_animate-replace'
-  // Image: Z-Image Turbo (16GB+ VRAM)
-  | 'z-image-turbo_t2i'
+  // Image: Z-Image Turbo BF16 (16GB+ VRAM)
+  | 'z-image-turbo-bf16_t2i'
   // Image: Flux.2 Dev (40GB+ VRAM)
   | 'flux2-dev_t2i';
 
@@ -53,6 +53,9 @@ export interface WorkflowParameters {
   negativePrompt?: string;
   positivePrompt?: string;
   guidance?: number;
+  cfg?: number; // CFG scale for image models
+  sampler?: string; // Sampler name (e.g., 'res_multistep', 'euler')
+  scheduler?: string; // Scheduler name (e.g., 'simple', 'normal')
   interpolation?: 'film' | 'rife' | 'none';
   crf?: number;
   templateVariant?: string;
@@ -138,5 +141,5 @@ export function isVideoWorkflow(workflowId: WorkflowId): boolean {
  * Used to enable image-specific features like NSFW detection.
  */
 export function isImageWorkflow(workflowId: WorkflowId): boolean {
-  return workflowId.startsWith('z-image-') || workflowId.startsWith('flux2-');
+  return workflowId.startsWith('z-image-turbo') || workflowId.startsWith('flux2-');
 }

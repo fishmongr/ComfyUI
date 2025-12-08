@@ -45,7 +45,7 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   { pattern: /6b/i, minVramGB: 16, label: '6B' },
   // Image models
   { pattern: /^flux2-dev/i, minVramGB: 40, label: 'Flux.2 Dev (32B)' },
-  { pattern: /^z-image-turbo/i, minVramGB: 16, label: 'Z-Image Turbo (6B)' },
+  { pattern: /^z-image-turbo-bf16/i, minVramGB: 16, label: 'Z-Image Turbo BF16 (6B)' },
 ];
 
 /**

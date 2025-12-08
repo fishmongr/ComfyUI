@@ -1,14 +1,14 @@
 {
-  "version": "2025-12-01",
+  "version": "2025-12-08",
   "defaultAssets": {
     "image": "../../worker/test-assets/placeholder.jpg"
   },
   "templates": [
     {
-      "id": "z-image-turbo-t2i",
-      "workflowId": "z-image-turbo_t2i",
+      "id": "z-image-turbo-bf16-t2i",
+      "workflowId": "z-image-turbo-bf16_t2i",
       "path": "z_image_turbo_t2i.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": { "node": "45", "path": "inputs.text" },
         "width": { "node": "41", "path": "inputs.width" },
@@ -16,13 +16,21 @@
         "seed": { "node": "44", "path": "inputs.seed" },
         "steps": { "node": "44", "path": "inputs.steps" },
         "cfg": { "node": "44", "path": "inputs.cfg" },
+        "sampler": { "node": "44", "path": "inputs.sampler_name" },
+        "scheduler": { "node": "44", "path": "inputs.scheduler" },
         "shift": { "node": "47", "path": "inputs.shift" },
         "filenamePrefix": { "node": "9", "path": "inputs.filename_prefix" }
       },
       "limits": {
-        "width": { "min": 512, "max": 2048, "step": 64 },
-        "height": { "min": 512, "max": 2048, "step": 64 },
-        "steps": { "min": 4, "max": 20, "step": 1 }
+        "width": { "min": 512, "max": 2048, "step": 16, "default": 1024 },
+        "height": { "min": 512, "max": 2048, "step": 16, "default": 1024 },
+        "steps": { "min": 4, "max": 16, "step": 1, "default": 9 },
+        "cfg": { "min": 1.0, "max": 3.0, "step": 0.1, "default": 1.0 },
+        "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 }
+      },
+      "allowedValues": {
+        "sampler": ["res_multistep", "res_multistep_cfg_pp", "euler", "dpmpp_2m", "dpmpp_2m_sde"],
+        "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
       },
       "metadata": {
         "type": "image",
@@ -31,10 +39,27 @@
           "width": 1024,
           "height": 1024,
           "steps": 9,
-          "cfg": 1,
-          "shift": 3
+          "cfg": 1.0,
+          "shift": 3.0,
+          "sampler": "res_multistep",
+          "scheduler": "simple"
         },
-        "description": "Z-Image Turbo - Fast text-to-image generation using 6B parameter model"
+        "supportedAspectRatios": [
+          { "label": "1:1 Square", "width": 1024, "height": 1024 },
+          { "label": "4:3 Landscape", "width": 1024, "height": 768 },
+          { "label": "3:4 Portrait", "width": 768, "height": 1024 },
+          { "label": "16:9 Wide", "width": 1280, "height": 720 },
+          { "label": "9:16 Tall", "width": 720, "height": 1280 },
+          { "label": "3:2 Photo", "width": 1024, "height": 683 },
+          { "label": "2:3 Photo Portrait", "width": 683, "height": 1024 }
+        ],
+        "description": "Z-Image Turbo - Fast text-to-image generation (~8 steps). Supports English & Chinese prompts.",
+        "tips": [
+          "Use 8-9 steps for optimal speed/quality balance",
+          "CFG of 1.0 works best - higher values may cause artifacts",
+          "res_multistep sampler is optimized for this model",
+          "Supports both English and Chinese text prompts"
+        ]
       }
     },
     {
@@ -58,9 +83,10 @@
         "filenamePrefix": { "node": "9", "path": "inputs.filename_prefix" }
       },
       "limits": {
-        "width": { "min": 512, "max": 2048, "step": 64 },
-        "height": { "min": 512, "max": 2048, "step": 64 },
-        "steps": { "min": 10, "max": 50, "step": 1 }
+        "width": { "min": 512, "max": 2048, "step": 16, "default": 1248 },
+        "height": { "min": 512, "max": 2048, "step": 16, "default": 832 },
+        "steps": { "min": 10, "max": 50, "step": 1, "default": 20 },
+        "guidance": { "min": 1.0, "max": 10.0, "step": 0.5, "default": 4.0 }
       },
       "metadata": {
         "type": "image",
