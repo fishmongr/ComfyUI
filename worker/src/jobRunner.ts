@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { WorkerConfig } from './config.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-import { SogniJobPayload, JobTimings, JobResultPayload, isVideoWorkflow, WorkflowId } from './types.js';
+import { SogniJobPayload, JobTimings, JobResultPayload, isVideoWorkflow, isImageWorkflow, WorkflowId } from './types.js';
 import { WorkflowTemplateManager } from './workflows/templateManager.js';
 import { buildWorkflowPrompt } from './workflows/builder.js';
 import { SogniClient, ensureCompleteTimings } from './sogni/client.js';
@@ -15,6 +15,7 @@ import { ComfySession, PreviewData } from './comfy/session.js';
 import { logger } from './logger.js';
 import { checkIfPromptIsNSFW, detectNSFW } from './services/safety.js';
 import { validateMetadata } from './services/metadata.js';
+import { convertImageFormat } from './services/imageConvert.js';
 import {
   ETAState,
   createETAState,
@@ -707,11 +708,22 @@ export class JobRunner {
         }
       }
 
+      // Convert image format if requested (e.g., PNG → JPEG for smaller file size)
+      let uploadBuffer = buffer;
+      let contentType = this.detectMime(artifact.path);
+
+      if (resource === 'image' && job.outputFormat === 'jpg') {
+        const sourceFormat = path.extname(artifact.path).toLowerCase().replace('.', '');
+        const converted = await convertImageFormat(buffer, 'jpg', sourceFormat);
+        uploadBuffer = converted.buffer;
+        contentType = converted.contentType;
+      }
+
       // Upload the artifact - use imageId for images, id for media
       const uploadPayload = {
         jobId: job.jobID,
-        buffer,
-        contentType: this.detectMime(artifact.path),
+        buffer: uploadBuffer,
+        contentType,
         artifactType: 'complete',
         ...(resource === 'image' ? { imageId: job.imageId } : { id: job.imageId }),
       };

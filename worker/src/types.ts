@@ -77,6 +77,9 @@ export interface JobTimings {
   other: number;
 }
 
+/** Output format for images (png or jpg) */
+export type ImageOutputFormat = 'png' | 'jpg';
+
 export interface SogniJobPayload {
   jobID: string;
   imageId?: string;
@@ -88,6 +91,8 @@ export interface SogniJobPayload {
   createdAt?: string;
   metadata?: Record<string, unknown>;
   disableSafety?: boolean;
+  /** Output format for images - 'png' (default) or 'jpg' for smaller file sizes */
+  outputFormat?: ImageOutputFormat;
 }
 
 export interface JobLifecycleEvent {
