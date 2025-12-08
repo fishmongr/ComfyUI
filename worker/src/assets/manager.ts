@@ -108,18 +108,19 @@ export class JobAssetManager {
    * Also maps automatic-query style asset types:
    * - startingImage: Guide image for img2img workflows
    * - cnImage: ControlNet guidance image
-   * - contextImage1/2: Reference images for style transfer
+   * - contextImage1/2/3: Context images for Flux.2 and Qwen Image Edit
    */
   private mapResource(type: string): AssetResource {
     switch (type) {
       case 'image':
       case 'startingImage': // img2img guide image
-      case 'sourceImage': // Source image for editing (Qwen Image Edit)
+      case 'sourceImage': // Legacy alias for contextImage1 (Qwen Image Edit)
       case 'inputImage': // Input image alias
       case 'guideImage': // Guide image alias
       case 'cnImage': // ControlNet image
-      case 'contextImage1': // Reference image 1 for style/context transfer
-      case 'contextImage2': // Reference image 2
+      case 'contextImage1': // Context image 1 (edit source or reference)
+      case 'contextImage2': // Context image 2
+      case 'contextImage3': // Context image 3
         return 'image';
 
       case 'video':

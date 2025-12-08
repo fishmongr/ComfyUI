@@ -73,12 +73,11 @@ export interface WorkflowParameters {
   // Guide image parameters
   hasStartingImage?: boolean; // Whether a starting image is provided for img2img
   siImageBackgroundColor?: string; // Background color for transparent starting images
-  // Reference image parameters (for Flux.2 Dev with context images)
-  hasContextImage1?: boolean; // Whether first reference image is provided
-  hasContextImage2?: boolean; // Whether second reference image is provided
+  // Context/reference image parameters (for Flux.2 Dev and Qwen Image Edit)
+  hasContextImage1?: boolean; // Whether first context image is provided
+  hasContextImage2?: boolean; // Whether second context image is provided
+  hasContextImage3?: boolean; // Whether third context image is provided
   contextMethod?: 'offset' | 'index' | 'uxo/uno'; // Multi-reference blending method
-  // Source image parameters (for Qwen Image Edit)
-  hasSourceImage?: boolean; // Whether a source image is provided for editing
   contextSizing?: string; // Optional sizing mode for context images
   contextReduce?: boolean; // Whether to reduce context image size
   [key: string]: unknown;

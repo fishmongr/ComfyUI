@@ -19,13 +19,13 @@ const COMFY_ROOT = path.resolve(__dirname, '../..');
 const JOB_CONFIG = {
   workflowId: 'qwen-image-edit' as WorkflowId,
   templateVariant: 'edit',
-  prompt: 'Replace the cat with a dalmatian',
+  prompt: 'Replace the animal with a majestic red fox',
   steps: 20,
   cfg: 2.5,
   shift: 3.0,
   seed: -1, // Random seed
   // Test image - uses placeholder from test-assets
-  sourceImage: path.join(COMFY_ROOT, 'worker/test-assets/placeholder.jpg'),
+  contextImage1: path.join(COMFY_ROOT, 'worker/test-assets/placeholder.jpg'),
 };
 
 function formatTime(ms: number): string {
@@ -43,7 +43,7 @@ async function runQwenImageEditTest() {
   console.log(`Steps: ${JOB_CONFIG.steps}, CFG: ${JOB_CONFIG.cfg}, Shift: ${JOB_CONFIG.shift}`);
   console.log(`Template: ${JOB_CONFIG.workflowId} (${JOB_CONFIG.templateVariant})`);
   console.log(`Prompt: ${JOB_CONFIG.prompt}`);
-  console.log(`Source Image: ${JOB_CONFIG.sourceImage}`);
+  console.log(`Context Image: ${JOB_CONFIG.contextImage1}`);
   console.log('');
 
   const comfyConfig = {
@@ -87,7 +87,7 @@ async function runQwenImageEditTest() {
   // 4. Build prompt with source image asset
   console.log('Building workflow prompt...');
   const assets: AssetMap = {
-    sourceImage: JOB_CONFIG.sourceImage,
+    contextImage1: { path: JOB_CONFIG.contextImage1 },
   };
   const { prompt, seed } = buildWorkflowPrompt(job, template, assets);
   console.log(`✓ Seed: ${seed}\n`);

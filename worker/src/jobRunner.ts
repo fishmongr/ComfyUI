@@ -74,31 +74,43 @@ export class JobRunner {
    * Auto-select the appropriate template variant based on job assets.
    * This matches the automatic-query worker's behavior for reference images.
    *
+   * Context images (hasContextImage1/2/3) are used for:
+   * - Flux.2 Dev: Style/content reference generation → 'context-1ref', 'context-2ref', 'context-3ref'
+   * - Qwen Image Edit: Image editing → 'edit', 'edit-2ref', 'edit-3ref'
+   *
    * Priority:
-   * 1. If both contextImage1 and contextImage2 are provided → 'context-2ref'
-   * 2. If only contextImage1 is provided → 'context-1ref'
-   * 3. If sourceImage is provided (for image editing) → 'edit'
+   * 1. If contextImage1+2+3 are provided → 'context-3ref' or 'edit-3ref'
+   * 2. If contextImage1+2 are provided → 'context-2ref' or 'edit-2ref'
+   * 3. If only contextImage1 is provided → 'context-1ref' or 'edit'
    * 4. If startingImage/guideImage is provided → 'i2i'
    * 5. Otherwise → undefined (use default t2i)
    */
   private autoSelectTemplateVariant(job: SogniJobPayload): string | undefined {
-    const { clientParams } = job;
+    const { clientParams, workflowId } = job;
 
-    // Check for context reference images (for Flux.2 Dev)
+    // Determine variant prefix based on workflow type
+    // Qwen uses 'edit' variants, Flux.2 uses 'context' variants
+    const isEditWorkflow = workflowId === 'qwen-image-edit';
+
+    // Check for context/edit images (1, 2, or 3)
+    if (clientParams.hasContextImage1 && clientParams.hasContextImage2 && clientParams.hasContextImage3) {
+      const variant = isEditWorkflow ? 'edit-3ref' : 'context-3ref';
+      logger.info(`Auto-selecting ${variant} variant for job ${job.jobID} (3 context images)`);
+      return variant;
+    }
+
     if (clientParams.hasContextImage1 && clientParams.hasContextImage2) {
-      logger.info(`Auto-selecting context-2ref variant for job ${job.jobID} (2 reference images)`);
-      return 'context-2ref';
+      const variant = isEditWorkflow ? 'edit-2ref' : 'context-2ref';
+      logger.info(`Auto-selecting ${variant} variant for job ${job.jobID} (2 context images)`);
+      return variant;
     }
 
     if (clientParams.hasContextImage1) {
-      logger.info(`Auto-selecting context-1ref variant for job ${job.jobID} (1 reference image)`);
-      return 'context-1ref';
-    }
-
-    // Check for source image (Qwen Image Edit)
-    if (clientParams.hasSourceImage) {
-      logger.info(`Auto-selecting edit variant for job ${job.jobID} (source image for editing)`);
-      return 'edit';
+      // For Qwen edit with 1 image, use 'edit' (not 'edit-1ref')
+      // For Flux.2 context with 1 image, use 'context-1ref'
+      const variant = isEditWorkflow ? 'edit' : 'context-1ref';
+      logger.info(`Auto-selecting ${variant} variant for job ${job.jobID} (1 context image)`);
+      return variant;
     }
 
     // Check for img2img starting image
