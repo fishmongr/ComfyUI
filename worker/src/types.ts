@@ -77,6 +77,8 @@ export interface WorkflowParameters {
   hasContextImage1?: boolean; // Whether first reference image is provided
   hasContextImage2?: boolean; // Whether second reference image is provided
   contextMethod?: 'offset' | 'index' | 'uxo/uno'; // Multi-reference blending method
+  // Source image parameters (for Qwen Image Edit)
+  hasSourceImage?: boolean; // Whether a source image is provided for editing
   contextSizing?: string; // Optional sizing mode for context images
   contextReduce?: boolean; // Whether to reduce context image size
   [key: string]: unknown;

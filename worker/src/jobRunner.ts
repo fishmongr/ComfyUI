@@ -77,8 +77,9 @@ export class JobRunner {
    * Priority:
    * 1. If both contextImage1 and contextImage2 are provided → 'context-2ref'
    * 2. If only contextImage1 is provided → 'context-1ref'
-   * 3. If startingImage/guideImage is provided → 'i2i'
-   * 4. Otherwise → undefined (use default t2i)
+   * 3. If sourceImage is provided (for image editing) → 'edit'
+   * 4. If startingImage/guideImage is provided → 'i2i'
+   * 5. Otherwise → undefined (use default t2i)
    */
   private autoSelectTemplateVariant(job: SogniJobPayload): string | undefined {
     const { clientParams } = job;
@@ -92,6 +93,12 @@ export class JobRunner {
     if (clientParams.hasContextImage1) {
       logger.info(`Auto-selecting context-1ref variant for job ${job.jobID} (1 reference image)`);
       return 'context-1ref';
+    }
+
+    // Check for source image (Qwen Image Edit)
+    if (clientParams.hasSourceImage) {
+      logger.info(`Auto-selecting edit variant for job ${job.jobID} (source image for editing)`);
+      return 'edit';
     }
 
     // Check for img2img starting image

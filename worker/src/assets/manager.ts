@@ -114,6 +114,9 @@ export class JobAssetManager {
     switch (type) {
       case 'image':
       case 'startingImage': // img2img guide image
+      case 'sourceImage': // Source image for editing (Qwen Image Edit)
+      case 'inputImage': // Input image alias
+      case 'guideImage': // Guide image alias
       case 'cnImage': // ControlNet image
       case 'contextImage1': // Reference image 1 for style/context transfer
       case 'contextImage2': // Reference image 2
