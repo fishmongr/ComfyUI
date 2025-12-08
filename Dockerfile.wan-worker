@@ -65,9 +65,9 @@ RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
 RUN python3 -m venv /opt/comfy/.venv
 
 # Optional: use host-prepared wheels to avoid re-downloading (slow links)
-ARG USE_LOCAL_WHEELS=1
+# Set USE_LOCAL_WHEELS=0 if pip-packages/ doesn't exist
+ARG USE_LOCAL_WHEELS=0
 RUN mkdir -p /pip-packages
-COPY pip-packages/ /pip-packages/
 
 # Install Python dependencies - DOWNLOAD FIRST, then install
 COPY requirements.txt requirements_interpolation.txt pyproject.toml README.md ./
