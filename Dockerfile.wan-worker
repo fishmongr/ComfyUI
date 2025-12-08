@@ -101,9 +101,9 @@ RUN rm -rf custom_nodes/comfyui_controlnet_aux custom_nodes/ComfyUI-Frame-Interp
 # comfyui_controlnet_aux - for DWPose (Animate workflows)
 RUN git clone https://github.com/Fannovel16/comfyui_controlnet_aux.git custom_nodes/comfyui_controlnet_aux && \
     cd custom_nodes/comfyui_controlnet_aux && \
-    pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
-    pip install -r requirements.txt && \
-    pip install onnxruntime-gpu 2>/dev/null || pip install onnxruntime
+    (pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
+     pip install -r requirements.txt) && \
+    (pip install onnxruntime-gpu 2>/dev/null || pip install onnxruntime)
 
 # ComfyUI-Frame-Interpolation - for RIFE/FILM interpolation
 RUN git clone https://github.com/Fannovel16/ComfyUI-Frame-Interpolation.git custom_nodes/ComfyUI-Frame-Interpolation && \
