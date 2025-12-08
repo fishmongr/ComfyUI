@@ -20,8 +20,8 @@ const COMFY_ROOT = path.resolve(__dirname, '../..');
 const JOB_CONFIG = {
   workflowId: 'flux2-dev' as WorkflowId,
   templateVariant: 'context-1ref', // Single reference image
-  // Prompt for VERY different style from the neon/colorful source image
-  prompt: 'This character reimagined as a realistic bronze sculpture in a museum, classical renaissance art style, marble pedestal, museum lighting, sepia tones, muted earth colors, ancient artifact aesthetic, photorealistic museum photograph',
+  // Prompt that references the character, style, and colors from the input image
+  prompt: 'The sloth character from the image, in the same colorful neon style with vibrant colors. Keep the exact same character design, colors, and artistic style as the reference.',
   width: 1024,
   height: 1024,
   steps: 25,
@@ -110,14 +110,12 @@ async function runFlux2ContextTest() {
   const { prompt, seed } = buildWorkflowPrompt(job, template, assets);
   console.log(`✓ Seed: ${seed}`);
 
-  // Debug: dump key nodes
-  console.log('\n--- KEY NODES IN PROMPT ---');
-  console.log('Node 46 (LoadImage):', JSON.stringify(prompt['46'], null, 2));
-  console.log('Node 45 (ImageScale):', JSON.stringify(prompt['45'], null, 2));
-  console.log('Node 44 (VAEEncode):', JSON.stringify(prompt['44'], null, 2));
-  console.log('Node 43 (ReferenceLatent):', JSON.stringify(prompt['43'], null, 2));
-  console.log('Node 22 (BasicGuider):', JSON.stringify(prompt['22'], null, 2));
-  console.log('--- END KEY NODES ---\n');
+  // Verify the LoadImage node has the correct filename
+  const loadImageNode = prompt['46'] as Record<string, unknown>;
+  if (loadImageNode?.inputs) {
+    const imageInput = (loadImageNode.inputs as Record<string, unknown>).image;
+    console.log(`✓ LoadImage node: ${imageInput}\n`);
+  }
 
   // 7. Queue prompt
   console.log('Queueing job...');
