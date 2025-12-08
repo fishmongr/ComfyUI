@@ -55,6 +55,9 @@ custom_nodes/ComfyUI-Manager/
 user/
 downloads/
 
+# pip wheel cache (copied separately, don't include in COPY . .)
+pip-packages/
+
 # Log files
 *.log
 
