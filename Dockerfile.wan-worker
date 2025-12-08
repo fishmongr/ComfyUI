@@ -64,15 +64,15 @@ RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download -r requirements.txt -d 
 # Download interpolation deps
 RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download -r requirements_interpolation.txt -d /wheels; else echo "Using /pip-packages for requirements_interpolation.txt"; fi
 
-# Download remaining tools (pin versions for custom node compat)
-RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download accelerate "huggingface_hub==0.23.0" "diffusers==0.25.0" "matplotlib>=3.8.0" "hydra-core>=1.3.2" -d /wheels; else echo "Using /pip-packages for pinned extra deps"; fi
+# Download remaining tools
+RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download accelerate huggingface_hub diffusers matplotlib hydra-core antlr4-python3-runtime omegaconf -d /wheels; else echo "Using /pip-packages for extra deps"; fi
 
 # INSTALL PHASE - prefer local wheels (/pip-packages) and /wheels
 RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels torch torchvision torchaudio
 RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels xformers
 RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt
 RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_interpolation.txt
-RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels accelerate "huggingface_hub==0.23.0" "diffusers==0.25.0" "matplotlib>=3.8.0" "hydra-core>=1.3.2"
+RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels accelerate huggingface_hub diffusers matplotlib hydra-core antlr4-python3-runtime omegaconf
 
 # Cleanup wheels to reduce image size (keep /pip-packages for diagnostics)
 RUN rm -rf /wheels
@@ -93,6 +93,27 @@ RUN cd worker && npm ci
 
 # Copy project files
 COPY . .
+
+# Clone and install custom nodes (baked into image)
+# Remove any pre-existing custom node directories (may exist as empty ckpts folders)
+RUN rm -rf custom_nodes/comfyui_controlnet_aux custom_nodes/ComfyUI-Frame-Interpolation
+
+# comfyui_controlnet_aux - for DWPose (Animate workflows)
+RUN git clone https://github.com/Fannovel16/comfyui_controlnet_aux.git custom_nodes/comfyui_controlnet_aux && \
+    cd custom_nodes/comfyui_controlnet_aux && \
+    (pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
+     pip install -r requirements.txt) && \
+    (pip install onnxruntime-gpu 2>/dev/null || pip install onnxruntime)
+
+# ComfyUI-Frame-Interpolation - for RIFE/FILM interpolation
+RUN git clone https://github.com/Fannovel16/ComfyUI-Frame-Interpolation.git custom_nodes/ComfyUI-Frame-Interpolation && \
+    cd custom_nodes/ComfyUI-Frame-Interpolation && \
+    if [ -f requirements.txt ]; then \
+      pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
+      pip install -r requirements.txt; \
+    else \
+      echo "No requirements.txt found, skipping pip install"; \
+    fi
 
 # Build TypeScript worker
 RUN cd worker && npm run build

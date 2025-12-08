@@ -767,7 +767,6 @@ class ModelPatcher:
 
             # Synchronize ALL CUDA devices before loading modules to prevent "invalid argument" errors
             # This ensures any pending async operations from previous model/TaylorSeer are complete
-            import torch
             if torch.cuda.is_available():
                 torch.cuda.synchronize()
             
