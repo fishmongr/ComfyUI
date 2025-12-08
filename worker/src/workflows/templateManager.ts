@@ -56,17 +56,89 @@ function cloneDeep<T>(value: T): T {
 }
 
 export class WorkflowTemplateManager {
+  /** Tracks base directories for each manifest (needed for resolving relative paths) */
+  private readonly manifestBaseDirs: Map<string, string> = new Map();
+  /** Tracks default assets per manifest source */
+  private readonly manifestDefaultAssets: Map<string, Record<string, string>> = new Map();
+
   private constructor(
     private readonly manifest: WorkflowManifest,
     private readonly baseDir: string,
     private readonly cache: Map<string, Record<string, unknown>>,
-  ) {}
+  ) {
+    // Track the primary manifest
+    this.manifestBaseDirs.set('primary', baseDir);
+    if (manifest.defaultAssets) {
+      this.manifestDefaultAssets.set('primary', manifest.defaultAssets);
+    }
+  }
 
   static async create(manifestPath: string): Promise<WorkflowTemplateManager> {
     const absolutePath = path.resolve(manifestPath);
     const manifestBuffer = await fs.readFile(absolutePath, 'utf-8');
     const manifest = JSON.parse(manifestBuffer) as WorkflowManifest;
     return new WorkflowTemplateManager(manifest, path.dirname(absolutePath), new Map());
+  }
+
+  /**
+   * Load an additional manifest and merge its templates.
+   * Templates from additional manifests are added to the existing set.
+   * If a manifest file doesn't exist, it's silently skipped.
+   *
+   * @param manifestPath - Path to the additional manifest file
+   * @returns true if loaded successfully, false if file doesn't exist
+   */
+  async loadAdditionalManifest(manifestPath: string): Promise<boolean> {
+    try {
+      const absolutePath = path.resolve(manifestPath);
+      const manifestBuffer = await fs.readFile(absolutePath, 'utf-8');
+      const additionalManifest = JSON.parse(manifestBuffer) as WorkflowManifest;
+
+      const manifestDir = path.dirname(absolutePath);
+      const manifestKey = absolutePath;
+
+      // Track the base directory for this manifest
+      this.manifestBaseDirs.set(manifestKey, manifestDir);
+      if (additionalManifest.defaultAssets) {
+        this.manifestDefaultAssets.set(manifestKey, additionalManifest.defaultAssets);
+      }
+
+      // Add templates with source tracking
+      for (const template of additionalManifest.templates) {
+        // Store source manifest info in metadata
+        const enrichedTemplate: WorkflowTemplateDescriptor = {
+          ...template,
+          metadata: {
+            ...template.metadata,
+            _sourceManifest: manifestKey,
+          },
+        };
+        this.manifest.templates.push(enrichedTemplate);
+      }
+
+      return true;
+    } catch (error: unknown) {
+      // Silently skip if file doesn't exist
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Load multiple additional manifests.
+   * @param manifestPaths - Array of paths to additional manifest files
+   * @returns Number of manifests successfully loaded
+   */
+  async loadAdditionalManifests(manifestPaths: string[]): Promise<number> {
+    let loaded = 0;
+    for (const manifestPath of manifestPaths) {
+      if (await this.loadAdditionalManifest(manifestPath)) {
+        loaded++;
+      }
+    }
+    return loaded;
   }
 
   /** Get all workflow IDs that have templates registered */
@@ -97,15 +169,28 @@ export class WorkflowTemplateManager {
     if (!descriptor) {
       throw new Error(`No workflow template registered for ${workflowId}${variant ? ` (${variant})` : ''}`);
     }
+
+    // Determine the base directory for this template
+    const sourceManifest = descriptor.metadata?._sourceManifest as string | undefined;
+    const templateBaseDir = sourceManifest
+      ? this.manifestBaseDirs.get(sourceManifest) || this.baseDir
+      : this.baseDir;
+
     const templatePath = path.isAbsolute(descriptor.path)
       ? descriptor.path
-      : path.join(this.baseDir, descriptor.path);
+      : path.join(templateBaseDir, descriptor.path);
     const graph = await this.loadGraph(templatePath);
+
+    // Get default assets from the appropriate manifest
+    const defaultAssets = sourceManifest
+      ? this.manifestDefaultAssets.get(sourceManifest) || this.manifest.defaultAssets
+      : this.manifest.defaultAssets;
+
     return {
       descriptor,
       path: templatePath,
       graph,
-      defaultAssets: this.manifest.defaultAssets,
+      defaultAssets,
     };
   }
 

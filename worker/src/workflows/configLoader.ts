@@ -40,9 +40,12 @@ export interface WorkflowConfig {
  * Workflows with these patterns in their ID require the specified VRAM.
  */
 const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: string }[] = [
+  // Video models (Wan 2.2)
   { pattern: /14b/i, minVramGB: 24, label: '14B' },
   { pattern: /6b/i, minVramGB: 16, label: '6B' },
-  // Image models and others default to 16GB minimum (no pattern match needed)
+  // Image models
+  { pattern: /^flux2-dev/i, minVramGB: 40, label: 'Flux.2 Dev (32B)' },
+  { pattern: /^z-image-turbo/i, minVramGB: 16, label: 'Z-Image Turbo (6B)' },
 ];
 
 /**

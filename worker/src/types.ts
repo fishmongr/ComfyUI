@@ -2,24 +2,33 @@
  * Workflow IDs matching the Sogni API format.
  * These correspond to entries in the worker config endpoint.
  *
- * LightX2V versions use 4-step LoRA distillation for faster generation.
- * Non-LightX2V versions use full 20-step sampling for higher quality.
+ * Video Workflows (Wan 2.2):
+ * - LightX2V versions use 4-step LoRA distillation for faster generation.
+ * - Non-LightX2V versions use full 20-step sampling for higher quality.
+ *
+ * Image Workflows:
+ * - z-image-turbo: Fast text-to-image (6B params, 16GB+ VRAM)
+ * - flux2-dev: High-quality text/image-to-image (32B params, 40GB+ VRAM)
  */
 export type WorkflowId =
-  // LightX2V (4-step LoRA distillation)
+  // Video: LightX2V (4-step LoRA distillation)
   | 'wan_v2.2-14b-fp8_t2v_lightx2v'
   | 'wan_v2.2-14b-fp8_i2v_lightx2v'
   | 'wan_v2.2-14b-fp8_s2v_lightx2v'
   | 'wan_v2.2-14b-fp8_s2v_batch_lightx2v'
   | 'wan_v2.2-14b-fp8_animate-move_lightx2v'
   | 'wan_v2.2-14b-fp8_animate-replace_lightx2v'
-  // Full (20-step, no LoRA)
+  // Video: Full (20-step, no LoRA)
   | 'wan_v2.2-14b-fp8_t2v'
   | 'wan_v2.2-14b-fp8_i2v'
   | 'wan_v2.2-14b-fp8_s2v'
   | 'wan_v2.2-14b-fp8_s2v_batch'
   | 'wan_v2.2-14b-fp8_animate-move'
-  | 'wan_v2.2-14b-fp8_animate-replace';
+  | 'wan_v2.2-14b-fp8_animate-replace'
+  // Image: Z-Image Turbo (16GB+ VRAM)
+  | 'z-image-turbo_t2i'
+  // Image: Flux.2 Dev (40GB+ VRAM)
+  | 'flux2-dev_t2i';
 
 export interface AssetReference {
   type: 'image' | 'video' | 'audio';
@@ -122,4 +131,12 @@ export interface JobResultPayload {
 export function isVideoWorkflow(workflowId: WorkflowId): boolean {
   // All WAN workflows produce video
   return workflowId.startsWith('wan_');
+}
+
+/**
+ * Checks if a workflow produces image output.
+ * Used to enable image-specific features like NSFW detection.
+ */
+export function isImageWorkflow(workflowId: WorkflowId): boolean {
+  return workflowId.startsWith('z-image-') || workflowId.startsWith('flux2-');
 }

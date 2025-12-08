@@ -39,6 +39,8 @@ export interface WorkerConfig {
   comfyRoot: string;
   workflowRoot: string;
   workflowManifest: string;
+  /** Additional workflow manifest paths for image workflows etc. */
+  additionalManifests: string[];
   queuePollIntervalMs: number;
   historyPollIntervalMs: number;
   artifactUploadTimeoutMs: number;
@@ -111,6 +113,14 @@ export function loadConfig(): WorkerConfig {
   const workflowManifest =
     process.env.WAN_WORKFLOW_MANIFEST || path.join(workflowRoot, 'manifest.json');
 
+  // Additional workflow manifests (e.g., image workflows)
+  // Can be set via ADDITIONAL_WORKFLOW_MANIFESTS env var (comma-separated paths)
+  // Defaults to include the image workflow manifest
+  const imageManifest = path.join(comfyRoot, 'workflows', 'image', 'manifest.json');
+  const additionalManifests = process.env.ADDITIONAL_WORKFLOW_MANIFESTS
+    ? process.env.ADDITIONAL_WORKFLOW_MANIFESTS.split(',').map(p => p.trim())
+    : [imageManifest];
+
   return {
     apiKey,
     nftTokenId,
@@ -127,6 +137,7 @@ export function loadConfig(): WorkerConfig {
     comfyRoot,
     workflowRoot,
     workflowManifest,
+    additionalManifests,
     queuePollIntervalMs: numeric(process.env.COMFY_QUEUE_POLL_MS || process.env.WAN_QUEUE_POLL_MS, 1000),
     historyPollIntervalMs: numeric(process.env.COMFY_HISTORY_POLL_MS || process.env.WAN_HISTORY_POLL_MS, 1500),
     artifactUploadTimeoutMs: numeric(process.env.COMFY_UPLOAD_TIMEOUT_MS || process.env.WAN_UPLOAD_TIMEOUT_MS, 60000),

@@ -1,38 +1,89 @@
 #!/usr/bin/env python3
 """
-Download all required models for Wan 2.2 workflows from Hugging Face.
+Download all required models for ComfyUI workflows from Hugging Face.
 
-This script downloads all models needed for T2V, I2V, S2V, and Animate modes.
+This script downloads models for:
+- Wan 2.2 video workflows (T2V, I2V, S2V, Animate)
+- Z-Image Turbo (fast text-to-image, 16GB+ VRAM)
+- Flux.2 Dev (high-quality text/image-to-image, 40GB+ VRAM)
+
 Requires: huggingface_hub package and HF_TOKEN environment variable or login.
 
 Usage:
     # First time setup - login to Hugging Face
     huggingface-cli login
 
-    # Download all models
+    # Download all models (respects VRAM limits)
     python scripts/download_models.py
 
     # Download specific workflow models only
     python scripts/download_models.py --workflow t2v
-    python scripts/download_models.py --workflow i2v
-    python scripts/download_models.py --workflow s2v
-    python scripts/download_models.py --workflow animate
+    python scripts/download_models.py --workflow z-image-turbo
+    python scripts/download_models.py --workflow flux2-dev
 
     # Download to custom directory
     python scripts/download_models.py --models-dir /path/to/models
+
+    # Ignore VRAM requirements (force download even if GPU doesn't meet requirements)
+    python scripts/download_models.py --workflow flux2-dev --ignore-vram
 """
 
 import argparse
 import os
+import subprocess
 import sys
 from pathlib import Path
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Tuple
 
 try:
     from huggingface_hub import hf_hub_download, snapshot_download
     HF_AVAILABLE = True
 except ImportError:
     HF_AVAILABLE = False
+
+
+# VRAM requirements per workflow (in GB)
+# Workflows not listed here use the default minimum of 16GB
+WORKFLOW_VRAM_REQUIREMENTS: Dict[str, int] = {
+    "flux2-dev": 40,  # Flux.2 Dev requires 40GB+ VRAM
+}
+
+DEFAULT_MIN_VRAM_GB = 16
+
+
+def get_gpu_vram_gb() -> Optional[int]:
+    """Detect GPU VRAM using nvidia-smi. Returns None if detection fails."""
+    try:
+        result = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            # Get first GPU's VRAM in MB, convert to GB
+            vram_mb = int(result.stdout.strip().split('\n')[0])
+            vram_gb = vram_mb // 1024
+            return vram_gb
+    except (subprocess.TimeoutExpired, FileNotFoundError, ValueError):
+        pass
+    return None
+
+
+def check_vram_requirement(workflow: str, vram_gb: Optional[int]) -> Tuple[bool, str]:
+    """
+    Check if the system meets the VRAM requirement for a workflow.
+    Returns (meets_requirement, reason_message).
+    """
+    required_vram = WORKFLOW_VRAM_REQUIREMENTS.get(workflow, DEFAULT_MIN_VRAM_GB)
+
+    if vram_gb is None:
+        return True, "VRAM detection unavailable, skipping check"
+
+    if vram_gb < required_vram:
+        return False, f"Requires {required_vram}GB VRAM, but only {vram_gb}GB detected"
+
+    return True, f"VRAM requirement met ({vram_gb}GB >= {required_vram}GB)"
 
 
 # Model definitions with HuggingFace paths
@@ -214,16 +265,83 @@ MODELS = {
             "size": "129 MB"
         },
     ],
+
+    # ==========================================================================
+    # IMAGE WORKFLOWS
+    # ==========================================================================
+
+    # Z-Image Turbo models (fast text-to-image, 16GB+ VRAM)
+    "z-image-turbo": [
+        {
+            "name": "Z-Image Turbo Diffusion Model",
+            "repo": "Comfy-Org/z_image_turbo",
+            "filename": "split_files/diffusion_models/z_image_turbo_bf16.safetensors",
+            "local_path": "models/diffusion_models/z_image_turbo_bf16.safetensors",
+            "size": "12.4 GB"
+        },
+        {
+            "name": "Z-Image Turbo Text Encoder (Qwen 3 4B)",
+            "repo": "Comfy-Org/z_image_turbo",
+            "filename": "split_files/text_encoders/qwen_3_4b.safetensors",
+            "local_path": "models/text_encoders/qwen_3_4b.safetensors",
+            "size": "9.4 GB"
+        },
+        {
+            "name": "Z-Image Turbo VAE",
+            "repo": "Comfy-Org/z_image_turbo",
+            "filename": "split_files/vae/ae.safetensors",
+            "local_path": "models/vae/ae.safetensors",
+            "size": "168 MB"
+        },
+    ],
+
+    # Flux.2 Dev models (high-quality text/image-to-image, 40GB+ VRAM)
+    "flux2-dev": [
+        {
+            "name": "Flux.2 Dev Diffusion Model (FP8 Mixed)",
+            "repo": "Comfy-Org/flux2-dev",
+            "filename": "split_files/diffusion_models/flux2_dev_fp8mixed.safetensors",
+            "local_path": "models/diffusion_models/flux2_dev_fp8mixed.safetensors",
+            "size": "33.7 GB"
+        },
+        {
+            "name": "Flux.2 Dev Text Encoder (Mistral 3 Small FP8)",
+            "repo": "Comfy-Org/flux2-dev",
+            "filename": "split_files/text_encoders/mistral_3_small_flux2_fp8.safetensors",
+            "local_path": "models/text_encoders/mistral_3_small_flux2_fp8.safetensors",
+            "size": "18 GB"
+        },
+        {
+            "name": "Flux.2 Dev VAE",
+            "repo": "Comfy-Org/flux2-dev",
+            "filename": "split_files/vae/flux2-vae.safetensors",
+            "local_path": "models/vae/flux2-vae.safetensors",
+            "size": "168 MB"
+        },
+    ],
 }
 
 # Workflow to model group mapping
 WORKFLOW_MODELS = {
+    # Video workflows (Wan 2.2)
     "t2v": ["shared", "t2v"],
     "i2v": ["shared", "i2v"],
     "s2v": ["shared", "s2v"],
     "animate": ["shared", "animate", "dwpose"],
-    "all": ["shared", "t2v", "i2v", "s2v", "animate", "dwpose"],
+    # Image workflows
+    "z-image-turbo": ["z-image-turbo"],
+    "flux2-dev": ["flux2-dev"],
+    # Aggregate workflows
+    "all-video": ["shared", "t2v", "i2v", "s2v", "animate", "dwpose"],
+    "all-image": ["z-image-turbo", "flux2-dev"],
+    "all": ["shared", "t2v", "i2v", "s2v", "animate", "dwpose", "z-image-turbo", "flux2-dev"],
 }
+
+# Workflows that should be auto-downloaded on all workers
+AUTO_DOWNLOAD_WORKFLOWS = ["z-image-turbo"]
+
+# Workflows that require explicit opt-in or sufficient VRAM
+VRAM_GATED_WORKFLOWS = ["flux2-dev"]
 
 
 def get_models_for_workflow(workflow: str) -> List[Dict]:
@@ -283,21 +401,38 @@ def download_model(model: Dict, base_dir: Path, force: bool = False) -> bool:
         return False
 
 
+def get_available_workflows_for_vram(vram_gb: Optional[int]) -> List[str]:
+    """Get list of workflows that can run with the available VRAM."""
+    available = []
+    for workflow in WORKFLOW_MODELS.keys():
+        if workflow.startswith("all"):
+            continue  # Skip aggregate workflows
+        meets_req, _ = check_vram_requirement(workflow, vram_gb)
+        if meets_req:
+            available.append(workflow)
+    return available
+
+
 def main():
     parser = argparse.ArgumentParser(
-        description="Download Wan 2.2 models from Hugging Face",
+        description="Download ComfyUI models from Hugging Face",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-    python scripts/download_models.py                    # Download all models
-    python scripts/download_models.py --workflow t2v     # T2V models only
-    python scripts/download_models.py --workflow animate # Animate models only
-    python scripts/download_models.py --list             # List all models
+    python scripts/download_models.py                        # Download all models (VRAM-aware)
+    python scripts/download_models.py --workflow t2v         # T2V models only
+    python scripts/download_models.py --workflow z-image-turbo  # Z-Image Turbo models
+    python scripts/download_models.py --workflow flux2-dev   # Flux.2 Dev (requires 40GB+ VRAM)
+    python scripts/download_models.py --workflow all-video   # All video models
+    python scripts/download_models.py --workflow all-image   # All image models
+    python scripts/download_models.py --list                 # List all models
+    python scripts/download_models.py --check-vram           # Check VRAM and show compatible workflows
+    python scripts/download_models.py --ignore-vram          # Download regardless of VRAM
         """
     )
     parser.add_argument(
         "--workflow",
-        choices=["all", "t2v", "i2v", "s2v", "animate"],
+        choices=list(WORKFLOW_MODELS.keys()),
         default="all",
         help="Which workflow's models to download (default: all)"
     )
@@ -317,13 +452,49 @@ Examples:
         action="store_true",
         help="List models without downloading"
     )
+    parser.add_argument(
+        "--ignore-vram",
+        action="store_true",
+        help="Ignore VRAM requirements and download anyway"
+    )
+    parser.add_argument(
+        "--check-vram",
+        action="store_true",
+        help="Check GPU VRAM and show compatible workflows"
+    )
     args = parser.parse_args()
 
-    # Check for huggingface_hub
-    if not HF_AVAILABLE:
+    # Check for huggingface_hub (only required for actual downloads)
+    if not HF_AVAILABLE and not args.check_vram and not args.list:
         print("Error: huggingface_hub package not installed.")
         print("Install with: pip install huggingface_hub")
         return 1
+
+    # Detect VRAM
+    vram_gb = get_gpu_vram_gb()
+    if vram_gb is not None:
+        print(f"Detected GPU VRAM: {vram_gb}GB")
+    else:
+        print("GPU VRAM detection: unavailable (nvidia-smi not found)")
+    print()
+
+    # VRAM check mode
+    if args.check_vram:
+        print("Workflow VRAM Requirements:")
+        print("-" * 60)
+        for workflow in WORKFLOW_MODELS.keys():
+            if workflow.startswith("all"):
+                continue
+            required = WORKFLOW_VRAM_REQUIREMENTS.get(workflow, DEFAULT_MIN_VRAM_GB)
+            meets_req, reason = check_vram_requirement(workflow, vram_gb)
+            status = "✓" if meets_req else "✗"
+            print(f"  {status} {workflow}: requires {required}GB")
+            if not meets_req:
+                print(f"      {reason}")
+        print()
+        available = get_available_workflows_for_vram(vram_gb)
+        print(f"Compatible workflows: {', '.join(available) if available else 'none'}")
+        return 0
 
     # Determine base directory
     if args.models_dir:
@@ -336,16 +507,64 @@ Examples:
     print(f"Workflow: {args.workflow}")
     print()
 
-    # Get models for workflow
-    models = get_models_for_workflow(args.workflow)
+    # Check VRAM requirement for the requested workflow
+    if not args.ignore_vram and args.workflow in VRAM_GATED_WORKFLOWS:
+        meets_req, reason = check_vram_requirement(args.workflow, vram_gb)
+        if not meets_req:
+            print(f"⚠ VRAM requirement not met for '{args.workflow}':")
+            print(f"  {reason}")
+            print()
+            print("Options:")
+            print("  1. Use --ignore-vram to download anyway")
+            print("  2. Choose a different workflow")
+            print()
+            available = get_available_workflows_for_vram(vram_gb)
+            print(f"Compatible workflows for your GPU: {', '.join(available) if available else 'none'}")
+            return 1
+        else:
+            print(f"✓ {reason}")
+            print()
+
+    # For 'all' workflow, filter out VRAM-gated workflows if VRAM is insufficient
+    if args.workflow == "all" and not args.ignore_vram:
+        skipped_workflows = []
+        for gated in VRAM_GATED_WORKFLOWS:
+            meets_req, reason = check_vram_requirement(gated, vram_gb)
+            if not meets_req:
+                skipped_workflows.append((gated, reason))
+
+        if skipped_workflows:
+            print("⚠ Skipping workflows due to VRAM requirements:")
+            for wf, reason in skipped_workflows:
+                print(f"  - {wf}: {reason}")
+            print()
+            print("Use --ignore-vram to include these workflows anyway.")
+            print()
+
+    # Get models for workflow, filtering by VRAM if needed
+    if args.workflow == "all" and not args.ignore_vram:
+        # Build filtered model list
+        models = []
+        seen_paths = set()
+        for wf in WORKFLOW_MODELS.keys():
+            if wf.startswith("all"):
+                continue
+            meets_req, _ = check_vram_requirement(wf, vram_gb)
+            if meets_req:
+                for model in get_models_for_workflow(wf):
+                    if model["local_path"] not in seen_paths:
+                        models.append(model)
+                        seen_paths.add(model["local_path"])
+    else:
+        models = get_models_for_workflow(args.workflow)
 
     # Calculate total size
     total_size = sum(
-        float(m["size"].replace(" GB", "").replace(" MB", "")) * 
+        float(m["size"].replace(" GB", "").replace(" MB", "")) *
         (1024 if "GB" in m["size"] else 1)
         for m in models
     )
-    
+
     print(f"Models to download: {len(models)}")
     print(f"Total size: ~{total_size/1024:.1f} GB")
     print()
@@ -360,31 +579,34 @@ Examples:
             print(f"      {model['local_path']}")
         return 0
 
+    if not models:
+        print("No models to download for the selected workflow(s).")
+        return 0
+
     # Download models
     print("Downloading models...")
     print("-" * 60)
-    
+
     success_count = 0
     fail_count = 0
-    
+
     for model in models:
         if download_model(model, base_dir, args.force):
             success_count += 1
         else:
             fail_count += 1
-    
+
     print("-" * 60)
     print(f"Complete: {success_count} succeeded, {fail_count} failed")
-    
+
     if fail_count > 0:
         print("\nSome downloads failed. You may need to:")
         print("  1. Run 'huggingface-cli login' to authenticate")
         print("  2. Check your internet connection")
         print("  3. Try again with --force flag")
         return 1
-    
+
     print("\n✓ All models downloaded successfully!")
-    print(f"\nYou can now run Wan 2.2 {args.workflow.upper()} workflows.")
     return 0
 
 

@@ -1,0 +1,79 @@
+{
+  "version": "2025-12-01",
+  "defaultAssets": {
+    "image": "../../worker/test-assets/placeholder.jpg"
+  },
+  "templates": [
+    {
+      "id": "z-image-turbo-t2i",
+      "workflowId": "z-image-turbo_t2i",
+      "path": "z_image_turbo_t2i.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": { "node": "45", "path": "inputs.text" },
+        "width": { "node": "41", "path": "inputs.width" },
+        "height": { "node": "41", "path": "inputs.height" },
+        "seed": { "node": "44", "path": "inputs.seed" },
+        "steps": { "node": "44", "path": "inputs.steps" },
+        "cfg": { "node": "44", "path": "inputs.cfg" },
+        "shift": { "node": "47", "path": "inputs.shift" },
+        "filenamePrefix": { "node": "9", "path": "inputs.filename_prefix" }
+      },
+      "limits": {
+        "width": { "min": 512, "max": 2048, "step": 64 },
+        "height": { "min": 512, "max": 2048, "step": 64 },
+        "steps": { "min": 4, "max": 20, "step": 1 }
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 16,
+        "defaults": {
+          "width": 1024,
+          "height": 1024,
+          "steps": 9,
+          "cfg": 1,
+          "shift": 3
+        },
+        "description": "Z-Image Turbo - Fast text-to-image generation using 6B parameter model"
+      }
+    },
+    {
+      "id": "flux2-dev-t2i",
+      "workflowId": "flux2-dev_t2i",
+      "path": "flux2_dev_t2i.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": { "node": "6", "path": "inputs.text" },
+        "width": [
+          { "node": "47", "path": "inputs.width" },
+          { "node": "48", "path": "inputs.width" }
+        ],
+        "height": [
+          { "node": "47", "path": "inputs.height" },
+          { "node": "48", "path": "inputs.height" }
+        ],
+        "seed": { "node": "25", "path": "inputs.noise_seed" },
+        "steps": { "node": "48", "path": "inputs.steps" },
+        "guidance": { "node": "26", "path": "inputs.guidance" },
+        "filenamePrefix": { "node": "9", "path": "inputs.filename_prefix" }
+      },
+      "limits": {
+        "width": { "min": 512, "max": 2048, "step": 64 },
+        "height": { "min": 512, "max": 2048, "step": 64 },
+        "steps": { "min": 10, "max": 50, "step": 1 }
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 40,
+        "defaults": {
+          "width": 1248,
+          "height": 832,
+          "steps": 20,
+          "guidance": 4
+        },
+        "description": "Flux.2 Dev - High-quality text-to-image generation using 32B parameter model (requires 40GB+ VRAM)"
+      }
+    }
+  ]
+}
+

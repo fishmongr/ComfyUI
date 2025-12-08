@@ -91,6 +91,18 @@ async function main() {
   // Load local workflow templates
   const templates = await WorkflowTemplateManager.create(config.workflowManifest);
 
+  // Load additional workflow manifests (e.g., image workflows)
+  if (config.additionalManifests.length > 0) {
+    const loaded = await templates.loadAdditionalManifests(config.additionalManifests);
+    if (loaded > 0) {
+      logger.info(`Loaded ${loaded} additional workflow manifest(s)`);
+    }
+  }
+
+  // Log all available workflow template IDs
+  const allTemplateWorkflows = templates.listWorkflowIds();
+  logger.info(`Workflow templates available (${allTemplateWorkflows.length}): ${allTemplateWorkflows.join(', ')}`);
+
   // Create a temporary ComfySession for model checking (used for remote mode)
   let remoteCheckSession: ComfySession | null = null;
 
