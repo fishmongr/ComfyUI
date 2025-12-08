@@ -10,22 +10,22 @@
 # =============================================================================
 FROM nvidia/cuda:12.8.0-devel-ubuntu22.04 AS sage-build
 
+# Install build dependencies - use pip3 explicitly on Ubuntu 22.04
 RUN apt-get update && apt-get install -y git build-essential python3-dev python3-pip && \
-    pip install --upgrade pip
+    pip3 install --upgrade pip setuptools wheel packaging ninja
 
-# Install torch matching CUDA 12.8 + build dependencies
-RUN pip install --pre torch torchvision torchaudio \
-    --index-url https://download.pytorch.org/whl/cu128 && \
-    pip install packaging setuptools wheel ninja
+# Install torch matching CUDA 12.8
+RUN pip3 install --pre torch torchvision torchaudio \
+    --index-url https://download.pytorch.org/whl/cu128
 
-# Target architectures: 8.6=30-series, 8.9=4090/5090, 9.0=H100, 12.0=Blackwell
+# Target architectures - setup.py reads TORCH_CUDA_ARCH_LIST (no GPU detection needed)
+# 8.6=30-series, 8.9=4090/5090, 9.0=H100, 12.0=Blackwell
 ENV TORCH_CUDA_ARCH_LIST="8.6;8.9;9.0;12.0"
 
-# Clone SageAttention and patch setup.py to remove GPU auto-detection
+# Clone and build SageAttention - no patching needed, TORCH_CUDA_ARCH_LIST is respected
 RUN git clone https://github.com/thu-ml/SageAttention.git /opt/SageAttention && \
-    sed -i '/if not compute_capabilities:/,/Detect GPUs with compute capabilities/d' /opt/SageAttention/setup.py && \
     cd /opt/SageAttention && \
-    pip wheel . --no-build-isolation --no-deps -w /tmp/wheels
+    pip3 wheel . --no-build-isolation --no-deps -w /tmp/wheels
 
 # =============================================================================
 # STAGE 2: Runtime image
