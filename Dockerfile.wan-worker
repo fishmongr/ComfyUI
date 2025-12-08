@@ -15,8 +15,9 @@ RUN apt-get update && apt-get install -y git build-essential && \
     pip install --upgrade pip setuptools wheel packaging ninja
 
 # Target architectures for SageAttention CUDA kernels:
-# 8.6=RTX 30-series, 8.9=RTX 4090/5090, 9.0=H100/Hopper, 12.0=Blackwell
-ENV TORCH_CUDA_ARCH_LIST="8.6;8.9;9.0;12.0"
+# 8.6=RTX 30-series, 8.9=RTX 4090/5090, 9.0=H100/Hopper
+# Note: Blackwell (12.0) requires newer CUDA toolkit - add when available
+ENV TORCH_CUDA_ARCH_LIST="8.6;8.9;9.0"
 
 # Clone SageAttention, strip GPU auto-detection block, build wheel
 # The sed removes lines 112-120 (the "if not compute_capabilities" fallback to torch.cuda detection)
