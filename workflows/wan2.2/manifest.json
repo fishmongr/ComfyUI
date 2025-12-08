@@ -30,8 +30,8 @@
         "end_image": { "node": "89", "path": "inputs.image", "jobKey": "referenceImageEnd", "optional": true }
       },
       "limits": {
-        "width": { "min": 512, "max": 1536, "step": 64 },
-        "height": { "min": 512, "max": 1536, "step": 64 },
+        "width": { "min": 512, "max": 1536, "step": 16 },
+        "height": { "min": 512, "max": 1536, "step": 16 },
         "frames": { "min": 1, "max": 161, "step": 8 }
       },
       "metadata": {
@@ -70,8 +70,8 @@
         "end_image": { "node": "89", "path": "inputs.image", "jobKey": "referenceImageEnd", "optional": true }
       },
       "limits": {
-        "width": { "min": 512, "max": 1536, "step": 64 },
-        "height": { "min": 512, "max": 1536, "step": 64 },
+        "width": { "min": 512, "max": 1536, "step": 16 },
+        "height": { "min": 512, "max": 1536, "step": 16 },
         "frames": { "min": 1, "max": 161, "step": 8 }
       },
       "metadata": {
@@ -106,8 +106,8 @@
         "filenamePrefix": { "node": "80", "path": "inputs.filename_prefix" }
       },
       "limits": {
-        "width": { "min": 512, "max": 1536, "step": 64 },
-        "height": { "min": 512, "max": 1536, "step": 64 },
+        "width": { "min": 512, "max": 1536, "step": 16 },
+        "height": { "min": 512, "max": 1536, "step": 16 },
         "frames": { "min": 1, "max": 161, "step": 8 }
       },
       "metadata": {
@@ -142,8 +142,8 @@
         "filenamePrefix": { "node": "80", "path": "inputs.filename_prefix" }
       },
       "limits": {
-        "width": { "min": 512, "max": 1536, "step": 64 },
-        "height": { "min": 512, "max": 1536, "step": 64 },
+        "width": { "min": 512, "max": 1536, "step": 16 },
+        "height": { "min": 512, "max": 1536, "step": 16 },
         "frames": { "min": 1, "max": 161, "step": 8 }
       },
       "metadata": {
@@ -181,8 +181,8 @@
         "reference_image": { "node": "97", "path": "inputs.image", "optional": true, "jobKey": "referenceImage", "defaultAsset": "image" }
       },
       "limits": {
-        "width": { "min": 512, "max": 1536, "step": 64 },
-        "height": { "min": 512, "max": 1536, "step": 64 },
+        "width": { "min": 512, "max": 1536, "step": 16 },
+        "height": { "min": 512, "max": 1536, "step": 16 },
         "frames": { "min": 1, "max": 161, "step": 8 }
       },
       "metadata": {
@@ -220,8 +220,8 @@
         "reference_image": { "node": "97", "path": "inputs.image", "optional": true, "jobKey": "referenceImage", "defaultAsset": "image" }
       },
       "limits": {
-        "width": { "min": 512, "max": 1536, "step": 64 },
-        "height": { "min": 512, "max": 1536, "step": 64 },
+        "width": { "min": 512, "max": 1536, "step": 16 },
+        "height": { "min": 512, "max": 1536, "step": 16 },
         "frames": { "min": 1, "max": 161, "step": 8 }
       },
       "metadata": {
@@ -270,8 +270,8 @@
         "reference_image": { "node": "97", "path": "inputs.image", "optional": true, "jobKey": "referenceImage", "defaultAsset": "image" }
       },
       "limits": {
-        "width": { "min": 512, "max": 1024, "step": 64 },
-        "height": { "min": 512, "max": 1024, "step": 64 }
+        "width": { "min": 512, "max": 1024, "step": 16 },
+        "height": { "min": 512, "max": 1024, "step": 16 }
       },
       "metadata": {
         "defaults": {
@@ -321,8 +321,8 @@
         "reference_image": { "node": "97", "path": "inputs.image", "optional": true, "jobKey": "referenceImage", "defaultAsset": "image" }
       },
       "limits": {
-        "width": { "min": 512, "max": 1024, "step": 64 },
-        "height": { "min": 512, "max": 1024, "step": 64 }
+        "width": { "min": 512, "max": 1024, "step": 16 },
+        "height": { "min": 512, "max": 1024, "step": 16 }
       },
       "metadata": {
         "defaults": {
