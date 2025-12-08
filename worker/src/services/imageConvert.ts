@@ -38,7 +38,7 @@ export async function convertPngToJpeg(pngBuffer: Buffer): Promise<Buffer | null
 
     return jpegBuffer;
   } catch (error) {
-    logger.warn('Failed to convert PNG to JPEG:', (error as Error).message);
+    logger.warn('Failed to convert PNG to JPEG', { error: (error as Error).message });
     return null;
   }
 }
