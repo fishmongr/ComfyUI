@@ -46,7 +46,8 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   { pattern: /14b/i, minVramGB: 23, label: '14B' },
   { pattern: /6b/i, minVramGB: 16, label: '6B' },
   // Image models (workflow IDs use underscore format from Sogni API)
-  { pattern: /^flux2_dev_fp8$/i, minVramGB: 32, label: 'Flux.2 Dev FP8 (32B)' },
+  // Flux.2 Dev FP8 uses FP8 quantization - fits on 24GB GPUs (tested on RTX 4090)
+  { pattern: /^flux2_dev_fp8$/i, minVramGB: 23, label: 'Flux.2 Dev FP8' },
   { pattern: /^z_image_turbo_bf16$/i, minVramGB: 16, label: 'Z-Image Turbo BF16 (6B)' },
   { pattern: /^qwen_image_edit_plus_fp8/i, minVramGB: 16, label: 'Qwen Image Edit Plus FP8' },
 ];

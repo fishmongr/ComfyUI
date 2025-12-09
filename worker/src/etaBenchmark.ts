@@ -832,12 +832,13 @@ export class ETABenchmarkStorage {
     this.data.stats.lastUpdated = Date.now();
 
     this.debouncedSave();
-
+    /*
     logger.info(
       `Recorded prediction accuracy for ${record.jobId}: ` +
       `25%=${record.errorPercent25.toFixed(1)}%, 50%=${record.errorPercent50.toFixed(1)}%, ` +
       `75%=${record.errorPercent75.toFixed(1)}%, avg=${record.avgErrorPercent.toFixed(1)}%`
     );
+    */
   }
 
   /**
