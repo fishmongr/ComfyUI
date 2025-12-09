@@ -13,6 +13,14 @@ if model_management.xformers_enabled_vae():
     import xformers
     import xformers.ops
 
+SAGE_ATTENTION_VAE_AVAILABLE = False
+if model_management.sage_attention_enabled_vae():
+    try:
+        from sageattention import sageattn
+        SAGE_ATTENTION_VAE_AVAILABLE = True
+    except ImportError:
+        pass
+
 def torch_cat_if_needed(xl, dim):
     if len(xl) > 1:
         return torch.cat(xl, dim)
@@ -330,9 +338,40 @@ def pytorch_attention(q, k, v):
         out = slice_attention(q.view(B, -1, C), k.view(B, -1, C).transpose(1, 2), v.view(B, -1, C).transpose(1, 2)).reshape(orig_shape)
     return out
 
+def sage_attention(q, k, v):
+    # compute attention using SageAttention
+    orig_shape = q.shape
+    B = orig_shape[0]
+    C = orig_shape[1]
+    q, k, v = map(
+        lambda t: t.view(B, C, -1).transpose(1, 2).contiguous(),
+        (q, k, v),
+    )
+
+    try:
+        # SageAttention expects (B, N, H, D) but VAE uses single head, so we add head dim
+        # q, k, v are (B, HW, C) - reshape to (B, HW, 1, C) for sageattn
+        q = q.unsqueeze(2)
+        k = k.unsqueeze(2)
+        v = v.unsqueeze(2)
+        out = sageattn(q, k, v, attn_mask=None, is_causal=False, tensor_layout="NHD")
+        out = out.squeeze(2)  # Remove head dim
+        out = out.transpose(1, 2).reshape(orig_shape)
+    except Exception as e:
+        logging.warning(f"SageAttention failed in VAE: {e}, falling back to pytorch attention")
+        q = q.squeeze(2).unsqueeze(1).transpose(2, 3)
+        k = k.squeeze(2).unsqueeze(1).transpose(2, 3)
+        v = v.squeeze(2).unsqueeze(1).transpose(2, 3)
+        out = comfy.ops.scaled_dot_product_attention(q, k, v, attn_mask=None, dropout_p=0.0, is_causal=False)
+        out = out.transpose(2, 3).reshape(orig_shape)
+    return out
+
 
 def vae_attention():
-    if model_management.xformers_enabled_vae():
+    if model_management.sage_attention_enabled_vae() and SAGE_ATTENTION_VAE_AVAILABLE:
+        logging.info("Using sage attention in VAE")
+        return sage_attention
+    elif model_management.xformers_enabled_vae():
         logging.info("Using xformers attention in VAE")
         return xformers_attention
     elif model_management.pytorch_attention_enabled_vae():
