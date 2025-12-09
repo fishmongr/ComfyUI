@@ -847,7 +847,7 @@ class ModelPatcher:
                 # This is necessary because TaylorSeer and other custom nodes may have pending async operations
                 import torch
                 if torch.cuda.is_available():
-                    print(f"[DEBUG] Synchronizing CUDA before unpatch to {device_to}")
+                    # print(f"[DEBUG] Synchronizing CUDA before unpatch to {device_to}")
                     torch.cuda.synchronize()
                 self.model.to(device_to)
                 self.model.device = device_to
@@ -981,7 +981,7 @@ class ModelPatcher:
         # Synchronize CUDA before detaching to ensure all operations are complete
         import torch
         if torch.cuda.is_available():
-            print("[DEBUG] Synchronizing CUDA before detach")
+            #print("[DEBUG] Synchronizing CUDA before detach")
             torch.cuda.synchronize()
         self.eject_model()
         self.model_patches_to(self.offload_device)
