@@ -8,10 +8,10 @@ import { loadConfig } from '../src/config.js';
 async function runTest() {
   console.log('=== Workflow Config Loader Test ===\n');
 
-  // Use staging environment for testing
-  process.env.SOGNI_ENV = process.env.SOGNI_ENV || 'staging';
-  process.env.API_KEY = process.env.API_KEY || 'test-key';
-  process.env.NFT_TOKEN_ID = process.env.NFT_TOKEN_ID || 'test-token';
+  // Default to production environment
+  process.env.SOGNI_ENV = process.env.SOGNI_ENV || 'production';
+  process.env.API_KEY = process.env.API_KEY;
+  process.env.NFT_TOKEN_ID = process.env.NFT_TOKEN_ID;
 
   const config = loadConfig();
   console.log(`Environment: ${config.sogniEnv}`);
