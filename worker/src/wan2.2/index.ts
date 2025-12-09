@@ -160,13 +160,20 @@ async function main() {
 
     // Run warmup job to prime ComfyUI before connecting to Sogni
     // This ensures the first real job doesn't have cold-start latency
-    // Uses 1 frame (single image) to minimize warmup time
-    // For remote mode: prefer t2v (no input image needed)
-    // For local mode: prefer i2v_lightx2v (most commonly used)
+    // Warmup preference order:
+    // 1. z_image_turbo_bf16 (fastest - 8 steps, smallest - 6B params, no input image needed)
+    // 2. Wan T2V workflows (no input image needed)
+    // 3. Wan I2V workflows (need input image)
+    // 4. Any available workflow
     if (ENABLE_WARMUP && readyWorkflows.length > 0) {
       let warmupWorkflow: WorkflowId;
 
-      if (config.isRemoteComfy) {
+      // Prefer z-image turbo for warmup (fastest, smallest model)
+      const zImageTurbo: WorkflowId = 'z_image_turbo_bf16';
+      if (readyWorkflows.includes(zImageTurbo)) {
+        warmupWorkflow = zImageTurbo;
+        logger.info('Using z_image_turbo_bf16 for warmup (fastest, no input image needed)');
+      } else if (config.isRemoteComfy) {
         // Remote mode: use T2V workflow since it doesn't require uploading test images
         const preferredRemoteWarmup: WorkflowId = 'wan_v2.2-14b-fp8_t2v_lightx2v';
         const fallbackRemoteWarmup: WorkflowId = 'wan_v2.2-14b-fp8_t2v';
@@ -175,7 +182,7 @@ async function main() {
           : readyWorkflows.includes(fallbackRemoteWarmup)
             ? fallbackRemoteWarmup
             : readyWorkflows.find(w => w.includes('_t2v')) || readyWorkflows[0];
-        logger.info(`Remote mode: using T2V workflow for warmup (no input image needed)`);
+        logger.info('Remote mode: using T2V workflow for warmup (no input image needed)');
       } else {
         // Local mode: prefer non-lightx2v variant for warmup
         // LightX2V workflows apply a LoRA which requires extra VRAM for weight patching
