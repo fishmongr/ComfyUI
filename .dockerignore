@@ -37,8 +37,9 @@ worker/dist/
 worker/downloads/
 worker/.env
 worker/tsconfig.tsbuildinfo
-worker/test/
-# NOTE: worker/test-assets/ is INCLUDED (needed for warmup placeholder images)
+# Exclude test files but include fixtures (needed for warmup images)
+worker/test/*.ts
+# NOTE: worker/test-assets/ and worker/test/fixtures/ are INCLUDED (needed for warmup)
 
 # Test files
 tests/

@@ -177,6 +177,7 @@ COPY workflows/ ./workflows/
 COPY worker/src/ ./worker/src/
 COPY worker/tsconfig.json ./worker/
 COPY worker/test-assets/ ./worker/test-assets/
+COPY worker/test/fixtures/ ./worker/test/fixtures/
 
 # Build TypeScript worker
 RUN cd worker && npm run build
