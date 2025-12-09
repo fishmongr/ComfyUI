@@ -331,6 +331,25 @@ ensure_gpu() {
 # Attention Backend Validation / Fallback
 # ==============================================================================
 ensure_attention_backend() {
+  # If COMFY_EXTRA_ARGS requests FlashAttention, verify it imports; otherwise fall back
+  if [[ "${COMFY_EXTRA_ARGS}" == *"--use-flash-attention"* ]]; then
+    if python - <<'PY' >/dev/null 2>&1
+import sys
+try:
+    import flash_attn  # noqa: F401
+except Exception:
+    sys.exit(1)
+sys.exit(0)
+PY
+    then
+      log "FlashAttention import check: OK"
+    else
+      log "FlashAttention import failed; falling back to PyTorch SDPA"
+      COMFY_EXTRA_ARGS="${COMFY_EXTRA_ARGS/--use-flash-attention/--use-pytorch-cross-attention}"
+      log "Updated COMFY_EXTRA_ARGS: ${COMFY_EXTRA_ARGS}"
+    fi
+  fi
+
   # If COMFY_EXTRA_ARGS requests SageAttention, verify it imports; otherwise fall back
   if [[ "${COMFY_EXTRA_ARGS}" == *"--use-sage-attention"* ]]; then
     if python - <<'PY' >/dev/null 2>&1

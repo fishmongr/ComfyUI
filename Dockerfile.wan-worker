@@ -3,6 +3,9 @@
 # ==============================================================================
 # Build: docker build -f Dockerfile.wan-worker -t sogni/comfy-worker:local .
 # Run:   docker-compose -f docker-compose.wan-worker.yml up
+#
+# Build with FlashAttention for Hopper (H100/H200):
+#   docker build -f Dockerfile.wan-worker --build-arg BUILD_FLASH_ATTN=1 -t sogni/comfy-worker:hopper .
 # ==============================================================================
 
 # =============================================================================
@@ -28,7 +31,35 @@ RUN git clone https://github.com/thu-ml/SageAttention.git /opt/SageAttention && 
     pip wheel . --no-build-isolation --no-deps -w /tmp/wheels
 
 # =============================================================================
-# STAGE 2: Runtime image
+# STAGE 2: Build FlashAttention wheel for Hopper (SM90) - OPTIONAL
+# Only built when BUILD_FLASH_ATTN=1 to avoid slowing down non-Hopper builds
+# FlashAttention compilation takes 20-30+ minutes
+# =============================================================================
+FROM pytorch/pytorch:2.7.0-cuda12.8-cudnn9-devel AS flash-build
+
+ARG BUILD_FLASH_ATTN=0
+
+RUN apt-get update && apt-get install -y git build-essential ninja-build && \
+    pip install --upgrade pip setuptools wheel packaging ninja
+
+# Target only SM90 (Hopper) - keeps build focused and faster
+# FlashAttention 2.x supports SM80+, but we only need Hopper since Ada/Ampere use SageAttention
+ENV TORCH_CUDA_ARCH_LIST="9.0"
+ENV MAX_JOBS=4
+
+# Build FlashAttention only if BUILD_FLASH_ATTN=1
+# Creates empty /tmp/wheels if skipped or build fails (graceful fallback)
+RUN mkdir -p /tmp/wheels && \
+    if [ "$BUILD_FLASH_ATTN" = "1" ]; then \
+        echo "Building FlashAttention for Hopper (SM90)..." && \
+        pip wheel flash-attn --no-build-isolation -w /tmp/wheels || \
+        echo "FlashAttention build failed - Hopper will fall back to PyTorch SDPA"; \
+    else \
+        echo "Skipping FlashAttention build (BUILD_FLASH_ATTN=0)"; \
+    fi
+
+# =============================================================================
+# STAGE 3: Runtime image
 # =============================================================================
 FROM pytorch/pytorch:2.7.0-cuda12.8-cudnn9-runtime
 
@@ -112,9 +143,18 @@ RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels accel
 COPY --from=sage-build /tmp/wheels/sageattention-*.whl /tmp/
 RUN pip install /tmp/sageattention-*.whl && rm -f /tmp/sageattention-*.whl
 
-# Install FlashAttention for H100/Hopper (optional, graceful fallback)
-RUN pip install flash-attn --no-build-isolation 2>/dev/null || \
-    echo "FlashAttention not available (OK - only needed for H100)"
+# Install FlashAttention wheel from builder stage (if built with BUILD_FLASH_ATTN=1)
+# FlashAttention is optimal for Hopper GPUs (H100/H200) - provides ~2x speedup over PyTorch SDPA
+# If no wheel exists (BUILD_FLASH_ATTN=0), Hopper will fall back to PyTorch SDPA at runtime
+# Note: Copy entire directory to avoid COPY failure when no wheels exist
+COPY --from=flash-build /tmp/wheels/ /tmp/flash-wheels/
+RUN if ls /tmp/flash-wheels/flash*.whl 1>/dev/null 2>&1; then \
+        echo "Installing FlashAttention for Hopper support..." && \
+        pip install /tmp/flash-wheels/flash*.whl && rm -rf /tmp/flash-wheels; \
+    else \
+        echo "No FlashAttention wheel - Hopper GPUs will use PyTorch SDPA" && \
+        rm -rf /tmp/flash-wheels; \
+    fi
 
 # =============================================================================
 # LAYER OPTIMIZATION: Files are copied in order of change frequency

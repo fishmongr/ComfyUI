@@ -56,6 +56,17 @@ docker compose -f docker-compose.wan-worker.yml up
 
 The image uses runtime GPU detection, so you don't need separate builds for different GPUs.
 
+### Building with FlashAttention for Hopper (H100/H200)
+
+For optimal performance on Hopper GPUs, build with FlashAttention support:
+
+```shell
+# Build with FlashAttention for Hopper (adds ~20-30 min build time)
+docker build -f Dockerfile.wan-worker --build-arg BUILD_FLASH_ATTN=1 -t sogni/comfy-worker:hopper .
+```
+
+FlashAttention provides ~2x attention speedup over PyTorch SDPA on H100/H200. Without this flag, Hopper GPUs will fall back to PyTorch SDPA at runtime (still functional, just slower).
+
 ### Testing with Custom Configuration
 
 Create a `.env` file:
@@ -233,6 +244,19 @@ The RTX 5090 has known issues with `--highvram` due to pinned memory incompatibi
 
 If you see errors like "no kernel image is available for execution on the device" when using SageAttention on RTX 5090/Blackwell GPUs, this is because the SageAttention2 kernels are not compiled for SM 12.0 (Blackwell) architecture. The boot script now uses PyTorch SDPA for Blackwell GPUs to avoid these errors.
 
+### H100/H200 Using PyTorch SDPA Instead of FlashAttention
+
+If you see "FlashAttention not available, using PyTorch SDPA" on Hopper GPUs, the image was built without FlashAttention. For optimal H100/H200 performance, rebuild with:
+
+```shell
+docker build -f Dockerfile.wan-worker --build-arg BUILD_FLASH_ATTN=1 -t sogni/comfy-worker:hopper .
+```
+
+FlashAttention provides ~2x attention speedup on Hopper. The default build omits FlashAttention because:
+- Compilation adds 20-30+ minutes to build time
+- Only benefits Hopper GPUs (H100/H200)
+- Ada/Ampere GPUs use SageAttention (already included)
+
 ### Docker GPU Not Detected
 
 ```shell
@@ -265,7 +289,8 @@ First run downloads ~50GB of models. To speed up subsequent deployments:
 ## Notes
 
 - **tcmalloc**: The container uses tcmalloc (`LD_PRELOAD=libtcmalloc.so`) to prevent memory leaks during long-running video generation.
-- **SageAttention**: Built from source for GPU-specific optimizations (SM 8.6, 8.9). Provides significant speedup for attention operations on Ada and Ampere GPUs. Blackwell GPUs use PyTorch SDPA instead.
+- **SageAttention**: Built from source for GPU-specific optimizations (SM 8.0, 8.6, 8.9). Provides significant speedup for attention operations on Ada and Ampere GPUs. Blackwell GPUs use PyTorch SDPA instead.
+- **FlashAttention**: Optional build for Hopper GPUs (H100/H200). Build with `--build-arg BUILD_FLASH_ATTN=1` for ~2x attention speedup over PyTorch SDPA.
 - **Health Checks**: The health endpoint at `:8000/health` returns worker status including model availability and job queue state.
 
 ---
