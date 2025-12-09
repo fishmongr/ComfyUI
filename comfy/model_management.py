@@ -1189,9 +1189,6 @@ def unpin_memory(tensor):
 def sage_attention_enabled():
     return args.use_sage_attention
 
-def sage_attention_enabled_vae():
-    return sage_attention_enabled()
-
 def flash_attention_enabled():
     return args.use_flash_attention
 
