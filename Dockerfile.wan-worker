@@ -116,16 +116,34 @@ RUN pip install /tmp/sageattention-*.whl && rm -f /tmp/sageattention-*.whl
 RUN pip install flash-attn --no-build-isolation 2>/dev/null || \
     echo "FlashAttention not available (OK - only needed for H100)"
 
-# Install Node.js dependencies
+# =============================================================================
+# LAYER OPTIMIZATION: Files are copied in order of change frequency
+# (least frequent first) to minimize layer invalidation on updates
+# =============================================================================
+
+# --- LAYER: Node.js dependencies (changes rarely) ---
 COPY worker/package.json worker/package-lock.json ./worker/
 RUN cd worker && npm ci
 
-# Copy project files
-COPY . .
+# --- LAYER: ComfyUI core Python code (changes rarely) ---
+# Copy core ComfyUI files that rarely change
+COPY comfy/ ./comfy/
+COPY comfy_api/ ./comfy_api/
+COPY comfy_execution/ ./comfy_execution/
+COPY comfy_extras/ ./comfy_extras/
+COPY comfy_api_nodes/ ./comfy_api_nodes/
+COPY comfy_config/ ./comfy_config/
+COPY app/ ./app/
+COPY api_server/ ./api_server/
+COPY utils/ ./utils/
+COPY middleware/ ./middleware/
 
+# Copy root-level Python files
+COPY *.py ./
+
+# --- LAYER: Custom nodes (changes rarely) ---
 # Clone and install custom nodes (baked into image)
-# Remove any pre-existing custom node directories (may exist as empty ckpts folders)
-RUN rm -rf custom_nodes/comfyui_controlnet_aux custom_nodes/ComfyUI-Frame-Interpolation
+RUN mkdir -p custom_nodes
 
 # comfyui_controlnet_aux - for DWPose (Animate workflows)
 RUN git clone https://github.com/Fannovel16/comfyui_controlnet_aux.git custom_nodes/comfyui_controlnet_aux && \
@@ -144,6 +162,22 @@ RUN git clone https://github.com/Fannovel16/ComfyUI-Frame-Interpolation.git cust
       echo "No requirements.txt found, skipping pip install"; \
     fi
 
+# Copy local custom nodes
+COPY custom_nodes/*.py ./custom_nodes/
+
+# --- LAYER: Scripts and config (changes occasionally) ---
+COPY scripts/ ./scripts/
+COPY data/config/ ./data/config/
+
+# --- LAYER: Workflow templates (changes more often) ---
+COPY workflows/ ./workflows/
+
+# --- LAYER: Worker TypeScript source (changes most often) ---
+# Copy worker source and build (this layer is small ~few MB)
+COPY worker/src/ ./worker/src/
+COPY worker/tsconfig.json ./worker/
+COPY worker/test-assets/ ./worker/test-assets/
+
 # Build TypeScript worker
 RUN cd worker && npm run build
 
@@ -155,7 +189,8 @@ RUN chmod +x scripts/wan_worker_boot.sh && \
     mkdir -p /baked-data/config && \
     git config --global --add safe.directory '*'
 
-COPY data/config/ /baked-data/config/
+# Copy config to baked-data location (already copied to data/config above)
+RUN cp -r data/config/* /baked-data/config/
 
 # Cleanup to reduce image size (after all pip installs are done)
 # NOTE: Keep gcc installed - SageAttention/Triton needs C compiler for JIT at runtime

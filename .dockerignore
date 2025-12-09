@@ -35,10 +35,10 @@ __pycache__/
 worker/node_modules/
 worker/dist/
 worker/downloads/
-worker/test-assets/
 worker/.env
 worker/tsconfig.tsbuildinfo
-!worker/test/fixtures/**
+worker/test/
+# NOTE: worker/test-assets/ is INCLUDED (needed for warmup placeholder images)
 
 # Test files
 tests/
