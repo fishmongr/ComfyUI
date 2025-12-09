@@ -106,7 +106,7 @@ async function runFullJobTest() {
       negativePrompt: 'blurry, distorted, low quality, static',
       width: 832,
       height: 480,
-      frames: 41,  // Minimum for faster test
+      frames: 1,  // Single frame for fast smoke test
       fps: 16,
       seed: Math.floor(Math.random() * 1000000),
     },

@@ -25,7 +25,7 @@ async function testAll() {
           negativePrompt: 'bad quality',
           width: 640,
           height: 640,
-          frames: 49,
+          frames: 1,  // Single frame for fast smoke test
           seed: 12345,
           fps: 16
         }

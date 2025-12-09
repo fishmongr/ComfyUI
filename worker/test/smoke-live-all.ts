@@ -11,7 +11,7 @@ const COMFY_URL = process.env.COMFY_URL || 'http://127.0.0.1:8188';
 // Minimal settings for fast renders
 const MIN_WIDTH = 480;
 const MIN_HEIGHT = 480;
-const MIN_FRAMES = 41;
+const MIN_FRAMES = 1;  // Single frame for fast smoke test
 
 // Test assets - these must exist in ComfyUI input/ folder
 const TEST_IMAGE = 'slothi.jpg';

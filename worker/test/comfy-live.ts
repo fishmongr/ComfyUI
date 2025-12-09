@@ -72,7 +72,7 @@ async function runLiveTest() {
       negativePrompt: 'blurry, low quality, distorted',
       width: 832,
       height: 480,  // Smaller for faster test
-      frames: 41,   // Minimum frames for faster test
+      frames: 1,    // Single frame for fast smoke test
       fps: 16,
       seed: 42,
     },

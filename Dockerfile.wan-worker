@@ -95,7 +95,13 @@ RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download accelerate huggingface_
 # INSTALL PHASE - DO NOT install torch/torchvision/torchaudio (use base image)
 # Use --no-deps for xformers to prevent reinstalling torch (saves ~5GB)
 RUN pip install --no-deps --no-index --find-links=/pip-packages --find-links=/wheels xformers
-RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt
+
+# Filter out torch packages from requirements.txt to preserve base image's PyTorch 2.7.0
+# This prevents the unpinned torch in requirements.txt from upgrading to latest (2.9.x)
+# NOTE: torchsde is kept (separate package), only torch/torchvision/torchaudio are filtered
+RUN grep -vE '^torch$|^torchvision$|^torchaudio$' requirements.txt > requirements_no_torch.txt && \
+    pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_no_torch.txt && \
+    rm requirements_no_torch.txt
 RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_interpolation.txt
 RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels accelerate huggingface_hub diffusers matplotlib hydra-core antlr4-python3-runtime omegaconf
 

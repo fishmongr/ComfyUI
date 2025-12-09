@@ -264,9 +264,10 @@ ensure_gpu() {
 
   # MANDATORY auto-configuration of PYTORCH_CUDA_ALLOC_CONF
   # NOT user-overridable to ensure optimal memory management
+  # NOTE: RTX 5090 uses 512MB split size (matches local .bat) - larger sizes cause fragmentation OOM
   case "${gpu_class}" in
     blackwell_consumer)
-      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:1024,expandable_segments:True"
+      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:512,expandable_segments:True"
       ;;
     blackwell_workstation|blackwell_datacenter|hopper)
       export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:2048,expandable_segments:True"
@@ -287,6 +288,7 @@ ensure_gpu() {
   log "GPU-optimized PYTORCH_CUDA_ALLOC_CONF: ${PYTORCH_CUDA_ALLOC_CONF}"
 
   # MANDATORY auto-configuration of OMP_NUM_THREADS
+  # NOTE: RTX 5090 uses 8 threads (matches local .bat for consistency)
   case "${gpu_class}" in
     blackwell_datacenter|hopper)
       export OMP_NUM_THREADS=64
@@ -295,7 +297,7 @@ ensure_gpu() {
       export OMP_NUM_THREADS=32
       ;;
     blackwell_consumer)
-      export OMP_NUM_THREADS=16
+      export OMP_NUM_THREADS=8
       ;;
     *)
       export OMP_NUM_THREADS=8
@@ -316,6 +318,13 @@ ensure_gpu() {
       log "GPU-optimized TORCH_COMPILE=0 (consumer GPU - faster startup)"
       ;;
   esac
+
+  # Additional performance optimizations (matching local .bat script)
+  # Disable CUDA launch blocking for async execution
+  export CUDA_LAUNCH_BLOCKING=0
+  # Disable ComfyUI Manager front-end for faster startup (worker doesn't need UI)
+  export DISABLE_COMFYUI_MANAGER_FRONT=1
+  log "Set CUDA_LAUNCH_BLOCKING=0, DISABLE_COMFYUI_MANAGER_FRONT=1"
 }
 
 # ==============================================================================

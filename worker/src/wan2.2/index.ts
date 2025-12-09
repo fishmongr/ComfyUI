@@ -177,11 +177,17 @@ async function main() {
             : readyWorkflows.find(w => w.includes('_t2v')) || readyWorkflows[0];
         logger.info(`Remote mode: using T2V workflow for warmup (no input image needed)`);
       } else {
-        // Local mode: prefer i2v_lightx2v
-        const preferredWarmup: WorkflowId = 'wan_v2.2-14b-fp8_i2v_lightx2v';
+        // Local mode: prefer non-lightx2v variant for warmup
+        // LightX2V workflows apply a LoRA which requires extra VRAM for weight patching
+        // and can cause OOM on Blackwell GPUs during the quantization step.
+        // The regular i2v workflow still warms up the base model effectively.
+        const preferredWarmup: WorkflowId = 'wan_v2.2-14b-fp8_i2v';
+        const fallbackWarmup: WorkflowId = 'wan_v2.2-14b-fp8_t2v';
         warmupWorkflow = readyWorkflows.includes(preferredWarmup)
           ? preferredWarmup
-          : readyWorkflows[0];
+          : readyWorkflows.includes(fallbackWarmup)
+            ? fallbackWarmup
+            : readyWorkflows[0];
       }
 
       const warmupSuccess = await runner.runWarmup(warmupWorkflow);
