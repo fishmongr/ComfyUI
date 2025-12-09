@@ -158,8 +158,8 @@ RUN chmod +x scripts/wan_worker_boot.sh && \
 COPY data/config/ /baked-data/config/
 
 # Cleanup to reduce image size (after all pip installs are done)
+# NOTE: Keep gcc installed - SageAttention/Triton needs C compiler for JIT at runtime
 RUN rm -rf /wheels /pip-packages /root/.cache/pip && \
-    apt-get purge -y build-essential && apt-get autoremove -y && \
     rm -rf /var/lib/apt/lists/*
 
 VOLUME /data
