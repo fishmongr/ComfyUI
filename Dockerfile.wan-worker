@@ -189,8 +189,8 @@ RUN chmod +x scripts/wan_worker_boot.sh && \
     mkdir -p /baked-data/config && \
     git config --global --add safe.directory '*'
 
-# Copy config to baked-data location (already copied to data/config above)
-RUN cp -r data/config/* /baked-data/config/
+# Copy config to baked-data location (use cp -a to handle empty dirs gracefully)
+RUN cp -a data/config/. /baked-data/config/ 2>/dev/null || true
 
 # Cleanup to reduce image size (after all pip installs are done)
 # NOTE: Keep gcc installed - SageAttention/Triton needs C compiler for JIT at runtime
