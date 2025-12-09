@@ -18,7 +18,7 @@ const COMFY_ROOT = path.resolve(__dirname, '../..');
 
 // Configuration for Flux.2 context test
 const JOB_CONFIG = {
-  workflowId: 'flux2-dev' as WorkflowId,
+  workflowId: 'flux2_dev_fp8' as WorkflowId,
   templateVariant: 't2i', // Text-to-image (no reference needed for this test)
   prompt: `Character 1: A Chinese man wearing a T-shirt with the text “Z-IMAGE” laughing mockingly and pointing at Character 2.
 Character 2: american fat man wearing a T-shirt with the text “FLUX 2 (so heavy)”, (full body shot:1.2).

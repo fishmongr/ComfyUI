@@ -63,13 +63,13 @@ async function main() {
   const templates = await WorkflowTemplateManager.create(
     path.join(COMFY_ROOT, 'workflows', 'image', 'manifest.json')
   );
-  const template = await templates.getTemplate('flux2-dev', 'context-3ref');
+  const template = await templates.getTemplate('flux2_dev_fp8', 'context-3ref');
   if (!template) throw new Error('Template not found');
   console.log(`✓ Template: ${template.descriptor.id}\n`);
 
   const job = {
     jobID: `flux-3ref-test-${Date.now()}`,
-    workflowId: 'flux2-dev' as const,
+    workflowId: 'flux2_dev_fp8' as const,
     clientParams: {
       positivePrompt: 'Merge the pink sloth, woman with bow, and mountain lake scene into one cohesive scene',
       steps: 25,

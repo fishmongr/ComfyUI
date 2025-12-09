@@ -45,9 +45,10 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   // Using 23GB threshold to accommodate GPUs that report slightly less than 24GB
   { pattern: /14b/i, minVramGB: 23, label: '14B' },
   { pattern: /6b/i, minVramGB: 16, label: '6B' },
-  // Image models (workflow IDs without t2i/i2i suffix - same model for both)
-  { pattern: /^flux2-dev$/i, minVramGB: 32, label: 'Flux.2 Dev (32B)' },
-  { pattern: /^z-image-turbo-bf16$/i, minVramGB: 16, label: 'Z-Image Turbo BF16 (6B)' },
+  // Image models (workflow IDs use underscore format from Sogni API)
+  { pattern: /^flux2_dev_fp8$/i, minVramGB: 32, label: 'Flux.2 Dev FP8 (32B)' },
+  { pattern: /^z_image_turbo_bf16$/i, minVramGB: 16, label: 'Z-Image Turbo BF16 (6B)' },
+  { pattern: /^qwen_image_edit_plus_fp8/i, minVramGB: 16, label: 'Qwen Image Edit Plus FP8' },
 ];
 
 /**

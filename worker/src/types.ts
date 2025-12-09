@@ -7,9 +7,10 @@
  * - Non-LightX2V versions use full 20-step sampling for higher quality.
  *
  * Image Workflows:
- * - z-image-turbo: Fast text-to-image (6B params, 16GB+ VRAM)
- * - flux2-dev: High-quality text/image-to-image (32B params, 40GB+ VRAM)
- * - qwen-image-edit: Image editing with natural language (16GB+ VRAM)
+ * - z_image_turbo_bf16: Fast text-to-image (6B params, 16GB+ VRAM)
+ * - flux2_dev_fp8: High-quality text/image-to-image (32B params, 40GB+ VRAM)
+ * - qwen_image_edit_plus_fp8: Image editing with natural language (16GB+ VRAM)
+ * - qwen_image_edit_plus_fp8_lightning: Fast 4-step image editing (16GB+ VRAM)
  */
 export type WorkflowId =
   // Video: LightX2V (4-step LoRA distillation)
@@ -28,15 +29,15 @@ export type WorkflowId =
   | 'wan_v2.2-14b-fp8_animate-replace'
   // Image: Z-Image Turbo BF16 (16GB+ VRAM)
   // Uses templateVariant='i2i' for image-to-image, default is t2i
-  | 'z-image-turbo-bf16'
-  // Image: Flux.2 Dev (32GB+ VRAM)
-  // Uses templateVariant='i2i' for image-to-image, default is t2i
-  | 'flux2-dev'
-  // Image: Qwen Image Edit 2509 (16GB+ VRAM)
+  | 'z_image_turbo_bf16'
+  // Image: Flux.2 Dev FP8 (32GB+ VRAM)
+  // Uses templateVariant='context-1ref', 'context-2ref', 'context-3ref' for context images
+  | 'flux2_dev_fp8'
+  // Image: Qwen Image Edit Plus FP8 (16GB+ VRAM)
   // Image editing with natural language prompts
   // Full version uses 20 steps, lightning uses 4-step LoRA
-  | 'qwen-image-edit'
-  | 'qwen-image-edit-lightning';
+  | 'qwen_image_edit_plus_fp8'
+  | 'qwen_image_edit_plus_fp8_lightning';
 
 export interface AssetReference {
   type: 'image' | 'video' | 'audio';
@@ -168,8 +169,8 @@ export function isVideoWorkflow(workflowId: WorkflowId): boolean {
  */
 export function isImageWorkflow(workflowId: WorkflowId): boolean {
   // Image workflow IDs don't have suffixes - t2i/i2i/edit are template variants
-  return workflowId === 'z-image-turbo-bf16' ||
-    workflowId === 'flux2-dev' ||
-    workflowId === 'qwen-image-edit' ||
-    workflowId === 'qwen-image-edit-lightning';
+  return workflowId === 'z_image_turbo_bf16' ||
+    workflowId === 'flux2_dev_fp8' ||
+    workflowId === 'qwen_image_edit_plus_fp8' ||
+    workflowId === 'qwen_image_edit_plus_fp8_lightning';
 }

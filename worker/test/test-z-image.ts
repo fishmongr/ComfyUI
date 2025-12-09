@@ -17,7 +17,7 @@ const COMFY_ROOT = path.resolve(__dirname, '../..');
 
 // Configuration for Z-Image Turbo test
 const JOB_CONFIG = {
-  workflowId: 'z-image-turbo-bf16' as WorkflowId,
+  workflowId: 'z_image_turbo_bf16' as WorkflowId,
   templateVariant: 't2i',
   prompt: `Character 1: A Chinese man wearing a T-shirt with the text “Z-IMAGE” laughing mockingly and pointing at Character 2.
 Character 2: american fat man wearing a T-shirt with the text “FLUX 2 (so heavy)”, (full body shot:1.2).

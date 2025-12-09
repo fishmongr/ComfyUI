@@ -6,7 +6,7 @@
   "templates": [
     {
       "id": "z-image-turbo-bf16-t2i",
-      "workflowId": "z-image-turbo-bf16",
+      "workflowId": "z_image_turbo_bf16",
       "variant": "t2i",
       "isDefault": true,
       "path": "z_image_turbo_t2i.json",
@@ -66,7 +66,7 @@
     },
     {
       "id": "z-image-turbo-bf16-i2i",
-      "workflowId": "z-image-turbo-bf16",
+      "workflowId": "z_image_turbo_bf16",
       "variant": "i2i",
       "path": "z_image_turbo_i2i.json",
       "version": "1.0.0",
@@ -122,7 +122,7 @@
     },
     {
       "id": "flux2-dev-t2i",
-      "workflowId": "flux2-dev",
+      "workflowId": "flux2_dev_fp8",
       "variant": "t2i",
       "isDefault": true,
       "path": "flux2_dev_t2i.json",
@@ -169,7 +169,7 @@
     },
     {
       "id": "flux2-dev-context-single",
-      "workflowId": "flux2-dev",
+      "workflowId": "flux2_dev_fp8",
       "variant": "context-1ref",
       "path": "flux2_dev_context_single.json",
       "version": "1.0.0",
@@ -223,7 +223,7 @@
     },
     {
       "id": "flux2-dev-context-dual",
-      "workflowId": "flux2-dev",
+      "workflowId": "flux2_dev_fp8",
       "variant": "context-2ref",
       "path": "flux2_dev_context.json",
       "version": "1.0.0",
@@ -287,7 +287,7 @@
     },
     {
       "id": "flux2-dev-context-triple",
-      "workflowId": "flux2-dev",
+      "workflowId": "flux2_dev_fp8",
       "variant": "context-3ref",
       "path": "flux2_dev_context_triple.json",
       "version": "1.0.0",
@@ -360,7 +360,7 @@
     },
     {
       "id": "qwen-image-edit-2509",
-      "workflowId": "qwen-image-edit",
+      "workflowId": "qwen_image_edit_plus_fp8",
       "variant": "edit",
       "isDefault": true,
       "path": "qwen_image_edit_2509.json",
@@ -418,7 +418,7 @@
     },
     {
       "id": "qwen-image-edit-2509-2ref",
-      "workflowId": "qwen-image-edit",
+      "workflowId": "qwen_image_edit_plus_fp8",
       "variant": "edit-2ref",
       "path": "qwen_image_edit_2509_2ref.json",
       "version": "1.0.0",
@@ -479,7 +479,7 @@
     },
     {
       "id": "qwen-image-edit-2509-3ref",
-      "workflowId": "qwen-image-edit",
+      "workflowId": "qwen_image_edit_plus_fp8",
       "variant": "edit-3ref",
       "path": "qwen_image_edit_2509_3ref.json",
       "version": "1.0.0",
@@ -546,7 +546,7 @@
     },
     {
       "id": "qwen-image-edit-2509-lightning",
-      "workflowId": "qwen-image-edit-lightning",
+      "workflowId": "qwen_image_edit_plus_fp8_lightning",
       "variant": "edit",
       "isDefault": true,
       "path": "qwen_image_edit_2509_lightning.json",
@@ -602,7 +602,7 @@
     },
     {
       "id": "qwen-image-edit-2509-lightning-2ref",
-      "workflowId": "qwen-image-edit-lightning",
+      "workflowId": "qwen_image_edit_plus_fp8_lightning",
       "variant": "edit-2ref",
       "path": "qwen_image_edit_2509_lightning_2ref.json",
       "version": "1.0.0",
@@ -663,7 +663,7 @@
     },
     {
       "id": "qwen-image-edit-2509-lightning-3ref",
-      "workflowId": "qwen-image-edit-lightning",
+      "workflowId": "qwen_image_edit_plus_fp8_lightning",
       "variant": "edit-3ref",
       "path": "qwen_image_edit_2509_lightning_3ref.json",
       "version": "1.0.0",

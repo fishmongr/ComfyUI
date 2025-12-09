@@ -17,7 +17,7 @@ const COMFY_ROOT = path.resolve(__dirname, '../..');
 
 // Configuration for Qwen Image Edit test
 const JOB_CONFIG = {
-  workflowId: 'qwen-image-edit' as WorkflowId,
+  workflowId: 'qwen_image_edit_plus_fp8' as WorkflowId,
   templateVariant: 'edit',
   prompt: 'Replace the animal with a majestic red fox',
   steps: 20,
