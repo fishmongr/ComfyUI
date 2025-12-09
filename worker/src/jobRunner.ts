@@ -737,7 +737,7 @@ export class JobRunner {
         throw new Error('Corrupt image: file size too small');
       }
 
-      if (resource === 'media' && !validateVideoSize(buffer)) {
+      if (resource === 'media' && !validateVideoSize(buffer, job.clientParams.frames)) {
         const sizeKB = (buffer.length / 1024).toFixed(1);
         logger.warn(`Corrupt video detected: file size too small (${sizeKB}KB)`);
         throw new Error('Corrupt video: file size too small');

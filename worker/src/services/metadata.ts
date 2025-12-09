@@ -167,8 +167,9 @@ export interface MetadataValidationResult {
 const MIN_VALID_IMAGE_SIZE = 20000;
 const MIN_VALID_IMAGE_BASE64_SIZE = Math.ceil(MIN_VALID_IMAGE_SIZE * 1.37); // ~37% larger for base64
 
-// Videos: 100KB minimum - even a short valid video is typically > 100KB
-const MIN_VALID_VIDEO_SIZE = 100000;
+// Videos: 30KB minimum normally, 10KB for very short videos (< 2 frames)
+const MIN_VALID_VIDEO_SIZE = 30000;
+const MIN_VALID_VIDEO_SIZE_SHORT = 10000;
 
 /**
  * Validate image metadata against expected values.
@@ -261,10 +262,14 @@ export function validateMetadata(
  * Used to detect corrupted or malformed videos.
  *
  * @param buffer - The video file buffer
+ * @param requestedFrames - Number of frames requested (optional)
  * @returns true if the video size is valid, false otherwise
  */
-export function validateVideoSize(buffer: Buffer): boolean {
-  return buffer.length >= MIN_VALID_VIDEO_SIZE;
+export function validateVideoSize(buffer: Buffer, requestedFrames?: number): boolean {
+  const minSize = requestedFrames !== undefined && requestedFrames < 2
+    ? MIN_VALID_VIDEO_SIZE_SHORT
+    : MIN_VALID_VIDEO_SIZE;
+  return buffer.length >= minSize;
 }
 
 /**
