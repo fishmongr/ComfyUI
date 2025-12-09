@@ -198,6 +198,16 @@ export interface ETAState {
   /** Last logged ETA for change detection */
   lastLoggedEtaSeconds: number;
 
+  // Progress-based ETA tracking (for countdown when steps don't change)
+  /** Timestamp when ETA was last calculated from actual progress */
+  lastProgressETATimestamp: number;
+  /** ETA value from the last progress-based calculation */
+  lastProgressETASeconds: number;
+  /** Step value when ETA was last calculated from progress */
+  lastProgressStepValue: number;
+  /** Phase when ETA was last calculated from progress */
+  lastProgressPhase: number;
+
   // Cold/hot model tracking
   /** Whether this job required a cold model load */
   wasColdStart: boolean;
@@ -278,6 +288,11 @@ export function createETAState(
     baselineMsPerStep,
     predictions: {},
     lastLoggedEtaSeconds: -1,
+    // Progress-based ETA tracking (for countdown)
+    lastProgressETATimestamp: 0,
+    lastProgressETASeconds: 0,
+    lastProgressStepValue: 0,
+    lastProgressPhase: 1,
     // Cold/hot tracking
     wasColdStart: isColdStart,
     passedFirstStep: false,
@@ -648,6 +663,13 @@ export function updateETAState(
   // Determine if we're on the first step (typically slower)
   const isFirstStep = state.currentPhase === 1 && value === 1 && !state.passedFirstStep;
 
+  // Update progress-based countdown tracking
+  // This ensures the 1-second interval logging counts down correctly
+  state.lastProgressETATimestamp = now;
+  state.lastProgressETASeconds = finalEtaSeconds;
+  state.lastProgressStepValue = state.stepsInPhase;
+  state.lastProgressPhase = state.currentPhase;
+
   return {
     etaSeconds: finalEtaSeconds,
     currentPhase: state.currentPhase,
@@ -732,6 +754,10 @@ export type ETACallback = (etaSeconds: number) => void;
  * Start continuous 1-second ETA logging.
  * This logs the current ETA every second until stopped.
  *
+ * When progress steps occur, ETA is recalculated from actual data.
+ * Between progress updates, the ETA counts down by elapsed time
+ * to ensure the reported value always decreases.
+ *
  * @param state - ETA state to track
  * @param onETA - Optional callback called every second with the current ETA
  */
@@ -743,16 +769,45 @@ export function startETALogging(state: ETAState, onETA?: ETACallback): void {
   state.loggingInterval = setInterval(() => {
     // Only log if we have step timing data
     if (state.sampleCount > 0 && state.maxStepsInPhase > 0) {
-      const etaResult = calculateCurrentETA(state);
+      const now = Date.now();
 
-      // Call the ETA callback every second (regardless of whether it changed)
+      // Check if progress has changed since last calculation
+      const progressChanged =
+        state.stepsInPhase !== state.lastProgressStepValue ||
+        state.currentPhase !== state.lastProgressPhase;
+
+      let etaSecondsToReport: number;
+      let etaResult: ETAResult;
+
+      if (progressChanged || state.lastProgressETATimestamp === 0) {
+        // Progress has changed - do a fresh calculation
+        etaResult = calculateCurrentETA(state);
+        etaSecondsToReport = etaResult.etaSeconds;
+
+        // Store this calculation for countdown between progress updates
+        state.lastProgressETATimestamp = now;
+        state.lastProgressETASeconds = etaResult.etaSeconds;
+        state.lastProgressStepValue = state.stepsInPhase;
+        state.lastProgressPhase = state.currentPhase;
+      } else {
+        // No progress change - count down from last calculation
+        const elapsedSinceLastProgress = (now - state.lastProgressETATimestamp) / 1000;
+        etaSecondsToReport = Math.max(0, Math.round(state.lastProgressETASeconds - elapsedSinceLastProgress));
+
+        // Still get the full result for logging purposes
+        etaResult = calculateCurrentETA(state);
+        // Override the calculated ETA with our countdown value
+        etaResult = { ...etaResult, etaSeconds: etaSecondsToReport };
+      }
+
+      // Call the ETA callback every second with the (potentially countdown-adjusted) ETA
       if (onETA) {
-        onETA(etaResult.etaSeconds);
+        onETA(etaSecondsToReport);
       }
 
       // Only log if ETA changed significantly (more than 1 second)
-      if (Math.abs(etaResult.etaSeconds - state.lastLoggedEtaSeconds) >= 1) {
-        state.lastLoggedEtaSeconds = etaResult.etaSeconds;
+      if (Math.abs(etaSecondsToReport - state.lastLoggedEtaSeconds) >= 1) {
+        state.lastLoggedEtaSeconds = etaSecondsToReport;
 
         const phaseInfo = state.totalPhases > 1
           ? ` [phase ${state.currentPhase}/${state.totalPhases}]`
@@ -767,7 +822,7 @@ export function startETALogging(state: ETAState, onETA?: ETACallback): void {
           : '';
 
         logger.debug(
-          `ETA: ${formatETA(etaResult.etaSeconds)}${confidenceInfo}${phaseInfo} | ` +
+          `ETA: ${formatETA(etaSecondsToReport)}${confidenceInfo}${phaseInfo} | ` +
           `${etaResult.overallProgress}% | ` +
           `${(state.ewmaStepDurationMs / 1000).toFixed(1)}s/step${breakdownInfo}`
         );
