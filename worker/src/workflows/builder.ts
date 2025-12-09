@@ -47,6 +47,13 @@ export interface BuildOptions {
  */
 export type InterpolationMethod = 'film' | 'rife' | 'none';
 
+/**
+ * Native/base fps for video generation models.
+ * Most video models (Wan 2.2, etc.) generate at 16fps natively.
+ * Higher fps requires frame interpolation (FILM/RIFE) to maintain video duration.
+ */
+const NATIVE_FPS = 16;
+
 export function buildWorkflowPrompt(
   job: SogniJobPayload,
   template: WorkflowTemplateInstance,
@@ -70,7 +77,7 @@ export function buildWorkflowPrompt(
     limits.frames,
   );
   const shift = pickNumber(job, ['shift', 'samplingShift']) ?? (defaults.shift as number) ?? 8;
-  const baseFps = pickNumber(job, ['fps', 'frameRate']) ?? (defaults.fps as number) ?? 16;
+  const requestedFps = pickNumber(job, ['fps', 'frameRate']) ?? (defaults.fps as number) ?? NATIVE_FPS;
 
   // Handle seed: -1 means "generate random seed" (matching automatic-query behavior)
   let seed = pickNumber(job, ['seed']);
@@ -78,12 +85,39 @@ export function buildWorkflowPrompt(
     seed = getRandomSeed();
   }
 
-  // Check if interpolation is requested
-  const interpolation = job.clientParams.interpolation as InterpolationMethod | undefined;
-  const shouldInterpolate = interpolation === 'film' || interpolation === 'rife';
+  // Determine interpolation method:
+  // 1. Explicit interpolation parameter takes precedence
+  // 2. Auto-enable FILM when requested fps > native fps (industry standard behavior)
+  //    This maintains video duration: 81 frames @ 16fps = 5s, doubled to ~161 frames @ 32fps = 5s
+  // 3. 'none' explicitly disables interpolation even if fps > native
+  const explicitInterpolation = job.clientParams.interpolation as InterpolationMethod | undefined;
+  let interpolationMethod: InterpolationMethod;
+  let shouldInterpolate: boolean;
 
-  // If interpolating, output fps will be doubled
-  const outputFps = shouldInterpolate ? baseFps * 2 : baseFps;
+  if (explicitInterpolation === 'none') {
+    // Explicit 'none' - no interpolation, use requested fps directly (may shorten video)
+    interpolationMethod = 'none';
+    shouldInterpolate = false;
+  } else if (explicitInterpolation === 'film' || explicitInterpolation === 'rife') {
+    // Explicit interpolation method requested
+    interpolationMethod = explicitInterpolation;
+    shouldInterpolate = true;
+  } else if (requestedFps > NATIVE_FPS) {
+    // Auto-enable FILM when fps > native (e.g., 32fps requested, native is 16fps)
+    // This is industry standard: interpolate frames to increase fps while maintaining duration
+    interpolationMethod = 'film';
+    shouldInterpolate = true;
+  } else {
+    // No interpolation needed
+    interpolationMethod = 'none';
+    shouldInterpolate = false;
+  }
+
+  // Calculate generation fps and output fps:
+  // - Generation always happens at native fps (model's native rate) when interpolating
+  // - Output fps is always the requested fps (achieved via interpolation if > native)
+  const generationFps = shouldInterpolate ? NATIVE_FPS : requestedFps;
+  const outputFps = requestedFps;
 
   setParam(graph, template.descriptor, 'positivePrompt', pickPrompt(job));
   setParam(graph, template.descriptor, 'negativePrompt', pickNegative(job, defaults));
@@ -92,8 +126,8 @@ export function buildWorkflowPrompt(
   setParam(graph, template.descriptor, 'frames', frames);
   setParam(graph, template.descriptor, 'seed', seed);
   setParam(graph, template.descriptor, 'shift', shift);
-  // Set fps to base fps - will be updated after interpolation injection
-  setParam(graph, template.descriptor, 'fps', baseFps);
+  // Set fps to generation fps (native rate) - CreateVideo fps updated after interpolation injection
+  setParam(graph, template.descriptor, 'fps', generationFps);
   setParam(graph, template.descriptor, 'filenamePrefix', buildFilename(job, template.descriptor.id, width, height, frames, outputFps, seed));
 
   // Handle strength/denoisingStrength for img2img workflows
@@ -171,9 +205,9 @@ export function buildWorkflowPrompt(
     }
   }
 
-  // Inject FILM/RIFE interpolation if requested
+  // Inject FILM/RIFE interpolation if needed (explicit or auto-enabled for high fps)
   if (shouldInterpolate) {
-    injectFrameInterpolation(graph, interpolation as 'film' | 'rife', outputFps);
+    injectFrameInterpolation(graph, interpolationMethod as 'film' | 'rife', outputFps);
   }
 
   return { prompt: graph, seed, frames, outputFps, interpolated: shouldInterpolate };
