@@ -47,8 +47,21 @@ REM ========================================
 echo Starting ComfyUI with RTX 4090 optimizations...
 echo.
 
-REM Activate virtual environment
-call venv\Scripts\activate.bat
+REM ========================================
+REM Activate Python Virtual Environment
+REM ========================================
+if exist "venv\Scripts\activate.bat" (
+    echo Activating Python virtual environment...
+    call venv\Scripts\activate.bat
+    echo   Python: 
+    python --version
+) else (
+    echo ERROR: Virtual environment not found at venv\Scripts\activate.bat
+    echo Please ensure ComfyUI is installed with a virtual environment.
+    pause
+    exit /b 1
+)
+echo.
 
 REM Check if SageAttention is available
 echo Checking for SageAttention...
