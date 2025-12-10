@@ -138,6 +138,51 @@ export function buildWorkflowPrompt(
     setParam(graph, template.descriptor, 'denoisingStrength', strength);
   }
 
+  // Handle steps parameter with special logic for 2-pass workflows (i2v and t2v)
+  // For 2-pass workflows, we need to:
+  // 1. Set steps on both samplers
+  // 2. Calculate start_at_step and end_at_step: first pass uses 0 to steps/2, second pass uses steps/2 to steps
+  const steps = pickNumber(job, ['steps']) ?? (defaults.steps as number);
+  if (steps !== undefined) {
+    const stepsRef = template.descriptor.parameters?.steps;
+    if (stepsRef) {
+      // Check if this is a 2-pass workflow (i2v or t2v)
+      const isTwoPass = job.workflowId.includes('_i2v') || job.workflowId.includes('_t2v');
+      
+      if (isTwoPass && Array.isArray(stepsRef)) {
+        // 2-pass workflow: set steps on both samplers and calculate step ranges
+        const stepsPerPass = Math.floor(steps / 2);
+        const firstPassEnd = stepsPerPass;
+        const secondPassStart = stepsPerPass;
+        
+        // First pass (high noise): steps 0 to steps/2
+        if (stepsRef[0]) {
+          setNodeValue(graph, stepsRef[0], steps);
+          const firstNode = graph[stepsRef[0].node] as Record<string, unknown> | undefined;
+          if (firstNode && typeof firstNode === 'object' && 'inputs' in firstNode) {
+            const inputs = firstNode.inputs as Record<string, unknown>;
+            inputs.start_at_step = 0;
+            inputs.end_at_step = firstPassEnd;
+          }
+        }
+        
+        // Second pass (low noise): steps steps/2 to steps
+        if (stepsRef[1]) {
+          setNodeValue(graph, stepsRef[1], steps);
+          const secondNode = graph[stepsRef[1].node] as Record<string, unknown> | undefined;
+          if (secondNode && typeof secondNode === 'object' && 'inputs' in secondNode) {
+            const inputs = secondNode.inputs as Record<string, unknown>;
+            inputs.start_at_step = secondPassStart;
+            inputs.end_at_step = steps;
+          }
+        }
+      } else {
+        // Single-pass workflow or single sampler: just set steps
+        setParam(graph, template.descriptor, 'steps', steps);
+      }
+    }
+  }
+
   // Apply any additional parameters from manifest that are in clientParams
   // Note: lightning is handled at template selection time, not here
   const handledParams = new Set([
@@ -145,6 +190,7 @@ export function buildWorkflowPrompt(
     'seed', 'shift', 'fps', 'filenamePrefix', 'prompt', 'text', 'lightning',
     'interpolation', // Handled separately
     'strength', 'denoisingStrength', // Handled above
+    'steps', // Handled above
     'hasStartingImage', 'siImageBackgroundColor', // Asset metadata, not workflow params
   ]);
   for (const [key, ref] of Object.entries(template.descriptor.parameters ?? {})) {

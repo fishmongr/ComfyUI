@@ -30,6 +30,7 @@
  *   --lightning true/false  Use 4-step LoRA for faster generation (default: true)
  *   --no-lightning        Disable 4-step LoRA (slower but potentially higher quality)
  *   --seed 12345          Fixed seed for reproducible results (default: random)
+ *   --steps 4             Number of sampling steps (default: 4 for lightning, 20 for full)
  */
 
 import fs from 'node:fs';
@@ -289,6 +290,7 @@ async function runWorkflowTest(
         frames: config.frames,
         fps: config.fps,
         shift: config.shift,
+        steps: config.steps,
         lightning: config.lightning,
         // Inline interpolation - injected directly into ComfyUI workflow
         ...(config.interpolate !== 'none' && { interpolation: config.interpolate }),
@@ -523,6 +525,10 @@ function parseArgs(): { config: TestConfig; workflowIds: string[] } {
         break;
       case '--seed':
         config.seed = parseInt(nextArg, 10);
+        i++;
+        break;
+      case '--steps':
+        config.steps = parseInt(nextArg, 10);
         i++;
         break;
       default:

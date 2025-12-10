@@ -23,7 +23,11 @@
           { "node": "74", "path": "inputs.shift" }
         ],
         "fps": { "node": "86", "path": "inputs.fps" },
-        "filenamePrefix": { "node": "83", "path": "inputs.filename_prefix" }
+        "filenamePrefix": { "node": "83", "path": "inputs.filename_prefix" },
+        "steps": [
+          { "node": "84", "path": "inputs.steps" },
+          { "node": "87", "path": "inputs.steps" }
+        ]
       },
       "assets": {
         "start_image": { "node": "80", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
@@ -63,7 +67,11 @@
           { "node": "74", "path": "inputs.shift" }
         ],
         "fps": { "node": "86", "path": "inputs.fps" },
-        "filenamePrefix": { "node": "83", "path": "inputs.filename_prefix" }
+        "filenamePrefix": { "node": "83", "path": "inputs.filename_prefix" },
+        "steps": [
+          { "node": "84", "path": "inputs.steps" },
+          { "node": "87", "path": "inputs.steps" }
+        ]
       },
       "assets": {
         "start_image": { "node": "80", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
@@ -103,7 +111,11 @@
           { "node": "86", "path": "inputs.shift" }
         ],
         "fps": { "node": "88", "path": "inputs.fps" },
-        "filenamePrefix": { "node": "80", "path": "inputs.filename_prefix" }
+        "filenamePrefix": { "node": "80", "path": "inputs.filename_prefix" },
+        "steps": [
+          { "node": "81", "path": "inputs.steps" },
+          { "node": "78", "path": "inputs.steps" }
+        ]
       },
       "limits": {
         "width": { "min": 512, "max": 1536, "step": 16 },
@@ -139,7 +151,11 @@
           { "node": "86", "path": "inputs.shift" }
         ],
         "fps": { "node": "88", "path": "inputs.fps" },
-        "filenamePrefix": { "node": "80", "path": "inputs.filename_prefix" }
+        "filenamePrefix": { "node": "80", "path": "inputs.filename_prefix" },
+        "steps": [
+          { "node": "81", "path": "inputs.steps" },
+          { "node": "78", "path": "inputs.steps" }
+        ]
       },
       "limits": {
         "width": { "min": 512, "max": 1536, "step": 16 },
@@ -174,7 +190,8 @@
         "fps": { "node": "94", "path": "inputs.fps" },
         "filenamePrefix": { "node": "108", "path": "inputs.filename_prefix" },
         "audioStart": { "node": "121", "path": "inputs.start_index" },
-        "audioDuration": { "node": "121", "path": "inputs.duration" }
+        "audioDuration": { "node": "121", "path": "inputs.duration" },
+        "steps": { "node": "86", "path": "inputs.steps" }
       },
       "assets": {
         "audio": { "node": "119", "path": "inputs.audio", "jobKey": "audio", "optional": true, "defaultAsset": "audio" },
@@ -213,7 +230,8 @@
         "fps": { "node": "94", "path": "inputs.fps" },
         "filenamePrefix": { "node": "108", "path": "inputs.filename_prefix" },
         "audioStart": { "node": "121", "path": "inputs.start_index" },
-        "audioDuration": { "node": "121", "path": "inputs.duration" }
+        "audioDuration": { "node": "121", "path": "inputs.duration" },
+        "steps": { "node": "16", "path": "inputs.steps" }
       },
       "assets": {
         "audio": { "node": "119", "path": "inputs.audio", "jobKey": "audio", "optional": true, "defaultAsset": "audio" },
@@ -263,7 +281,12 @@
         "fps": { "node": "94", "path": "inputs.fps" },
         "filenamePrefix": { "node": "108", "path": "inputs.filename_prefix" },
         "audioStart": { "node": "121", "path": "inputs.start_index" },
-        "audioDuration": { "node": "121", "path": "inputs.duration" }
+        "audioDuration": { "node": "121", "path": "inputs.duration" },
+        "steps": [
+          { "node": "16", "path": "inputs.steps" },
+          { "node": "87", "path": "inputs.steps" },
+          { "node": "132", "path": "inputs.steps" }
+        ]
       },
       "assets": {
         "audio": { "node": "119", "path": "inputs.audio", "jobKey": "audio", "optional": true, "defaultAsset": "audio" },
@@ -314,7 +337,12 @@
         "fps": { "node": "94", "path": "inputs.fps" },
         "filenamePrefix": { "node": "108", "path": "inputs.filename_prefix" },
         "audioStart": { "node": "121", "path": "inputs.start_index" },
-        "audioDuration": { "node": "121", "path": "inputs.duration" }
+        "audioDuration": { "node": "121", "path": "inputs.duration" },
+        "steps": [
+          { "node": "86", "path": "inputs.steps" },
+          { "node": "131", "path": "inputs.steps" },
+          { "node": "134", "path": "inputs.steps" }
+        ]
       },
       "assets": {
         "audio": { "node": "119", "path": "inputs.audio", "jobKey": "audio", "optional": true, "defaultAsset": "audio" },
@@ -358,7 +386,8 @@
         "fps": { "node": "109", "path": "inputs.fps" },
         "seed": { "node": "57", "path": "inputs.noise_seed" },
         "shift": { "node": "54", "path": "inputs.shift" },
-        "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" }
+        "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" },
+        "steps": { "node": "57", "path": "inputs.steps" }
       },
       "assets": {
         "character_image": { "node": "62", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
@@ -396,7 +425,8 @@
         "fps": { "node": "109", "path": "inputs.fps" },
         "seed": { "node": "57", "path": "inputs.noise_seed" },
         "shift": { "node": "54", "path": "inputs.shift" },
-        "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" }
+        "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" },
+        "steps": { "node": "57", "path": "inputs.steps" }
       },
       "assets": {
         "character_image": { "node": "62", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
@@ -435,7 +465,8 @@
         "seed": { "node": "57", "path": "inputs.noise_seed" },
         "shift": { "node": "54", "path": "inputs.shift" },
         "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" },
-        "sam2Coordinates": { "node": "95", "path": "inputs.coordinates_positive" }
+        "sam2Coordinates": { "node": "95", "path": "inputs.coordinates_positive" },
+        "steps": { "node": "57", "path": "inputs.steps" }
       },
       "assets": {
         "character_image": { "node": "62", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
@@ -474,7 +505,8 @@
         "seed": { "node": "57", "path": "inputs.noise_seed" },
         "shift": { "node": "54", "path": "inputs.shift" },
         "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" },
-        "sam2Coordinates": { "node": "95", "path": "inputs.coordinates_positive" }
+        "sam2Coordinates": { "node": "95", "path": "inputs.coordinates_positive" },
+        "steps": { "node": "57", "path": "inputs.steps" }
       },
       "assets": {
         "character_image": { "node": "62", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
