@@ -198,6 +198,12 @@ export interface ETAState {
   /** Last logged ETA for change detection */
   lastLoggedEtaSeconds: number;
 
+  // Initial estimate tracking (before progress events arrive)
+  /** Initial ETA estimate in seconds (from baseline + historical data) */
+  initialETASeconds: number;
+  /** Whether we've received first progress event */
+  hasReceivedProgress: boolean;
+
   // Progress-based ETA tracking (for countdown when steps don't change)
   /** Timestamp when ETA was last calculated from actual progress */
   lastProgressETATimestamp: number;
@@ -269,9 +275,31 @@ export function createETAState(
     baselineMsPerStep = benchmarkStorage.getBaselineMsPerStep(workflowId, { width, height, frames });
   }
 
+  const totalPhases = calculateWorkflowPhases(workflowId, params);
+
+  // Calculate initial ETA estimate (same logic as getInitialETAEstimate)
+  let modelLoadMs = 0;
+  if (isColdStart && benchmarkStorage) {
+    modelLoadMs = benchmarkStorage.getModelLoadEstimate(workflowId, true);
+  }
+  const totalSteps = steps * totalPhases;
+  const inferenceMs = totalSteps * baselineMsPerStep;
+  let postProcessingMs = 0;
+  let uploadMs = 0;
+  if (benchmarkStorage) {
+    const postProc = benchmarkStorage.getPostProcessingEstimate({
+      frames,
+      interpolation,
+      fileSizeMB: estimateFileSizeMB({ width, height, frames }),
+    });
+    postProcessingMs = postProc.vaeDecodeMs + postProc.videoEncodeMs + postProc.interpolationMs;
+    uploadMs = postProc.uploadMs;
+  }
+  const initialETASeconds = Math.round((modelLoadMs + inferenceMs + postProcessingMs + uploadMs) / 1000);
+
   return {
     currentPhase: 1,
-    totalPhases: calculateWorkflowPhases(workflowId, params),
+    totalPhases,
     stepsInPhase: 0,
     maxStepsInPhase: 0,
     totalStepsCompleted: 0,
@@ -288,6 +316,9 @@ export function createETAState(
     baselineMsPerStep,
     predictions: {},
     lastLoggedEtaSeconds: -1,
+    // Initial estimate tracking
+    initialETASeconds,
+    hasReceivedProgress: false,
     // Progress-based ETA tracking (for countdown)
     lastProgressETATimestamp: 0,
     lastProgressETASeconds: 0,
@@ -470,6 +501,9 @@ export function updateETAState(
 ): ETAResult {
   const now = Date.now();
   const { value, max } = progress;
+
+  // Mark that we've received actual progress data
+  state.hasReceivedProgress = true;
 
   // Detect phase transition: step value decreased or max changed significantly
   // This happens when a new KSampler node starts executing
@@ -767,66 +801,86 @@ export function startETALogging(state: ETAState, onETA?: ETACallback): void {
   }
 
   state.loggingInterval = setInterval(() => {
-    // Only log if we have step timing data
-    if (state.sampleCount > 0 && state.maxStepsInPhase > 0) {
-      const now = Date.now();
+    const now = Date.now();
 
-      // Check if progress has changed since last calculation
-      const progressChanged =
-        state.stepsInPhase !== state.lastProgressStepValue ||
-        state.currentPhase !== state.lastProgressPhase;
+    // Before we have step timing data, use initial estimate countdown
+    if (state.sampleCount === 0 || state.maxStepsInPhase === 0) {
+      // Count down from initial estimate based on elapsed time since inference started
+      const elapsedSeconds = (now - state.inferenceStartTimestamp) / 1000;
+      const etaSecondsToReport = Math.max(0, Math.round(state.initialETASeconds - elapsedSeconds));
 
-      let etaSecondsToReport: number;
-      let etaResult: ETAResult;
-
-      if (progressChanged || state.lastProgressETATimestamp === 0) {
-        // Progress has changed - do a fresh calculation
-        etaResult = calculateCurrentETA(state);
-        etaSecondsToReport = etaResult.etaSeconds;
-
-        // Store this calculation for countdown between progress updates
-        state.lastProgressETATimestamp = now;
-        state.lastProgressETASeconds = etaResult.etaSeconds;
-        state.lastProgressStepValue = state.stepsInPhase;
-        state.lastProgressPhase = state.currentPhase;
-      } else {
-        // No progress change - count down from last calculation
-        const elapsedSinceLastProgress = (now - state.lastProgressETATimestamp) / 1000;
-        etaSecondsToReport = Math.max(0, Math.round(state.lastProgressETASeconds - elapsedSinceLastProgress));
-
-        // Still get the full result for logging purposes
-        etaResult = calculateCurrentETA(state);
-        // Override the calculated ETA with our countdown value
-        etaResult = { ...etaResult, etaSeconds: etaSecondsToReport };
-      }
-
-      // Call the ETA callback every second with the (potentially countdown-adjusted) ETA
+      // Call the ETA callback with countdown value
       if (onETA) {
         onETA(etaSecondsToReport);
       }
 
-      // Only log if ETA changed significantly (more than 1 second)
-      if (Math.abs(etaSecondsToReport - state.lastLoggedEtaSeconds) >= 1) {
+      // Log initial estimate countdown (less frequently to avoid spam)
+      if (Math.abs(etaSecondsToReport - state.lastLoggedEtaSeconds) >= 5) {
         state.lastLoggedEtaSeconds = etaSecondsToReport;
-
-        const phaseInfo = state.totalPhases > 1
-          ? ` [phase ${state.currentPhase}/${state.totalPhases}]`
-          : '';
-
-        const confidenceInfo = etaResult.confidenceInterval.min !== etaResult.confidenceInterval.max
-          ? ` (${formatETA(etaResult.confidenceInterval.min)}-${formatETA(etaResult.confidenceInterval.max)})`
-          : '';
-
-        const breakdownInfo = etaResult.breakdown.postProcessingSeconds > 0
-          ? ` [infer: ${formatETA(etaResult.breakdown.inferenceSeconds)}, post: ${formatETA(etaResult.breakdown.postProcessingSeconds)}]`
-          : '';
-
         logger.debug(
-          `ETA: ${formatETA(etaSecondsToReport)}${confidenceInfo}${phaseInfo} | ` +
-          `${etaResult.overallProgress}% | ` +
-          `${(state.ewmaStepDurationMs / 1000).toFixed(1)}s/step${breakdownInfo}`
+          `ETA (initial estimate): ${formatETA(etaSecondsToReport)} | ` +
+          `waiting for progress events...`
         );
       }
+      return;
+    }
+
+    // We have step timing data - use progress-based calculation
+    // Check if progress has changed since last calculation
+    const progressChanged =
+      state.stepsInPhase !== state.lastProgressStepValue ||
+      state.currentPhase !== state.lastProgressPhase;
+
+    let etaSecondsToReport: number;
+    let etaResult: ETAResult;
+
+    if (progressChanged || state.lastProgressETATimestamp === 0) {
+      // Progress has changed - do a fresh calculation
+      etaResult = calculateCurrentETA(state);
+      etaSecondsToReport = etaResult.etaSeconds;
+
+      // Store this calculation for countdown between progress updates
+      state.lastProgressETATimestamp = now;
+      state.lastProgressETASeconds = etaResult.etaSeconds;
+      state.lastProgressStepValue = state.stepsInPhase;
+      state.lastProgressPhase = state.currentPhase;
+    } else {
+      // No progress change - count down from last calculation
+      const elapsedSinceLastProgress = (now - state.lastProgressETATimestamp) / 1000;
+      etaSecondsToReport = Math.max(0, Math.round(state.lastProgressETASeconds - elapsedSinceLastProgress));
+
+      // Still get the full result for logging purposes
+      etaResult = calculateCurrentETA(state);
+      // Override the calculated ETA with our countdown value
+      etaResult = { ...etaResult, etaSeconds: etaSecondsToReport };
+    }
+
+    // Call the ETA callback every second with the (potentially countdown-adjusted) ETA
+    if (onETA) {
+      onETA(etaSecondsToReport);
+    }
+
+    // Only log if ETA changed significantly (more than 1 second)
+    if (Math.abs(etaSecondsToReport - state.lastLoggedEtaSeconds) >= 1) {
+      state.lastLoggedEtaSeconds = etaSecondsToReport;
+
+      const phaseInfo = state.totalPhases > 1
+        ? ` [phase ${state.currentPhase}/${state.totalPhases}]`
+        : '';
+
+      const confidenceInfo = etaResult.confidenceInterval.min !== etaResult.confidenceInterval.max
+        ? ` (${formatETA(etaResult.confidenceInterval.min)}-${formatETA(etaResult.confidenceInterval.max)})`
+        : '';
+
+      const breakdownInfo = etaResult.breakdown.postProcessingSeconds > 0
+        ? ` [infer: ${formatETA(etaResult.breakdown.inferenceSeconds)}, post: ${formatETA(etaResult.breakdown.postProcessingSeconds)}]`
+        : '';
+
+      logger.debug(
+        `ETA: ${formatETA(etaSecondsToReport)}${confidenceInfo}${phaseInfo} | ` +
+        `${etaResult.overallProgress}% | ` +
+        `${(state.ewmaStepDurationMs / 1000).toFixed(1)}s/step${breakdownInfo}`
+      );
     }
   }, 1000);
 }

@@ -26,6 +26,7 @@ import {
   recordJobCompletion,
   markModelLoadStart,
   markModelLoadComplete,
+  getInitialETAEstimate,
 } from './eta.js';
 
 /**
@@ -332,6 +333,19 @@ export class JobRunner {
 
       // Reset ETA inference start timestamp now that actual inference begins
       activeJob.etaState.inferenceStartTimestamp = Date.now();
+
+      // Send initial ETA estimate immediately (uses historical data and GPU baselines)
+      // This provides ETA before the first KSampler progress event arrives
+      const initialEstimate = getInitialETAEstimate(activeJob.etaState);
+      this.sogniSocket.jobETA(initialEstimate.etaSeconds);
+      logger.info(
+        `Initial ETA estimate: ${formatETA(initialEstimate.etaSeconds)} ` +
+        `(${formatETA(initialEstimate.confidenceInterval.min)}-${formatETA(initialEstimate.confidenceInterval.max)}) | ` +
+        `model: ${formatETA(initialEstimate.breakdown.modelLoadSeconds)}, ` +
+        `infer: ${formatETA(initialEstimate.breakdown.inferenceSeconds)}, ` +
+        `post: ${formatETA(initialEstimate.breakdown.postProcessingSeconds)}, ` +
+        `upload: ${formatETA(initialEstimate.breakdown.uploadSeconds)}`
+      );
 
       // Start 1-second ETA logging with callback to send jobETA events
       startETALogging(activeJob.etaState, (etaSeconds) => {

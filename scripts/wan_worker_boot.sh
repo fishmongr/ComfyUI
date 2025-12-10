@@ -28,7 +28,7 @@ COMFY_EXTRA_ARGS=""
 COMFY_ROOT="${COMFY_ROOT:-/opt/comfy}"
 WAN_CLIENT_ID="${WAN_CLIENT_ID:-comfy-worker}"
 WAN_WORKFLOW_GROUP="${WAN_WORKFLOW_GROUP:-all}"
-WAN_SUPERVISOR_ENTRY="${WAN_SUPERVISOR_ENTRY:-worker/dist/wan2.2/index.js}"
+WAN_SUPERVISOR_ENTRY="${WAN_SUPERVISOR_ENTRY:-worker/dist/index.js}"
 WAN_SKIP_DOWNLOAD="${WAN_SKIP_DOWNLOAD:-1}"
 WAN_HEALTH_TIMEOUT="${WAN_HEALTH_TIMEOUT:-300}"
 WAN_READY_ENDPOINT="${WAN_READY_ENDPOINT:-/system_stats}"
@@ -84,6 +84,17 @@ init_volumes() {
   fi
   ln -sfT /data-models "${COMFY_ROOT}/models"
   log "  Linked: ${COMFY_ROOT}/models -> /data-models"
+
+  # User directory - stores ETA benchmarks and other persistent user data
+  # This includes GPU-specific ETA history that improves estimation accuracy over time
+  mkdir -p /data/user/default/eta_benchmarks
+  if [ -d "${COMFY_ROOT}/user" ] && [ ! -L "${COMFY_ROOT}/user" ]; then
+    # Preserve any existing user data
+    rsync -a --ignore-existing "${COMFY_ROOT}/user/" /data/user/ 2>/dev/null || true
+    rm -rf "${COMFY_ROOT}/user"
+  fi
+  ln -sfT /data/user "${COMFY_ROOT}/user"
+  log "  Linked: ${COMFY_ROOT}/user -> /data/user (ETA benchmarks persist here)"
 
   # Cache directory
   if [ -d "/root/.cache" ] && [ ! -L "/root/.cache" ]; then
