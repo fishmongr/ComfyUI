@@ -319,6 +319,18 @@ ensure_gpu() {
       ;;
   esac
 
+  # NVRTC fallback for new architectures unsupported by the bundled toolkit
+  # B300/Blackwell (SM 12.x) is not known to CUDA 12.8 NVRTC; forcing a lower
+  # virtual architecture allows driver JIT to specialize at load time.
+  if [[ "${gpu_class}" == blackwell_consumer || "${gpu_class}" == blackwell_workstation || "${gpu_class}" == blackwell_datacenter ]]; then
+    if [ -z "${PYTORCH_NVRTC_FLAGS:-}" ]; then
+      export PYTORCH_NVRTC_FLAGS="--gpu-architecture=compute_90"
+      log "Set PYTORCH_NVRTC_FLAGS=${PYTORCH_NVRTC_FLAGS} for Blackwell NVRTC compatibility"
+    else
+      log "PYTORCH_NVRTC_FLAGS already set (${PYTORCH_NVRTC_FLAGS}), leaving unchanged"
+    fi
+  fi
+
   # Additional performance optimizations (matching local .bat script)
   # Disable CUDA launch blocking for async execution
   export CUDA_LAUNCH_BLOCKING=0
