@@ -1,20 +1,20 @@
 import path from 'node:path';
-import { loadConfig } from './config.js';
-import { logger, registerAdditionalEventMetadata } from './logger.js';
-import { WorkflowTemplateManager } from './workflows/templateManager.js';
-import { WorkflowConfigLoader } from './workflows/configLoader.js';
-import { ModelDownloadManager } from './models/downloadManager.js';
-import { SogniClient } from './sogni/client.js';
-import { SogniAssetClient } from './sogni/assets.js';
-import { JobRunner } from './jobRunner.js';
-import { JobQueue } from './jobQueue.js';
-import { ComfySession } from './comfy/session.js';
-import { SogniJobPayload, WorkflowId } from './types.js';
-import { startHealthServer, HealthStatus } from './health.js';
-import { initializeNSFWModel } from './services/safety.js';
-import { getHardwareInfo } from './hardware.js';
-import { initializeETASystem, shutdownETASystem } from './eta.js';
-import { JobAssetManager } from './assets/manager.js';
+import { loadConfig } from '../config.js';
+import { logger, registerAdditionalEventMetadata } from '../logger.js';
+import { WorkflowTemplateManager } from '../workflows/templateManager.js';
+import { WorkflowConfigLoader } from '../workflows/configLoader.js';
+import { ModelDownloadManager } from '../models/downloadManager.js';
+import { SogniClient } from '../sogni/client.js';
+import { SogniAssetClient } from '../sogni/assets.js';
+import { JobRunner } from '../jobRunner.js';
+import { JobQueue } from '../jobQueue.js';
+import { ComfySession } from '../comfy/session.js';
+import { SogniJobPayload, WorkflowId } from '../types.js';
+import { startHealthServer, HealthStatus } from '../health.js';
+import { initializeNSFWModel } from '../services/safety.js';
+import { getHardwareInfo } from '../hardware.js';
+import { initializeETASystem, shutdownETASystem } from '../eta.js';
+import { JobAssetManager } from '../assets/manager.js';
 
 const VERBOSE_LOGGING = !process.env.DATA_DOG_API_KEY;
 const MODEL_SCAN_INTERVAL_MS = 10000; // How often secondary workers scan for new models
@@ -549,4 +549,3 @@ main().catch((error) => {
   logger.error('Fatal worker error', { error: (error as Error).message });
   process.exit(1);
 });
-

@@ -45,6 +45,7 @@ interface ActiveJob {
   cancelled: boolean;
   nsfwFailure: boolean;
   seed: number;
+  steps: number; // Validated and defaulted steps value from buildWorkflowPrompt
   // Preview tracking
   previewCount: number;
   requestedPreviewSteps: number[];
@@ -273,10 +274,9 @@ export class JobRunner {
       sentJobStart: false,
       cancelled: false,
       nsfwFailure: false,
-      // Handle seed: -1 means "generate random seed" (matching automatic-query behavior)
-      seed: (job.clientParams.seed === undefined || job.clientParams.seed === null || job.clientParams.seed === -1)
-        ? Math.floor(Math.random() * 4294967296)
-        : job.clientParams.seed,
+      // Seed and steps will be set after buildWorkflowPrompt (validated and defaulted)
+      seed: 0, // Placeholder, will be set after buildWorkflowPrompt
+      steps: 0, // Placeholder, will be set after buildWorkflowPrompt
       // Preview tracking
       previewCount: job.previews ?? 0,
       requestedPreviewSteps: [],
@@ -334,7 +334,11 @@ export class JobRunner {
         job.workflowId,
         templateVariant,
       );
-      const { prompt } = buildWorkflowPrompt(job, template, assets);
+      const { prompt, steps, seed } = buildWorkflowPrompt(job, template, assets);
+
+      // Update activeJob with validated/defaulted values from buildWorkflowPrompt
+      activeJob.steps = steps;
+      activeJob.seed = seed; // Use seed from buildWorkflowPrompt (handles -1 → random)
 
       // Check if we need model init (workflow changed)
       const needsModelInit = this.currentlyLoadedWorkflow !== job.workflowId;
@@ -629,7 +633,7 @@ export class JobRunner {
     // For video jobs: always upload previews when available (not limited by previewCount)
     // For image jobs: every 5 steps, limited by previewCount
     const calculateAllowedPreviewSteps = (): number[] => {
-      const steps = job.clientParams.steps || 20;
+      const steps = activeJob.steps;
 
       // Video jobs always allow previews at every step
       if (isVideo) {
@@ -817,7 +821,7 @@ export class JobRunner {
         const validation = validateMetadata(
           base64,
           {
-            Steps: job.clientParams.steps,
+            Steps: activeJob.steps,
             Size: `${job.clientParams.width}x${job.clientParams.height}`,
             Seed: activeJob.seed,
             Prompt: job.clientParams.positivePrompt,

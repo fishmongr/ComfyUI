@@ -3,7 +3,7 @@
 ## Overview
 - **Worker type**: `Wan2.2.Comfy.Video.FastWorker`
 - **Entrypoint**: `scripts/wan_worker_boot.sh`
-- **Supervisor**: `worker/src/wan2.2/index.ts` (compiled to `worker/dist/wan2.2/index.js`)
+- **Supervisor**: `worker/src/main/index.ts` (compiled to `worker/dist/main/index.js`)
 - **Templates**: `workflows/wan2.2/manifest.json`
 
 ## Boot & Prewarm Checklist
@@ -39,7 +39,7 @@
 | Scope | Goal | How |
 |-------|------|-----|
 | **Template smoke** | Ensure JSON is valid | `python scripts/generate_wan22_text_video.py` with `--comfy-url` hitting local server; confirm prompt queues. |
-| **Supervisor unit** | Verify config & manifest parsing | `npm run build` (tsc) + `node --loader ts-node/esm worker/src/wan2.2/index.ts --dry-run` (todo) to ensure templates resolve. |
+| **Supervisor unit** | Verify config & manifest parsing | `npm run build` (tsc) + `node --loader ts-node/esm worker/src/main/index.ts --dry-run` (todo) to ensure templates resolve. |
 | **Integration – T2V** | End-to-end queue, progress, artifact upload | 1) Start Comfy headless, 2) run worker (`WAN_WORKFLOW_GROUP=t2v`), 3) submit mock Sogni job via ws replay script (to be ported from `automatic-query`). Capture `jobState`/`jobResult`. |
 | **Integration – S2V** | Asset download (audio + ref image) | Provide signed URLs that return deterministic fixtures; assert `/history/<prompt_id>` contains video artifacts. |
 | **Animate Mix/Move** | Multi-asset injection | Validate that `characterImage` + `drivingVideo` keys propagate into `LoadImage`/`LoadVideo` nodes. Confirm pose extraction nodes run (GPU VRAM > 24 GB required). |
