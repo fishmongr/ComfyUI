@@ -141,23 +141,38 @@ export class JobRunner {
         return false;
       }
 
-      // Create a minimal test job - use 1 frame to generate just a single image
+      // Detect workflow type for appropriate warmup configuration
+      const isI2V = workflowId.includes('_i2v');
+      const isS2V = workflowId.includes('_s2v');
+
+      // Create warmup job with appropriate parameters based on workflow type
       const testJob: SogniJobPayload = {
         jobID: 'warmup-' + Date.now(),
         workflowId,
         clientParams: {
-          width: 512,
-          height: 512,
-          frames: 1,    // Single frame = single image
-          steps: 4,     // Minimum steps
-          positivePrompt: 'hello world',
+          // S2V needs proper video dimensions and frames
+          width: isS2V ? 640 : 512,
+          height: isS2V ? 640 : 512,
+          frames: isS2V ? 77 : 1,    // S2V needs 77 frames (~4.8s), others use 1 frame
+          steps: 4,                   // Minimum steps
+          positivePrompt: isS2V
+            ? 'A person dancing to music, smooth motion'
+            : 'hello world',
         },
       };
 
-      // Build assets map - i2v workflows need a reference image
+      // Build assets map based on workflow type
       const assets: Record<string, { path: string }> = {};
-      const isI2V = workflowId.includes('_i2v');
-      if (isI2V) {
+
+      if (isS2V) {
+        // S2V workflows need audio and optionally a reference image
+        // Use test assets from worker/test-assets/ or ComfyUI input folder
+        const testAudioPath = path.join(__dirname, '../test-assets/placeholder.m4a');
+        const testImagePath = path.join(__dirname, '../test-assets/placeholder.jpg');
+        assets.audio = { path: testAudioPath };
+        assets.referenceImage = { path: testImagePath };
+        logger.info(`Using S2V warmup assets: audio=${testAudioPath}, image=${testImagePath}`);
+      } else if (isI2V) {
         // Use test fixture image for i2v warmup
         // __dirname is worker/dist/ at runtime, so go up one level to worker/
         const testImagePath = path.join(__dirname, '../test/fixtures/slothi.jpg');

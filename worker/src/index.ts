@@ -160,7 +160,7 @@ async function main() {
 
     // Run warmup job to prime ComfyUI before connecting to Sogni
     // This ensures the first real job doesn't have cold-start latency
-    // Warmup preference order:
+    // Warmup preference order (can be overridden with WARMUP_WORKFLOW env var):
     // 1. z_image_turbo_bf16 (fastest - 8 steps, smallest - 6B params, no input image needed)
     // 2. Wan T2V workflows (no input image needed)
     // 3. Wan I2V workflows (need input image)
@@ -168,33 +168,41 @@ async function main() {
     if (ENABLE_WARMUP && readyWorkflows.length > 0) {
       let warmupWorkflow: WorkflowId;
 
+      // Allow forcing a specific warmup workflow for testing
+      const forcedWarmup = process.env.WARMUP_WORKFLOW as WorkflowId | undefined;
+      if (forcedWarmup && readyWorkflows.includes(forcedWarmup)) {
+        warmupWorkflow = forcedWarmup;
+        logger.info(`Using forced warmup workflow from WARMUP_WORKFLOW env: ${warmupWorkflow}`);
+      }
       // Prefer z-image turbo for warmup (fastest, smallest model)
-      const zImageTurbo: WorkflowId = 'z_image_turbo_bf16';
-      if (readyWorkflows.includes(zImageTurbo)) {
-        warmupWorkflow = zImageTurbo;
-        logger.info('Using z_image_turbo_bf16 for warmup (fastest, no input image needed)');
-      } else if (config.isRemoteComfy) {
-        // Remote mode: use T2V workflow since it doesn't require uploading test images
-        const preferredRemoteWarmup: WorkflowId = 'wan_v2.2-14b-fp8_t2v_lightx2v';
-        const fallbackRemoteWarmup: WorkflowId = 'wan_v2.2-14b-fp8_t2v';
-        warmupWorkflow = readyWorkflows.includes(preferredRemoteWarmup)
-          ? preferredRemoteWarmup
-          : readyWorkflows.includes(fallbackRemoteWarmup)
-            ? fallbackRemoteWarmup
-            : readyWorkflows.find(w => w.includes('_t2v')) || readyWorkflows[0];
-        logger.info('Remote mode: using T2V workflow for warmup (no input image needed)');
-      } else {
-        // Local mode: prefer non-lightx2v variant for warmup
-        // LightX2V workflows apply a LoRA which requires extra VRAM for weight patching
-        // and can cause OOM on Blackwell GPUs during the quantization step.
-        // The regular i2v workflow still warms up the base model effectively.
-        const preferredWarmup: WorkflowId = 'wan_v2.2-14b-fp8_i2v';
-        const fallbackWarmup: WorkflowId = 'wan_v2.2-14b-fp8_t2v';
-        warmupWorkflow = readyWorkflows.includes(preferredWarmup)
-          ? preferredWarmup
-          : readyWorkflows.includes(fallbackWarmup)
-            ? fallbackWarmup
-            : readyWorkflows[0];
+      else {
+        const zImageTurbo: WorkflowId = 'z_image_turbo_bf16';
+        if (readyWorkflows.includes(zImageTurbo)) {
+          warmupWorkflow = zImageTurbo;
+          logger.info('Using z_image_turbo_bf16 for warmup (fastest, no input image needed)');
+        } else if (config.isRemoteComfy) {
+          // Remote mode: use T2V workflow since it doesn't require uploading test images
+          const preferredRemoteWarmup: WorkflowId = 'wan_v2.2-14b-fp8_t2v_lightx2v';
+          const fallbackRemoteWarmup: WorkflowId = 'wan_v2.2-14b-fp8_t2v';
+          warmupWorkflow = readyWorkflows.includes(preferredRemoteWarmup)
+            ? preferredRemoteWarmup
+            : readyWorkflows.includes(fallbackRemoteWarmup)
+              ? fallbackRemoteWarmup
+              : readyWorkflows.find(w => w.includes('_t2v')) || readyWorkflows[0];
+          logger.info('Remote mode: using T2V workflow for warmup (no input image needed)');
+        } else {
+          // Local mode: prefer non-lightx2v variant for warmup
+          // LightX2V workflows apply a LoRA which requires extra VRAM for weight patching
+          // and can cause OOM on Blackwell GPUs during the quantization step.
+          // The regular i2v workflow still warms up the base model effectively.
+          const preferredWarmup: WorkflowId = 'wan_v2.2-14b-fp8_i2v';
+          const fallbackWarmup: WorkflowId = 'wan_v2.2-14b-fp8_t2v';
+          warmupWorkflow = readyWorkflows.includes(preferredWarmup)
+            ? preferredWarmup
+            : readyWorkflows.includes(fallbackWarmup)
+              ? fallbackWarmup
+              : readyWorkflows[0];
+        }
       }
 
       const warmupSuccess = await runner.runWarmup(warmupWorkflow);

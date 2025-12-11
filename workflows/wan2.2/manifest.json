@@ -231,7 +231,7 @@
         "filenamePrefix": { "node": "108", "path": "inputs.filename_prefix" },
         "audioStart": { "node": "121", "path": "inputs.start_index" },
         "audioDuration": { "node": "121", "path": "inputs.duration" },
-        "steps": { "node": "16", "path": "inputs.steps" }
+        "steps": { "node": "86", "path": "inputs.steps" }
       },
       "assets": {
         "audio": { "node": "119", "path": "inputs.audio", "jobKey": "audio", "optional": true, "defaultAsset": "audio" },
@@ -283,9 +283,9 @@
         "audioStart": { "node": "121", "path": "inputs.start_index" },
         "audioDuration": { "node": "121", "path": "inputs.duration" },
         "steps": [
-          { "node": "16", "path": "inputs.steps" },
-          { "node": "87", "path": "inputs.steps" },
-          { "node": "132", "path": "inputs.steps" }
+          { "node": "86", "path": "inputs.steps" },
+          { "node": "131", "path": "inputs.steps" },
+          { "node": "134", "path": "inputs.steps" }
         ]
       },
       "assets": {
