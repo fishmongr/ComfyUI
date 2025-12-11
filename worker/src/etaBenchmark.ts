@@ -18,47 +18,57 @@ import { logger } from './logger.js';
  * GPU baseline performance data (16GB+ VRAM only - minimum worker requirement).
  * Maps GPU model patterns to expected milliseconds per step at reference resolution (640x640).
  *
- * These are calibrated starting points that get refined by actual job performance.
- * Base times are for 20-step full sampling; lightning (4-step) workflows typically
- * have similar per-step times but fewer total steps.
+ * These are calibrated starting points based on production benchmarks (512x512 t2v with speed lora).
+ * Production hot-loaded times (conservative 2x multiplier for cold starts):
+ * - H100: 14s (350ms/step hot, 700ms/step cold)
+ * - B200: 21s (525ms/step hot, 1050ms/step cold)
+ * - RTX 5090: 26s (650ms/step hot, 1300ms/step cold)
+ * - RTX 4090: 35s (875ms/step hot, 1750ms/step cold)
+ *
+ * Base times are scaled for resolution and workflow complexity.
+ * The system learns workflow-specific adjustments after 2+ jobs.
  */
 const GPU_BASELINES: Record<string, {
-  /** Expected ms per step at 640x640 resolution */
+  /** Expected ms per step at 640x640 resolution (conservative, assumes mixed hot/cold) */
   msPerStepBase: number;
   /** Resolution scaling factor (higher = worse scaling with resolution) */
   resolutionScaling: number;
   /** Frame scaling factor (linear multiplier per frame) */
   frameScaling: number;
 }> = {
-  // NVIDIA RTX 50 series (Blackwell) - All 16GB+
-  'RTX 5090': { msPerStepBase: 2000, resolutionScaling: 1.7, frameScaling: 1.0 },  // 32GB
-  'RTX 5080': { msPerStepBase: 2600, resolutionScaling: 1.8, frameScaling: 1.0 },  // 16GB
-  'RTX 5070 Ti': { msPerStepBase: 3200, resolutionScaling: 1.9, frameScaling: 1.0 }, // 16GB
+  // NVIDIA Blackwell Datacenter (B200) - 192GB HBM3e
+  'B200': { msPerStepBase: 800, resolutionScaling: 1.5, frameScaling: 1.0 }, // ~525ms/step @ 512x512
 
-  // NVIDIA RTX 40 series (16GB+ only)
-  'RTX 4090': { msPerStepBase: 2500, resolutionScaling: 1.8, frameScaling: 1.0 },  // 24GB
-  'RTX 4080 SUPER': { msPerStepBase: 3000, resolutionScaling: 1.85, frameScaling: 1.0 }, // 16GB
-  'RTX 4080': { msPerStepBase: 3200, resolutionScaling: 1.9, frameScaling: 1.0 },  // 16GB
+  // NVIDIA Hopper Datacenter (H100) - 80GB HBM3
+  'H100': { msPerStepBase: 550, resolutionScaling: 1.5, frameScaling: 1.0 }, // ~350ms/step @ 512x512
+  'H200': { msPerStepBase: 500, resolutionScaling: 1.5, frameScaling: 1.0 }, // Slightly faster than H100
 
-  // NVIDIA RTX 30 series (16GB+ only)
-  'RTX 3090 Ti': { msPerStepBase: 3200, resolutionScaling: 1.85, frameScaling: 1.0 }, // 24GB
-  'RTX 3090': { msPerStepBase: 3500, resolutionScaling: 1.9, frameScaling: 1.0 },  // 24GB
+  // NVIDIA RTX 50 series (Blackwell Consumer) - 16GB+ GDDR7
+  // Production: 26s for 512x512 t2v = 650ms/step hot, conservative 1000ms for mixed cold/hot
+  'RTX 5090': { msPerStepBase: 1000, resolutionScaling: 1.6, frameScaling: 1.0 },  // 32GB
+  'RTX 5080': { msPerStepBase: 1400, resolutionScaling: 1.7, frameScaling: 1.0 },  // 16GB
+  'RTX 5070 Ti': { msPerStepBase: 1800, resolutionScaling: 1.8, frameScaling: 1.0 }, // 16GB
+
+  // NVIDIA RTX 40 series (Ada) - 16GB+
+  // Production: 35s for 512x512 t2v = 875ms/step hot, conservative 1300ms for mixed
+  'RTX 4090': { msPerStepBase: 1300, resolutionScaling: 1.7, frameScaling: 1.0 },  // 24GB
+  'RTX 4080 SUPER': { msPerStepBase: 1700, resolutionScaling: 1.75, frameScaling: 1.0 }, // 16GB
+  'RTX 4080': { msPerStepBase: 1900, resolutionScaling: 1.8, frameScaling: 1.0 },  // 16GB
 
   // Tesla/Datacenter GPUs (16GB+ only)
-  'H100': { msPerStepBase: 1500, resolutionScaling: 1.6, frameScaling: 1.0 },      // 80GB
-  'A100': { msPerStepBase: 2000, resolutionScaling: 1.7, frameScaling: 1.0 },      // 40GB/80GB
-  'L40S': { msPerStepBase: 2800, resolutionScaling: 1.75, frameScaling: 1.0 },     // 48GB
-  'L40': { msPerStepBase: 3000, resolutionScaling: 1.8, frameScaling: 1.0 },       // 48GB
-  'A10': { msPerStepBase: 4500, resolutionScaling: 2.0, frameScaling: 1.0 },       // 24GB
-  'A6000': { msPerStepBase: 3500, resolutionScaling: 1.9, frameScaling: 1.0 },     // 48GB
-  'A5000': { msPerStepBase: 4200, resolutionScaling: 1.95, frameScaling: 1.0 },    // 24GB
-  'A4500': { msPerStepBase: 5000, resolutionScaling: 2.0, frameScaling: 1.0 },     // 20GB
-  'A4000': { msPerStepBase: 5500, resolutionScaling: 2.05, frameScaling: 1.0 },    // 16GB
-  'V100': { msPerStepBase: 5000, resolutionScaling: 2.0, frameScaling: 1.0 },      // 16GB/32GB
-  'T4': { msPerStepBase: 10000, resolutionScaling: 2.5, frameScaling: 1.0 },       // 16GB
+  'A100': { msPerStepBase: 1200, resolutionScaling: 1.65, frameScaling: 1.0 },     // 40GB/80GB
+  'L40S': { msPerStepBase: 1600, resolutionScaling: 1.7, frameScaling: 1.0 },      // 48GB
+  'L40': { msPerStepBase: 1800, resolutionScaling: 1.75, frameScaling: 1.0 },      // 48GB
+  'A10': { msPerStepBase: 2800, resolutionScaling: 1.9, frameScaling: 1.0 },       // 24GB
+  'A6000': { msPerStepBase: 2000, resolutionScaling: 1.8, frameScaling: 1.0 },     // 48GB
+  'A5000': { msPerStepBase: 2500, resolutionScaling: 1.85, frameScaling: 1.0 },    // 24GB
+  'A4500': { msPerStepBase: 3200, resolutionScaling: 1.9, frameScaling: 1.0 },     // 20GB
+  'A4000': { msPerStepBase: 3800, resolutionScaling: 1.95, frameScaling: 1.0 },    // 16GB
+  'V100': { msPerStepBase: 3500, resolutionScaling: 1.9, frameScaling: 1.0 },      // 16GB/32GB
+  'T4': { msPerStepBase: 8000, resolutionScaling: 2.3, frameScaling: 1.0 },        // 16GB
 
   // Default fallback (assumes 16GB+ capable GPU)
-  'default': { msPerStepBase: 5000, resolutionScaling: 2.0, frameScaling: 1.0 },
+  'default': { msPerStepBase: 3000, resolutionScaling: 1.9, frameScaling: 1.0 },
 };
 
 /**
@@ -379,11 +389,11 @@ export class ETABenchmarkStorage {
       workflowAdjustments: {},
       modelLoadStats: {},
       postProcessingStats: {
-        avgVaeDecodePerFrameMs: 50, // Default estimates
-        avgVideoEncodePerFrameMs: 20,
-        avgFilmInterpolationPerFrameMs: 100,
-        avgRifeInterpolationPerFrameMs: 80,
-        avgUploadMsPerMB: 200,
+        avgVaeDecodePerFrameMs: 30, // Default estimates (tuned for fast GPUs)
+        avgVideoEncodePerFrameMs: 15,
+        avgFilmInterpolationPerFrameMs: 80,
+        avgRifeInterpolationPerFrameMs: 60,
+        avgUploadMsPerMB: 150, // Fast network assumption
         sampleCounts: {
           vaeDecode: 0,
           videoEncode: 0,
@@ -453,18 +463,18 @@ export class ETABenchmarkStorage {
    * @param isColdStart - Whether this is a cold start (model not cached)
    */
   getModelLoadEstimate(workflowId: WorkflowId, isColdStart: boolean): number {
-    if (!this.data) return isColdStart ? 30000 : 1000; // Default: 30s cold, 1s hot
+    if (!this.data) return isColdStart ? 15000 : 500; // Default: 15s cold, 0.5s hot (5090 loads fast)
 
     const stats = this.data.modelLoadStats[workflowId];
     if (!stats) {
-      // No data for this workflow, use defaults
-      return isColdStart ? 30000 : 1000;
+      // No data for this workflow, use defaults (tuned for fast GPUs like 5090)
+      return isColdStart ? 15000 : 500;
     }
 
     if (isColdStart) {
-      return stats.coldStartSamples > 0 ? stats.avgColdStartMs : 30000;
+      return stats.coldStartSamples > 0 ? stats.avgColdStartMs : 15000;
     } else {
-      return stats.hotStartSamples > 0 ? stats.avgHotStartMs : 1000;
+      return stats.hotStartSamples > 0 ? stats.avgHotStartMs : 500;
     }
   }
 
