@@ -25,6 +25,8 @@ export interface BuildResult {
   prompt: Record<string, unknown>;
   seed: number;
   frames: number;
+  /** Number of diffusion steps (validated and defaulted) */
+  steps: number;
   /** Final output FPS (may be doubled if interpolation is enabled) */
   outputFps: number;
   /** Whether FILM interpolation was applied */
@@ -142,19 +144,39 @@ export function buildWorkflowPrompt(
   // For 2-pass workflows, we need to:
   // 1. Set steps on both samplers
   // 2. Calculate start_at_step and end_at_step: first pass uses 0 to steps/2, second pass uses steps/2 to steps
-  const steps = pickNumber(job, ['steps']) ?? (defaults.steps as number);
+  //
+  // Default steps based on workflow type:
+  // - lightx2v workflows (speed lora): 4 steps
+  // - HQ workflows (non-lightx2v): 25 steps
+  // - Image workflows may have their own defaults in manifest
+  const isLightx2vWorkflow = job.workflowId.includes('_lightx2v') || job.workflowId.includes('_lightning');
+  const isVideoWorkflow = job.workflowId.startsWith('wan_');
+  const defaultSteps = isVideoWorkflow
+    ? (isLightx2vWorkflow ? 4 : 25)
+    : undefined; // Image workflows use manifest defaults
+
+  // Get steps from job, manifest defaults, or computed defaults
+  let steps = pickNumber(job, ['steps']) ?? (defaults.steps as number) ?? defaultSteps;
+
+  // Apply min/max validation with workflow-appropriate limits
   if (steps !== undefined) {
+    const stepsLimit = limits.steps || {
+      min: isVideoWorkflow ? (isLightx2vWorkflow ? 4 : 20) : 2,
+      max: isVideoWorkflow ? (isLightx2vWorkflow ? 8 : 40) : 60,
+    };
+    steps = clamp(steps, stepsLimit);
+
     const stepsRef = template.descriptor.parameters?.steps;
     if (stepsRef) {
       // Check if this is a 2-pass workflow (i2v or t2v)
       const isTwoPass = job.workflowId.includes('_i2v') || job.workflowId.includes('_t2v');
-      
+
       if (isTwoPass && Array.isArray(stepsRef)) {
         // 2-pass workflow: set steps on both samplers and calculate step ranges
         const stepsPerPass = Math.floor(steps / 2);
         const firstPassEnd = stepsPerPass;
         const secondPassStart = stepsPerPass;
-        
+
         // First pass (high noise): steps 0 to steps/2
         if (stepsRef[0]) {
           setNodeValue(graph, stepsRef[0], steps);
@@ -165,7 +187,7 @@ export function buildWorkflowPrompt(
             inputs.end_at_step = firstPassEnd;
           }
         }
-        
+
         // Second pass (low noise): steps steps/2 to steps
         if (stepsRef[1]) {
           setNodeValue(graph, stepsRef[1], steps);
@@ -256,7 +278,10 @@ export function buildWorkflowPrompt(
     injectFrameInterpolation(graph, interpolationMethod as 'film' | 'rife', outputFps);
   }
 
-  return { prompt: graph, seed, frames, outputFps, interpolated: shouldInterpolate };
+  // Ensure steps has a value for return (should always be set by this point)
+  const finalSteps = steps ?? (isVideoWorkflow ? (isLightx2vWorkflow ? 4 : 25) : 20);
+
+  return { prompt: graph, seed, frames, steps: finalSteps, outputFps, interpolated: shouldInterpolate };
 }
 
 function clone<T>(value: T): T {
