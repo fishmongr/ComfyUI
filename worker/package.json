@@ -6,8 +6,8 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/index.js",
-    "dev": "tsx watch src/index.ts",
+    "start": "node dist/main/index.js",
+    "dev": "tsx watch src/main/index.ts",
     "test:workflows": "tsx src/test-workflows.ts",
     "lint": "eslint . --ext .ts",
     "pack-installer": "node scripts/pack-installer.js",

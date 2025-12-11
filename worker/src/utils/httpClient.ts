@@ -37,21 +37,29 @@ export function getHttpsAgent(): https.Agent | undefined {
  * Automatically handles self-signed certificates in local mode.
  */
 export function createHttpClient(baseConfig: AxiosRequestConfig = {}): AxiosInstance {
-  const httpsAgent = getHttpsAgent();
-
-  return axios.create({
+  const instance = axios.create({
     ...baseConfig,
-    httpsAgent,
+    timeout: baseConfig.timeout ?? 30000,
   });
+
+  // Add request interceptor to set httpsAgent dynamically based on environment
+  // This ensures the agent is checked at request time, not module load time
+  instance.interceptors.request.use((config) => {
+    const httpsAgent = getHttpsAgent();
+    if (httpsAgent && !config.httpsAgent) {
+      config.httpsAgent = httpsAgent;
+    }
+    return config;
+  });
+
+  return instance;
 }
 
 /**
  * Default HTTP client instance.
  * Use this for most HTTP requests in the worker.
  */
-export const httpClient = createHttpClient({
-  timeout: 30000,
-});
+export const httpClient = createHttpClient();
 
 /**
  * Merge axios config with the appropriate HTTPS agent for the environment.
