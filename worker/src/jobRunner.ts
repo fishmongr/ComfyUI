@@ -144,20 +144,40 @@ export class JobRunner {
       // Detect workflow type for appropriate warmup configuration
       const isI2V = workflowId.includes('_i2v');
       const isS2V = workflowId.includes('_s2v');
+      const isAnimateMove = workflowId.includes('_animate-move');
+      const isAnimateReplace = workflowId.includes('_animate-replace');
+      const isAnimate = isAnimateMove || isAnimateReplace;
+
+      // Determine warmup parameters based on workflow type
+      let warmupWidth = 512;
+      let warmupHeight = 512;
+      let warmupFrames = 1;
+      let warmupSteps = 4;
+      let warmupPrompt = 'hello world';
+
+      if (isS2V) {
+        warmupWidth = 640;
+        warmupHeight = 640;
+        warmupFrames = 77;  // ~4.8s video
+        warmupPrompt = 'A person dancing to music, smooth motion';
+      } else if (isAnimate) {
+        warmupWidth = 512;
+        warmupHeight = 768;
+        warmupFrames = 49;  // ~3s video (default for animate workflows)
+        warmupSteps = 6;    // Animate uses 6 steps for lightning
+        warmupPrompt = 'A person moving naturally, smooth motion';
+      }
 
       // Create warmup job with appropriate parameters based on workflow type
       const testJob: SogniJobPayload = {
         jobID: 'warmup-' + Date.now(),
         workflowId,
         clientParams: {
-          // S2V needs proper video dimensions and frames
-          width: isS2V ? 640 : 512,
-          height: isS2V ? 640 : 512,
-          frames: isS2V ? 77 : 1,    // S2V needs 77 frames (~4.8s), others use 1 frame
-          steps: 4,                   // Minimum steps
-          positivePrompt: isS2V
-            ? 'A person dancing to music, smooth motion'
-            : 'hello world',
+          width: warmupWidth,
+          height: warmupHeight,
+          frames: warmupFrames,
+          steps: warmupSteps,
+          positivePrompt: warmupPrompt,
         },
       };
 
@@ -172,6 +192,13 @@ export class JobRunner {
         assets.audio = { path: testAudioPath };
         assets.referenceImage = { path: testImagePath };
         logger.info(`Using S2V warmup assets: audio=${testAudioPath}, image=${testImagePath}`);
+      } else if (isAnimate) {
+        // Animate workflows need a reference image and driving/source video
+        const testImagePath = path.join(__dirname, '../test-assets/placeholder.jpg');
+        const testVideoPath = path.join(__dirname, '../test-assets/placeholder.mp4');
+        assets.referenceImage = { path: testImagePath };
+        assets.video = { path: testVideoPath };
+        logger.info(`Using animate warmup assets: image=${testImagePath}, video=${testVideoPath}`);
       } else if (isI2V) {
         // Use test fixture image for i2v warmup
         // __dirname is worker/dist/ at runtime, so go up one level to worker/
