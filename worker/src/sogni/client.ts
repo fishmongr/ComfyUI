@@ -8,7 +8,7 @@ import { HardwareInfo, getHardwareInfo, getNetworkGroup, isRunningInDocker } fro
 import { httpClient } from '../utils/httpClient.js';
 
 // Package version - should match package.json
-const WORKER_VERSION = '0.1.4';
+const WORKER_VERSION = '0.1.5';
 const SOGNI_PROTOCOL_VERSION = '3.0.0129';
 
 export interface SogniClientEvents {
