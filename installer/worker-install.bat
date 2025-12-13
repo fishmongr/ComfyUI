@@ -2,15 +2,14 @@
 setlocal enabledelayedexpansion
 
 REM ==============================================================================
-REM Sogni Comfy Worker Installer (Windows)
+REM Sogni Fast Worker Installer (Windows)
 REM ==============================================================================
-REM Installs and configures the Sogni Comfy Worker for Wan 2.2 video generation.
+REM Installs and configures Sogni Fast Worker for AI generation.
 REM ==============================================================================
 
 echo.
 echo ==============================================
-echo    Sogni Comfy Worker Installer
-echo    Wan 2.2 Video Generation
+echo    Sogni Fast Worker Installer
 echo ==============================================
 echo.
 
@@ -30,6 +29,9 @@ if !ERRORLEVEL! neq 0 (
     pause
     exit /b 1
 )
+
+REM Select worker type
+call :select_worker_type
 
 REM Configure worker
 call :configure_worker
@@ -91,8 +93,9 @@ for /f "usebackq tokens=*" %%p in (`powershell -NoProfile -Command "([Math]::Rou
 echo Detected RAM: !RAM_GB! GB
 
 if !RAM_GB! LSS 40 (
-    echo [ERROR] Sogni Comfy Worker requires at least 40GB of RAM.
-    exit /b 1
+    echo [ERROR] Sogni Fast Worker requires at least 40GB of RAM.
+    set /p CONTINUE="Continue anyway? (Y/N): "
+    if /i not "!CONTINUE!"=="Y" exit /b 1
 )
 
 REM Check disk space
@@ -102,8 +105,8 @@ for /f "delims=" %%A in ('powershell -command "Write-Output ([Math]::Floor((Get-
 )
 echo Detected free disk space: !FREE_DISK_GB! GB
 
-if !FREE_DISK_GB! LSS 100 (
-    echo [WARN] Sogni Comfy Worker recommends at least 100GB free disk space.
+if !FREE_DISK_GB! LSS 30 (
+    echo [WARN] Sogni Fast Worker recommends at least 30GB free disk space (100GB+ for Comfy Worker).
     set /p CONTINUE="Continue anyway? (Y/N): "
     if /i not "!CONTINUE!"=="Y" exit /b 1
 )
@@ -173,11 +176,107 @@ echo [SUCCESS] Docker is properly configured with GPU support
 exit /b 0
 
 REM ==============================================================================
+REM Select Worker Type
+REM ==============================================================================
+:select_worker_type
+echo.
+echo Select the type of worker you want to install:
+echo.
+echo 1^) Sogni Comfy Worker ^(18.93GB image^)
+echo    - Wan 2.2 video generation ^(T2V, I2V, S2V, Animation^)
+echo    - Flux and modern image models
+echo    - 100-200GB models auto-download
+echo    - Requires 24GB+ VRAM for video
+echo.
+echo 2^) Sogni Flux Worker ^(17.29GB image^)
+echo    - Flux image generation only
+echo    - Fast setup, minimal disk space
+echo    - Requires 16GB+ VRAM
+echo.
+echo 3^) Sogni Stable Diffusion Worker ^(16.45GB image^)
+echo    - 87+ SD models + Controlnets
+echo    - Maximum model variety
+echo    - Requires 16GB+ VRAM
+echo.
+set /p WORKER_CHOICE=Enter your choice ^(1, 2, or 3^): 
+
+if "!WORKER_CHOICE!"=="1" (
+    set "WORKER_IMAGE=sogni/comfy-worker:latest"
+    set "WORKER_NAME=Comfy Worker"
+) else if "!WORKER_CHOICE!"=="2" (
+    set "WORKER_IMAGE=sogni/sogni-flux-worker:latest"
+    set "WORKER_NAME=Flux Worker"
+) else if "!WORKER_CHOICE!"=="3" (
+    set "WORKER_IMAGE=sogni/sogni-stable-diffusion-worker:latest"
+    set "WORKER_NAME=Stable Diffusion Worker"
+    
+    REM For Stable Diffusion Worker, handle .env configuration for model settings
+    if not exist ".env" (
+        type NUL > .env
+    )
+    
+    REM Create a temporary file with a unique name
+    set "TEMP_ENV=%TEMP%\env_%RANDOM%.tmp"
+    
+    REM Read existing env file, excluding lines we'll update
+    if exist ".env" (
+        findstr /v /b /c:"MAX_MODEL_FOLDER_SIZE_GB=" /c:"AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT=" ".env" > "!TEMP_ENV!" 2>nul
+    )
+    
+    REM Add default values if not already set
+    echo MAX_MODEL_FOLDER_SIZE_GB=999>> "!TEMP_ENV!"
+    echo AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT=9999>> "!TEMP_ENV!"
+    
+    echo.
+    echo Current environment variables for Stable Diffusion Worker:
+    echo MAX_MODEL_FOLDER_SIZE_GB=999
+    echo AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT=9999
+    set /p CHANGE_ENV_VARS=Do you want to change these values? ^(Y/N^): 
+    
+    if /i "!CHANGE_ENV_VARS!"=="Y" (
+        set /p "MAX_MODEL_SIZE=Enter MAX_MODEL_FOLDER_SIZE_GB (default 999): "
+        set /p "AUTO_DOWNLOAD_COUNT=Enter AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT (default 9999): "
+        
+        REM Update values, using defaults if empty
+        if "!MAX_MODEL_SIZE!"=="" set "MAX_MODEL_SIZE=999"
+        if "!AUTO_DOWNLOAD_COUNT!"=="" set "AUTO_DOWNLOAD_COUNT=9999"
+        
+        REM Read existing env file, excluding lines we'll update
+        if exist ".env" (
+            findstr /v /b /c:"MAX_MODEL_FOLDER_SIZE_GB=" /c:"AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT=" ".env" > "!TEMP_ENV!" 2>nul
+        )
+        
+        echo MAX_MODEL_FOLDER_SIZE_GB=!MAX_MODEL_SIZE!>> "!TEMP_ENV!"
+        echo AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT=!AUTO_DOWNLOAD_COUNT!>> "!TEMP_ENV!"
+    )
+    
+    move /y "!TEMP_ENV!" ".env" >nul 2>&1
+    if exist "!TEMP_ENV!" del "!TEMP_ENV!" >nul 2>&1
+) else (
+    echo [ERROR] Invalid choice. Please run the installer again and select 1, 2, or 3.
+    pause
+    exit /b 1
+)
+
+REM Update docker-compose.yaml with selected worker image
+if exist "docker-compose.yaml" (
+    powershell -Command "(Get-Content docker-compose.yaml) -replace 'image: sogni/.*:latest', 'image: !WORKER_IMAGE!' | Set-Content docker-compose.yaml"
+    echo [SUCCESS] Updated docker-compose.yaml with !WORKER_NAME!
+) else (
+    echo [ERROR] docker-compose.yaml not found!
+    exit /b 1
+)
+
+echo.
+echo [SUCCESS] Selected !WORKER_NAME!
+exit /b 0
+
+REM ==============================================================================
 REM Configure Worker
 REM ==============================================================================
 :configure_worker
 echo.
-echo Configuring Sogni Comfy Worker...
+echo Configuring Sogni Fast Worker...
 
 REM Create .env if not exists
 if not exist ".env" type NUL > .env

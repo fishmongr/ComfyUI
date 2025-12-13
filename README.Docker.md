@@ -1,23 +1,28 @@
-# ComfyUI Wan Worker - Docker Edition
+# ComfyUI Sogni Worker - Docker Edition
 
-This Docker image packages **ComfyUI** with the **Sogni Wan 2.2 NodeJS Worker** for video generation. It's optimized for Nvidia GPUs and designed for deployment on platforms like **Salad.com**, **Nosana**, or local bare-metal installations via `docker-compose`.
+This Docker image packages **ComfyUI** with the **Sogni Worker** for video and image generation. It's optimized for Nvidia GPUs and designed for deployment on platforms like **Salad.com**, **Nosana**, or local bare-metal installations via `docker-compose`.
 
-Latest published images are available on Docker Hub: [Sogni's Docker Hub Repository](https://hub.docker.com/r/sogni/comfy-worker)
+Latest published images are available on Docker Hub:
+- **`sogni/comfy-worker:latest`** - Wan 2.2 video + Newer Image Models like Flux.1 (18.93GB, 100-200GB models)
+- **`sogni/sogni-flux-worker:latest`** - Select Flux and Chroma image generation only (17.29GB, ~20GB models)
+- **`sogni/sogni-stable-diffusion-worker:latest`** - 95+ SD models + Controlnets (16.45GB, 300GB+ models)
 
-- **`sogni/comfy-worker:latest`** - Universal build that auto-detects your GPU at runtime
+## Worker Comparison
+
+| Feature | Comfy Worker | Flux Worker | SD Worker |
+|---------|-------------|-------------|-----------|
+| **Image Size** | 18.93GB | 17.29GB | 16.45GB |
+| **Model Size** | 100-200GB | ~20GB | 50GB+ |
+| **Video (Wan 2.2)** | ✅ T2V, I2V, S2V, Animate | ❌ | ❌ |
+| **Flux Images** | ✅ | ✅ | ❌ |
+| **SD 1.5/SDXL** | ❌ | ❌ | ✅ 95+ models |
+| **Controlnets** | ❌ | ❌ | ✅ Advanced |
+| **Min VRAM** | 24GB (video), 16GB (image) | 16GB | 16GB |
+| **Best For** | Latest AI tech, video gen | Fast setup, single models | Large collection of popular communtiy Stable Diffusion models |
 
 ## Runtime GPU Detection
 
-The worker automatically detects your GPU at startup and configures optimal settings:
-
-| GPU | Auto-configured Settings |
-|-----|-------------------------|
-| RTX 5090 | `--normalvram --reserve-vram 2 --disable-pinned-memory --use-pytorch-cross-attention` |
-| RTX Pro 6000 | `--gpu-only --disable-pinned-memory --use-pytorch-cross-attention` |
-| H100/H200 | `--gpu-only --use-flash-attention` |
-| RTX 4090 | `--normalvram --reserve-vram 4 --use-sage-attention` |
-| RTX 3090 | `--normalvram --reserve-vram 4 --use-sage-attention` |
-| A100 | `--gpu-only --use-sage-attention` |
+All Sogni workers automatically detect your GPU at startup and configure optimal settings
 
 > **Note:** Blackwell GPUs (RTX 5090, RTX Pro 6000, B100, B200) use PyTorch SDPA for attention because SageAttention2 kernels are not currently compiled for SM 12.0 architecture.
 
@@ -28,8 +33,10 @@ All optimization settings are automatic and cannot be overridden by users.
 ## Running (For End Users)
 
 See `installer/README.md` for end-user installation instructions, or download the pre-packaged installer:
-- Windows: https://api.sogni.ai/v1/download/worker/comfy/windows
-- Linux: https://api.sogni.ai/v1/download/worker/comfy/linux
+- Windows: https://api.sogni.ai/v1/download/worker/windows
+- Linux: https://api.sogni.ai/v1/download/worker/linux
+
+The installer allows you to choose between Comfy Worker, Flux Worker, or Stable Diffusion Worker during installation.
 
 ---
 
@@ -47,14 +54,14 @@ See `installer/README.md` for end-user installation instructions, or download th
 ### Building and Testing Locally
 
 ```shell
-# Build the universal image (supports all GPUs via runtime detection)
+# Build the Comfy worker image
 docker build -f Dockerfile.wan-worker -t sogni/comfy-worker:dev .
 
 # Test with docker-compose
 docker compose -f docker-compose.wan-worker.yml up
 ```
 
-The image uses runtime GPU detection, so you don't need separate builds for different GPUs.
+For Flux or Stable Diffusion workers, use the images from Docker Hub or build from the respective repositories.
 
 ### Building with FlashAttention for Hopper (H100/H200)
 
@@ -151,27 +158,40 @@ The zip includes:
 
 ## Deployment to Cloud Platforms
 
-The universal image (`sogni/comfy-worker:latest`) works on all platforms. No docker-compose needed - just the image URL and environment variables.
+All Sogni workers work on cloud platforms. No docker-compose needed - just the image URL and environment variables.
 
 ### Salad.com
 
-Configure your Salad container:
+Configure your Salad container with ONE of these worker images:
 
+**Option 1: Comfy Worker (Video + Image)**
 1. **Image**: `sogni/comfy-worker:latest`
 2. **Environment Variables** (required):
    - `API_KEY` - Your Sogni API key
    - `NFT_TOKEN_ID` - Your Fast Worker NFT token
 3. **Environment Variables** (optional):
    - `SOGNI_ENV` - `production` (default), `staging`, or `local`
-   - `WAN_WORKFLOW_GROUP` - `all` (default), `t2v`, `i2v`, `s2v`, or `animate`
-4. **GPU**: Any NVIDIA GPU with CUDA support (auto-configured at runtime)
-5. **Storage**: Mount persistent volume to `/data-models` for model caching (~50GB)
+4. **GPU**: RTX 4090/5090, H100, or A100 recommended (24GB+ VRAM for video)
+5. **Storage**: Mount persistent volume to `/data-models` for model caching (~100-200GB)
+
+**Option 2: Flux Worker (Image Only)**
+1. **Image**: `sogni/sogni-flux-worker:latest`
+2. **GPU**: 16GB+ VRAM
+3. **Storage**: ~20GB
+
+**Option 3: Stable Diffusion Worker (Image Only)**
+1. **Image**: `sogni/sogni-stable-diffusion-worker:latest`
+2. **Environment Variables** (optional for SD):
+   - `MAX_MODEL_FOLDER_SIZE_GB` - Maximum disk space for models (default: 999)
+   - `AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT` - Number of models to auto-download (default: 9999)
+3. **GPU**: 16GB+ VRAM
+4. **Storage**: 50GB+
 
 The worker automatically detects the GPU type and configures optimal settings.
 
 ### Nosana
 
-Same configuration as Salad:
+Same configuration as Salad. Example for Comfy Worker:
 
 ```
 Image: sogni/comfy-worker:latest

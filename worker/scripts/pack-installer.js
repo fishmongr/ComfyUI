@@ -57,10 +57,10 @@ const COMMON_FILES = [
 
 // Placeholder directories to create
 const PLACEHOLDER_DIRS = [
-  'comfy-data',
-  'comfy-data-models',
-  'comfy-input',
-  'comfy-output',
+  'data',
+  'data-models',
+  'input',
+  'output',
 ];
 
 /**

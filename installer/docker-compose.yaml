@@ -1,5 +1,5 @@
 # ==============================================================================
-# Sogni Comfy Worker
+# Sogni Fast Worker - Docker Compose
 # ==============================================================================
 # Start: docker compose up -d
 # Stop:  docker compose down
@@ -8,6 +8,9 @@
 # Before running, create a .env file with:
 #   API_KEY=your_api_key
 #   NFT_TOKEN_ID=your_nft_token
+#
+# Worker image is selected during installation via worker-install script.
+# Default: sogni/comfy-worker:latest
 # ==============================================================================
 
 services:
