@@ -56,10 +56,7 @@ const COMMON_FILES = [
 ];
 
 // Placeholder directories to create
-const PLACEHOLDER_DIRS = [
-  'data',
-  'data-models',
-];
+const PLACEHOLDER_DIRS = [];
 
 /**
  * Simple tar archive creator (no external dependencies)
