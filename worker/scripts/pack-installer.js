@@ -363,6 +363,37 @@ async function createPackage(platform) {
 }
 
 /**
+ * Upload package to R2 via rclone
+ */
+async function uploadToR2(packagePath) {
+  const { execSync } = require('child_process');
+  const packageName = basename(packagePath);
+  
+  console.log(`\n📤 Uploading ${packageName} to R2...`);
+  
+  try {
+    // Check if rclone is installed
+    try {
+      execSync('which rclone', { stdio: 'pipe' });
+    } catch (error) {
+      console.log('⚠️  rclone not found - skipping upload');
+      console.log('   Install rclone: https://rclone.org/install/');
+      return false;
+    }
+
+    // Upload to R2
+    const cmd = `rclone copy "${packagePath}" sogni-r2:safetensor-sogni-ai/workers/ --update --progress`;
+    execSync(cmd, { stdio: 'inherit' });
+    
+    console.log(`✅ Uploaded: ${packageName}`);
+    return true;
+  } catch (error) {
+    console.error(`❌ Upload failed: ${error.message}`);
+    return false;
+  }
+}
+
+/**
  * Main entry point
  */
 async function main() {
@@ -398,7 +429,26 @@ async function main() {
   for (const pkg of packages) {
     console.log(`  • ${basename(pkg)}`);
   }
-  console.log('\nUpload these to your distribution server or CI artifacts.');
+
+  // Upload to R2
+  console.log('\n╔══════════════════════════════════════════════════════════════╗');
+  console.log('║                   Uploading to R2 CDN                         ║');
+  console.log('╚══════════════════════════════════════════════════════════════╝');
+  
+  let uploadedCount = 0;
+  for (const pkg of packages) {
+    if (await uploadToR2(pkg)) {
+      uploadedCount++;
+    }
+  }
+
+  if (uploadedCount === packages.length) {
+    console.log('\n✅ All packages uploaded successfully!');
+  } else if (uploadedCount > 0) {
+    console.log(`\n⚠️  ${uploadedCount}/${packages.length} packages uploaded`);
+  } else {
+    console.log('\n⚠️  No packages uploaded - check rclone configuration');
+  }
 }
 
 main().catch(err => {
