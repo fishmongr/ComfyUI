@@ -1,6 +1,6 @@
 services:
   server:
-    shm_size: 2g
+    shm_size: 8g
     env_file:
       - .env
     # switch before distributing docker-compose to always pull the latest image from docker hub
@@ -14,7 +14,6 @@ services:
     pull_policy: always
     ports:
       - 8000:8000
-      - "${WEBUI_PORT:-7860}:7860"
     # network_mode: host
     volumes:
     - ./data:/data
