@@ -21,6 +21,7 @@ import { join, dirname, basename } from 'path';
 import { fileURLToPath } from 'url';
 import { createGzip } from 'zlib';
 import { pipeline } from 'stream/promises';
+import { execSync } from 'child_process';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -56,12 +57,7 @@ const COMMON_FILES = [
 ];
 
 // Placeholder directories to create
-const PLACEHOLDER_DIRS = [
-  'comfy-data',
-  'comfy-data-models',
-  'comfy-input',
-  'comfy-output',
-];
+const PLACEHOLDER_DIRS = [];
 
 /**
  * Simple tar archive creator (no external dependencies)
@@ -328,8 +324,6 @@ async function createPackage(platform) {
   // Add placeholder directories
   for (const dir of PLACEHOLDER_DIRS) {
     archive.addDirectory(archivePrefix + dir);
-    // Add a .gitkeep to ensure the directory is created
-    archive.addFile(archivePrefix + dir + '/.gitkeep', '');
   }
 
   // Add installer files
@@ -370,6 +364,36 @@ async function createPackage(platform) {
 }
 
 /**
+ * Upload package to R2 via rclone
+ */
+async function uploadToR2(packagePath) {
+  const packageName = basename(packagePath);
+  
+  console.log(`\n📤 Uploading ${packageName} to R2...`);
+  
+  try {
+    // Check if rclone is installed
+    try {
+      execSync('which rclone', { stdio: 'pipe' });
+    } catch (error) {
+      console.log('⚠️  rclone not found - skipping upload');
+      console.log('   Install rclone: https://rclone.org/install/');
+      return false;
+    }
+
+    // Upload to R2
+    const cmd = `rclone copy "${packagePath}" sogni-r2:safetensor-sogni-ai/workers/ --update --progress`;
+    execSync(cmd, { stdio: 'inherit' });
+    
+    console.log(`✅ Uploaded: ${packageName}`);
+    return true;
+  } catch (error) {
+    console.error(`❌ Upload failed: ${error.message}`);
+    return false;
+  }
+}
+
+/**
  * Main entry point
  */
 async function main() {
@@ -405,7 +429,26 @@ async function main() {
   for (const pkg of packages) {
     console.log(`  • ${basename(pkg)}`);
   }
-  console.log('\nUpload these to your distribution server or CI artifacts.');
+
+  // Upload to R2
+  console.log('\n╔══════════════════════════════════════════════════════════════╗');
+  console.log('║                   Uploading to R2 CDN                         ║');
+  console.log('╚══════════════════════════════════════════════════════════════╝');
+  
+  let uploadedCount = 0;
+  for (const pkg of packages) {
+    if (await uploadToR2(pkg)) {
+      uploadedCount++;
+    }
+  }
+
+  if (uploadedCount === packages.length) {
+    console.log('\n✅ All packages uploaded successfully!');
+  } else if (uploadedCount > 0) {
+    console.log(`\n⚠️  ${uploadedCount}/${packages.length} packages uploaded`);
+  } else {
+    console.log('\n⚠️  No packages uploaded - check rclone configuration');
+  }
 }
 
 main().catch(err => {
