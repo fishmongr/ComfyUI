@@ -19,7 +19,7 @@ services:
     - ./data:/data
     - ./data-models:/data-models
     # replace above with the path to your existing manual install of Automatic1111's models folder if you have one you would like to use
-    # - /c/Users/markl/Documents/git/stable-diffusion-webui/models:/data-models
+    # - /c/Users/you/yourmodelsfolder:/data-models
     stop_signal: SIGTERM
     # tty: true
     logging:

@@ -29,3 +29,5 @@ worker/dist/
 worker/.env
 worker/tsconfig.tsbuildinfo
 worker/downloads/
+/dist/
+installer/.env

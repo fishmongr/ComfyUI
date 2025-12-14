@@ -150,7 +150,7 @@ select_worker_type() {
     log_info "   - Wan 2.2 video generation (T2V, I2V, S2V, Animation)"
     log_info "   - Flux.2 [dev], Z-image Turbo, Qwen Image Edit Plus 2509 with more open source models on the way"
     log_info "   - 100-200GB models auto-download"
-    log_info "   - * Requires 24GB for some video, 34GB for most video, 40GB for all video"
+    log_info "   - * Requires 24GB Vram for some video, 34GB for most video, 40GB for all video"
     log_info ""
     log_info "2) Sogni Flux Worker (17.29GB image)"
     log_info "   - Flux Schnell, Flux.1 Krea, and Chroma image generation models"
