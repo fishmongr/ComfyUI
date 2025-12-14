@@ -1,4 +1,4 @@
-# Sogni Fast Worker v2.0.0
+# Sogni Fast Worker v2.0.1
 
 Make sure you're using the latest version of this installer. You can find the latest downloads here:
 - Windows: https://api.sogni.ai/v1/download/worker/windows
@@ -6,7 +6,7 @@ Make sure you're using the latest version of this installer. You can find the la
 
 
 Welcome to the public release of **Sogni Fast Worker**! By installing this worker application, you'll be able to contribute high-performance Nvidia GPUs to the Sogni Supernet "Fast" network to maximize token earnings.
-The latest version of the c can be found at [docs.sogni.ai](https://docs.sogni.ai/sogni-fast-worker/about-sogni-fast-worker).
+The latest version of the documentation can be found at [docs.sogni.ai](https://docs.sogni.ai/sogni-fast-worker/about-sogni-fast-worker).
 
 **By running this worker application, you agree to the** [Sogni Terms of Service & Privacy Policy](https://www.sogni.ai/privacy-policy) **and the Leaderboard rewards** [Terms and Conditions](https://www.sogni.ai/leaderboard).
 
@@ -52,7 +52,7 @@ There are currently **three versions** of the Sogni Fast Worker:
    For running any of 95+ Stable Diffusion models plus advanced Controlnets.
    - Wide variety of models
    - Advanced Controlnets support
-   - Requiresupwrds of 300gb disk space for all models
+   - Requires upwards of 300gb disk space for all models
    - Best for: Users wanting maximum model variety and compatibility
 
 **Which Worker Should You Choose?**
