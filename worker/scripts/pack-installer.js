@@ -21,6 +21,7 @@ import { join, dirname, basename } from 'path';
 import { fileURLToPath } from 'url';
 import { createGzip } from 'zlib';
 import { pipeline } from 'stream/promises';
+import { execSync } from 'child_process';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -366,7 +367,6 @@ async function createPackage(platform) {
  * Upload package to R2 via rclone
  */
 async function uploadToR2(packagePath) {
-  const { execSync } = require('child_process');
   const packageName = basename(packagePath);
   
   console.log(`\n📤 Uploading ${packageName} to R2...`);
