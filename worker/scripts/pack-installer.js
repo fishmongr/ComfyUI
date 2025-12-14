@@ -59,8 +59,6 @@ const COMMON_FILES = [
 const PLACEHOLDER_DIRS = [
   'data',
   'data-models',
-  'input',
-  'output',
 ];
 
 /**
@@ -328,8 +326,6 @@ async function createPackage(platform) {
   // Add placeholder directories
   for (const dir of PLACEHOLDER_DIRS) {
     archive.addDirectory(archivePrefix + dir);
-    // Add a .gitkeep to ensure the directory is created
-    archive.addFile(archivePrefix + dir + '/.gitkeep', '');
   }
 
   // Add installer files

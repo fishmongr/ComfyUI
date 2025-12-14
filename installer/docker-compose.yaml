@@ -1,51 +1,36 @@
-# ==============================================================================
-# Sogni Fast Worker - Docker Compose
-# ==============================================================================
-# Start: docker compose up -d
-# Stop:  docker compose down
-# Logs:  docker compose logs -f
-#
-# Before running, create a .env file with:
-#   API_KEY=your_api_key
-#   NFT_TOKEN_ID=your_nft_token
-#
-# Worker image is selected during installation via worker-install script.
-# Default: sogni/comfy-worker:latest
-# ==============================================================================
-
 services:
-  comfy-worker:
-    image: sogni/comfy-worker:latest
-    shm_size: 8g
-    runtime: nvidia
+  server:
+    shm_size: 2g
     env_file:
       - .env
+    # switch before distributing docker-compose to always pull the latest image from docker hub
+    image: sogni/comfy-worker:latest
+    # this will restart the container if it crashes or stops for any reason except for a manual stop by the user
+    # this includes when the computer is restarted or the docker service is restarted.
+    # change the value to "always" to always start with computer, even if manually stopped for the current computer session
+    # change to "no" to never start the container automatically. Set this value if you always want to manually start and stop the Sogni Worker
     restart: unless-stopped
+    # this will pull the latest image from docker hub every time the container is started manually or automatically through docker-compose
     pull_policy: always
     ports:
-      - "8188:8188"
-      - "8000:8000"
+      - 8000:8000
+      - "${WEBUI_PORT:-7860}:7860"
+    # network_mode: host
     volumes:
-      - ./comfy-data:/data
-      - ./comfy-data-models:/data-models
-      - ./comfy-input:/opt/comfy/input
-      - ./comfy-output:/opt/comfy/output
+    - ./data:/data
+    - ./data-models:/data-models
+    # replace above with the path to your existing manual install of Automatic1111's models folder if you have one you would like to use
+    # - /c/Users/markl/Documents/git/stable-diffusion-webui/models:/data-models
     stop_signal: SIGTERM
+    # tty: true
     logging:
       driver: json-file
       options:
-        max-size: "50m"
-        max-file: "5"
+        max-size: "10m"      # Maximum size of each log file
+        max-file: "3"        # Number of log files to keep (total max: 30MB)
     deploy:
       resources:
         reservations:
           devices:
             - driver: nvidia
-              count: 1
               capabilities: [gpu]
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
-      interval: 30s
-      timeout: 30s
-      retries: 10
-      start_period: 300s

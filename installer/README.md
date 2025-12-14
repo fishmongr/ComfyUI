@@ -18,7 +18,7 @@ If you have any issues or questions, reach out via:
 
 ## Ready to Earn?
 
-Running a Sogni Fast Worker enrolls your account in the Leaderboard program for a share of our **SOGNI Mainnet Airdrop**, based on your rank on the Fast Worker leaderboard. Please read the [Leaderboard T&Cs](https://www.sogni.ai/leaderboard#tc) for the latest rules.
+Running a Sogni Fast Worker enrolls your account in the Leaderboard program for a share of our SOGNI Airdrop (distributed every 6 weeks), based on your rank on the Fast Worker leaderboard. Please read the [Leaderboard T&Cs](https://www.sogni.ai/leaderboard#tc) for the latest rules.
 
 ---
 

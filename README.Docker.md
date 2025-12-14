@@ -151,8 +151,8 @@ The zip includes:
 - `docker-compose.yaml` - Pre-configured compose file
 - `README.md` - User documentation
 - `worker-*.sh` / `worker-*.bat` - All control scripts
-- `comfy-data/` - Placeholder for config/cache
-- `comfy-data-models/` - Placeholder for models
+- `data/` - Placeholder for config/cache
+- `data-models/` - Placeholder for models
 
 ---
 

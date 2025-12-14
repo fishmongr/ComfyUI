@@ -1,0 +1,51 @@
+# ==============================================================================
+# Sogni Fast Worker - Docker Compose
+# ==============================================================================
+# Start: docker compose up -d
+# Stop:  docker compose down
+# Logs:  docker compose logs -f
+#
+# Before running, create a .env file with:
+#   API_KEY=your_api_key
+#   NFT_TOKEN_ID=your_nft_token
+#
+# Worker image is selected during installation via worker-install script.
+# Default: sogni/comfy-worker:latest
+# ==============================================================================
+
+services:
+  comfy-worker:
+    image: sogni/comfy-worker:latest
+    shm_size: 8g
+    runtime: nvidia
+    env_file:
+      - .env
+    restart: unless-stopped
+    pull_policy: always
+    ports:
+      - "8188:8188"
+      - "8000:8000"
+    volumes:
+      - ./comfy-data:/data
+      - ./comfy-data-models:/data-models
+      - ./comfy-input:/opt/comfy/input
+      - ./comfy-output:/opt/comfy/output
+    stop_signal: SIGTERM
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 30s
+      retries: 10
+      start_period: 300s
