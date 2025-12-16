@@ -5,9 +5,9 @@ import { randomUUID } from 'node:crypto';
 import { WorkerConfig } from './config.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-import { SogniJobPayload, JobTimings, JobResultPayload, isVideoWorkflow, isImageWorkflow, WorkflowId } from './types.js';
+import { SogniJobPayload, JobTimings, JobResultPayload, isVideoWorkflow, isImageWorkflow, WorkflowId, AssetReference } from './types.js';
 import { WorkflowTemplateManager } from './workflows/templateManager.js';
-import { buildWorkflowPrompt } from './workflows/builder.js';
+import { buildWorkflowPrompt, AssetMap } from './workflows/builder.js';
 import { SogniClient, ensureCompleteTimings } from './sogni/client.js';
 import { SogniAssetClient } from './sogni/assets.js';
 import { JobAssetManager } from './assets/manager.js';
@@ -28,6 +28,144 @@ import {
   markModelLoadComplete,
   getInitialETAEstimate,
 } from './eta.js';
+
+// ============================================================
+// Video Workflow Test Job Detection
+// ============================================================
+
+/**
+ * Video workflow types for Wan 2.2 models.
+ */
+type VideoWorkflowType = 't2v' | 'i2v' | 's2v' | 'animate-move' | 'animate-replace' | null;
+
+/**
+ * Get the video workflow type from a workflow ID.
+ * Returns null for non-video or unknown workflows.
+ */
+function getVideoWorkflowType(workflowId: WorkflowId): VideoWorkflowType {
+  if (!workflowId || !workflowId.startsWith('wan_')) return null;
+  if (workflowId.includes('_i2v')) return 'i2v';
+  if (workflowId.includes('_s2v')) return 's2v';
+  if (workflowId.includes('_animate-move')) return 'animate-move';
+  if (workflowId.includes('_animate-replace')) return 'animate-replace';
+  if (workflowId.includes('_t2v')) return 't2v';
+  return null;
+}
+
+/**
+ * Asset requirements for each video workflow type.
+ * Maps workflow type to required asset jobField names.
+ *
+ * Note: i2v has special handling - requires at least ONE of referenceImage or
+ * referenceImageEnd (either satisfies the requirement, both are optional if
+ * the other is present).
+ */
+const VIDEO_WORKFLOW_REQUIRED_ASSETS: Record<NonNullable<VideoWorkflowType>, string[]> = {
+  't2v': [],  // No assets required
+  'i2v': ['referenceImage'],  // Special case: referenceImage OR referenceImageEnd (see detectTestJob)
+  's2v': ['referenceImage', 'audio'],  // Both required
+  'animate-move': ['referenceImage', 'video'],  // Both required
+  'animate-replace': ['referenceImage', 'video'],  // Both required
+};
+
+/**
+ * Result of test job detection.
+ */
+interface TestJobDetectionResult {
+  /** Whether this is a test job (all required assets missing) */
+  isTestJob: boolean;
+  /** Substitute assets to use for test jobs (using baked-in test fixtures) */
+  substituteAssets: AssetMap | null;
+  /** Validation error if partial assets provided (some required, some missing) */
+  validationError: string | null;
+}
+
+/**
+ * Detect if a job is a test job based on missing required assets.
+ *
+ * A job is considered a test job when ALL required assets for the workflow type
+ * are missing. If only SOME required assets are present (partial), the job is
+ * invalid and should fail.
+ *
+ * Test jobs use baked-in placeholder assets to allow validation/warmup without
+ * requiring actual user-uploaded assets.
+ *
+ * @param job - The job payload from Sogni Socket
+ * @returns Detection result with isTestJob flag, substitute assets, or validation error
+ */
+function detectTestJob(job: SogniJobPayload): TestJobDetectionResult {
+  const workflowType = getVideoWorkflowType(job.workflowId);
+
+  // Non-video workflows or t2v don't have required assets
+  if (!workflowType || workflowType === 't2v') {
+    return { isTestJob: false, substituteAssets: null, validationError: null };
+  }
+
+  const requiredAssets = VIDEO_WORKFLOW_REQUIRED_ASSETS[workflowType];
+  const providedAssets = job.assets || [];
+
+  // Check which required assets are present in the job
+  const presentAssets = new Set(
+    providedAssets
+      .map((asset: AssetReference) => asset.jobField)
+      .filter((field): field is string => !!field)
+  );
+
+  // For i2v, at least ONE of referenceImage or referenceImageEnd must be present.
+  // Either one alone satisfies the requirement (e.g., referenceImageEnd without
+  // referenceImage is valid for end-frame-only generation).
+  if (workflowType === 'i2v') {
+    const hasReferenceImage = presentAssets.has('referenceImage');
+    const hasReferenceImageEnd = presentAssets.has('referenceImageEnd');
+
+    if (!hasReferenceImage && !hasReferenceImageEnd) {
+      // Test job - neither reference image present
+      return {
+        isTestJob: true,
+        substituteAssets: {
+          referenceImage: { path: path.join(__dirname, '../test-assets/placeholder.jpg') },
+        },
+        validationError: null,
+      };
+    }
+    // At least one reference image present - valid production job
+    return { isTestJob: false, substituteAssets: null, validationError: null };
+  }
+
+  // For s2v and animate workflows, ALL required assets must be present or ALL missing
+  const missingAssets = requiredAssets.filter(asset => !presentAssets.has(asset));
+  const hasAllRequired = missingAssets.length === 0;
+  const hasNoneRequired = missingAssets.length === requiredAssets.length;
+
+  if (hasAllRequired) {
+    // All required assets present - not a test job
+    return { isTestJob: false, substituteAssets: null, validationError: null };
+  }
+
+  if (hasNoneRequired) {
+    // Test job - all required assets missing, substitute with test fixtures
+    const substituteAssets: AssetMap = {};
+
+    if (workflowType === 's2v') {
+      substituteAssets.referenceImage = { path: path.join(__dirname, '../test-assets/placeholder.jpg') };
+      substituteAssets.audio = { path: path.join(__dirname, '../test-assets/placeholder.m4a') };
+    } else if (workflowType === 'animate-move' || workflowType === 'animate-replace') {
+      substituteAssets.referenceImage = { path: path.join(__dirname, '../test-assets/placeholder.jpg') };
+      substituteAssets.video = { path: path.join(__dirname, '../test-assets/placeholder.mp4') };
+    }
+
+    return { isTestJob: true, substituteAssets, validationError: null };
+  }
+
+  // Partial assets - some required assets present, some missing
+  // This is invalid - fail the job
+  const presentRequired = requiredAssets.filter(asset => presentAssets.has(asset));
+  return {
+    isTestJob: false,
+    substituteAssets: null,
+    validationError: `${workflowType} workflow requires all of [${requiredAssets.join(', ')}] but only [${presentRequired.join(', ')}] provided. Missing: [${missingAssets.join(', ')}]`,
+  };
+}
 
 /**
  * Active job context with timing information.
@@ -304,9 +442,27 @@ export class JobRunner {
         }
       }
 
-      // Download assets
+      // Detect test jobs (missing required assets for video workflows)
+      // Test jobs use baked-in placeholder assets instead of downloading from Sogni
+      const testJobResult = detectTestJob(job);
+
+      if (testJobResult.validationError) {
+        // Partial assets provided - invalid job configuration
+        throw new Error(testJobResult.validationError);
+      }
+
+      let assets: AssetMap;
       const assetDownloadStart = Date.now();
-      const assets = await this.assetManager.prepare(job);
+
+      if (testJobResult.isTestJob && testJobResult.substituteAssets) {
+        // Test job - use baked-in placeholder assets
+        logger.info(`Test job detected for ${job.workflowId}, using placeholder assets`);
+        assets = testJobResult.substituteAssets;
+      } else {
+        // Normal job - download assets from Sogni
+        assets = await this.assetManager.prepare(job);
+      }
+
       activeJob.timings.assetDownload = (Date.now() - assetDownloadStart) / 1000;
 
       // For remote ComfyUI, upload assets and replace local paths with ComfyUI filenames

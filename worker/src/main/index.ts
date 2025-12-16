@@ -20,6 +20,8 @@ const VERBOSE_LOGGING = !process.env.DATA_DOG_API_KEY;
 const MODEL_SCAN_INTERVAL_MS = 10000; // How often secondary workers scan for new models
 // Run a test job before connecting to Sogni to prime ComfyUI (enabled by default, like automatic-query)
 const ENABLE_WARMUP = process.env.ENABLE_WARMUP !== '0';
+// Track if we've logged the default workflow selection (to avoid duplicate logs)
+let hasLoggedDefaultWorkflowSelection = false;
 
 async function main() {
   const config = loadConfig();
@@ -37,6 +39,11 @@ async function main() {
   logger.info(`Comfy Worker initializing (env: ${config.sogniEnv})`);
   logger.info(`GPU Configuration: GPU ${config.gpuIndex + 1} of ${config.gpuCount} (${config.isPrimaryWorker ? 'PRIMARY' : 'SECONDARY'} worker)`);
   logger.info(`ComfyUI endpoint: ${config.comfyUrl} (${config.isRemoteComfy ? 'REMOTE' : 'LOCAL'})`);
+
+  // Log DEFAULT_WORKFLOW_ID and WARMUP_WORKFLOW configuration (similar to automatic-query's DEFAULT_MODEL_ID)
+  if (config.warmupWorkflow) {
+    logger.info(`WARMUP_WORKFLOW override set: ${config.warmupWorkflow}`);
+  }
 
   if (config.isRemoteComfy) {
     if (config.trustRemoteModels) {
@@ -122,6 +129,24 @@ async function main() {
     availableWorkflows = configLoader.scanAvailableWorkflows(config.comfyRoot);
   }
 
+  // Validate and update DEFAULT_WORKFLOW_ID based on available workflows
+  // Similar to automatic-query's validateAndUpdateDefaultModel
+  const defaultWorkflowResult = configLoader.validateAndUpdateDefaultWorkflow(
+    availableWorkflows,
+    'startup'
+  );
+  if (defaultWorkflowResult.success && !hasLoggedDefaultWorkflowSelection) {
+    hasLoggedDefaultWorkflowSelection = true;
+    if (defaultWorkflowResult.wasUpdated) {
+      logger.warn(
+        `DEFAULT_WORKFLOW_ID "${defaultWorkflowResult.originalWorkflowId}" was invalid. ` +
+        `Updated to "${defaultWorkflowResult.workflowId}"`
+      );
+    }
+  } else if (!defaultWorkflowResult.success) {
+    logger.warn('No valid default workflow could be determined');
+  }
+
   // Track workflows that have templates
   const getReadyWorkflows = (): WorkflowId[] => {
     return configLoader.getAvailableWorkflows().filter(w => templates.hasWorkflow(w));
@@ -160,21 +185,27 @@ async function main() {
 
     // Run warmup job to prime ComfyUI before connecting to Sogni
     // This ensures the first real job doesn't have cold-start latency
-    // Warmup preference order (can be overridden with WARMUP_WORKFLOW env var):
-    // 1. z_image_turbo_bf16 (fastest - 8 steps, smallest - 6B params, no input image needed)
-    // 2. Wan T2V workflows (no input image needed)
-    // 3. Wan I2V workflows (need input image)
-    // 4. Any available workflow
+    // Warmup preference order (similar to automatic-query's DEFAULT_MODEL_ID usage):
+    // 1. WARMUP_WORKFLOW env var override (for testing specific workflows)
+    // 2. DEFAULT_WORKFLOW_ID (user-configured hot-load preference)
+    // 3. z_image_turbo_bf16 (fastest - 8 steps, smallest - 6B params, no input image needed)
+    // 4. Wan T2V workflows (no input image needed)
+    // 5. Any available workflow
     if (ENABLE_WARMUP && readyWorkflows.length > 0) {
       let warmupWorkflow: WorkflowId;
 
-      // Allow forcing a specific warmup workflow for testing
-      const forcedWarmup = process.env.WARMUP_WORKFLOW as WorkflowId | undefined;
+      // 1. Allow forcing a specific warmup workflow for testing (highest priority)
+      const forcedWarmup = config.warmupWorkflow as WorkflowId | undefined;
       if (forcedWarmup && readyWorkflows.includes(forcedWarmup)) {
         warmupWorkflow = forcedWarmup;
         logger.info(`Using forced warmup workflow from WARMUP_WORKFLOW env: ${warmupWorkflow}`);
       }
-      // Prefer z-image turbo for warmup (fastest, smallest model)
+      // 2. Use DEFAULT_WORKFLOW_ID if configured and available (similar to automatic-query)
+      else if (configLoader.getDefaultWorkflowId() && readyWorkflows.includes(configLoader.getDefaultWorkflowId()!)) {
+        warmupWorkflow = configLoader.getDefaultWorkflowId()!;
+        logger.info(`Using DEFAULT_WORKFLOW_ID for warmup: ${warmupWorkflow}`);
+      }
+      // 3. Prefer z-image turbo for warmup (fastest, smallest model)
       else {
         const zImageTurbo: WorkflowId = 'z_image_turbo_bf16';
         if (readyWorkflows.includes(zImageTurbo)) {
@@ -373,7 +404,9 @@ async function main() {
   }
   // PRIMARY WORKER: Download models and connect when at least one is ready
   else if (config.isPrimaryWorker && !config.disableAutomaticDownloads) {
-    const missingFiles = configLoader.getMissingFiles(config.comfyRoot);
+    // Use prioritized missing files to download DEFAULT_WORKFLOW_ID's models first
+    // (similar to how automatic-query prioritizes DEFAULT_MODEL_ID)
+    const missingFiles = configLoader.getMissingFilesPrioritized(config.comfyRoot);
 
     if (missingFiles.length > 0) {
       logger.info(`Found ${missingFiles.length} missing model file(s) to download`);

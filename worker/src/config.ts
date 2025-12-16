@@ -51,6 +51,18 @@ export interface WorkerConfig {
   isRemoteComfy: boolean;
   /** Skip model verification for remote instances - trust all models exist */
   trustRemoteModels: boolean;
+  /**
+   * Default workflow ID to hot-load at boot.
+   * Similar to DEFAULT_MODEL_ID in automatic-query, this specifies which workflow
+   * should be prioritized for model downloads and used for the warmup job.
+   * If not set or invalid, falls back to automatic selection based on available workflows.
+   */
+  defaultWorkflowId: string | null;
+  /**
+   * Force a specific workflow for warmup (overrides defaultWorkflowId for warmup only).
+   * Use this to test specific workflows without changing the default.
+   */
+  warmupWorkflow: string | null;
 }
 
 const numeric = (value: string | undefined, fallback: number) => {
@@ -121,6 +133,13 @@ export function loadConfig(): WorkerConfig {
     ? process.env.ADDITIONAL_WORKFLOW_MANIFESTS.split(',').map(p => p.trim())
     : [imageManifest];
 
+  // Default workflow ID for hot-loading at boot (similar to DEFAULT_MODEL_ID in automatic-query)
+  // This workflow will be prioritized for model downloads and used for warmup
+  const defaultWorkflowId = process.env.DEFAULT_WORKFLOW_ID || null;
+
+  // Warmup workflow override (only affects warmup, not model prioritization)
+  const warmupWorkflow = process.env.WARMUP_WORKFLOW || null;
+
   return {
     apiKey,
     nftTokenId,
@@ -146,6 +165,8 @@ export function loadConfig(): WorkerConfig {
     disableAutomaticDownloads,
     isRemoteComfy,
     trustRemoteModels,
+    defaultWorkflowId,
+    warmupWorkflow,
   };
 }
 
