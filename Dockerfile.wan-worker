@@ -110,11 +110,12 @@ RUN pip install --upgrade pip==24.0 packaging==24.2 setuptools wheel
 # IMPORTANT: Do NOT reinstall torch - use the base image's torch 2.7.0
 # This ensures SageAttention wheel (built against same torch) works correctly
 
-# DOWNLOAD PHASE - all to /wheels unless using local cache (skip torch - use base image)
+# DOWNLOAD PHASE - all to /wheels unless using local cache
+# (torch/torchvision from base image; torchaudio downloaded for nodes_audio.py)
 # Download xformers
 RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download xformers -d /wheels; else echo "Using /pip-packages for xformers"; fi
 
-# Download requirements.txt deps (skip torch)
+# Download requirements.txt deps (torch/torchvision from base image, torchaudio downloaded)
 RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download -r requirements.txt -d /wheels; else echo "Using /pip-packages for requirements.txt"; fi
 
 # Download interpolation deps
@@ -123,14 +124,16 @@ RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download -r requirements_interpo
 # Download remaining tools
 RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download accelerate huggingface_hub diffusers matplotlib hydra-core antlr4-python3-runtime omegaconf -d /wheels; else echo "Using /pip-packages for extra deps"; fi
 
-# INSTALL PHASE - DO NOT install torch/torchvision/torchaudio (use base image)
+# INSTALL PHASE - DO NOT install torch/torchvision (use base image)
+# torchaudio IS installed as it's not in base image but required by nodes_audio.py
 # Use --no-deps for xformers to prevent reinstalling torch (saves ~5GB)
 RUN pip install --no-deps --no-index --find-links=/pip-packages --find-links=/wheels xformers
 
-# Filter out torch packages from requirements.txt to preserve base image's PyTorch 2.7.0
+# Filter out torch/torchvision from requirements.txt to preserve base image's PyTorch 2.7.0
 # This prevents the unpinned torch in requirements.txt from upgrading to latest (2.9.x)
-# NOTE: torchsde is kept (separate package), only torch/torchvision/torchaudio are filtered
-RUN grep -vE '^torch$|^torchvision$|^torchaudio$' requirements.txt > requirements_no_torch.txt && \
+# NOTE: torchsde is kept (separate package), only torch/torchvision are filtered
+# NOTE: torchaudio is NOT filtered - base image doesn't include it, but nodes_audio.py needs it
+RUN grep -vE '^torch$|^torchvision$' requirements.txt > requirements_no_torch.txt && \
     pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_no_torch.txt && \
     rm requirements_no_torch.txt
 RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_interpolation.txt
@@ -201,6 +204,15 @@ RUN git clone https://github.com/Fannovel16/ComfyUI-Frame-Interpolation.git cust
     else \
       echo "No requirements.txt found, skipping pip install"; \
     fi
+
+# ComfyUI-segment-anything-2 - for SAM2 segmentation (Animate workflows with DownloadAndLoadSAM2Model)
+RUN git clone https://github.com/kijai/ComfyUI-segment-anything-2.git custom_nodes/ComfyUI-segment-anything-2
+
+# ComfyUI-KJNodes - for BlockifyMask, DrawMaskOnImage (Animate workflows)
+RUN git clone https://github.com/kijai/ComfyUI-KJNodes.git custom_nodes/ComfyUI-KJNodes && \
+    cd custom_nodes/ComfyUI-KJNodes && \
+    (pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
+     pip install -r requirements.txt)
 
 # Copy local custom nodes
 COPY custom_nodes/*.py ./custom_nodes/
