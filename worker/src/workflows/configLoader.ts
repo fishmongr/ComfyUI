@@ -58,6 +58,22 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
 const DEFAULT_MIN_VRAM_GB = 16;
 
 /**
+ * Result of validating and updating the default workflow ID.
+ */
+export interface DefaultWorkflowValidationResult {
+  /** Whether validation succeeded (workflow is valid or was updated) */
+  success: boolean;
+  /** The validated/updated workflow ID (null if no valid workflows available) */
+  workflowId: WorkflowId | null;
+  /** The original workflow ID before any changes */
+  originalWorkflowId: string | null;
+  /** Whether the workflow ID was changed during validation */
+  wasUpdated: boolean;
+  /** Reason for the update (if any) */
+  reason?: string;
+}
+
+/**
  * Tracks which workflows are available based on downloaded models.
  */
 export class WorkflowConfigLoader {
@@ -67,6 +83,8 @@ export class WorkflowConfigLoader {
   private vramGB: number | null = null;
   private vramFilteredWorkflows: WorkflowId[] = [];
   private hasLoggedVramFiltering = false;
+  /** The validated default workflow ID for hot-loading at boot */
+  private defaultWorkflowId: WorkflowId | null = null;
 
   constructor(
     private readonly workerConfig: WorkerConfig,
@@ -79,6 +97,13 @@ export class WorkflowConfigLoader {
       logger.info(`PREFERRED_WORKFLOW_IDS: ${this.preferredWorkflows.join(', ')}`);
     } else {
       logger.info('PREFERRED_WORKFLOW_IDS not set - will support all available workflows');
+    }
+
+    // Log DEFAULT_WORKFLOW_ID configuration (similar to automatic-query)
+    if (workerConfig.defaultWorkflowId) {
+      logger.info(`DEFAULT_WORKFLOW_ID loaded from environment: ${workerConfig.defaultWorkflowId}`);
+    } else {
+      logger.info('DEFAULT_WORKFLOW_ID not set - will use automatic selection');
     }
   }
 
@@ -599,5 +624,235 @@ export class WorkflowConfigLoader {
     }
 
     return allFiles;
+  }
+
+  /**
+   * Get the validated default workflow ID.
+   * Must call validateAndUpdateDefaultWorkflow first.
+   */
+  getDefaultWorkflowId(): WorkflowId | null {
+    return this.defaultWorkflowId;
+  }
+
+  /**
+   * Validate and update the DEFAULT_WORKFLOW_ID based on available workflows.
+   * Similar to automatic-query's validateAndUpdateDefaultModel function.
+   *
+   * This method:
+   * 1. Checks if the configured DEFAULT_WORKFLOW_ID is valid and available
+   * 2. If not available but in preferred list, keeps it (will be downloaded)
+   * 3. If not valid, falls back to a sensible default from available workflows
+   * 4. Ensures DEFAULT_WORKFLOW_ID is moved to front of preferred list if present
+   *
+   * @param availableWorkflows - List of currently available workflow IDs
+   * @param context - Context string for logging (e.g., 'startup', 'configuration loading')
+   * @returns Validation result with the final workflow ID
+   */
+  validateAndUpdateDefaultWorkflow(
+    availableWorkflows: WorkflowId[],
+    context = 'validation'
+  ): DefaultWorkflowValidationResult {
+    const originalDefaultId = this.workerConfig.defaultWorkflowId;
+    const allTargetWorkflows = this.getTargetWorkflows();
+
+    // If no DEFAULT_WORKFLOW_ID was configured, select one automatically
+    if (!originalDefaultId) {
+      const selectedDefault = this.selectFallbackWorkflow(availableWorkflows, allTargetWorkflows);
+      if (selectedDefault) {
+        this.defaultWorkflowId = selectedDefault;
+        logger.info(`DEFAULT_WORKFLOW_ID auto-selected: ${selectedDefault}`);
+        return {
+          success: true,
+          workflowId: selectedDefault,
+          originalWorkflowId: null,
+          wasUpdated: false,
+          reason: 'Auto-selected (no DEFAULT_WORKFLOW_ID configured)',
+        };
+      }
+      return {
+        success: false,
+        workflowId: null,
+        originalWorkflowId: null,
+        wasUpdated: false,
+        reason: 'No workflows available for auto-selection',
+      };
+    }
+
+    // Check if DEFAULT_WORKFLOW_ID is in the available workflows
+    if (availableWorkflows.includes(originalDefaultId as WorkflowId)) {
+      this.defaultWorkflowId = originalDefaultId as WorkflowId;
+      this.reorderPreferredWorkflowsWithDefaultFirst();
+      return {
+        success: true,
+        workflowId: this.defaultWorkflowId,
+        originalWorkflowId: originalDefaultId,
+        wasUpdated: false,
+      };
+    }
+
+    // Check if DEFAULT_WORKFLOW_ID is in the target/preferred list (will be downloaded)
+    if (allTargetWorkflows.includes(originalDefaultId as WorkflowId)) {
+      this.defaultWorkflowId = originalDefaultId as WorkflowId;
+      this.reorderPreferredWorkflowsWithDefaultFirst();
+      logger.info(
+        `DEFAULT_WORKFLOW_ID "${originalDefaultId}" is not currently available ` +
+        `but is in target workflows - will be downloaded`
+      );
+      return {
+        success: true,
+        workflowId: this.defaultWorkflowId,
+        originalWorkflowId: originalDefaultId,
+        wasUpdated: false,
+        reason: 'Not available yet but will be downloaded',
+      };
+    }
+
+    // DEFAULT_WORKFLOW_ID is not valid - need to fall back
+    logger.warn(
+      `DEFAULT_WORKFLOW_ID "${originalDefaultId}" is not valid during ${context}. ` +
+      `Available workflows: ${allTargetWorkflows.join(', ')}`
+    );
+
+    const fallbackWorkflow = this.selectFallbackWorkflow(availableWorkflows, allTargetWorkflows);
+    if (fallbackWorkflow) {
+      this.defaultWorkflowId = fallbackWorkflow;
+      logger.warn(`DEFAULT_WORKFLOW_ID updated from "${originalDefaultId}" to "${fallbackWorkflow}"`);
+      return {
+        success: true,
+        workflowId: fallbackWorkflow,
+        originalWorkflowId: originalDefaultId,
+        wasUpdated: true,
+        reason: `Original "${originalDefaultId}" not valid, fell back to "${fallbackWorkflow}"`,
+      };
+    }
+
+    logger.error(
+      `DEFAULT_WORKFLOW_ID "${originalDefaultId}" is not valid and no fallback workflows available`
+    );
+    return {
+      success: false,
+      workflowId: null,
+      originalWorkflowId: originalDefaultId,
+      wasUpdated: false,
+      reason: 'No valid workflows available',
+    };
+  }
+
+  /**
+   * Select a fallback workflow when DEFAULT_WORKFLOW_ID is not set or invalid.
+   * Priority order:
+   * 1. z_image_turbo_bf16 (fastest, smallest - good for quick warmup)
+   * 2. First available workflow from preferred list (if set)
+   * 3. First available workflow from any target workflows
+   */
+  private selectFallbackWorkflow(
+    availableWorkflows: WorkflowId[],
+    allTargetWorkflows: WorkflowId[]
+  ): WorkflowId | null {
+    // Preferred fallback order (fastest/smallest first)
+    const fallbackPreferences: WorkflowId[] = [
+      'z_image_turbo_bf16',
+      'wan_v2.2-14b-fp8_t2v',
+      'wan_v2.2-14b-fp8_i2v',
+      'wan_v2.2-14b-fp8_t2v_lightx2v',
+      'wan_v2.2-14b-fp8_i2v_lightx2v',
+    ];
+
+    // First, try to find a preferred fallback that's available
+    for (const preferred of fallbackPreferences) {
+      if (availableWorkflows.includes(preferred)) {
+        return preferred;
+      }
+    }
+
+    // If preferred workflows are set, try those first
+    if (this.preferredWorkflows && this.preferredWorkflows.length > 0) {
+      const preferredAndAvailable = this.preferredWorkflows.filter(
+        w => availableWorkflows.includes(w)
+      );
+      if (preferredAndAvailable.length > 0) {
+        return preferredAndAvailable[0];
+      }
+    }
+
+    // Fall back to first available workflow
+    if (availableWorkflows.length > 0) {
+      return availableWorkflows[0];
+    }
+
+    // No available workflows, try first target workflow (will be downloaded)
+    for (const preferred of fallbackPreferences) {
+      if (allTargetWorkflows.includes(preferred)) {
+        return preferred;
+      }
+    }
+
+    return allTargetWorkflows.length > 0 ? allTargetWorkflows[0] : null;
+  }
+
+  /**
+   * Reorder preferred workflows to put DEFAULT_WORKFLOW_ID first.
+   * This ensures the default workflow's models are downloaded first.
+   * Similar to automatic-query's behavior with DEFAULT_MODEL_ID and PREFERRED_MODEL_IDS.
+   */
+  private reorderPreferredWorkflowsWithDefaultFirst(): void {
+    if (!this.defaultWorkflowId || !this.preferredWorkflows) {
+      return;
+    }
+
+    if (this.preferredWorkflows.includes(this.defaultWorkflowId)) {
+      // Move DEFAULT_WORKFLOW_ID to the front of the array
+      const reorderedWorkflows = [
+        this.defaultWorkflowId,
+        ...this.preferredWorkflows.filter(id => id !== this.defaultWorkflowId),
+      ];
+      this.preferredWorkflows = reorderedWorkflows;
+      logger.info(
+        `Valid PREFERRED_WORKFLOW_IDS (reordered with DEFAULT_WORKFLOW_ID first): ` +
+        `${reorderedWorkflows.join(', ')}`
+      );
+    }
+  }
+
+  /**
+   * Get missing files for the default workflow specifically.
+   * Used to prioritize downloading the default workflow's models first.
+   */
+  getMissingFilesForDefaultWorkflow(comfyRoot: string): ModelFileDescriptor[] {
+    if (!this.defaultWorkflowId) {
+      return [];
+    }
+    return this.getMissingFiles(comfyRoot, [this.defaultWorkflowId]);
+  }
+
+  /**
+   * Get missing files with the default workflow's files prioritized first.
+   * This ensures the default workflow becomes available as quickly as possible.
+   */
+  getMissingFilesPrioritized(comfyRoot: string): ModelFileDescriptor[] {
+    const allMissing = this.getMissingFiles(comfyRoot);
+
+    if (!this.defaultWorkflowId) {
+      return allMissing;
+    }
+
+    // Get files specifically needed for the default workflow
+    const defaultWorkflowFiles = new Set(
+      this.getRequiredFilesForWorkflow(this.defaultWorkflowId).map(f => f.tensorFile)
+    );
+
+    // Partition: default workflow files first, then others
+    const prioritized: ModelFileDescriptor[] = [];
+    const others: ModelFileDescriptor[] = [];
+
+    for (const file of allMissing) {
+      if (defaultWorkflowFiles.has(file.tensorFile)) {
+        prioritized.push(file);
+      } else {
+        others.push(file);
+      }
+    }
+
+    return [...prioritized, ...others];
   }
 }
