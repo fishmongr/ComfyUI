@@ -116,6 +116,7 @@ init_volumes() {
   CUSTOM_NODE_ASSETS=(
     "comfyui_controlnet_aux/ckpts"
     "ComfyUI-Frame-Interpolation/ckpts"
+    "ComfyUI-segment-anything-2/ckpts"
   )
 
   for asset_path in "${CUSTOM_NODE_ASSETS[@]}"; do
