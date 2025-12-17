@@ -36,6 +36,15 @@ export interface WorkflowConfig {
 }
 
 /**
+ * VRAM requirements for specific workflow IDs (exact match).
+ * Checked before pattern-based requirements.
+ */
+const WORKFLOW_VRAM_REQUIREMENTS: Record<string, { minVramGB: number; label: string }> = {
+  // LightX2V T2V uses 4-step LoRA distillation - can run on 16GB GPUs
+  'wan_v2.2-14b-fp8_t2v_lightx2v': { minVramGB: 16, label: '14B T2V LightX2V' },
+};
+
+/**
  * VRAM requirements for different model sizes (in GB).
  * Workflows with these patterns in their ID require the specified VRAM.
  */
@@ -127,13 +136,16 @@ export class WorkflowConfigLoader {
       return true;
     }
 
+    // Check exact workflow ID match first
+    const exactMatch = WORKFLOW_VRAM_REQUIREMENTS[workflowId];
+    if (exactMatch) {
+      return this.vramGB >= exactMatch.minVramGB;
+    }
+
     // Check each model size pattern
-    for (const { pattern, minVramGB, label } of MODEL_VRAM_REQUIREMENTS) {
+    for (const { pattern, minVramGB } of MODEL_VRAM_REQUIREMENTS) {
       if (pattern.test(workflowId)) {
-        if (this.vramGB < minVramGB) {
-          return false;
-        }
-        return true;
+        return this.vramGB >= minVramGB;
       }
     }
 
@@ -158,13 +170,21 @@ export class WorkflowConfigLoader {
         filtered.push(workflowId);
       } else {
         // Find the requirement that excluded this workflow
-        for (const { pattern, minVramGB, label } of MODEL_VRAM_REQUIREMENTS) {
-          if (pattern.test(workflowId)) {
-            excluded.push({
-              workflowId,
-              reason: `${label} model requires ${minVramGB}GB VRAM (have ${this.vramGB}GB)`,
-            });
-            break;
+        const exactMatch = WORKFLOW_VRAM_REQUIREMENTS[workflowId];
+        if (exactMatch) {
+          excluded.push({
+            workflowId,
+            reason: `${exactMatch.label} requires ${exactMatch.minVramGB}GB VRAM (have ${this.vramGB}GB)`,
+          });
+        } else {
+          for (const { pattern, minVramGB, label } of MODEL_VRAM_REQUIREMENTS) {
+            if (pattern.test(workflowId)) {
+              excluded.push({
+                workflowId,
+                reason: `${label} model requires ${minVramGB}GB VRAM (have ${this.vramGB}GB)`,
+              });
+              break;
+            }
           }
         }
       }
