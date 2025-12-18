@@ -1,4 +1,4 @@
-# Sogni Fast Worker v2.0.1
+# Sogni Fast Worker v2.0.2
 
 Make sure you're using the latest version of this installer. You can find the latest downloads here:
 - Windows: https://api.sogni.ai/v1/download/worker/windows

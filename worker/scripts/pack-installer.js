@@ -1,9 +1,14 @@
 #!/usr/bin/env node
 /**
  * ==============================================================================
- * Sogni Comfy Worker - Installer Packager
+ * Sogni Fast Worker - Installer Packager
  * ==============================================================================
  * Creates distributable zip files for end users.
+ *
+ * This installer supports all Sogni Fast Worker variants:
+ *   - Sogni Comfy Worker (Wan 2.2 video, Flux.2, Z-image Turbo)
+ *   - Sogni Flux Worker (Flux Schnell, Flux.1 Krea, Chroma)
+ *   - Sogni Stable Diffusion Worker (95+ SD models, Controlnets)
  *
  * Usage:
  *   npm run pack-installer          # Creates both Windows and Linux zips
@@ -11,8 +16,8 @@
  *   npm run pack-installer:linux    # Creates Linux zip only
  *
  * Output:
- *   ../dist/sogni-comfy-worker-windows-{version}.zip
- *   ../dist/sogni-comfy-worker-linux-{version}.zip
+ *   ../dist/sogni-fast-worker-windows-{version}.zip
+ *   ../dist/sogni-fast-worker-linux-{version}.zip
  * ==============================================================================
  */
 
@@ -306,7 +311,7 @@ class ZipArchive {
  */
 async function createPackage(platform) {
   const isWindows = platform === 'windows';
-  const prefix = 'sogni-comfy-worker';
+  const prefix = 'sogni-fast-worker';
   const ext = isWindows ? 'zip' : 'tar.gz';
   const filename = `${prefix}-${platform}-${VERSION}.${ext}`;
   const outputPath = join(DIST_DIR, filename);
@@ -398,7 +403,7 @@ async function uploadToR2(packagePath) {
  */
 async function main() {
   console.log('╔══════════════════════════════════════════════════════════════╗');
-  console.log('║        Sogni Comfy Worker - Installer Packager               ║');
+  console.log('║        Sogni Fast Worker - Installer Packager                ║');
   console.log('╚══════════════════════════════════════════════════════════════╝');
   console.log(`\nVersion: ${VERSION}`);
   console.log(`Source:  ${INSTALLER_DIR}`);
