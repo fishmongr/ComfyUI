@@ -451,10 +451,15 @@ export class ETABenchmarkStorage {
     }
 
     // Also check historical data for similar jobs
-    const historicalEstimate = this.getHistoricalEstimate(workflowId, params);
-    if (historicalEstimate) {
-      // Blend baseline with historical data (70% historical if available)
-      estimate = estimate * 0.3 + historicalEstimate * 0.7;
+    const historicalResult = this.getHistoricalEstimate(workflowId, params);
+    if (historicalResult) {
+      // Adaptive blending based on recency and sample count
+      // - Very recent jobs (< 1 hour): trust historical data heavily (90-95%)
+      // - Recent jobs (< 1 day): trust historical data moderately (70-80%)
+      // - Older jobs (> 1 day): still trust but blend more with baseline (50-60%)
+      const historicalWeight = historicalResult.confidence;
+      const baselineWeight = 1 - historicalWeight;
+      estimate = estimate * baselineWeight + historicalResult.estimate * historicalWeight;
     }
 
     return estimate;
@@ -714,11 +719,17 @@ export class ETABenchmarkStorage {
 
   /**
    * Get historical estimate from similar past jobs.
+   * Returns both the estimate and a confidence value (0-1) based on recency and sample count.
+   * 
+   * The confidence determines how much to trust historical data vs GPU baseline:
+   * - High confidence (0.9+): Use historical data almost exclusively
+   * - Medium confidence (0.7-0.9): Blend with baseline for safety
+   * - Low confidence (0.5-0.7): Still use historical but blend more with baseline
    */
   private getHistoricalEstimate(
     workflowId: WorkflowId,
     params: { width: number; height: number; frames: number }
-  ): number | null {
+  ): { estimate: number; confidence: number } | null {
     if (!this.data || this.data.jobs.length === 0) {
       return null;
     }
@@ -739,48 +750,80 @@ export class ETABenchmarkStorage {
       return null;
     }
 
-    // Dual-decay weighting system for hot-model vs configuration-specific learning:
-    // 1. Hot model (< 1 hour): Very fast learning from recent runs
-    // 2. Configuration memory (> 1 hour): Preserve historical knowledge for this workflow
     const now = Date.now();
+    
+    // Sort jobs by timestamp (most recent first) for hot-model detection
+    const sortedJobs = [...similarJobs].sort((a, b) => b.timestamp - a.timestamp);
+    const mostRecentJob = sortedJobs[0];
+    const mostRecentAgeMs = now - mostRecentJob.timestamp;
+    const mostRecentAgeMinutes = mostRecentAgeMs / (1000 * 60);
+    
+    // Calculate weighted average of historical ms/step
+    // Use recency weighting ONLY for combining multiple jobs of same config
+    // The goal is: if we ran 5 jobs in quick succession, use the most recent ones
+    // But if we only have 1 job from 2 days ago, still trust it fully for the estimate
     let weightedSum = 0;
     let totalWeight = 0;
 
     for (const job of similarJobs) {
       const ageMs = now - job.timestamp;
       const ageMinutes = ageMs / (1000 * 60);
-      const ageHours = ageMs / (1000 * 60 * 60);
       
-      let weight: number;
-      if (ageMinutes < 60) {
-        // Hot model scenario: aggressive learning from very recent runs
-        // 15-minute half-life for jobs in the last hour
-        // - 1 minute ago: ~97% weight
-        // - 5 minutes ago: ~80% weight
-        // - 15 minutes ago: 50% weight
-        // - 60 minutes ago: ~6% weight
-        weight = Math.pow(0.5, ageMinutes / 15);
-      } else {
-        // Configuration memory: preserve historical data for this specific workflow
-        // 7-day half-life for jobs older than 1 hour
-        // - 1 hour ago: ~6% weight (from hot model decay)
-        // - 1 day ago: ~88% of cold-start weight
-        // - 7 days ago: 50% of cold-start weight
-        // - 14 days ago: 25% of cold-start weight
-        const ageDays = ageHours / 24;
-        // Apply base weight from 1-hour mark (0.0625) then decay slowly
-        weight = 0.0625 * Math.pow(0.5, ageDays / 7);
-      }
-
-      // Scale the historical ms/step to account for resolution difference
+      // Recency weight for combining multiple jobs
+      // 30-minute half-life ensures recent hot-model runs dominate
+      // But even old jobs contribute something if they're the only data
+      const recencyWeight = Math.pow(0.5, ageMinutes / 30);
+      
+      // Resolution similarity weight (closer match = higher weight)
       const jobResolution = job.resolution.width * job.resolution.height;
+      const resolutionRatio = Math.min(targetResolution, jobResolution) / Math.max(targetResolution, jobResolution);
+      const resolutionWeight = resolutionRatio; // 1.0 for exact match, lower for different
+      
+      // Scale the historical ms/step to account for resolution difference
       const resolutionScale = Math.sqrt(targetResolution / jobResolution);
-
+      
+      const weight = recencyWeight * resolutionWeight;
       weightedSum += job.actualMsPerStep * resolutionScale * weight;
       totalWeight += weight;
     }
 
-    return totalWeight > 0 ? weightedSum / totalWeight : null;
+    if (totalWeight === 0) {
+      return null;
+    }
+
+    const estimate = weightedSum / totalWeight;
+    
+    // Calculate confidence based on:
+    // 1. How recent is the most recent job? (hot model = very high confidence)
+    // 2. How many samples do we have? (more = higher confidence)
+    
+    // Recency-based confidence (how trustworthy is our data?)
+    let recencyConfidence: number;
+    if (mostRecentAgeMinutes < 10) {
+      // Hot model - very recent job, extremely high confidence
+      recencyConfidence = 0.95;
+    } else if (mostRecentAgeMinutes < 60) {
+      // Warm model - still very good
+      recencyConfidence = 0.90;
+    } else if (mostRecentAgeMinutes < 60 * 24) {
+      // Within last day - good confidence
+      recencyConfidence = 0.85;
+    } else if (mostRecentAgeMinutes < 60 * 24 * 7) {
+      // Within last week - moderate confidence
+      recencyConfidence = 0.75;
+    } else {
+      // Older than a week - still useful but blend more with baseline
+      recencyConfidence = 0.65;
+    }
+    
+    // Sample count confidence boost (more samples = more certainty)
+    // 1 sample: 85%, 2 samples: 92%, 3+ samples: 100%
+    const sampleBoost = Math.min(1.0, 0.85 + (similarJobs.length - 1) * 0.075);
+    
+    // Final confidence is recency confidence scaled by sample boost
+    const confidence = recencyConfidence * sampleBoost;
+
+    return { estimate, confidence };
   }
 
   /**
