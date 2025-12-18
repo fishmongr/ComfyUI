@@ -739,24 +739,38 @@ export class ETABenchmarkStorage {
       return null;
     }
 
-    // Weight recent jobs more heavily - especially important for hot model scenarios
+    // Dual-decay weighting system for hot-model vs configuration-specific learning:
+    // 1. Hot model (< 1 hour): Very fast learning from recent runs
+    // 2. Configuration memory (> 1 hour): Preserve historical knowledge for this workflow
     const now = Date.now();
     let weightedSum = 0;
     let totalWeight = 0;
 
     for (const job of similarJobs) {
-      // Exponential decay with much shorter half-life for hot model scenarios
-      // - Jobs from last 5 minutes: nearly full weight (hot model)
-      // - Jobs from last hour: moderate weight (warm model)
-      // - Jobs older than 1 day: minimal weight
       const ageMs = now - job.timestamp;
       const ageMinutes = ageMs / (1000 * 60);
+      const ageHours = ageMs / (1000 * 60 * 60);
       
-      // Use 30-minute half-life instead of 7 days
-      // This means a job from 30 minutes ago has 50% weight,
-      // a job from 5 minutes ago has ~90% weight,
-      // and a job from 1 minute ago has ~98% weight
-      const weight = Math.pow(0.5, ageMinutes / 30);
+      let weight: number;
+      if (ageMinutes < 60) {
+        // Hot model scenario: aggressive learning from very recent runs
+        // 15-minute half-life for jobs in the last hour
+        // - 1 minute ago: ~97% weight
+        // - 5 minutes ago: ~80% weight
+        // - 15 minutes ago: 50% weight
+        // - 60 minutes ago: ~6% weight
+        weight = Math.pow(0.5, ageMinutes / 15);
+      } else {
+        // Configuration memory: preserve historical data for this specific workflow
+        // 7-day half-life for jobs older than 1 hour
+        // - 1 hour ago: ~6% weight (from hot model decay)
+        // - 1 day ago: ~88% of cold-start weight
+        // - 7 days ago: 50% of cold-start weight
+        // - 14 days ago: 25% of cold-start weight
+        const ageDays = ageHours / 24;
+        // Apply base weight from 1-hour mark (0.0625) then decay slowly
+        weight = 0.0625 * Math.pow(0.5, ageDays / 7);
+      }
 
       // Scale the historical ms/step to account for resolution difference
       const jobResolution = job.resolution.width * job.resolution.height;
