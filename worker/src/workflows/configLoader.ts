@@ -41,7 +41,7 @@ export interface WorkflowConfig {
  */
 const WORKFLOW_VRAM_REQUIREMENTS: Record<string, { minVramGB: number; label: string }> = {
   // LightX2V T2V uses 4-step LoRA distillation - can run on 16GB GPUs
-  'wan_v2.2-14b-fp8_t2v_lightx2v': { minVramGB: 16, label: '14B T2V LightX2V' },
+  // 'wan_v2.2-14b-fp8_t2v_lightx2v': { minVramGB: 16, label: '14B T2V LightX2V' },
 };
 
 /**
@@ -55,10 +55,10 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   { pattern: /14b/i, minVramGB: 23, label: '14B' },
   { pattern: /6b/i, minVramGB: 16, label: '6B' },
   // Image models (workflow IDs use underscore format from Sogni API)
-  // Flux.2 Dev FP8 uses FP8 quantization - fits on 24GB GPUs (tested on RTX 4090)
-  { pattern: /^flux2_dev_fp8$/i, minVramGB: 23, label: 'Flux.2 Dev FP8' },
-  { pattern: /^z_image_turbo_bf16$/i, minVramGB: 16, label: 'Z-Image Turbo BF16 (6B)' },
-  { pattern: /^qwen_image_edit_plus_fp8/i, minVramGB: 16, label: 'Qwen Image Edit Plus FP8' },
+  // Flux.2 Dev FP8 requires 32GB+ VRAM (RTX 5090 level)
+  { pattern: /^flux2_dev_fp8$/i, minVramGB: 32, label: 'Flux.2 [dev] FP8' },
+  { pattern: /^qwen_image_edit_plus_fp8/i, minVramGB: 24, label: 'Qwen Image Edit Plus FP8' },
+  { pattern: /^z_image_turbo_bf16$/i, minVramGB: 16, label: 'Z-Image Turbo BF16' },
 ];
 
 /**
