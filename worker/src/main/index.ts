@@ -13,7 +13,7 @@ import { SogniJobPayload, WorkflowId } from '../types.js';
 import { startHealthServer, HealthStatus } from '../health.js';
 import { initializeNSFWModel } from '../services/safety.js';
 import { getHardwareInfo } from '../hardware.js';
-import { initializeETASystem, shutdownETASystem } from '../eta.js';
+import { initializeETASystem, shutdownETASystem, getLastCompletedWorkflow } from '../eta.js';
 import { JobAssetManager } from '../assets/manager.js';
 
 const VERBOSE_LOGGING = !process.env.DATA_DOG_API_KEY;
@@ -185,12 +185,13 @@ async function main() {
 
     // Run warmup job to prime ComfyUI before connecting to Sogni
     // This ensures the first real job doesn't have cold-start latency
-    // Warmup preference order (similar to automatic-query's DEFAULT_MODEL_ID usage):
+    // Warmup preference order:
     // 1. WARMUP_WORKFLOW env var override (for testing specific workflows)
-    // 2. DEFAULT_WORKFLOW_ID (user-configured hot-load preference)
-    // 3. z_image_turbo_bf16 (fastest - 8 steps, smallest - 6B params, no input image needed)
-    // 4. Wan T2V workflows (no input image needed)
-    // 5. Any available workflow
+    // 2. Last completed workflow before restart (enables hot start)
+    // 3. DEFAULT_WORKFLOW_ID (user-configured preference)
+    // 4. First workflow in PREFERRED_WORKFLOW_IDS (if set)
+    // 5. wan_v2.2-14b-fp8_i2v_lightx2v (if available)
+    // 6. Any available workflow
     if (ENABLE_WARMUP && readyWorkflows.length > 0) {
       let warmupWorkflow: WorkflowId;
 
@@ -200,39 +201,38 @@ async function main() {
         warmupWorkflow = forcedWarmup;
         logger.info(`Using forced warmup workflow from WARMUP_WORKFLOW env: ${warmupWorkflow}`);
       }
-      // 2. Use DEFAULT_WORKFLOW_ID if configured and available (similar to automatic-query)
+      // 2. Use last completed workflow from before restart (enables hot start)
+      else if (getLastCompletedWorkflow() && readyWorkflows.includes(getLastCompletedWorkflow() as WorkflowId)) {
+        warmupWorkflow = getLastCompletedWorkflow() as WorkflowId;
+        logger.info(`Using last completed workflow for warmup (hot start): ${warmupWorkflow}`);
+      }
+      // 3. Use DEFAULT_WORKFLOW_ID if configured and available
       else if (configLoader.getDefaultWorkflowId() && readyWorkflows.includes(configLoader.getDefaultWorkflowId()!)) {
         warmupWorkflow = configLoader.getDefaultWorkflowId()!;
         logger.info(`Using DEFAULT_WORKFLOW_ID for warmup: ${warmupWorkflow}`);
       }
-      // 3. Prefer z-image turbo for warmup (fastest, smallest model)
-      else {
-        const zImageTurbo: WorkflowId = 'z_image_turbo_bf16';
-        if (readyWorkflows.includes(zImageTurbo)) {
-          warmupWorkflow = zImageTurbo;
-          logger.info('Using z_image_turbo_bf16 for warmup (fastest, no input image needed)');
-        } else if (config.isRemoteComfy) {
-          // Remote mode: use T2V workflow since it doesn't require uploading test images
-          const preferredRemoteWarmup: WorkflowId = 'wan_v2.2-14b-fp8_t2v_lightx2v';
-          const fallbackRemoteWarmup: WorkflowId = 'wan_v2.2-14b-fp8_t2v';
-          warmupWorkflow = readyWorkflows.includes(preferredRemoteWarmup)
-            ? preferredRemoteWarmup
-            : readyWorkflows.includes(fallbackRemoteWarmup)
-              ? fallbackRemoteWarmup
-              : readyWorkflows.find(w => w.includes('_t2v')) || readyWorkflows[0];
-          logger.info('Remote mode: using T2V workflow for warmup (no input image needed)');
+      // 4. Use first workflow in PREFERRED_WORKFLOW_IDS if set
+      else if (process.env.PREFERRED_WORKFLOW_IDS) {
+        const preferredList = process.env.PREFERRED_WORKFLOW_IDS.split(',').map(id => id.trim()) as WorkflowId[];
+        const firstAvailablePreferred = preferredList.find(id => readyWorkflows.includes(id));
+        if (firstAvailablePreferred) {
+          warmupWorkflow = firstAvailablePreferred;
+          logger.info(`Using first available from PREFERRED_WORKFLOW_IDS for warmup: ${warmupWorkflow}`);
         } else {
-          // Local mode: prefer non-lightx2v variant for warmup
-          // LightX2V workflows apply a LoRA which requires extra VRAM for weight patching
-          // and can cause OOM on Blackwell GPUs during the quantization step.
-          // The regular i2v workflow still warms up the base model effectively.
-          const preferredWarmup: WorkflowId = 'wan_v2.2-14b-fp8_i2v';
-          const fallbackWarmup: WorkflowId = 'wan_v2.2-14b-fp8_t2v';
-          warmupWorkflow = readyWorkflows.includes(preferredWarmup)
-            ? preferredWarmup
-            : readyWorkflows.includes(fallbackWarmup)
-              ? fallbackWarmup
-              : readyWorkflows[0];
+          // Fall through to default selection
+          warmupWorkflow = this.selectDefaultWarmupWorkflow(readyWorkflows, config);
+        }
+      }
+      // 5. Use wan_v2.2-14b-fp8_i2v_lightx2v if available
+      else {
+        const defaultWorkflow: WorkflowId = 'wan_v2.2-14b-fp8_i2v_lightx2v';
+        if (readyWorkflows.includes(defaultWorkflow)) {
+          warmupWorkflow = defaultWorkflow;
+          logger.info(`Using default warmup workflow: ${warmupWorkflow}`);
+        } else {
+          // 6. Fall back to any available workflow
+          warmupWorkflow = readyWorkflows[0];
+          logger.info(`Using first available workflow for warmup: ${warmupWorkflow}`);
         }
       }
 

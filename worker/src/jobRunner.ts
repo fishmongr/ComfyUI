@@ -27,6 +27,7 @@ import {
   markModelLoadStart,
   markModelLoadComplete,
   getInitialETAEstimate,
+  recordLastCompletedWorkflow,
 } from './eta.js';
 
 // ============================================================
@@ -266,6 +267,7 @@ export class JobRunner {
   /**
    * Run a warmup/test job to prime ComfyUI before connecting to Sogni.
    * This ensures the first real job doesn't have cold-start latency.
+   * Warmup jobs are NOT included in ETA benchmark data.
    *
    * @param workflowId - Workflow to use for warmup
    * @param timeoutMs - Maximum time to wait (default 9 minutes like automatic-query)
@@ -378,7 +380,8 @@ export class JobRunner {
         const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
         logger.info(`Warmup completed successfully in ${elapsed}s`);
 
-        // Mark this workflow as loaded
+        // Mark this workflow as loaded (for cold/hot start tracking)
+        // But DON'T record in benchmark data - warmup jobs are not representative
         this.currentlyLoadedWorkflow = workflowId;
 
         return true;
@@ -420,8 +423,8 @@ export class JobRunner {
       requestedPreviewSteps: [],
       lastProcessedPreviewStep: 0,
       nsfwPreviewsDetected: false,
-      // ETA tracking - pass job params for accurate batch workflow phase calculation
-      etaState: createETAState(job.workflowId, job.jobID, job.clientParams),
+      // ETA tracking - will be created below after cold start detection
+      etaState: null as any, // Created after we know if this is a cold start
     };
 
     this.activeJobs.set(job.jobID, activeJob);
@@ -496,11 +499,11 @@ export class JobRunner {
       activeJob.steps = steps;
       activeJob.seed = seed; // Use seed from buildWorkflowPrompt (handles -1 → random)
 
-      // Check if we need model init (workflow changed)
+      // Check if we need model init (workflow changed) - detect BEFORE creating ETA state
       const needsModelInit = this.currentlyLoadedWorkflow !== job.workflowId;
 
-      // Update ETA state with cold start info
-      activeJob.etaState.wasColdStart = needsModelInit;
+      // Create ETA state with proper cold start detection
+      activeJob.etaState = createETAState(job.workflowId, job.jobID, job.clientParams, needsModelInit);
 
       if (needsModelInit) {
         // Workflow is different - send initiatingModel, track model init time
@@ -598,8 +601,12 @@ export class JobRunner {
       this.sogniSocket.jobResult(result);
       this.sogniSocket.jobCompleted(job.jobID);
 
+      // Record last completed workflow for warmup selection after restart
+      recordLastCompletedWorkflow(job.workflowId);
+
       // Record ETA benchmark data for accuracy tracking
-      // Pass upload time in ms for post-processing benchmark
+      // Note: ComfyUI doesn't expose VAE decode/video encode timing separately,
+      // so we only track upload time. The inference timing includes post-processing.
       const uploadMs = (activeJob.timings.assetUpload || 0) * 1000;
       await recordJobCompletion(activeJob.etaState, undefined, uploadMs);
 
@@ -816,10 +823,11 @@ export class JobRunner {
         onProgress: async (progress: { value: number; max: number }) => {
           activeJob.lastStep = progress.value;
 
-          // Calculate ETA
+          // Calculate ETA IMMEDIATELY with every progress event for maximum accuracy
+          // The velocity is measured here, but socket updates are throttled to 1-second intervals
           const etaResult = updateETAState(activeJob.etaState, progress);
 
-          // Log progress every 10% with ETA
+          // Log progress every 10% (less frequent logging for log cleanliness)
           const percent = Math.round((progress.value / progress.max) * 100);
           if (percent >= lastLoggedPercent + 10) {
             const phaseInfo = etaResult.totalPhases > 1
@@ -848,15 +856,8 @@ export class JobRunner {
 
           activeJob.lastProcessedPreviewStep = progress.value;
 
-          // Send progress update with ETA and confidence interval
-          this.sogniSocket.jobProgress(
-            job.jobID,
-            job.imageId,
-            progress,
-            hasNewPreview, // hasImage - true if we have a pending preview
-            etaResult.etaSeconds,
-            etaResult.confidenceInterval,
-          );
+          // Note: Socket updates are sent by the 1-second interval in startETALogging
+          // This ensures we don't flood the socket while still having accurate velocity measurements
         },
 
         // Handle preview images from ComfyUI

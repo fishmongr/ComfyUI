@@ -67,6 +67,20 @@ export function getBenchmarkStorage(): ETABenchmarkStorage | null {
 }
 
 /**
+ * Get the last successfully completed workflow (for warmup selection after restart).
+ */
+export function getLastCompletedWorkflow(): string | null {
+  return benchmarkStorage?.getLastCompletedWorkflow() || null;
+}
+
+/**
+ * Record the last successfully completed workflow (excludes warmup jobs).
+ */
+export function recordLastCompletedWorkflow(workflowId: string): void {
+  benchmarkStorage?.recordLastCompletedWorkflow(workflowId);
+}
+
+/**
  * Base workflow phase configurations.
  * Maps workflow IDs to their expected number of render phases (KSampler nodes).
  *
@@ -786,11 +800,15 @@ export type ETACallback = (etaSeconds: number) => void;
 
 /**
  * Start continuous 1-second ETA logging.
- * This logs the current ETA every second until stopped.
+ * Sends ETA updates at 1-second intervals (throttled to avoid flooding socket).
  *
- * When progress steps occur, ETA is recalculated from actual data.
- * Between progress updates, the ETA counts down by elapsed time
- * to ensure the reported value always decreases.
+ * Updates reflect the most recent velocity data:
+ * - When progress events occur (via updateETAState), velocity is measured immediately
+ * - This interval detects the change and sends the fresh calculation within 1 second
+ * - Between progress events, ETA counts down smoothly for responsive UI
+ *
+ * This ensures socket updates maintain 1-second frequency while reflecting
+ * velocity changes as soon as they're detected (max 1-second latency).
  *
  * @param state - ETA state to track
  * @param onETA - Optional callback called every second with the current ETA

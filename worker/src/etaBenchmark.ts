@@ -244,6 +244,8 @@ export interface BenchmarkData {
     /** Jobs since last improvement */
     jobsSinceImprovement: number;
   };
+  /** Last successfully completed workflow (for warmup selection after restart) */
+  lastCompletedWorkflow?: string;
 }
 
 /**
@@ -414,6 +416,7 @@ export class ETABenchmarkStorage {
         bestPredictionError: 100,
         jobsSinceImprovement: 0,
       },
+      lastCompletedWorkflow: undefined,
     };
   }
 
@@ -863,6 +866,25 @@ export class ETABenchmarkStorage {
    */
   getJobCountForWorkflow(workflowId: WorkflowId): number {
     return this.data?.jobs.filter(j => j.workflowId === workflowId).length || 0;
+  }
+
+  /**
+   * Get the last successfully completed workflow (for warmup selection after restart).
+   */
+  getLastCompletedWorkflow(): string | null {
+    return this.data?.lastCompletedWorkflow || null;
+  }
+
+  /**
+   * Record the last successfully completed workflow (for warmup selection after restart).
+   * This helps ensure the next job after restart can be a hot start.
+   */
+  recordLastCompletedWorkflow(workflowId: string): void {
+    if (!this.data) {
+      this.data = this.createEmptyData();
+    }
+    this.data.lastCompletedWorkflow = workflowId;
+    this.debouncedSave();
   }
 
   private debouncedSave(): void {
