@@ -229,8 +229,9 @@ ensure_gpu() {
   case "${gpu_class}" in
     blackwell_consumer)
       # RTX 5090 - CRITICAL: --highvram causes OOM, use --normalvram
+      # NOTE: Disable --cuda-malloc so PYTORCH_CUDA_ALLOC_CONF (native allocator) takes effect
       # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --disable-cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
       ;;
     blackwell_workstation)
       # RTX Pro 6000 (96GB) - can use --gpu-only
@@ -279,7 +280,7 @@ ensure_gpu() {
   # NOTE: RTX 5090 uses 512MB split size (matches local .bat) - larger sizes cause fragmentation OOM
   case "${gpu_class}" in
     blackwell_consumer)
-      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:512,expandable_segments:True"
+      export PYTORCH_CUDA_ALLOC_CONF="backend:native,expandable_segments:True,max_split_size_mb:256"
       ;;
     blackwell_workstation|blackwell_datacenter|hopper)
       export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:2048,expandable_segments:True"
@@ -447,6 +448,22 @@ start_comfy() {
   log "TORCH_COMPILE: ${TORCH_COMPILE:-not set}"
   log "OMP_NUM_THREADS: ${OMP_NUM_THREADS:-not set}"
   log "LD_PRELOAD: ${LD_PRELOAD:-not set}"
+
+  # Log allocator backend (helps confirm native vs cudaMallocAsync)
+  local alloc_backend=""
+  alloc_backend=$(python - <<'PY' 2>/dev/null || true
+import torch
+try:
+    print(torch.cuda.memory.get_allocator_backend())
+except Exception:
+    print("unknown")
+PY
+)
+  if [[ -n "${alloc_backend}" ]]; then
+    log "PyTorch allocator backend: ${alloc_backend}"
+  else
+    log "PyTorch allocator backend: unknown"
+  fi
 
   # Change to ComfyUI root directory
   cd "${COMFY_ROOT}"
