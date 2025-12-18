@@ -58,6 +58,9 @@ init_volumes() {
            /data/.config \
            /data/.local/share
 
+  # Create ComfyUI database directory (silences "Path doesn't exist: /opt/comfy/alembic_db" warning)
+  mkdir -p "${COMFY_ROOT}/alembic_db"
+
   # Create model subdirectories (match Sogni API destinationFolder structure)
   mkdir -p /data-models/vae \
            /data-models/text_encoders \
@@ -228,10 +231,11 @@ ensure_gpu() {
   # NOTE: Blackwell GPUs (SM 12.0) use PyTorch SDPA - SageAttention2 kernels only compiled for SM 8.6/8.9
   case "${gpu_class}" in
     blackwell_consumer)
-      # RTX 5090 - CRITICAL: --highvram causes OOM, use --normalvram
-      # NOTE: Disable --cuda-malloc so PYTORCH_CUDA_ALLOC_CONF (native allocator) takes effect
+      # RTX 5090 - Use --normalvram with moderate reserve to prevent OOM during VAE encode/decode
+      # Use --cuda-malloc (cudaMallocAsync) - native allocator has !handles_.at(i) bugs with expandable_segments
+      # Increased reserve-vram to 4 (from 2) for additional headroom during VAE operations
       # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --disable-cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
       ;;
     blackwell_workstation)
       # RTX Pro 6000 (96GB) - can use --gpu-only
@@ -277,10 +281,14 @@ ensure_gpu() {
 
   # MANDATORY auto-configuration of PYTORCH_CUDA_ALLOC_CONF
   # NOT user-overridable to ensure optimal memory management
-  # NOTE: RTX 5090 uses 512MB split size (matches local .bat) - larger sizes cause fragmentation OOM
+  # NOTE: RTX 5090 uses cudaMallocAsync (via --cuda-malloc flag) for stability
+  # expandable_segments DISABLED for Blackwell - causes !handles_.at(i) errors after OOM
   case "${gpu_class}" in
     blackwell_consumer)
-      export PYTORCH_CUDA_ALLOC_CONF="backend:native,expandable_segments:True,max_split_size_mb:256"
+      # cudaMallocAsync backend added by cuda_malloc.py when --cuda-malloc is used
+      # NO expandable_segments - this was causing allocator corruption after OOM
+      # Split size 512 matches Windows .bat configuration
+      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:512"
       ;;
     blackwell_workstation|blackwell_datacenter|hopper)
       export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:2048,expandable_segments:True"
@@ -333,7 +341,7 @@ ensure_gpu() {
   esac
 
   # NVRTC fallback for new architectures unsupported by the bundled toolkit
-  # B300/Blackwell (SM 12.x) is not known to CUDA 12.8 NVRTC; forcing a lower
+  # Blackwell (SM 12.x) is not known to CUDA 12.8 NVRTC; forcing a lower
   # virtual architecture allows driver JIT to specialize at load time.
   if [[ "${gpu_class}" == blackwell_consumer || "${gpu_class}" == blackwell_workstation || "${gpu_class}" == blackwell_datacenter ]]; then
     if [ -z "${PYTORCH_NVRTC_FLAGS:-}" ]; then

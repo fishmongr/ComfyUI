@@ -640,6 +640,46 @@ export class JobRunner {
         if (err.comfyError) logData.comfyError = err.comfyError;
         logger.error('Job failed', logData);
 
+        // Detect fatal CUDA errors that poison the allocator - requires process restart
+        // OOM corrupts PyTorch's CUDACachingAllocator state, making subsequent jobs fail
+        const isFatalCudaError =
+          detailedMessage.includes('CUDA driver error: out of memory') ||
+          detailedMessage.includes('CUDA error: out of memory') ||
+          (detailedMessage.includes('CUDACachingAllocator') && detailedMessage.includes('INTERNAL ASSERT FAILED'));
+
+        if (isFatalCudaError) {
+          logger.error('Fatal CUDA error detected - allocator may be corrupted, triggering restart', {
+            jobID: job.jobID,
+            errorType: detailedMessage.includes('out of memory') ? 'OOM' : 'AllocatorCorruption',
+          });
+
+          // Send error to Sogni before exit
+          this.sogniSocket.jobResult({
+            jobID: job.jobID,
+            imgID: job.imageId,
+            performedStepCount: activeJob.lastStep,
+            lastSeed: activeJob.seed,
+            userCanceled: false,
+            triggeredNSFWFilter: false,
+            timings: ensureCompleteTimings(activeJob.timings),
+          });
+          this.sogniSocket.jobError({
+            error_message: detailedMessage,
+            jobID: job.jobID,
+            error: 'genfailure',
+            isFromWorker: true,
+            imgID: job.imageId,
+          });
+
+          // Allow time for error to be sent before exit
+          setTimeout(() => {
+            logger.error('Exiting process due to fatal CUDA error (container will restart)');
+            process.exit(1);
+          }, 1000);
+
+          return; // Skip normal error handling below
+        }
+
         // Send error result with timings
         const result: JobResultPayload = {
           jobID: job.jobID,
