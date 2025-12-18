@@ -739,16 +739,24 @@ export class ETABenchmarkStorage {
       return null;
     }
 
-    // Weight recent jobs more heavily
+    // Weight recent jobs more heavily - especially important for hot model scenarios
     const now = Date.now();
     let weightedSum = 0;
     let totalWeight = 0;
 
     for (const job of similarJobs) {
-      // Decay weight by age (half-life of 7 days)
+      // Exponential decay with much shorter half-life for hot model scenarios
+      // - Jobs from last 5 minutes: nearly full weight (hot model)
+      // - Jobs from last hour: moderate weight (warm model)
+      // - Jobs older than 1 day: minimal weight
       const ageMs = now - job.timestamp;
-      const ageDays = ageMs / (1000 * 60 * 60 * 24);
-      const weight = Math.pow(0.5, ageDays / 7);
+      const ageMinutes = ageMs / (1000 * 60);
+      
+      // Use 30-minute half-life instead of 7 days
+      // This means a job from 30 minutes ago has 50% weight,
+      // a job from 5 minutes ago has ~90% weight,
+      // and a job from 1 minute ago has ~98% weight
+      const weight = Math.pow(0.5, ageMinutes / 30);
 
       // Scale the historical ms/step to account for resolution difference
       const jobResolution = job.resolution.width * job.resolution.height;
