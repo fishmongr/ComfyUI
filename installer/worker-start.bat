@@ -22,7 +22,8 @@ echo Reading from .env file...
 for /f "tokens=1,* delims==" %%A in (.env) do (
     if "%%A"=="API_KEY" (
         set "API_KEY=%%B"
-        echo Found API_KEY: !API_KEY!
+        set "MASKED_KEY=!API_KEY:~0,8!-****-****-****-************"
+        echo Found API_KEY: !MASKED_KEY!
     )
     if "%%A"=="NFT_TOKEN_ID" (
         set "NFT_TOKEN_ID=%%B"
@@ -119,32 +120,22 @@ echo [%time%] Starting Docker image pull...
 echo This may take several minutes depending on your internet connection and image size...
 echo.
 
-REM Run docker compose pull (no timeout for now - Docker handles its own timeouts)
-docker compose pull > pull_output.txt 2>&1
+REM Run docker compose pull with visible progress output
+docker compose pull
 set PULL_RESULT=%errorlevel%
+
+echo.
 echo [%time%] Docker pull completed with exit code %PULL_RESULT%.
+
 if %PULL_RESULT% neq 0 (
     echo Warning: Failed to check for updates. Continuing with current images.
-    echo Error details:
-    type pull_output.txt
-    del pull_output.txt >nul 2>&1
     echo.
     echo Starting containers with current images...
     docker compose up -d
 ) else (
-    findstr /c:"Downloaded newer image" /c:"Pulled" pull_output.txt >nul
-    if !errorlevel! equ 0 (
-        echo.
-        echo New update available. Stopping existing containers...
-        docker compose down >nul 2>&1
-        echo Starting with updated images...
-        docker compose up -d --force-recreate
-    ) else (
-        echo.
-        echo No updates available. Starting containers...
-        docker compose up -d
-    )
-    del pull_output.txt >nul 2>&1
+    echo.
+    echo Starting containers...
+    docker compose up -d
 )
 
 :skip_update_check

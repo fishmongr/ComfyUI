@@ -53,15 +53,10 @@ validate_credentials
 if [ "$1" != "--no-update" ]; then
     log_info "Checking for updates..."
 
-    if PULL_OUTPUT=$(docker compose pull 2>&1); then
-        if echo "$PULL_OUTPUT" | grep -q "Downloaded newer image\|Pulled"; then
-            log_info "New update available. Restarting with updated images..."
-            docker compose down 2>/dev/null || true
-            docker compose up -d --force-recreate
-        else
-            log_info "No updates available. Starting containers..."
-            docker compose up -d
-        fi
+    # Run docker compose pull with visible progress output
+    if docker compose pull; then
+        log_info "Starting containers..."
+        docker compose up -d
     else
         log_warn "Failed to check for updates. Starting with current images..."
         docker compose up -d
