@@ -168,6 +168,10 @@ async function main() {
   };
   startHealthServer(getHealthStatus);
 
+  // Mark startup as complete now that config is loaded and health server is running
+  // This allows the startup probe to pass during model downloads
+  startupComplete = true;
+
   // Track if we've connected to Sogni yet
   let connectedToSogni = false;
   let lastReportedWorkflows = new Set<WorkflowId>();
@@ -219,8 +223,15 @@ async function main() {
           warmupWorkflow = firstAvailablePreferred;
           logger.info(`Using first available from PREFERRED_WORKFLOW_IDS for warmup: ${warmupWorkflow}`);
         } else {
-          // Fall through to default selection
-          warmupWorkflow = this.selectDefaultWarmupWorkflow(readyWorkflows, config);
+          // Fall through to default selection (wan_v2.2-14b-fp8_i2v_lightx2v or first available)
+          const defaultWorkflow: WorkflowId = 'wan_v2.2-14b-fp8_i2v_lightx2v';
+          if (readyWorkflows.includes(defaultWorkflow)) {
+            warmupWorkflow = defaultWorkflow;
+            logger.info(`Using default warmup workflow: ${warmupWorkflow}`);
+          } else {
+            warmupWorkflow = readyWorkflows[0];
+            logger.info(`Using first available workflow for warmup: ${warmupWorkflow}`);
+          }
         }
       }
       // 5. Use wan_v2.2-14b-fp8_i2v_lightx2v if available
@@ -343,8 +354,8 @@ async function main() {
     // Start the Sogni WebSocket connection
     await sogniSocket.start();
 
-    // Mark startup as complete once connected
-    startupComplete = true;
+    // Mark as connected to Sogni (startup was already marked complete earlier)
+    // This allows differentiation between "starting up" and "connected" states
   };
 
   // Function to check for newly available workflows and notify Sogni
