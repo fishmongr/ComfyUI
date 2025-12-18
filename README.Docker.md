@@ -144,7 +144,7 @@ The installer is a zip file containing everything end-users need:
 cd worker
 npm run pack-installer
 
-# Output: ../dist/sogni-comfy-worker-{platform}-{version}.zip
+# Output: ../dist/sogni-fast-worker-{platform}-{version}.zip
 ```
 
 The zip includes:

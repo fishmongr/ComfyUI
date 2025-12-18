@@ -62,6 +62,7 @@ echo Checking GPU...
 where nvidia-smi >nul 2>nul
 if !ERRORLEVEL! neq 0 (
     echo [ERROR] NVIDIA drivers not found. Please install NVIDIA drivers.
+    pause
     exit /b 1
 )
 
@@ -72,6 +73,7 @@ for /f "skip=1 tokens=*" %%G in ('nvidia-smi --query-gpu=name --format=csv 2^>nu
 
 if "!GPU_MODEL!"=="" (
     echo [ERROR] Failed to detect GPU model.
+    pause
     exit /b 1
 )
 
@@ -83,7 +85,10 @@ if !ERRORLEVEL! neq 0 (
     echo [WARN] GPU may not be fully supported: !GPU_MODEL!
     echo [WARN] Recommended GPUs: RTX 4090, RTX 5090, H100, A100
     set /p CONTINUE="Continue anyway? (Y/N): "
-    if /i not "!CONTINUE!"=="Y" exit /b 1
+    if /i not "!CONTINUE!"=="Y" (
+        pause
+        exit /b 1
+    )
 )
 
 REM Check RAM - using goto pattern for Windows compatibility
@@ -98,25 +103,36 @@ echo Detected RAM: !RAM_MB! MB ^(!RAM_GB! GB^)
 if !RAM_MB! LSS 40640 (
     echo [ERROR] Sogni Fast Worker requires at least 40GB of RAM.
     set /p CONTINUE="Continue anyway? (Y/N): "
-    if /i not "!CONTINUE!"=="Y" exit /b 1
+    if /i not "!CONTINUE!"=="Y" (
+        pause
+        exit /b 1
+    )
 )
 
 REM Check disk space - using goto pattern for Windows compatibility
 echo Checking available disk space...
-for /f "delims=" %%A in ('powershell -command "Write-Output ([Math]::Floor((Get-PSDrive -Name C).Free/1GB))"') do (
+set "FREE_DISK_GB="
+for /f "usebackq tokens=*" %%A in (`powershell -NoProfile -Command "[Math]::Floor((Get-PSDrive -Name C).Free/1GB)"`) do (
     set "FREE_DISK_GB=%%A"
     goto gotDisk
 )
 :gotDisk
 if not defined FREE_DISK_GB (
     echo [ERROR] Could not detect free disk space.
+    pause
     exit /b 1
 )
+REM Trim any whitespace from the value
+for /f "tokens=*" %%T in ("!FREE_DISK_GB!") do set "FREE_DISK_GB=%%T"
 echo Detected free disk space: !FREE_DISK_GB! GB
-if !FREE_DISK_GB! LSS 30 (
+set /a "DISK_CHECK=FREE_DISK_GB" 2>nul
+if !DISK_CHECK! LSS 30 (
     echo [WARN] Sogni Fast Worker recommends at least 30GB free disk space ^(100GB+ for Comfy Worker^).
     set /p CONTINUE="Continue anyway? (Y/N): "
-    if /i not "!CONTINUE!"=="Y" exit /b 1
+    if /i not "!CONTINUE!"=="Y" (
+        pause
+        exit /b 1
+    )
 )
 
 echo [SUCCESS] System requirements check passed
@@ -132,6 +148,7 @@ if !ERRORLEVEL! neq 0 (
     echo Opening Docker Desktop download page...
     start "" "https://www.docker.com/products/docker-desktop/"
     echo Please install Docker Desktop and run this installer again.
+    pause
     exit /b 1
 )
 
@@ -155,6 +172,7 @@ if !ERRORLEVEL! neq 0 (
 
     if !FOUND_DOCKER! equ 0 (
         echo [ERROR] Could not find Docker Desktop. Please start it manually.
+        pause
         exit /b 1
     )
 
@@ -168,6 +186,7 @@ if !ERRORLEVEL! neq 0 (
     echo Still waiting... ^(!attempts!/12^)
     if !attempts! lss 12 goto :DOCKER_WAIT_LOOP
     echo [ERROR] Docker failed to start after 60 seconds.
+    pause
     exit /b 1
 )
 
@@ -179,6 +198,7 @@ docker run --rm --gpus all nvidia/cuda:12.8.0-base-ubuntu22.04 nvidia-smi >nul 2
 if !ERRORLEVEL! neq 0 (
     echo [ERROR] NVIDIA Container Toolkit not properly configured.
     echo Please ensure Docker Desktop has GPU support enabled.
+    pause
     exit /b 1
 )
 
@@ -277,10 +297,11 @@ if "!WORKER_CHOICE!"=="1" (
 
 REM Update docker-compose.yaml with selected worker image
 if exist "docker-compose.yaml" (
-    powershell -Command "(Get-Content docker-compose.yaml) -replace 'image: sogni/.*:latest', 'image: !WORKER_IMAGE!' | Set-Content docker-compose.yaml"
+    powershell -NoProfile -Command "(Get-Content docker-compose.yaml) -replace 'image: sogni/.*:latest', 'image: !WORKER_IMAGE!' | Set-Content docker-compose.yaml"
     echo [SUCCESS] Updated docker-compose.yaml with !WORKER_NAME!
 ) else (
     echo [ERROR] docker-compose.yaml not found!
+    pause
     exit /b 1
 )
 
