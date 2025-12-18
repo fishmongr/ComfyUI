@@ -122,6 +122,46 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
 };
 
 /**
+ * Default step counts per workflow.
+ * LightX2V workflows use 4-step LoRA distillation for faster generation.
+ * Standard workflows use 20 steps for higher quality.
+ * Image workflows have their own step counts.
+ *
+ * This is used when params.steps is not explicitly provided.
+ */
+const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
+  // LightX2V workflows: 4 steps (fast LoRA distillation)
+  'wan_v2.2-14b-fp8_t2v_lightx2v': 4,
+  'wan_v2.2-14b-fp8_i2v_lightx2v': 4,
+  'wan_v2.2-14b-fp8_s2v_lightx2v': 4,
+  'wan_v2.2-14b-fp8_s2v_batch_lightx2v': 4,
+  'wan_v2.2-14b-fp8_animate-move_lightx2v': 4,
+  'wan_v2.2-14b-fp8_animate-replace_lightx2v': 4,
+
+  // Standard Wan workflows: 20 steps (full quality)
+  'wan_v2.2-14b-fp8_t2v': 20,
+  'wan_v2.2-14b-fp8_i2v': 20,
+  'wan_v2.2-14b-fp8_s2v': 20,
+  'wan_v2.2-14b-fp8_s2v_batch': 20,
+  'wan_v2.2-14b-fp8_animate-move': 20,
+  'wan_v2.2-14b-fp8_animate-replace': 20,
+
+  // Image workflows
+  'z_image_turbo_bf16': 4,  // Turbo model uses fewer steps
+  'flux2_dev_fp8': 20,      // Full quality
+  'qwen_image_edit_plus_fp8': 20,  // Full quality
+  'qwen_image_edit_plus_fp8_lightning': 4,  // Lightning uses 4 steps
+};
+
+/**
+ * Get the default step count for a workflow.
+ * Returns workflow-specific default, or 20 as a fallback.
+ */
+export function getWorkflowDefaultSteps(workflowId: WorkflowId): number {
+  return WORKFLOW_DEFAULT_STEPS[workflowId] ?? 20;
+}
+
+/**
  * Frames per batch segment for S2V batch workflows.
  * Each segment generates 77 frames.
  */
@@ -277,7 +317,8 @@ export function createETAState(
   const height = params.height || 640;
   // Image workflows produce 1 frame; video workflows default to 81
   const frames = params.frames || (isImageWorkflow(workflowId) ? 1 : 81);
-  const steps = params.steps || 20;
+  // Use workflow-specific step defaults (4 for LightX2V, 20 for standard, etc.)
+  const steps = params.steps || getWorkflowDefaultSteps(workflowId);
   // Interpolation only applies to video workflows
   const interpolation = isImageWorkflow(workflowId)
     ? undefined
@@ -292,11 +333,14 @@ export function createETAState(
   const totalPhases = calculateWorkflowPhases(workflowId, params);
 
   // Calculate initial ETA estimate (same logic as getInitialETAEstimate)
+  // NOTE: 'steps' from the user/socket represents TOTAL steps across all phases,
+  // not per-phase. For a 2-phase workflow with 4 user steps, each phase runs 2 steps.
+  // So totalSteps = steps (not steps * phases).
   let modelLoadMs = 0;
   if (isColdStart && benchmarkStorage) {
     modelLoadMs = benchmarkStorage.getModelLoadEstimate(workflowId, true);
   }
-  const totalSteps = steps * totalPhases;
+  const totalSteps = steps;
   const inferenceMs = totalSteps * baselineMsPerStep;
   let postProcessingMs = 0;
   let uploadMs = 0;
@@ -401,8 +445,10 @@ export function getInitialETAEstimate(state: ETAState): {
   }
 
   // Calculate total steps
-  const stepsPerPhase = state.jobParams.steps;
-  const totalSteps = stepsPerPhase * state.totalPhases;
+  // NOTE: 'steps' from the user/socket is the TOTAL steps across all phases.
+  // For a 2-phase workflow with 4 user steps, each phase runs 2 steps internally,
+  // but the user's perspective is "4 steps". Don't multiply by phases.
+  const totalSteps = state.jobParams.steps;
 
   // Estimate inference time using baseline
   const inferenceMs = totalSteps * state.baselineMsPerStep;
@@ -445,6 +491,33 @@ export function getInitialETAEstimate(state: ETAState): {
       postProcessingSeconds: Math.round(postProcessingMs / 1000),
       uploadSeconds: Math.round(uploadMs / 1000),
     },
+  };
+}
+
+/**
+ * Get translated progress from ETA state.
+ * Maps internal phase-based progress to user-facing total steps.
+ *
+ * @param state - Current ETA state
+ * @returns Object with currentStep (1-indexed when started, 0 before first step) and totalSteps
+ */
+export function getTranslatedProgress(state: ETAState): {
+  currentStep: number;
+  totalSteps: number;
+} {
+  // Before any progress, we're at step 0
+  if (state.totalStepsCompleted === 0) {
+    return {
+      currentStep: 0,
+      totalSteps: state.jobParams.steps,
+    };
+  }
+
+  // Calculate current step across all phases
+  // totalStepsCompleted tracks the cumulative steps
+  return {
+    currentStep: state.totalStepsCompleted,
+    totalSteps: state.jobParams.steps,
   };
 }
 
@@ -500,6 +573,12 @@ export interface ETAResult {
   };
   /** Whether we're in the first step (typically slower) */
   isFirstStep: boolean;
+
+  // User-facing step translation (maps internal phase-based steps to user's requested total)
+  /** Current step from user's perspective (1-indexed, combines all phases) */
+  translatedCurrentStep: number;
+  /** Total steps from user's perspective (the value they requested) */
+  translatedTotalSteps: number;
 }
 
 /**
@@ -555,6 +634,11 @@ export function updateETAState(
     // Don't count phase transition time as step time - reset timestamp
     // This prevents the first step of new phase from having inflated time
     state.lastStepTimestamp = now;
+
+    // IMPORTANT: Reset lastStepValue to 0 so the first step of the new phase
+    // is properly counted. Otherwise, value (1) < lastStepValue (e.g., 4)
+    // causes the step to not be counted.
+    state.lastStepValue = 0;
   }
 
   // Update phase info
@@ -718,6 +802,12 @@ export function updateETAState(
   state.lastProgressStepValue = state.stepsInPhase;
   state.lastProgressPhase = state.currentPhase;
 
+  // Calculate user-facing step translation
+  // Maps internal phase-based progress to user's requested total steps
+  // e.g., for 4-step workflow with 2 phases: phase1 step 2/2 → user step 2/4
+  const translatedCurrentStep = overallCompleted;
+  const translatedTotalSteps = state.jobParams.steps;
+
   return {
     etaSeconds: finalEtaSeconds,
     currentPhase: state.currentPhase,
@@ -732,6 +822,8 @@ export function updateETAState(
       uploadSeconds: Math.round(uploadSeconds),
     },
     isFirstStep,
+    translatedCurrentStep,
+    translatedTotalSteps,
   };
 }
 
@@ -963,6 +1055,10 @@ function calculateCurrentETA(state: ETAState): ETAResult {
     };
   }
 
+  // Calculate user-facing step translation
+  const translatedCurrentStep = overallCompleted;
+  const translatedTotalSteps = state.jobParams.steps;
+
   return {
     etaSeconds: finalEtaSeconds,
     currentPhase: state.currentPhase,
@@ -977,6 +1073,8 @@ function calculateCurrentETA(state: ETAState): ETAResult {
       uploadSeconds: Math.round(uploadSeconds),
     },
     isFirstStep: state.currentPhase === 1 && state.stepsInPhase === 1 && !state.passedFirstStep,
+    translatedCurrentStep,
+    translatedTotalSteps,
   };
 }
 

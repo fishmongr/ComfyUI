@@ -28,6 +28,7 @@ import {
   markModelLoadComplete,
   getInitialETAEstimate,
   recordLastCompletedWorkflow,
+  getTranslatedProgress,
 } from './eta.js';
 
 // ============================================================
@@ -585,11 +586,12 @@ export class JobRunner {
       const accountedTime = Object.values(activeJob.timings).reduce((sum, t) => sum + (t || 0), 0);
       activeJob.timings.other = Math.max(0, totalTime - accountedTime);
 
-      // Send result
+      // Send result with translated step count (user-facing total, not phase-based)
+      const finalProgress = getTranslatedProgress(activeJob.etaState);
       const result: JobResultPayload = {
         jobID: job.jobID,
         imgID: job.imageId,
-        performedStepCount: activeJob.lastStep,
+        performedStepCount: finalProgress.totalSteps, // Use user's requested total steps
         lastSeed: activeJob.seed,
         userCanceled: false,
         triggeredNSFWFilter: false,
@@ -867,6 +869,20 @@ export class JobRunner {
           // The velocity is measured here, but socket updates are throttled to 1-second intervals
           const etaResult = updateETAState(activeJob.etaState, progress);
 
+          // Send translated progress to server
+          // Maps internal phase-based steps (e.g., 2/2 in phase 2) to user-facing total (e.g., 4/4)
+          this.sogniSocket.jobProgress(
+            job.jobID,
+            job.imageId,
+            {
+              value: etaResult.translatedCurrentStep,
+              max: etaResult.translatedTotalSteps,
+            },
+            false, // hasImage - will be updated if preview is uploaded
+            etaResult.etaSeconds,
+            etaResult.confidenceInterval
+          );
+
           // Log progress every 10% (less frequent logging for log cleanliness)
           const percent = Math.round((progress.value / progress.max) * 100);
           if (percent >= lastLoggedPercent + 10) {
@@ -874,7 +890,7 @@ export class JobRunner {
               ? ` [phase ${etaResult.currentPhase}/${etaResult.totalPhases}]`
               : '';
             logger.info(
-              `Job ${job.jobID} progress: ${etaResult.overallProgress}% (${progress.value}/${progress.max})${phaseInfo} ETA: ${formatETA(etaResult.etaSeconds)}`
+              `Job ${job.jobID} progress: ${etaResult.overallProgress}% (${progress.value}/${progress.max})${phaseInfo} ETA: ${formatETA(etaResult.etaSeconds)} [step ${etaResult.translatedCurrentStep}/${etaResult.translatedTotalSteps}]`
             );
             lastLoggedPercent = percent;
           }
@@ -896,8 +912,8 @@ export class JobRunner {
 
           activeJob.lastProcessedPreviewStep = progress.value;
 
-          // Note: Socket updates are sent by the 1-second interval in startETALogging
-          // This ensures we don't flood the socket while still having accurate velocity measurements
+          // Note: ETA-only updates are sent by the 1-second interval in startETALogging
+          // Progress updates with step info are sent immediately above
         },
 
         // Handle preview images from ComfyUI

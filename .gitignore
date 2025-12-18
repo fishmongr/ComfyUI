@@ -31,3 +31,6 @@ worker/tsconfig.tsbuildinfo
 worker/downloads/
 /dist/
 installer/.env
+.env
+comfy-data/
+pip-packages/
