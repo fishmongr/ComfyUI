@@ -6,9 +6,10 @@ import { logger } from '../logger.js';
 import { SogniJobPayload, WorkflowId, JobTimings, JobResultPayload } from '../types.js';
 import { HardwareInfo, getHardwareInfo, getNetworkGroup, isRunningInDocker } from '../hardware.js';
 import { httpClient } from '../utils/httpClient.js';
+import packageJson from '../../package.json' with { type: 'json' };
 
-// Package version - should match package.json
-const WORKER_VERSION = '0.1.8';
+// Package version - automatically pulled from package.json
+const WORKER_VERSION = packageJson.version;
 const SOGNI_PROTOCOL_VERSION = '3.0.0129';
 
 export interface SogniClientEvents {
