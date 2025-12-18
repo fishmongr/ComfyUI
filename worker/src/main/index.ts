@@ -1,4 +1,6 @@
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { loadConfig } from '../config.js';
 import { logger, registerAdditionalEventMetadata } from '../logger.js';
 import { WorkflowTemplateManager } from '../workflows/templateManager.js';
@@ -15,6 +17,13 @@ import { initializeNSFWModel } from '../services/safety.js';
 import { getHardwareInfo } from '../hardware.js';
 import { initializeETASystem, shutdownETASystem, getLastCompletedWorkflow } from '../eta.js';
 import { JobAssetManager } from '../assets/manager.js';
+
+// Get version from package.json
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const require = createRequire(import.meta.url);
+const packageJson = require(path.join(__dirname, '../../package.json'));
+const WORKER_VERSION = packageJson.version;
 
 const VERBOSE_LOGGING = !process.env.DATA_DOG_API_KEY;
 const MODEL_SCAN_INTERVAL_MS = 10000; // How often secondary workers scan for new models
@@ -36,6 +45,8 @@ async function main() {
     gpuIndex: config.gpuIndex,
   });
 
+  // Print version banner at startup
+  logger.info(`=== Node Supervisor v${WORKER_VERSION} ===`);
   logger.info(`Comfy Worker initializing (env: ${config.sogniEnv})`);
   logger.info(`GPU Configuration: GPU ${config.gpuIndex + 1} of ${config.gpuCount} (${config.isPrimaryWorker ? 'PRIMARY' : 'SECONDARY'} worker)`);
   logger.info(`ComfyUI endpoint: ${config.comfyUrl} (${config.isRemoteComfy ? 'REMOTE' : 'LOCAL'})`);
