@@ -905,7 +905,10 @@ export type ETACallback = (etaSeconds: number) => void;
  * @param state - ETA state to track
  * @param onETA - Optional callback called every second with the current ETA
  */
-export function startETALogging(state: ETAState, onETA?: ETACallback): void {
+export function startETALogging(state: ETAState | null, onETA?: ETACallback): void {
+  if (!state) {
+    return; // State may be null if job setup failed before ETA state was created
+  }
   if (state.loggingInterval) {
     return; // Already running
   }
@@ -998,7 +1001,10 @@ export function startETALogging(state: ETAState, onETA?: ETACallback): void {
 /**
  * Stop ETA logging.
  */
-export function stopETALogging(state: ETAState): void {
+export function stopETALogging(state: ETAState | null): void {
+  if (!state) {
+    return; // State may be null if job setup failed before ETA state was created
+  }
   if (state.loggingInterval) {
     clearInterval(state.loggingInterval);
     state.loggingInterval = undefined;

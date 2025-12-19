@@ -193,7 +193,7 @@ interface ActiveJob {
   pendingPreviewUpload?: Promise<boolean>;
   nsfwPreviewsDetected: boolean;
   // ETA tracking
-  etaState: ETAState;
+  etaState: ETAState | null;
 }
 
 export class JobRunner {
@@ -425,7 +425,7 @@ export class JobRunner {
       lastProcessedPreviewStep: 0,
       nsfwPreviewsDetected: false,
       // ETA tracking - will be created below after cold start detection
-      etaState: null as any, // Created after we know if this is a cold start
+      etaState: null, // Created after we know if this is a cold start
     };
 
     this.activeJobs.set(job.jobID, activeJob);
