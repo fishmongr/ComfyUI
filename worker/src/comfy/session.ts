@@ -91,10 +91,14 @@ export class ComfySession {
     const url = new URL(this.config.comfyUrl);
     const promptUrl = `${url.origin}${url.pathname.replace(/\/$/, '')}/prompt`;
 
+    // Set preview_method to "none" to reduce memory usage and prevent OOM
+    // This is especially important for RTX 5090s with large models
+    const extraData = { preview_method: 'none' };
+
     const response = await fetch(promptUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, client_id: this.clientId }),
+      body: JSON.stringify({ prompt, client_id: this.clientId, extra_data: extraData }),
     });
 
     // Always try to parse response body for error details

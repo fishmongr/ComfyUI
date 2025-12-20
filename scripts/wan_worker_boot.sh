@@ -235,7 +235,8 @@ ensure_gpu() {
       # Use --cuda-malloc (cudaMallocAsync) - native allocator has !handles_.at(i) bugs with expandable_segments
       # Increased reserve-vram to 4 (from 2) for additional headroom during VAE operations
       # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
+      # --preview-method none: Disable preview generation to reduce memory usage and prevent OOM
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
       ;;
     blackwell_workstation)
       # RTX Pro 6000 (96GB) - can use --gpu-only
