@@ -165,6 +165,8 @@ RUN if ls /tmp/flash-wheels/flash*.whl 1>/dev/null 2>&1; then \
 # =============================================================================
 
 # --- LAYER: Node.js dependencies (changes rarely) ---
+# Copy package files for npm ci
+# NOTE: package.json version is updated later before build to preserve cache
 COPY worker/package.json worker/package-lock.json ./worker/
 RUN cd worker && npm ci
 
@@ -230,6 +232,10 @@ COPY worker/src/ ./worker/src/
 COPY worker/tsconfig.json ./worker/
 COPY worker/test-assets/ ./worker/test-assets/
 COPY worker/test/fixtures/ ./worker/test/fixtures/
+
+# Update package.json right before build (version changes don't break npm ci cache)
+# This layer is invalidated on version bumps, but npm ci layer above remains cached
+COPY worker/package.json ./worker/package.json
 
 # Build TypeScript worker
 RUN cd worker && npm run build
