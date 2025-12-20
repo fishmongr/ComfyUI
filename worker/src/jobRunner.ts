@@ -644,15 +644,27 @@ export class JobRunner {
 
         // Detect fatal CUDA errors that poison the allocator - requires process restart
         // OOM corrupts PyTorch's CUDACachingAllocator state, making subsequent jobs fail
-        const isFatalCudaError =
+        // Common OOM patterns:
+        // - "CUDA driver error: out of memory" - driver-level OOM
+        // - "CUDA error: out of memory" - runtime OOM
+        // - "OutOfMemoryError: Allocation on device" - PyTorch allocation failure (e.g., during LoRA)
+        // - "CUDACachingAllocator" + "INTERNAL ASSERT FAILED" - allocator corruption
+        const isOOMError =
           detailedMessage.includes('CUDA driver error: out of memory') ||
           detailedMessage.includes('CUDA error: out of memory') ||
-          (detailedMessage.includes('CUDACachingAllocator') && detailedMessage.includes('INTERNAL ASSERT FAILED'));
+          detailedMessage.includes('OutOfMemoryError') ||
+          detailedMessage.includes('Allocation on device');
+
+        const isAllocatorCorruption =
+          detailedMessage.includes('CUDACachingAllocator') && detailedMessage.includes('INTERNAL ASSERT FAILED');
+
+        const isFatalCudaError = isOOMError || isAllocatorCorruption;
 
         if (isFatalCudaError) {
+          const errorType = isOOMError ? 'OOM' : 'AllocatorCorruption';
           logger.error('Fatal CUDA error detected - allocator may be corrupted, triggering restart', {
             jobID: job.jobID,
-            errorType: detailedMessage.includes('out of memory') ? 'OOM' : 'AllocatorCorruption',
+            errorType,
           });
 
           // Send error to Sogni before exit

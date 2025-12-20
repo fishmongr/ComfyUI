@@ -287,8 +287,9 @@ ensure_gpu() {
     blackwell_consumer)
       # cudaMallocAsync backend added by cuda_malloc.py when --cuda-malloc is used
       # NO expandable_segments - this was causing allocator corruption after OOM
-      # Split size 512 matches Windows .bat configuration
-      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:512"
+      # Reduced split size to 256MB to reduce fragmentation and help prevent OOM
+      # Higher GC threshold (0.8) triggers more aggressive garbage collection
+      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:256,garbage_collection_threshold:0.8,expandable_segments:False"
       ;;
     blackwell_workstation|blackwell_datacenter|hopper)
       export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:2048,expandable_segments:True"

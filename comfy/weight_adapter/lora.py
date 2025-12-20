@@ -207,6 +207,11 @@ class LoRAAdapter(WeightAdapterBase):
                 )
             else:
                 weight += function(((strength * alpha) * lora_diff).type(weight.dtype))
+        except comfy.model_management.OOM_EXCEPTION as e:
+            # OOM errors are fatal - re-raise to let ComfyUI handle memory cleanup
+            # This allows the error to propagate so the job fails and worker restarts cleanly
+            logging.error("ERROR {} {} {}".format(self.name, key, e))
+            raise
         except Exception as e:
             logging.error("ERROR {} {} {}".format(self.name, key, e))
         return weight

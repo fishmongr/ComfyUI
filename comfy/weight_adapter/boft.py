@@ -110,6 +110,10 @@ class BOFTAdapter(WeightAdapterBase):
                 weight = weight_decompose(dora_scale, weight, lora_diff, alpha, strength, intermediate_dtype, function)
             else:
                 weight += function((strength * lora_diff).type(weight.dtype))
+        except comfy.model_management.OOM_EXCEPTION as e:
+            # OOM errors are fatal - re-raise to let ComfyUI handle memory cleanup
+            logging.error("ERROR {} {} {}".format(self.name, key, e))
+            raise
         except Exception as e:
             logging.error("ERROR {} {} {}".format(self.name, key, e))
         return weight

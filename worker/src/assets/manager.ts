@@ -55,49 +55,79 @@ export class JobAssetManager {
   /**
    * Resolve an asset reference to a buffer.
    * Returns { buffer, error } where buffer is null on failure and error contains the reason.
+   * Automatically retries once after waiting 2 seconds if download fails.
    */
   private async resolveBuffer(
     job: SogniJobPayload,
     ref: AssetReference
   ): Promise<{ buffer: Buffer | null; error?: string }> {
-    try {
-      if (ref.localPath) {
-        const buffer = await fs.readFile(ref.localPath);
-        return { buffer };
-      }
-      if (ref.url) {
-        const response = await httpClient.get<ArrayBuffer>(ref.url, {
-          responseType: 'arraybuffer',
-          timeout: 60000,
-        });
-        return { buffer: Buffer.from(response.data) };
-      }
-
-      const resource = this.mapResource(ref.type);
-      const assetId = ref.metadata?.assetId as string | undefined;
-
-      // Use imageId for image resources, id for media resources
-      const buffer = resource === 'image'
-        ? await this.sogniAssets.download({
-            resource,
-            jobId: job.jobID,
-            imageId: assetId,
-            type: ref.signedDownloadType || ref.type,
-          })
-        : await this.sogniAssets.download({
-            resource,
-            jobId: job.jobID,
-            id: assetId,
-            type: ref.signedDownloadType || ref.type,
+    const attemptDownload = async (): Promise<{ buffer: Buffer | null; error?: string }> => {
+      try {
+        if (ref.localPath) {
+          const buffer = await fs.readFile(ref.localPath);
+          return { buffer };
+        }
+        if (ref.url) {
+          const response = await httpClient.get<ArrayBuffer>(ref.url, {
+            responseType: 'arraybuffer',
+            timeout: 60000,
           });
+          return { buffer: Buffer.from(response.data) };
+        }
 
-      if (!buffer) {
-        return { buffer: null, error: 'Download returned empty response' };
+        const resource = this.mapResource(ref.type);
+        const assetId = ref.metadata?.assetId as string | undefined;
+
+        // Use imageId for image resources, id for media resources
+        const buffer = resource === 'image'
+          ? await this.sogniAssets.download({
+              resource,
+              jobId: job.jobID,
+              imageId: assetId,
+              type: ref.signedDownloadType || ref.type,
+            })
+          : await this.sogniAssets.download({
+              resource,
+              jobId: job.jobID,
+              id: assetId,
+              type: ref.signedDownloadType || ref.type,
+            });
+
+        if (!buffer) {
+          return { buffer: null, error: 'Download returned empty response' };
+        }
+        return { buffer };
+      } catch (err) {
+        return { buffer: null, error: (err as Error).message };
       }
-      return { buffer };
-    } catch (err) {
-      return { buffer: null, error: (err as Error).message };
+    };
+
+    // First attempt
+    const firstAttempt = await attemptDownload();
+    if (firstAttempt.buffer) {
+      return firstAttempt;
     }
+
+    // Log retry attempt
+    logger.info(`Asset download failed for ${ref.jobField || ref.type}, retrying after 2 seconds...`, {
+      jobId: job.jobID,
+      error: firstAttempt.error,
+    });
+
+    // Wait 2 seconds before retry
+    await new Promise(resolve => setTimeout(resolve, 2000));
+
+    // Second attempt
+    const secondAttempt = await attemptDownload();
+    if (secondAttempt.buffer) {
+      logger.info(`Asset download succeeded on retry for ${ref.jobField || ref.type}`, {
+        jobId: job.jobID,
+      });
+      return secondAttempt;
+    }
+
+    // Both attempts failed
+    return secondAttempt;
   }
 
   /**
