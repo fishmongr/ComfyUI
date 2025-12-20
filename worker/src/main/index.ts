@@ -202,11 +202,12 @@ async function main() {
     // This ensures the first real job doesn't have cold-start latency
     // Warmup preference order:
     // 1. WARMUP_WORKFLOW env var override (for testing specific workflows)
-    // 2. Last completed workflow before restart (enables hot start)
-    // 3. DEFAULT_WORKFLOW_ID (user-configured preference)
-    // 4. First workflow in PREFERRED_WORKFLOW_IDS (if set)
-    // 5. wan_v2.2-14b-fp8_i2v_lightx2v (if available)
-    // 6. Any available workflow
+    // 2. z_image_turbo_bf16 (fastest, smallest model - good for quick warmup and OOM prevention)
+    // 3. Last completed workflow before restart (enables hot start)
+    // 4. DEFAULT_WORKFLOW_ID (user-configured preference)
+    // 5. First workflow in PREFERRED_WORKFLOW_IDS (if set)
+    // 6. wan_v2.2-14b-fp8_i2v_lightx2v (if available)
+    // 7. Any available workflow
     if (ENABLE_WARMUP && readyWorkflows.length > 0) {
       let warmupWorkflow: WorkflowId;
 
@@ -216,17 +217,22 @@ async function main() {
         warmupWorkflow = forcedWarmup;
         logger.info(`Using forced warmup workflow from WARMUP_WORKFLOW env: ${warmupWorkflow}`);
       }
-      // 2. Use last completed workflow from before restart (enables hot start)
+      // 2. Prefer Z-Image Turbo for warmup (fastest, smallest model - reduces OOM risk)
+      else if (readyWorkflows.includes('z_image_turbo_bf16')) {
+        warmupWorkflow = 'z_image_turbo_bf16';
+        logger.info(`Using Z-Image Turbo for warmup (fastest, smallest model): ${warmupWorkflow}`);
+      }
+      // 3. Use last completed workflow from before restart (enables hot start)
       else if (getLastCompletedWorkflow() && readyWorkflows.includes(getLastCompletedWorkflow() as WorkflowId)) {
         warmupWorkflow = getLastCompletedWorkflow() as WorkflowId;
         logger.info(`Using last completed workflow for warmup (hot start): ${warmupWorkflow}`);
       }
-      // 3. Use DEFAULT_WORKFLOW_ID if configured and available
+      // 4. Use DEFAULT_WORKFLOW_ID if configured and available
       else if (configLoader.getDefaultWorkflowId() && readyWorkflows.includes(configLoader.getDefaultWorkflowId()!)) {
         warmupWorkflow = configLoader.getDefaultWorkflowId()!;
         logger.info(`Using DEFAULT_WORKFLOW_ID for warmup: ${warmupWorkflow}`);
       }
-      // 4. Use first workflow in PREFERRED_WORKFLOW_IDS if set
+      // 5. Use first workflow in PREFERRED_WORKFLOW_IDS if set
       else if (process.env.PREFERRED_WORKFLOW_IDS) {
         const preferredList = process.env.PREFERRED_WORKFLOW_IDS.split(',').map(id => id.trim()) as WorkflowId[];
         const firstAvailablePreferred = preferredList.find(id => readyWorkflows.includes(id));
@@ -245,14 +251,14 @@ async function main() {
           }
         }
       }
-      // 5. Use wan_v2.2-14b-fp8_i2v_lightx2v if available
+      // 6. Use wan_v2.2-14b-fp8_i2v_lightx2v if available
       else {
         const defaultWorkflow: WorkflowId = 'wan_v2.2-14b-fp8_i2v_lightx2v';
         if (readyWorkflows.includes(defaultWorkflow)) {
           warmupWorkflow = defaultWorkflow;
           logger.info(`Using default warmup workflow: ${warmupWorkflow}`);
         } else {
-          // 6. Fall back to any available workflow
+          // 7. Fall back to any available workflow
           warmupWorkflow = readyWorkflows[0];
           logger.info(`Using first available workflow for warmup: ${warmupWorkflow}`);
         }
