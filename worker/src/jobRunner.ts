@@ -609,8 +609,10 @@ export class JobRunner {
       // Record ETA benchmark data for accuracy tracking
       // Note: ComfyUI doesn't expose VAE decode/video encode timing separately,
       // so we only track upload time. The inference timing includes post-processing.
-      const uploadMs = (activeJob.timings.assetUpload || 0) * 1000;
-      await recordJobCompletion(activeJob.etaState, undefined, uploadMs);
+      if (activeJob.etaState) {
+        const uploadMs = (activeJob.timings.assetUpload || 0) * 1000;
+        await recordJobCompletion(activeJob.etaState, undefined, uploadMs);
+      }
 
       logger.info(`Job ${job.jobID} completed`, { timings: result.timings });
     } catch (error) {
@@ -879,32 +881,47 @@ export class JobRunner {
 
           // Calculate ETA IMMEDIATELY with every progress event for maximum accuracy
           // The velocity is measured here, but socket updates are throttled to 1-second intervals
-          const etaResult = updateETAState(activeJob.etaState, progress);
+          if (activeJob.etaState) {
+            const etaResult = updateETAState(activeJob.etaState, progress);
 
-          // Send translated progress to server
-          // Maps internal phase-based steps (e.g., 2/2 in phase 2) to user-facing total (e.g., 4/4)
-          this.sogniSocket.jobProgress(
-            job.jobID,
-            job.imageId,
-            {
-              value: etaResult.translatedCurrentStep,
-              max: etaResult.translatedTotalSteps,
-            },
-            false, // hasImage - will be updated if preview is uploaded
-            etaResult.etaSeconds,
-            etaResult.confidenceInterval
-          );
-
-          // Log progress every 10% (less frequent logging for log cleanliness)
-          const percent = Math.round((progress.value / progress.max) * 100);
-          if (percent >= lastLoggedPercent + 10) {
-            const phaseInfo = etaResult.totalPhases > 1
-              ? ` [phase ${etaResult.currentPhase}/${etaResult.totalPhases}]`
-              : '';
-            logger.info(
-              `Job ${job.jobID} progress: ${etaResult.overallProgress}% (${progress.value}/${progress.max})${phaseInfo} ETA: ${formatETA(etaResult.etaSeconds)} [step ${etaResult.translatedCurrentStep}/${etaResult.translatedTotalSteps}]`
+            // Send translated progress to server
+            // Maps internal phase-based steps (e.g., 2/2 in phase 2) to user-facing total (e.g., 4/4)
+            this.sogniSocket.jobProgress(
+              job.jobID,
+              job.imageId,
+              {
+                value: etaResult.translatedCurrentStep,
+                max: etaResult.translatedTotalSteps,
+              },
+              false, // hasImage - will be updated if preview is uploaded
+              etaResult.etaSeconds,
+              etaResult.confidenceInterval
             );
-            lastLoggedPercent = percent;
+
+            // Log progress every 10% (less frequent logging for log cleanliness)
+            const percent = Math.round((progress.value / progress.max) * 100);
+            if (percent >= lastLoggedPercent + 10) {
+              const phaseInfo = etaResult.totalPhases > 1
+                ? ` [phase ${etaResult.currentPhase}/${etaResult.totalPhases}]`
+                : '';
+              logger.info(
+                `Job ${job.jobID} progress: ${etaResult.overallProgress}% (${progress.value}/${progress.max})${phaseInfo} ETA: ${formatETA(etaResult.etaSeconds)} [step ${etaResult.translatedCurrentStep}/${etaResult.translatedTotalSteps}]`
+              );
+              lastLoggedPercent = percent;
+            }
+          } else {
+            // Fallback progress reporting when ETA state is not available
+            this.sogniSocket.jobProgress(
+              job.jobID,
+              job.imageId,
+              {
+                value: progress.value,
+                max: progress.max,
+              },
+              false,
+              0,
+              { min: 0, max: 0 }
+            );
           }
 
           // Check if we have a new preview since last progress update
