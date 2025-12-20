@@ -203,6 +203,10 @@ export class JobRunner {
   // Track currently loaded workflow to know when to send initiatingModel
   private currentlyLoadedWorkflow: WorkflowId | null = null;
 
+  // Shared ComfySession for all jobs (warmup and real jobs)
+  // Reusing the same session avoids creating/closing connections and may help with memory management
+  private readonly sharedSession: ComfySession;
+
   constructor(
     private readonly config: WorkerConfig,
     private readonly templates: WorkflowTemplateManager,
@@ -210,6 +214,8 @@ export class JobRunner {
     private readonly sogniAssets: SogniAssetClient,
   ) {
     this.assetManager = new JobAssetManager(this.sogniAssets);
+    // Create a single shared session for all jobs
+    this.sharedSession = new ComfySession(this.config);
   }
 
   /**
@@ -351,17 +357,17 @@ export class JobRunner {
 
       const { prompt } = buildWorkflowPrompt(testJob, template, assets);
 
-      const session = new ComfySession(this.config);
       const startTime = Date.now();
 
       try {
-        const promptId = await session.queuePrompt(prompt);
+        // Use shared session for warmup (same session as real jobs)
+        const promptId = await this.sharedSession.queuePrompt(prompt);
 
         // Wait for completion with timeout
         let lastLoggedPercent = -10; // Start at -10 so first update at 0% logs
         await Promise.race([
           new Promise<void>((resolve, reject) => {
-            session.watchPrompt(promptId, {
+            this.sharedSession.watchPrompt(promptId, {
               onProgress: (progress) => {
                 const percent = Math.round((progress.value / progress.max) * 100);
                 if (percent >= lastLoggedPercent + 10) {
@@ -386,8 +392,9 @@ export class JobRunner {
         this.currentlyLoadedWorkflow = workflowId;
 
         return true;
-      } finally {
-        session.close();
+      } catch (error) {
+        // Don't close session on error - it's shared and will be reused
+        throw error;
       }
     } catch (error) {
       const err = error as Error & { node_errors?: Record<string, unknown>; comfyError?: unknown };
@@ -409,7 +416,7 @@ export class JobRunner {
 
     const activeJob: ActiveJob = {
       job,
-      session: new ComfySession(this.config),
+      session: this.sharedSession, // Reuse shared session for all jobs
       timings: {},
       startTime: Date.now(),
       lastStep: 0,
@@ -734,7 +741,7 @@ export class JobRunner {
       }
 
       this.activeJobs.delete(job.jobID);
-      activeJob.session.close();
+      // Don't close session - it's shared and will be reused for other jobs
     }
   }
 
@@ -780,8 +787,15 @@ export class JobRunner {
     }
 
     // Clean up
-    activeJob.session.close();
-    this.activeJobs.delete(jobId);
+    // Don't close session - it's shared and will be reused for other jobs
+      this.activeJobs.delete(jobId);
+  }
+
+  /**
+   * Close the shared ComfySession (called on shutdown).
+   */
+  shutdown(): void {
+    this.sharedSession.close();
   }
 
   /**

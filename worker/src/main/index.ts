@@ -31,6 +31,8 @@ const MODEL_SCAN_INTERVAL_MS = 10000; // How often secondary workers scan for ne
 const ENABLE_WARMUP = process.env.ENABLE_WARMUP !== '0';
 // Track if we've logged the default workflow selection (to avoid duplicate logs)
 let hasLoggedDefaultWorkflowSelection = false;
+// JobRunner instance (set in main, used in gracefulShutdown)
+let runner: JobRunner | null = null;
 
 async function main() {
   const config = loadConfig();
@@ -166,7 +168,7 @@ async function main() {
   // Initialize Sogni clients (but don't connect yet)
   const sogniSocket = new SogniClient(config);
   const sogniAssets = new SogniAssetClient(config);
-  const runner = new JobRunner(config, templates, sogniSocket, sogniAssets);
+  runner = new JobRunner(config, templates, sogniSocket, sogniAssets);
   const queue = new JobQueue(config.maxConcurrentJobs);
 
   // Start health check server
@@ -264,7 +266,7 @@ async function main() {
         }
       }
 
-      const warmupSuccess = await runner.runWarmup(warmupWorkflow);
+      const warmupSuccess = await runner!.runWarmup(warmupWorkflow);
       if (!warmupSuccess) {
         logger.error('Warmup failed - cannot continue without successful warmup');
         process.exit(4);
@@ -338,7 +340,7 @@ async function main() {
             }
           }
 
-          await runner.run(job);
+          await runner!.run(job);
         } catch (error) {
           // This catch handles errors from model availability/download checks above
           // runner.run() handles its own errors internally and doesn't re-throw
@@ -354,13 +356,13 @@ async function main() {
 
     // Handle job cancellation
     sogniSocket.on('cancel', async ({ jobID }: { jobID: string }) => {
-      await runner.cancel(jobID, true);
+      await runner!.cancel(jobID, true);
       logger.info(`Cancel signal forwarded for job ${jobID}`);
     });
 
     // Handle socket disconnect - cancel any active jobs in ComfyUI
     sogniSocket.on('close', async () => {
-      await runner.cancelAllDueToDisconnect();
+      await runner!.cancelAllDueToDisconnect();
     });
 
     // Log when connected (workerInfo will be sent on 'authenticated' automatically)
@@ -584,6 +586,11 @@ async function main() {
 // Graceful shutdown handler
 async function gracefulShutdown(reason: string) {
   logger.info(`Graceful shutdown initiated: ${reason}`);
+
+  // Close shared ComfySession if runner exists
+  if (runner) {
+    runner.shutdown();
+  }
 
   // Flush ETA benchmark data
   await shutdownETASystem();
