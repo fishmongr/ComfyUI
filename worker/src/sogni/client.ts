@@ -417,10 +417,23 @@ export class SogniClient extends EventEmitter {
 
         // Outer envelope is plain JSON (not base64)
         const data = JSON.parse(rawStr);
+        
+        // Validate that data.data exists before parsing
+        if (!data.data) {
+          logger.warn('Received message with missing data field', { type: data.type });
+          return;
+        }
+        
         // Inner data field is base64 encoded
-        data.data = JSON.parse(Buffer.from(data.data, 'base64').toString('utf-8'));
+        const parsedData = JSON.parse(Buffer.from(data.data, 'base64').toString('utf-8'));
+        
+        // Validate parsed data is not null before dispatching
+        if (parsedData === null || typeof parsedData !== 'object') {
+          logger.warn('Received message with null or invalid data payload', { type: data.type });
+          return;
+        }
 
-        this.dispatch(data.type, data.data);
+        this.dispatch(data.type, parsedData);
       } catch (error) {
         logger.warn('Failed to parse Sogni message', { error: (error as Error).message });
       }
@@ -472,6 +485,12 @@ export class SogniClient extends EventEmitter {
   }
 
   private dispatch(type: string, payload: Record<string, unknown>) {
+    // Validate payload is not null
+    if (!payload || typeof payload !== 'object') {
+      logger.warn('Received message with null or invalid payload', { type });
+      return;
+    }
+
     switch (type) {
       case 'jobRequest': {
         const jobPayload = payload as Partial<SogniJobPayload>;
@@ -491,11 +510,11 @@ export class SogniClient extends EventEmitter {
       case 'jobError': {
         // Handle job error/cancellation from server
         const errorPayload = payload as { error?: string; jobID?: string };
-        if (errorPayload.error === 'artistCanceled') {
+        if (errorPayload?.error === 'artistCanceled') {
           logger.info(`Job ${errorPayload.jobID} cancelled by artist`);
         }
         this._activeJobId = null;
-        this.emit('cancel', { jobID: errorPayload.jobID as string });
+        this.emit('cancel', { jobID: errorPayload?.jobID as string });
         break;
       }
 
