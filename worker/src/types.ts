@@ -65,6 +65,7 @@ export interface WorkflowParameters {
   cfg?: number; // CFG scale for image models
   sampler?: string; // Sampler name (e.g., 'res_multistep', 'euler')
   scheduler?: string; // Scheduler name (e.g., 'simple', 'normal')
+  teacacheThreshold?: number; // TeaCache optimization threshold (0.0 = disabled, 0.15 for T2V, 0.2 for I2V)
   interpolation?: 'film' | 'rife' | 'none';
   crf?: number;
   templateVariant?: string;

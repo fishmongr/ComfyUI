@@ -205,22 +205,26 @@ export function buildWorkflowPrompt(
     }
   }
 
-  // Handle teaCache property for Wan22 t2v and i2v workflows
-  // If teaCache is explicitly set, override teacacheThreshold accordingly
+  // Handle teacacheThreshold for Wan22 t2v and i2v workflows
+  // Priority: clientParams.teacacheThreshold > job.teaCache > manifest default
   // Only applies to workflows that support teacacheThreshold parameter
-  if (job.teaCache !== undefined && template.descriptor.parameters?.teacacheThreshold) {
+  if (template.descriptor.parameters?.teacacheThreshold) {
     const isT2V = job.workflowId.includes('_t2v');
     const isI2V = job.workflowId.includes('_i2v');
     
     // Only apply if this is a t2v or i2v workflow
     if (isT2V || isI2V) {
-      // Only set if teacacheThreshold is not explicitly provided in clientParams
-      if (job.clientParams.teacacheThreshold === undefined) {
+      // clientParams.teacacheThreshold takes precedence (set by Sogni Socket)
+      if (job.clientParams.teacacheThreshold !== undefined) {
+        setParam(graph, template.descriptor, 'teacacheThreshold', job.clientParams.teacacheThreshold);
+      } else if (job.teaCache !== undefined) {
+        // Fall back to teaCache boolean property if teacacheThreshold not provided
         const threshold = job.teaCache
-          ? (isT2V ? 0.15 : 0.3) // t2v: 0.15, i2v: 0.3
+          ? (isT2V ? 0.15 : 0.2) // t2v: 0.15, i2v: 0.2 (updated from 0.3 to match manifest description)
           : 0.0; // Disable teaCache
         setParam(graph, template.descriptor, 'teacacheThreshold', threshold);
       }
+      // If neither is provided, manifest default (0.0) will be used
     }
   }
 
@@ -233,7 +237,7 @@ export function buildWorkflowPrompt(
     'strength', 'denoisingStrength', // Handled above
     'steps', // Handled above
     'hasStartingImage', 'siImageBackgroundColor', // Asset metadata, not workflow params
-    'teacacheThreshold', // Handled above via teaCache property
+    'teacacheThreshold', // Handled above (via clientParams or teaCache property)
   ]);
   for (const [key, ref] of Object.entries(template.descriptor.parameters ?? {})) {
     if (handledParams.has(key)) continue;
