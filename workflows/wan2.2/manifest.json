@@ -27,6 +27,18 @@
         "steps": [
           { "node": "84", "path": "inputs.steps" },
           { "node": "87", "path": "inputs.steps" }
+        ],
+        "cfg": [
+          { "node": "84", "path": "inputs.cfg" },
+          { "node": "87", "path": "inputs.cfg" }
+        ],
+        "sampler": [
+          { "node": "84", "path": "inputs.sampler_name" },
+          { "node": "87", "path": "inputs.sampler_name" }
+        ],
+        "scheduler": [
+          { "node": "84", "path": "inputs.scheduler" },
+          { "node": "87", "path": "inputs.scheduler" }
         ]
       },
       "assets": {
@@ -46,7 +58,9 @@
           "fps": 16,
           "shift": 5.0,
           "steps": 4,
-          "cfg": 1.0
+          "cfg": 1.0,
+          "sampler": "euler",
+          "scheduler": "simple"
         }
       }
     },
@@ -71,6 +85,18 @@
         "steps": [
           { "node": "84", "path": "inputs.steps" },
           { "node": "87", "path": "inputs.steps" }
+        ],
+        "cfg": [
+          { "node": "84", "path": "inputs.cfg" },
+          { "node": "87", "path": "inputs.cfg" }
+        ],
+        "sampler": [
+          { "node": "84", "path": "inputs.sampler_name" },
+          { "node": "87", "path": "inputs.sampler_name" }
+        ],
+        "scheduler": [
+          { "node": "84", "path": "inputs.scheduler" },
+          { "node": "87", "path": "inputs.scheduler" }
         ]
       },
       "assets": {
@@ -90,7 +116,9 @@
           "fps": 16,
           "shift": 8.0,
           "steps": 20,
-          "cfg": 4.0
+          "cfg": 4.0,
+          "sampler": "euler",
+          "scheduler": "simple"
         }
       }
     },
@@ -115,6 +143,18 @@
         "steps": [
           { "node": "81", "path": "inputs.steps" },
           { "node": "78", "path": "inputs.steps" }
+        ],
+        "cfg": [
+          { "node": "81", "path": "inputs.cfg" },
+          { "node": "78", "path": "inputs.cfg" }
+        ],
+        "sampler": [
+          { "node": "81", "path": "inputs.sampler_name" },
+          { "node": "78", "path": "inputs.sampler_name" }
+        ],
+        "scheduler": [
+          { "node": "81", "path": "inputs.scheduler" },
+          { "node": "78", "path": "inputs.scheduler" }
         ]
       },
       "limits": {
@@ -124,13 +164,15 @@
       },
       "metadata": {
         "defaults": {
-          "width": 832,
-          "height": 1216,
+          "width": 640,
+          "height": 640,
           "frames": 81,
           "fps": 16,
           "shift": 5.0,
           "steps": 4,
-          "cfg": 1.0
+          "cfg": 1.0,
+          "sampler": "euler",
+          "scheduler": "simple"
         }
       }
     },
@@ -155,6 +197,18 @@
         "steps": [
           { "node": "81", "path": "inputs.steps" },
           { "node": "78", "path": "inputs.steps" }
+        ],
+        "cfg": [
+          { "node": "81", "path": "inputs.cfg" },
+          { "node": "78", "path": "inputs.cfg" }
+        ],
+        "sampler": [
+          { "node": "81", "path": "inputs.sampler_name" },
+          { "node": "78", "path": "inputs.sampler_name" }
+        ],
+        "scheduler": [
+          { "node": "81", "path": "inputs.scheduler" },
+          { "node": "78", "path": "inputs.scheduler" }
         ]
       },
       "limits": {
@@ -164,13 +218,15 @@
       },
       "metadata": {
         "defaults": {
-          "width": 832,
-          "height": 1216,
+          "width": 640,
+          "height": 640,
           "frames": 81,
           "fps": 16,
           "shift": 8.0,
           "steps": 20,
-          "cfg": 3.5
+          "cfg": 3.5,
+          "sampler": "euler",
+          "scheduler": "simple"
         }
       }
     },
@@ -191,7 +247,10 @@
         "filenamePrefix": { "node": "108", "path": "inputs.filename_prefix" },
         "audioStart": { "node": "121", "path": "inputs.start_index" },
         "audioDuration": { "node": "121", "path": "inputs.duration" },
-        "steps": { "node": "86", "path": "inputs.steps" }
+        "steps": { "node": "86", "path": "inputs.steps" },
+        "cfg": { "node": "86", "path": "inputs.cfg" },
+        "sampler": { "node": "86", "path": "inputs.sampler_name" },
+        "scheduler": { "node": "86", "path": "inputs.scheduler" }
       },
       "assets": {
         "audio": { "node": "119", "path": "inputs.audio", "jobKey": "audio", "optional": true, "defaultAsset": "audio" },
@@ -204,13 +263,15 @@
       },
       "metadata": {
         "defaults": {
-          "width": 832,
-          "height": 1216,
+          "width": 640,
+          "height": 640,
           "frames": 77,
           "fps": 16,
           "shift": 8.0,
           "steps": 4,
-          "cfg": 1.0
+          "cfg": 1.0,
+          "sampler": "uni_pc",
+          "scheduler": "simple"
         }
       }
     },
@@ -231,7 +292,10 @@
         "filenamePrefix": { "node": "108", "path": "inputs.filename_prefix" },
         "audioStart": { "node": "121", "path": "inputs.start_index" },
         "audioDuration": { "node": "121", "path": "inputs.duration" },
-        "steps": { "node": "86", "path": "inputs.steps" }
+        "steps": { "node": "86", "path": "inputs.steps" },
+        "cfg": { "node": "86", "path": "inputs.cfg" },
+        "sampler": { "node": "86", "path": "inputs.sampler_name" },
+        "scheduler": { "node": "86", "path": "inputs.scheduler" }
       },
       "assets": {
         "audio": { "node": "119", "path": "inputs.audio", "jobKey": "audio", "optional": true, "defaultAsset": "audio" },
@@ -244,13 +308,15 @@
       },
       "metadata": {
         "defaults": {
-          "width": 832,
-          "height": 1216,
+          "width": 640,
+          "height": 640,
           "frames": 77,
           "fps": 16,
           "shift": 8.0,
           "steps": 20,
-          "cfg": 6.0
+          "cfg": 6.0,
+          "sampler": "uni_pc",
+          "scheduler": "simple"
         }
       }
     },
@@ -286,6 +352,21 @@
           { "node": "86", "path": "inputs.steps" },
           { "node": "131", "path": "inputs.steps" },
           { "node": "134", "path": "inputs.steps" }
+        ],
+        "cfg": [
+          { "node": "86", "path": "inputs.cfg" },
+          { "node": "131", "path": "inputs.cfg" },
+          { "node": "134", "path": "inputs.cfg" }
+        ],
+        "sampler": [
+          { "node": "86", "path": "inputs.sampler_name" },
+          { "node": "131", "path": "inputs.sampler_name" },
+          { "node": "134", "path": "inputs.sampler_name" }
+        ],
+        "scheduler": [
+          { "node": "86", "path": "inputs.scheduler" },
+          { "node": "131", "path": "inputs.scheduler" },
+          { "node": "134", "path": "inputs.scheduler" }
         ]
       },
       "assets": {
@@ -305,6 +386,8 @@
           "shift": 8.0,
           "steps": 4,
           "cfg": 1.0,
+          "sampler": "uni_pc",
+          "scheduler": "simple",
           "audioDuration": 14.4375
         },
         "description": "S2V Batch workflow - generates 231 frames (~14.4s) using 3 batches of 77 frames each"
@@ -342,6 +425,21 @@
           { "node": "86", "path": "inputs.steps" },
           { "node": "131", "path": "inputs.steps" },
           { "node": "134", "path": "inputs.steps" }
+        ],
+        "cfg": [
+          { "node": "86", "path": "inputs.cfg" },
+          { "node": "131", "path": "inputs.cfg" },
+          { "node": "134", "path": "inputs.cfg" }
+        ],
+        "sampler": [
+          { "node": "86", "path": "inputs.sampler_name" },
+          { "node": "131", "path": "inputs.sampler_name" },
+          { "node": "134", "path": "inputs.sampler_name" }
+        ],
+        "scheduler": [
+          { "node": "86", "path": "inputs.scheduler" },
+          { "node": "131", "path": "inputs.scheduler" },
+          { "node": "134", "path": "inputs.scheduler" }
         ]
       },
       "assets": {
@@ -361,6 +459,8 @@
           "shift": 8.0,
           "steps": 20,
           "cfg": 6.0,
+          "sampler": "uni_pc",
+          "scheduler": "simple",
           "audioDuration": 14.4375
         },
         "description": "S2V Batch workflow (full quality) - generates 231 frames (~14.4s) using 3 batches of 77 frames each"
@@ -387,7 +487,10 @@
         "seed": { "node": "57", "path": "inputs.noise_seed" },
         "shift": { "node": "54", "path": "inputs.shift" },
         "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" },
-        "steps": { "node": "57", "path": "inputs.steps" }
+        "steps": { "node": "57", "path": "inputs.steps" },
+        "cfg": { "node": "57", "path": "inputs.cfg" },
+        "sampler": { "node": "57", "path": "inputs.sampler_name" },
+        "scheduler": { "node": "57", "path": "inputs.scheduler" }
       },
       "assets": {
         "character_image": { "node": "62", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
@@ -400,13 +503,15 @@
       },
       "metadata": {
         "defaults": {
-          "width": 832,
-          "height": 1216,
+          "width": 640,
+          "height": 640,
           "frames": 49,
           "fps": 16,
           "shift": 8.0,
           "steps": 6,
-          "cfg": 1.0
+          "cfg": 1.0,
+          "sampler": "euler",
+          "scheduler": "simple"
         }
       }
     },
@@ -431,7 +536,10 @@
         "seed": { "node": "57", "path": "inputs.noise_seed" },
         "shift": { "node": "54", "path": "inputs.shift" },
         "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" },
-        "steps": { "node": "57", "path": "inputs.steps" }
+        "steps": { "node": "57", "path": "inputs.steps" },
+        "cfg": { "node": "57", "path": "inputs.cfg" },
+        "sampler": { "node": "57", "path": "inputs.sampler_name" },
+        "scheduler": { "node": "57", "path": "inputs.scheduler" }
       },
       "assets": {
         "character_image": { "node": "62", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
@@ -444,13 +552,15 @@
       },
       "metadata": {
         "defaults": {
-          "width": 832,
-          "height": 1216,
+          "width": 640,
+          "height": 640,
           "frames": 49,
           "fps": 16,
           "shift": 8.0,
           "steps": 20,
-          "cfg": 4.0
+          "cfg": 4.0,
+          "sampler": "euler",
+          "scheduler": "simple"
         }
       }
     },
@@ -476,7 +586,10 @@
         "shift": { "node": "54", "path": "inputs.shift" },
         "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" },
         "sam2Coordinates": { "node": "95", "path": "inputs.coordinates_positive" },
-        "steps": { "node": "57", "path": "inputs.steps" }
+        "steps": { "node": "57", "path": "inputs.steps" },
+        "cfg": { "node": "57", "path": "inputs.cfg" },
+        "sampler": { "node": "57", "path": "inputs.sampler_name" },
+        "scheduler": { "node": "57", "path": "inputs.scheduler" }
       },
       "assets": {
         "character_image": { "node": "62", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
@@ -489,13 +602,15 @@
       },
       "metadata": {
         "defaults": {
-          "width": 832,
-          "height": 1216,
+          "width": 640,
+          "height": 640,
           "frames": 49,
           "fps": 16,
           "shift": 8.0,
           "steps": 6,
-          "cfg": 1.0
+          "cfg": 1.0,
+          "sampler": "euler",
+          "scheduler": "simple"
         }
       }
     },
@@ -521,7 +636,10 @@
         "shift": { "node": "54", "path": "inputs.shift" },
         "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" },
         "sam2Coordinates": { "node": "95", "path": "inputs.coordinates_positive" },
-        "steps": { "node": "57", "path": "inputs.steps" }
+        "steps": { "node": "57", "path": "inputs.steps" },
+        "cfg": { "node": "57", "path": "inputs.cfg" },
+        "sampler": { "node": "57", "path": "inputs.sampler_name" },
+        "scheduler": { "node": "57", "path": "inputs.scheduler" }
       },
       "assets": {
         "character_image": { "node": "62", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
@@ -534,13 +652,15 @@
       },
       "metadata": {
         "defaults": {
-          "width": 832,
-          "height": 1216,
+          "width": 640,
+          "height": 640,
           "frames": 49,
           "fps": 16,
           "shift": 8.0,
           "steps": 20,
-          "cfg": 4.0
+          "cfg": 4.0,
+          "sampler": "euler",
+          "scheduler": "simple"
         }
       }
     }
