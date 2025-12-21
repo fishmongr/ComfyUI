@@ -115,6 +115,8 @@ export interface SogniJobPayload {
   disableSafety?: boolean;
   /** Output format for images - 'png' (default) or 'jpg' for smaller file sizes */
   outputFormat?: ImageOutputFormat;
+  /** Enable TeaCache optimization for Wan22 t2v and i2v workflows (default: false) */
+  teaCache?: boolean;
 }
 
 export interface JobLifecycleEvent {

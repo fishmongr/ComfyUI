@@ -71,6 +71,10 @@
         "steps": [
           { "node": "84", "path": "inputs.steps" },
           { "node": "87", "path": "inputs.steps" }
+        ],
+        "teacacheThreshold": [
+          { "node": "91", "path": "inputs.rel_l1_thresh" },
+          { "node": "92", "path": "inputs.rel_l1_thresh" }
         ]
       },
       "assets": {
@@ -90,8 +94,10 @@
           "fps": 16,
           "shift": 8.0,
           "steps": 20,
-          "cfg": 4.0
-        }
+          "cfg": 4.0,
+          "teacacheThreshold": 0.0
+        },
+        "description": "I2V workflow. Set teacacheThreshold to 0.2 for conservative quality-focused TeaCache optimization (compatible with all resolutions up to 720p). Default 0.0 = disabled."
       }
     },
     {
@@ -155,6 +161,10 @@
         "steps": [
           { "node": "81", "path": "inputs.steps" },
           { "node": "78", "path": "inputs.steps" }
+        ],
+        "teacacheThreshold": [
+          { "node": "90", "path": "inputs.rel_l1_thresh" },
+          { "node": "91", "path": "inputs.rel_l1_thresh" }
         ]
       },
       "limits": {
@@ -170,8 +180,56 @@
           "fps": 16,
           "shift": 8.0,
           "steps": 20,
-          "cfg": 3.5
-        }
+          "cfg": 3.5,
+          "teacacheThreshold": 0.0
+        },
+        "description": "T2V workflow. Set teacacheThreshold to 0.15 to enable TeaCache optimization (~1.5x speedup)."
+      }
+    },
+    {
+      "id": "wan22-t2v-teacache",
+      "workflowId": "wan_v2.2-14b-fp8_t2v_teacache",
+      "path": "t2v_teacache.json",
+      "version": "2.2.0",
+      "parameters": {
+        "positivePrompt": { "node": "89", "path": "inputs.text" },
+        "negativePrompt": { "node": "72", "path": "inputs.text" },
+        "width": { "node": "74", "path": "inputs.width" },
+        "height": { "node": "74", "path": "inputs.height" },
+        "frames": { "node": "74", "path": "inputs.length" },
+        "seed": { "node": "81", "path": "inputs.noise_seed" },
+        "shift": [
+          { "node": "82", "path": "inputs.shift" },
+          { "node": "86", "path": "inputs.shift" }
+        ],
+        "fps": { "node": "88", "path": "inputs.fps" },
+        "filenamePrefix": { "node": "80", "path": "inputs.filename_prefix" },
+        "steps": [
+          { "node": "81", "path": "inputs.steps" },
+          { "node": "78", "path": "inputs.steps" }
+        ],
+        "teacacheThreshold": [
+          { "node": "90", "path": "inputs.rel_l1_thresh" },
+          { "node": "91", "path": "inputs.rel_l1_thresh" }
+        ]
+      },
+      "limits": {
+        "width": { "min": 480, "max": 1536, "step": 16 },
+        "height": { "min": 480, "max": 1536, "step": 16 },
+        "frames": { "min": 1, "max": 161 }
+      },
+      "metadata": {
+        "defaults": {
+          "width": 832,
+          "height": 1216,
+          "frames": 81,
+          "fps": 16,
+          "shift": 8.0,
+          "steps": 20,
+          "cfg": 3.5,
+          "teacacheThreshold": 0.0
+        },
+        "description": "T2V workflow. Set teacacheThreshold to 0.1 for very conservative quality-focused TeaCache optimization (start=20%, end=90%). Default 0.0 = disabled."
       }
     },
     {
