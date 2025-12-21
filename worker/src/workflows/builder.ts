@@ -205,6 +205,25 @@ export function buildWorkflowPrompt(
     }
   }
 
+  // Handle teaCache property for Wan22 t2v and i2v workflows
+  // If teaCache is explicitly set, override teacacheThreshold accordingly
+  // Only applies to workflows that support teacacheThreshold parameter
+  if (job.teaCache !== undefined && template.descriptor.parameters?.teacacheThreshold) {
+    const isT2V = job.workflowId.includes('_t2v');
+    const isI2V = job.workflowId.includes('_i2v');
+    
+    // Only apply if this is a t2v or i2v workflow
+    if (isT2V || isI2V) {
+      // Only set if teacacheThreshold is not explicitly provided in clientParams
+      if (job.clientParams.teacacheThreshold === undefined) {
+        const threshold = job.teaCache
+          ? (isT2V ? 0.15 : 0.3) // t2v: 0.15, i2v: 0.3
+          : 0.0; // Disable teaCache
+        setParam(graph, template.descriptor, 'teacacheThreshold', threshold);
+      }
+    }
+  }
+
   // Apply any additional parameters from manifest that are in clientParams
   // Note: lightning is handled at template selection time, not here
   const handledParams = new Set([
@@ -214,6 +233,7 @@ export function buildWorkflowPrompt(
     'strength', 'denoisingStrength', // Handled above
     'steps', // Handled above
     'hasStartingImage', 'siImageBackgroundColor', // Asset metadata, not workflow params
+    'teacacheThreshold', // Handled above via teaCache property
   ]);
   for (const [key, ref] of Object.entries(template.descriptor.parameters ?? {})) {
     if (handledParams.has(key)) continue;
