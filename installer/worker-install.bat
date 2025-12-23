@@ -1,13 +1,16 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 
-REM Version: 0.1.34
+REM Version: 0.1.35
 REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Fast Worker Installer (Windows)
 REM ==============================================================================
+REM Installs and configures Sogni Fast Worker for AI generation.
+REM Supports Comfy Worker, Flux Worker, and Stable Diffusion Worker.
+REM ==============================================================================
 
-set "GPU_TEST_IMAGE=nvidia/cuda:12.0.0-base-ubuntu22.04"
+set "GPU_TEST_IMAGE=nvidia/cuda:12.8.0-base-ubuntu22.04"
 
 echo.
 echo ==============================================
@@ -15,15 +18,15 @@ echo    Sogni Fast Worker Installer
 echo ==============================================
 echo.
 
-echo Checking system requirements...
+echo [INFO] Checking system requirements...
 call :check_system_requirements
 if errorlevel 1 (
-  echo System requirements not met. Exiting installer.
+  echo [ERROR] System requirements not met. Exiting installer.
   pause
   exit /b 1
 )
 
-echo Checking Docker installation...
+echo [INFO] Checking Docker installation...
 call :check_docker
 if errorlevel 1 (
   pause
@@ -74,7 +77,7 @@ REM ============================================================================
 REM System Requirements Check
 REM ==============================================================================
 :check_system_requirements
-echo Checking GPU...
+echo [INFO] Checking GPU...
 where nvidia-smi >nul 2>nul
 if errorlevel 1 (
   echo [ERROR] NVIDIA drivers not found. Please install NVIDIA drivers.
@@ -91,41 +94,36 @@ if not defined GPU_MODEL (
   exit /b 1
 )
 
-echo Detected GPU: %GPU_MODEL%
+echo [INFO] Detected GPU: %GPU_MODEL%
 
-echo %GPU_MODEL% | findstr /i ^
-  /c:"RTX 4090" /c:"RTX 5090" /c:"RTX 5080" /c:"RTX 4080" /c:"RTX 4070 Ti Super" /c:"RTX 5070 Ti" ^
-  /c:"RTX 3090" /c:"RTX 6000 Ada" /c:"RTX A6000" /c:"RTX Pro 6000" /c:"L40S" /c:"H100" /c:"H200" ^
-  /c:"B100" /c:"B200" /c:"A100" >nul
+echo %GPU_MODEL% | findstr /i /c:"RTX 4090" /c:"RTX 5090" /c:"RTX 5080" /c:"RTX 4080" /c:"RTX 4070 Ti Super" /c:"RTX 5070 Ti" /c:"RTX 3090" /c:"RTX 6000 Ada" /c:"RTX A6000" /c:"RTX Pro 6000" /c:"L40S" /c:"H100" /c:"H200" /c:"B100" /c:"B200" /c:"A100" >nul
 if errorlevel 1 (
   echo [WARN] GPU may not be fully supported: %GPU_MODEL%
   echo [WARN] Recommended GPUs: RTX 4090, RTX 5090, H100, A100
-  set /p "CONTINUE=Continue anyway? (Y/N): "
-  if /i not "%CONTINUE%"=="Y" exit /b 1
+  choice /c YN /n /m "Continue anyway? (Y/N): "
+  if errorlevel 2 exit /b 1
 )
 
-echo Checking system RAM...
+echo [INFO] Checking system RAM...
 set "RAM_MB="
 for /f "usebackq tokens=*" %%p in (`powershell -NoProfile -Command "([Math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1MB))"`) do (
   set "RAM_MB=%%p"
 )
 
-if not defined RAM_MB (
+if defined RAM_MB (
+  set /a RAM_GB=RAM_MB/1024
+  echo [INFO] Detected RAM: %RAM_MB% MB (%RAM_GB% GB)
+  if %RAM_GB% LSS 16 (
+    echo [WARN] Recommended minimum RAM is 16GB for image workers.
+    echo [WARN] Comfy Worker video generation typically needs 40GB+.
+    choice /c YN /n /m "Continue anyway? (Y/N): "
+    if errorlevel 2 exit /b 1
+  )
+) else (
   echo [WARN] Could not detect RAM. Continuing.
-  goto :disk_check
 )
 
-set /a RAM_GB=RAM_MB/1024
-echo Detected RAM: %RAM_MB% MB ^(%RAM_GB% GB^)
-if %RAM_GB% LSS 16 (
-  echo [WARN] Recommended minimum RAM is 16GB for image workers.
-  echo [WARN] Comfy Worker video generation typically needs 40GB+.
-  set /p "CONTINUE=Continue anyway? (Y/N): "
-  if /i not "%CONTINUE%"=="Y" exit /b 1
-)
-
-:disk_check
-echo Checking available disk space on C: ...
+echo [INFO] Checking available disk space on C: ...
 set "FREE_DISK_GB="
 for /f "usebackq tokens=*" %%A in (`powershell -NoProfile -Command "[Math]::Floor((Get-PSDrive -Name C).Free/1GB)"`) do (
   set "FREE_DISK_GB=%%A"
@@ -136,13 +134,13 @@ if not defined FREE_DISK_GB (
   exit /b 1
 )
 
-echo Detected free disk space: %FREE_DISK_GB% GB
+echo [INFO] Detected free disk space: %FREE_DISK_GB% GB
 
-set /a DISK_CHECK=%FREE_DISK_GB% 2>nul
+set /a DISK_CHECK=%FREE_DISK_GB% >nul 2>&1
 if %DISK_CHECK% LSS 30 (
-  echo [WARN] Sogni Fast Worker recommends at least 30GB free disk space ^(100GB+ for Comfy Worker^).
-  set /p "CONTINUE=Continue anyway? (Y/N): "
-  if /i not "%CONTINUE%"=="Y" exit /b 1
+  echo [WARN] Sogni Fast Worker recommends at least 30GB free disk space (100GB+ for Comfy Worker).
+  choice /c YN /n /m "Continue anyway? (Y/N): "
+  if errorlevel 2 exit /b 1
 )
 
 echo [SUCCESS] System requirements check passed
@@ -155,6 +153,7 @@ REM ============================================================================
 where docker >nul 2>nul
 if errorlevel 1 (
   echo [ERROR] Docker Desktop is not installed.
+  echo Opening Docker Desktop download page...
   start "" "https://www.docker.com/products/docker-desktop/"
   echo Please install Docker Desktop and run this installer again.
   exit /b 1
@@ -169,7 +168,7 @@ if errorlevel 1 (
 
 echo [SUCCESS] Docker is running
 
-echo Verifying Docker GPU passthrough using %GPU_TEST_IMAGE% ...
+echo [INFO] Verifying Docker GPU passthrough using %GPU_TEST_IMAGE% ...
 docker run --rm --gpus all %GPU_TEST_IMAGE% nvidia-smi >nul 2>&1
 if errorlevel 1 (
   echo [ERROR] Docker GPU passthrough test failed.
@@ -198,57 +197,75 @@ REM ============================================================================
 echo.
 echo Select the type of worker you want to install:
 echo.
-echo 1^) Sogni Comfy Worker ^(18.93GB image^)
-echo    - Wan 2.2 video generation ^(T2V, I2V, S2V, Animation^)
+echo 1^) Sogni Comfy Worker (18.93GB image)
+echo    - Wan 2.2 video generation (T2V, I2V, S2V, Animation)
 echo    - Flux and modern image models
 echo    - 100-200GB models auto-download
+echo    - Requires 24GB+ VRAM for video, and typically 40GB+ system RAM
 echo.
-echo 2^) Sogni Flux Worker ^(17.29GB image^)
+echo 2^) Sogni Flux Worker (17.29GB image)
 echo    - Flux image generation only
 echo    - Fast setup, minimal disk space
+echo    - Requires 16GB+ VRAM
 echo.
-echo 3^) Sogni Stable Diffusion Worker ^(16.45GB image^)
+echo 3^) Sogni Stable Diffusion Worker (16.45GB image)
 echo    - 87+ SD models + Controlnets
+echo    - Maximum model variety
+echo    - Requires 16GB+ VRAM
 echo.
+
+set "WORKER_CHOICE="
 set /p "WORKER_CHOICE=Enter your choice (1, 2, or 3): "
 
-set "WORKER_IMAGE="
-set "WORKER_NAME="
+if "%WORKER_CHOICE%"=="1" (
+  set "WORKER_IMAGE=sogni/comfy-worker:latest"
+  set "WORKER_NAME=Comfy Worker"
+) else if "%WORKER_CHOICE%"=="2" (
+  set "WORKER_IMAGE=sogni/sogni-flux-worker:latest"
+  set "WORKER_NAME=Flux Worker"
+) else if "%WORKER_CHOICE%"=="3" (
+  set "WORKER_IMAGE=sogni/sogni-stable-diffusion-worker:latest"
+  set "WORKER_NAME=Stable Diffusion Worker"
 
-if "%WORKER_CHOICE%"=="1" set "WORKER_IMAGE=sogni/comfy-worker:latest"
-if "%WORKER_CHOICE%"=="1" set "WORKER_NAME=Comfy Worker"
+  REM Stable Diffusion defaults for model download behavior
+  if not exist ".env" type NUL > .env
 
-if "%WORKER_CHOICE%"=="2" set "WORKER_IMAGE=sogni/sogni-flux-worker:latest"
-if "%WORKER_CHOICE%"=="2" set "WORKER_NAME=Flux Worker"
+  set "MAX_MODEL_SIZE=999"
+  set "AUTO_DOWNLOAD_COUNT=9999"
 
-if "%WORKER_CHOICE%"=="3" set "WORKER_IMAGE=sogni/sogni-stable-diffusion-worker:latest"
-if "%WORKER_CHOICE%"=="3" set "WORKER_NAME=Stable Diffusion Worker"
+  echo.
+  echo Current environment variables for Stable Diffusion Worker:
+  echo MAX_MODEL_FOLDER_SIZE_GB=%MAX_MODEL_SIZE%
+  echo AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT=%AUTO_DOWNLOAD_COUNT%
+  choice /c YN /n /m "Do you want to change these values? (Y/N): "
+  if not errorlevel 2 (
+    set /p "MAX_MODEL_SIZE=Enter MAX_MODEL_FOLDER_SIZE_GB (default 999): "
+    set /p "AUTO_DOWNLOAD_COUNT=Enter AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT (default 9999): "
+    if "%MAX_MODEL_SIZE%"=="" set "MAX_MODEL_SIZE=999"
+    if "%AUTO_DOWNLOAD_COUNT%"=="" set "AUTO_DOWNLOAD_COUNT=9999"
+  )
 
-if not defined WORKER_IMAGE (
+  call :write_env_key_value "MAX_MODEL_FOLDER_SIZE_GB" "%MAX_MODEL_SIZE%"
+  call :write_env_key_value "AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT" "%AUTO_DOWNLOAD_COUNT%"
+) else (
   echo [ERROR] Invalid choice. Please run the installer again and select 1, 2, or 3.
   exit /b 1
 )
 
-if not exist "docker-compose.yaml" (
+if exist "docker-compose.yaml" (
+  powershell -NoProfile -Command "(Get-Content 'docker-compose.yaml') -replace 'image:\s*sogni/.*:latest', 'image: %WORKER_IMAGE%' | Set-Content 'docker-compose.yaml'"
+  echo [SUCCESS] Updated docker-compose.yaml with %WORKER_NAME%
+) else (
   echo [ERROR] docker-compose.yaml not found!
   exit /b 1
 )
 
-powershell -NoProfile -Command ^
-  "(Get-Content -LiteralPath 'docker-compose.yaml') -replace 'image:\s*sogni/.*:latest', ('image: %WORKER_IMAGE%') | Set-Content -LiteralPath 'docker-compose.yaml'"
-
-if errorlevel 1 (
-  echo [ERROR] Failed to update docker-compose.yaml
-  exit /b 1
-)
-
-echo [SUCCESS] Updated docker-compose.yaml with %WORKER_NAME%
 echo.
 echo [SUCCESS] Selected %WORKER_NAME%
 exit /b 0
 
 REM ==============================================================================
-REM Driver Baseline Check (Comfy Worker)
+REM Check Driver Baseline (only for Comfy Worker CUDA 12.8 images)
 REM ==============================================================================
 :check_driver_baseline_for_selected_worker
 if not "%WORKER_CHOICE%"=="1" exit /b 0
@@ -272,6 +289,7 @@ for /f "tokens=1,2 delims=." %%a in ("%DRIVER_VERSION%") do (
   set "DRV_MAJOR=%%a"
   set "DRV_MINOR=%%b"
 )
+
 for /f "tokens=1,2 delims=." %%a in ("%REQUIRED_DRIVER%") do (
   set "REQ_MAJOR=%%a"
   set "REQ_MINOR=%%b"
@@ -286,11 +304,14 @@ if %DRV_MAJOR% EQU %REQ_MAJOR% if %DRV_MINOR% LSS %REQ_MINOR% set "BELOW=1"
 
 if "%BELOW%"=="1" (
   echo [WARN] Your driver is below the recommended baseline for CUDA 12.8 images.
-  set /p "CONTINUE=Continue anyway? (Y/N): "
-  if /i not "%CONTINUE%"=="Y" exit /b 1
+  echo [WARN] The worker may still run, but updating is recommended.
+  choice /c YN /n /m "Continue anyway? (Y/N): "
+  if errorlevel 2 exit /b 1
+  echo [INFO] Continuing with older driver...
+) else (
+  echo [SUCCESS] Driver baseline check passed
 )
 
-echo [SUCCESS] Driver baseline check passed
 exit /b 0
 
 REM ==============================================================================
@@ -300,26 +321,44 @@ REM ============================================================================
 echo.
 echo Configuring Sogni Fast Worker...
 
-if not exist ".env" type NUL > ".env"
+if not exist ".env" type NUL > .env
 
-call :read_env_credentials
+set "API_KEY="
+set "NFT_TOKEN_ID="
+
+for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
+  if /i "%%A"=="API_KEY" set "API_KEY=%%B"
+  if /i "%%A"=="NFT_TOKEN_ID" set "NFT_TOKEN_ID=%%B"
+)
 
 if defined API_KEY (
   echo [INFO] Using existing credentials from .env
-  call :validate_credentials_http200
-  if errorlevel 1 (
-    echo [WARN] Existing credentials failed validation. Re-entering.
-    set "API_KEY="
-    set "NFT_TOKEN_ID="
-  )
+  goto :write_env_and_done
 )
 
-if not defined API_KEY (
-  call :prompt_credentials_until_valid
-  if errorlevel 1 exit /b 1
+echo.
+echo API credentials required for worker authentication.
+echo Get your credentials at: https://nft.sogni.ai
+echo.
+
+:credential_input_loop
+set /p "API_KEY=Enter your API Key: "
+set /p "NFT_TOKEN_ID=Enter your NFT Token ID: "
+
+call :api_validate_3state_installer "%API_KEY%" "%NFT_TOKEN_ID%"
+if "%ERRORLEVEL%"=="2" (
+  echo [ERROR] Could not validate credentials (network/timeout). Please try again.
+  goto :credential_input_loop
+)
+if not "%ERRORLEVEL%"=="0" (
+  echo [ERROR] Invalid API Key or NFT Token ID. Please try again.
+  goto :credential_input_loop
 )
 
-call :write_env_credentials_ps
+echo [SUCCESS] Credentials validated successfully
+
+:write_env_and_done
+call :write_env_credentials_ps_installer
 if errorlevel 1 (
   echo [ERROR] Failed to write .env
   exit /b 1
@@ -328,48 +367,22 @@ if errorlevel 1 (
 echo [SUCCESS] Configuration saved to .env
 exit /b 0
 
-:read_env_credentials
-set "API_KEY="
-set "NFT_TOKEN_ID="
-for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
-  if /i "%%A"=="API_KEY" set "API_KEY=%%B"
-  if /i "%%A"=="NFT_TOKEN_ID" set "NFT_TOKEN_ID=%%B"
-)
-exit /b 0
-
-:prompt_credentials_until_valid
-echo.
-echo API credentials required for worker authentication.
-echo Get your credentials at: https://nft.sogni.ai
-echo.
-
-:cred_again
-set /p "API_KEY=Enter your API Key: "
-set /p "NFT_TOKEN_ID=Enter your NFT Token ID: "
-
-call :validate_credentials_http200
-if errorlevel 1 (
-  echo [ERROR] Invalid API Key / NFT Token ID (or network timeout). Try again.
-  goto :cred_again
-)
-
-echo [SUCCESS] Credentials validated successfully
-exit /b 0
-
-:validate_credentials_http200
-REM returns 0 if HTTP 200, else 1 (including curl/network failures)
+:api_validate_3state_installer
+REM 0=HTTP200, 1=auth invalid, 2=network/timeout
+set "K=%~1"
+set "T=%~2"
 set "TMP_HTTP=%TEMP%\sogni_http_%RANDOM%.txt"
 set "TMP_BODY=%TEMP%\sogni_body_%RANDOM%.txt"
 set "HTTP_CODE="
 
 curl -sS -m 15 -o "%TMP_BODY%" -w "%%{http_code}" -X POST "https://api.sogni.ai/v1/account/api-key/token" ^
   -H "Content-Type: application/json" ^
-  -d "{""apiKey"":""%API_KEY%"",""tokenId"":""%NFT_TOKEN_ID%""}" > "%TMP_HTTP%"
+  -d "{""apiKey"":""%K%"",""tokenId"":""%T%""}" > "%TMP_HTTP%"
 
 if errorlevel 1 (
   if exist "%TMP_HTTP%" del "%TMP_HTTP%" >nul 2>&1
   if exist "%TMP_BODY%" del "%TMP_BODY%" >nul 2>&1
-  exit /b 1
+  exit /b 2
 )
 
 if exist "%TMP_HTTP%" set /p "HTTP_CODE="<"%TMP_HTTP%"
@@ -379,8 +392,7 @@ if exist "%TMP_BODY%" del "%TMP_BODY%" >nul 2>&1
 if "%HTTP_CODE%"=="200" exit /b 0
 exit /b 1
 
-:write_env_credentials_ps
-REM Safe write: preserves other keys, replaces API_KEY/NFT_TOKEN_ID/SOGNI_ENV, UTF-8 no BOM
+:write_env_credentials_ps_installer
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$p='.env'; if(-not (Test-Path -LiteralPath $p)){ New-Item -ItemType File -Path $p -Force | Out-Null }; " ^
   "$lines=Get-Content -LiteralPath $p -ErrorAction SilentlyContinue; " ^
@@ -405,41 +417,46 @@ REM ============================================================================
 echo.
 echo Validating selected worker GPU access (if image is already present)...
 
-REM Isolate from delayed expansion + avoid IF (...) blocks entirely
-setlocal DisableDelayedExpansion
-
 docker image inspect "%WORKER_IMAGE%" >nul 2>&1
-if errorlevel 1 goto :gpu_validate_skip
+if errorlevel 1 (
+  echo [INFO] Image not present yet: %WORKER_IMAGE%
+  echo [INFO] Skipping worker-image GPU validation (it will be validated when you start the worker).
+  exit /b 0
+)
 
 echo [INFO] Image found locally. Running a small CUDA smoke test inside: %WORKER_IMAGE%
 
-set "PYCODE=import torch,sys; print('torch',torch.__version__); print('compiled_cuda',torch.version.cuda); ok=torch.cuda.is_available(); print('cuda_available',ok); sys.exit(0 if ok else 1)"
+set "PYTEST=%TEMP%\sogni_gpu_test_%RANDOM%.py"
+> "%PYTEST%" echo import sys
+>>"%PYTEST%" echo import torch
+>>"%PYTEST%" echo print("torch", torch.__version__)
+>>"%PYTEST%" echo print("compiled_cuda", torch.version.cuda)
+>>"%PYTEST%" echo ok = torch.cuda.is_available()
+>>"%PYTEST%" echo print("cuda_available", ok)
+>>"%PYTEST%" echo sys.stdout.flush()
+>>"%PYTEST%" echo sys.exit(1) if (not ok) else None
+>>"%PYTEST%" echo x = torch.randn(1024, device="cuda")
+>>"%PYTEST%" echo print("gpu_test ok", float(x.sum().item()))
+>>"%PYTEST%" echo sys.exit(0)
 
-docker run --rm --gpus all --entrypoint python "%WORKER_IMAGE%" -c "%PYCODE%" > worker-gpu-test.log 2>&1
+docker run --rm --gpus all --entrypoint python -v "%TEMP%":/hosttmp "%WORKER_IMAGE%" /hosttmp/%~nxPYTEST% > worker-gpu-test.log 2>&1
 set "GPU_TEST_EXIT=%ERRORLEVEL%"
 
-if not "%GPU_TEST_EXIT%"=="0" goto :gpu_validate_fail
+del "%PYTEST%" >nul 2>&1
+
+if not "%GPU_TEST_EXIT%"=="0" (
+  echo [WARN] Worker image GPU validation failed (exit %GPU_TEST_EXIT%).
+  echo [WARN] Output:
+  type worker-gpu-test.log
+  del worker-gpu-test.log >nul 2>&1
+  choice /c YN /n /m "Continue anyway? (Y/N): "
+  if errorlevel 2 exit /b 1
+  exit /b 0
+)
 
 echo [SUCCESS] Selected worker image can access GPU
 type worker-gpu-test.log
 del worker-gpu-test.log >nul 2>&1
-endlocal
-exit /b 0
-
-:gpu_validate_skip
-echo [INFO] Image not present yet: %WORKER_IMAGE%
-echo [INFO] Skipping worker-image GPU validation (it will be validated when you start the worker).
-endlocal
-exit /b 0
-
-:gpu_validate_fail
-echo [WARN] Worker image GPU validation failed (exit %GPU_TEST_EXIT%).
-echo [WARN] Output:
-type worker-gpu-test.log
-del worker-gpu-test.log >nul 2>&1
-endlocal
-set /p "CONTINUE=Continue anyway? (Y/N): "
-if /i not "%CONTINUE%"=="Y" exit /b 1
 exit /b 0
 
 REM ==============================================================================
@@ -456,11 +473,36 @@ echo 3. Enable "Start Docker Desktop when you sign in"
 echo.
 pause
 
-set /p "DISABLE_SLEEP=Disable Windows sleep mode while worker runs? (Y/N): "
-if /i "%DISABLE_SLEEP%"=="Y" (
-  powercfg -change -standby-timeout-ac 0
-  powercfg -change -monitor-timeout-ac 0
-  powercfg -change -hibernate-timeout-ac 0
-  echo [SUCCESS] Sleep mode disabled
-)
+choice /c YN /n /m "Disable Windows sleep mode while worker runs? (Y/N): "
+if errorlevel 2 exit /b 0
+
+echo Disabling sleep mode...
+powercfg -change -standby-timeout-ac 0
+powercfg -change -monitor-timeout-ac 0
+powercfg -change -hibernate-timeout-ac 0
+echo [SUCCESS] Sleep mode disabled
+echo You can restore these settings in: Windows Settings ^> System ^> Power
 exit /b 0
+
+REM ==============================================================================
+REM Helper: write/update a single KEY=VALUE in .env (preserves other lines)
+REM ==============================================================================
+:write_env_key_value
+REM %1=KEY  %2=VALUE
+set "K=%~1"
+set "V=%~2"
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$p='.env'; $k='%K%'; $v='%V%'; " ^
+  "if(-not (Test-Path -LiteralPath $p)){ New-Item -ItemType File -Path $p -Force | Out-Null } " ^
+  "$lines=Get-Content -LiteralPath $p -ErrorAction SilentlyContinue; " ^
+  "$out=New-Object 'System.Collections.Generic.List[String]'; " ^
+  "$found=$false; " ^
+  "foreach($l in $lines){ " ^
+  "  if($l -match '^\s*#' -or $l -notmatch '='){ $out.Add($l); continue } " ^
+  "  $kk,$vv=$l -split '=',2; " ^
+  "  if($kk -ieq $k){ $out.Add($k + '=' + $v); $found=$true } else { $out.Add($l) } " ^
+  "} " ^
+  "if(-not $found){ $out.Add($k + '=' + $v) } " ^
+  "$enc=New-Object System.Text.UTF8Encoding($false); " ^
+  "[System.IO.File]::WriteAllLines($p,$out,$enc)"
+exit /b %ERRORLEVEL%

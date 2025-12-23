@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 
-REM Version: 0.1.34
+REM Version: 0.1.35
 REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Fast Worker - Start Script (Windows)
