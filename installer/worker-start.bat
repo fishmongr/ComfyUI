@@ -1,5 +1,5 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal EnableExtensions EnableDelayedExpansion
 
 REM Version: 0.1.27
 REM Date: 2025-12-23
@@ -33,26 +33,17 @@ if not exist ".env" (
 )
 
 echo Reading from .env file...
-for /f "usebackq eol=# delims=" %%L in (".env") do (
-    set "LINE=%%L"
-    if not "!LINE!"=="" (
-        echo !LINE!| findstr /r /c:"=" >nul
-        if !errorlevel! equ 0 (
-            for /f "tokens=1,* delims==" %%K in ("!LINE!") do (
-                if "%%K"=="API_KEY" (
-                    set "API_KEY=%%M"
-                    if not "!API_KEY!"=="" (
-                        set "MASKED_KEY=!API_KEY:~0,8!-****-****-****-************"
-                        echo Found API_KEY: !MASKED_KEY!
-                    )
-                )
-                if "%%K"=="NFT_TOKEN_ID" (
-                    set "NFT_TOKEN_ID=%%M"
-                    if not "!NFT_TOKEN_ID!"=="" echo Found NFT_TOKEN_ID: !NFT_TOKEN_ID!
-                )
-            )
-        )
-    )
+set "API_KEY="
+set "NFT_TOKEN_ID="
+for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
+    if /i "%%A"=="API_KEY" set "API_KEY=%%B"
+    if /i "%%A"=="NFT_TOKEN_ID" set "NFT_TOKEN_ID=%%B"
+)
+
+if defined NFT_TOKEN_ID echo Found NFT_TOKEN_ID: %NFT_TOKEN_ID%
+if defined API_KEY (
+    set "MASKED_KEY=%API_KEY:~0,8%-****-****-****-************"
+    echo Found API_KEY: %MASKED_KEY%
 )
 exit /b 0
 
@@ -124,18 +115,10 @@ if "%API_KEY%"=="" (
 
     REM Rewrite .env without duplicating keys
     type NUL > .env.tmp
-    for /f "usebackq eol=# delims=" %%L in (".env") do (
-        set "LINE=%%L"
-        if not "!LINE!"=="" (
-            echo !LINE!| findstr /r /c:"=" >nul
-            if !errorlevel! equ 0 (
-                for /f "tokens=1,* delims==" %%K in ("!LINE!") do (
-                    if /i not "%%K"=="API_KEY" if /i not "%%K"=="NFT_TOKEN_ID" (
-                        set "TEMP_KEY=%%K"
-                        set "TEMP_VAL=%%M"
-                        >>.env.tmp echo !TEMP_KEY!=!TEMP_VAL!
-                    )
-                )
+    for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
+        if not "%%A"=="" (
+            if /i not "%%A"=="API_KEY" if /i not "%%A"=="NFT_TOKEN_ID" (
+                >>.env.tmp echo %%A=%%B
             )
         )
     )
