@@ -122,7 +122,7 @@ docker compose up -d
 log_success "Worker started as a background process."
 echo ""
 log_info "Monitor:  https://dashboard.sogni.ai/fast-workers"
-log_info "Logs:     docker compose logs -f"
+log_info "Logs:     ./worker-debug.sh"
 log_info "Stop:     ./worker-stop.sh"
 echo ""
 

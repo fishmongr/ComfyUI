@@ -232,7 +232,7 @@ echo    Worker Started!
 echo ==============================================
 echo.
 echo Monitor your worker at: https://dashboard.sogni.ai/fast-workers
-echo View logs: docker compose logs -f
+echo View logs: worker-debug.bat
 echo Stop worker: Double-click worker-stop.bat
 echo.
 
