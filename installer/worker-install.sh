@@ -20,6 +20,19 @@ log_warn() { echo -e "${YELLOW}[WARN]${NC} $*"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $*" >&2; }
 
 # ==============================================================================
+# Detect WSL / WSL2
+# ==============================================================================
+is_wsl() {
+    [[ -f /proc/version ]] && grep -qi microsoft /proc/version && return 0
+    [[ -f /proc/sys/kernel/osrelease ]] && grep -qi microsoft /proc/sys/kernel/osrelease && return 0
+    return 1
+}
+
+is_wsl2() {
+    [[ -f /proc/sys/kernel/osrelease ]] && grep -qiE 'wsl2|microsoft-standard-WSL2' /proc/sys/kernel/osrelease
+}
+
+# ==============================================================================
 # System Requirements Check
 # ==============================================================================
 check_system_requirements() {
@@ -102,7 +115,7 @@ check_system_requirements() {
 }
 
 # ==============================================================================
-# Docker Check
+# Docker Check + GPU Passthrough Check
 # ==============================================================================
 check_docker() {
     log_info "Checking Docker installation..."
@@ -120,8 +133,8 @@ check_docker() {
             log_error "Please start Docker Desktop."
         else
             log_info "Attempting to start Docker..."
-            sudo systemctl start docker
-            sleep 5
+            sudo systemctl start docker || true
+            sleep 3
             if ! docker info &>/dev/null; then
                 log_error "Failed to start Docker. Please check Docker service."
                 exit 1
@@ -129,14 +142,137 @@ check_docker() {
         fi
     fi
 
-    # Check for NVIDIA Container Toolkit
-    if ! docker run --rm --gpus all nvidia/cuda:12.8.0-base-ubuntu22.04 nvidia-smi &>/dev/null 2>&1; then
-        log_error "NVIDIA Container Toolkit not properly configured."
-        log_error "Please install: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html"
-        exit 1
+    log_info "Checking NVIDIA Container Toolkit configuration..."
+
+    # Detect WSL environment
+    WSL_ENV=false
+    if is_wsl; then
+        WSL_ENV=true
+        if is_wsl2; then
+            log_info "Detected WSL2 environment"
+        else
+            log_info "Detected WSL environment (likely WSL1)"
+        fi
     fi
 
-    log_success "Docker is properly configured with GPU support"
+    # Check if nvidia-container-toolkit is installed (best-effort)
+    TOOLKIT_INSTALLED=false
+    if command -v nvidia-ctk &> /dev/null; then
+        TOOLKIT_INSTALLED=true
+        log_info "NVIDIA Container Toolkit package detected (nvidia-ctk)"
+    elif command -v dpkg &> /dev/null && dpkg -l 2>/dev/null | grep -q nvidia-container-toolkit; then
+        TOOLKIT_INSTALLED=true
+        log_info "NVIDIA Container Toolkit package detected (dpkg)"
+    elif command -v rpm &> /dev/null && rpm -qa 2>/dev/null | grep -q nvidia-container-toolkit; then
+        TOOLKIT_INSTALLED=true
+        log_info "NVIDIA Container Toolkit package detected (rpm)"
+    fi
+
+    # Check if docker info mentions nvidia (not authoritative, just a hint)
+    RUNTIME_HINT=false
+    if docker info 2>/dev/null | grep -qi nvidia; then
+        RUNTIME_HINT=true
+        log_info "NVIDIA runtime/hook appears in Docker info (hint)"
+    fi
+
+    # ==============================================================================
+    # Check A: GPU passthrough works in Docker (authoritative)
+    # ==============================================================================
+    log_info ""
+    log_info "Check A: Verifying GPU passthrough works in Docker..."
+
+    # Default safe test image (kept conservative to avoid false negatives)
+    TEST_IMAGE="nvidia/cuda:12.0.0-base-ubuntu22.04"
+    GPU_PASSTHROUGH_WORKS=false
+
+    set +e
+    GPU_TEST_OUTPUT=$(docker run --rm --gpus all "$TEST_IMAGE" nvidia-smi 2>&1)
+    GPU_TEST_EXIT_CODE=$?
+    set -e
+
+    if [ $GPU_TEST_EXIT_CODE -eq 0 ]; then
+        GPU_PASSTHROUGH_WORKS=true
+        log_success "GPU passthrough test passed (Docker can access GPU)"
+    else
+        log_error "GPU passthrough test failed using: $TEST_IMAGE"
+        log_error "Error output:"
+        echo "$GPU_TEST_OUTPUT" | while IFS= read -r line; do
+            log_error "  $line"
+        done
+    fi
+
+    # ==============================================================================
+    # Final Validation / Auto-configure (Linux only; avoid systemctl on WSL)
+    # ==============================================================================
+    if [ "$GPU_PASSTHROUGH_WORKS" = false ]; then
+        log_error ""
+        log_error "GPU passthrough test failed. NVIDIA Container Toolkit may not be properly configured."
+
+        if [ "$TOOLKIT_INSTALLED" = false ]; then
+            log_error "NVIDIA Container Toolkit is not installed."
+            log_error "Please install: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html"
+            exit 1
+        fi
+
+        if [ "$WSL_ENV" = true ]; then
+            log_error "WSL detected. Docker is typically managed by Docker Desktop on Windows."
+            log_error "Fix checklist:"
+            log_error "  1) Ensure Docker Desktop has WSL integration enabled for this distro"
+            log_error "  2) Ensure NVIDIA drivers for WSL are installed on Windows"
+            log_error "  3) Restart Docker Desktop"
+            exit 1
+        fi
+
+        if command -v nvidia-ctk &> /dev/null; then
+            log_error "Toolkit appears installed. Docker GPU hook/runtime may not be configured."
+            log_error "Recommended fix:"
+            log_error "  sudo nvidia-ctk runtime configure --runtime=docker"
+            log_error "  sudo systemctl restart docker"
+            log_error ""
+
+            read -p "Would you like to configure it now? (requires sudo) (Y/N): " CONFIGURE_NOW
+            if [[ "$CONFIGURE_NOW" =~ ^[Yy]$ ]]; then
+                log_info "Configuring NVIDIA runtime/hook for Docker..."
+                sudo nvidia-ctk runtime configure --runtime=docker
+
+                log_info "Restarting Docker daemon..."
+                if command -v systemctl >/dev/null 2>&1; then
+                    sudo systemctl restart docker
+                elif command -v service >/dev/null 2>&1; then
+                    sudo service docker restart
+                else
+                    log_warn "Could not auto-restart Docker. Please restart it manually, then re-run the installer."
+                    exit 1
+                fi
+
+                sleep 3
+
+                set +e
+                GPU_TEST_OUTPUT2=$(docker run --rm --gpus all "$TEST_IMAGE" nvidia-smi 2>&1)
+                GPU_TEST_EXIT_CODE2=$?
+                set -e
+
+                if [ $GPU_TEST_EXIT_CODE2 -eq 0 ]; then
+                    log_success "GPU passthrough test passed after configuration"
+                else
+                    log_error "GPU passthrough test still failing after configuration:"
+                    echo "$GPU_TEST_OUTPUT2" | while IFS= read -r line; do
+                        log_error "  $line"
+                    done
+                    exit 1
+                fi
+            else
+                exit 1
+            fi
+        else
+            log_error "Toolkit appears installed, but nvidia-ctk is not in PATH."
+            log_error "Try restarting Docker, and verify GPU container support:"
+            log_error "  docker run --rm --gpus all $TEST_IMAGE nvidia-smi"
+            exit 1
+        fi
+    fi
+
+    log_success "Docker + GPU passthrough checks passed"
 }
 
 # ==============================================================================
@@ -176,37 +312,33 @@ select_worker_type() {
         3)
             WORKER_IMAGE="sogni/sogni-stable-diffusion-worker:latest"
             WORKER_NAME="Stable Diffusion Worker"
-            
+
             # For Stable Diffusion Worker, handle .env configuration for model settings
             if [ ! -f .env ]; then
                 touch .env
             fi
-            
-            # Read existing .env, excluding lines we'll update
+
             TEMP_ENV=$(mktemp)
             if [ -f .env ]; then
                 grep -v "^MAX_MODEL_FOLDER_SIZE_GB=\|^AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT=" .env > "$TEMP_ENV" 2>/dev/null || true
             fi
-            
-            # Add default values
+
             echo "MAX_MODEL_FOLDER_SIZE_GB=999" >> "$TEMP_ENV"
             echo "AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT=9999" >> "$TEMP_ENV"
-            
+
             log_info ""
             log_info "Current environment variables for Stable Diffusion Worker:"
             log_info "MAX_MODEL_FOLDER_SIZE_GB=999"
             log_info "AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT=9999"
             read -p "Do you want to change these values? (Y/N): " CHANGE_ENV_VARS
-            
+
             if [[ "$CHANGE_ENV_VARS" =~ ^[Yy]$ ]]; then
                 read -p "Enter MAX_MODEL_FOLDER_SIZE_GB (default 999): " MAX_MODEL_SIZE
                 read -p "Enter AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT (default 9999): " AUTO_DOWNLOAD_COUNT
-                
-                # Use defaults if empty
+
                 MAX_MODEL_SIZE=${MAX_MODEL_SIZE:-999}
                 AUTO_DOWNLOAD_COUNT=${AUTO_DOWNLOAD_COUNT:-9999}
-                
-                # Update temp file
+
                 TEMP_ENV2=$(mktemp)
                 if [ -f .env ]; then
                     grep -v "^MAX_MODEL_FOLDER_SIZE_GB=\|^AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT=" .env > "$TEMP_ENV2" 2>/dev/null || true
@@ -215,7 +347,7 @@ select_worker_type() {
                 echo "AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT=$AUTO_DOWNLOAD_COUNT" >> "$TEMP_ENV2"
                 mv "$TEMP_ENV2" "$TEMP_ENV"
             fi
-            
+
             mv "$TEMP_ENV" .env
             ;;
         *)
@@ -236,6 +368,103 @@ select_worker_type() {
 
     log_info ""
     log_success "Selected $WORKER_NAME"
+}
+
+# ==============================================================================
+# Driver Baseline Check (only when it matters)
+# ==============================================================================
+check_driver_baseline_for_selected_worker() {
+    # Only enforce/warn for Comfy Worker (CUDA 12.8 image stack)
+    if [ "${WORKER_CHOICE:-}" != "1" ]; then
+        return 0
+    fi
+
+    log_info ""
+    log_info "Check B: Verifying driver meets recommended baseline for Comfy Worker..."
+
+    REQUIRED_DRIVER_VERSION="570.26"
+    DRIVER_VERSION=""
+
+    DRIVER_VERSION=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1 | tr -d ' ' || echo "")
+    if [ -z "$DRIVER_VERSION" ]; then
+        log_warn "Could not read NVIDIA driver version (nvidia-smi query failed). Skipping baseline check."
+        return 0
+    fi
+
+    log_info "Detected driver version: $DRIVER_VERSION"
+    log_info "Recommended baseline for CUDA 12.8 images: ≥ $REQUIRED_DRIVER_VERSION"
+
+    DRIVER_MAJOR=$(echo "$DRIVER_VERSION" | cut -d. -f1)
+    DRIVER_MINOR=$(echo "$DRIVER_VERSION" | cut -d. -f2 | sed 's/[^0-9].*//')
+    REQUIRED_MAJOR=$(echo "$REQUIRED_DRIVER_VERSION" | cut -d. -f1)
+    REQUIRED_MINOR=$(echo "$REQUIRED_DRIVER_VERSION" | cut -d. -f2)
+
+    if [ "$DRIVER_MAJOR" -lt "$REQUIRED_MAJOR" ] || \
+       ([ "$DRIVER_MAJOR" -eq "$REQUIRED_MAJOR" ] && [ "${DRIVER_MINOR:-0}" -lt "$REQUIRED_MINOR" ]); then
+        log_warn "Driver $DRIVER_VERSION is below the recommended baseline ($REQUIRED_DRIVER_VERSION) for CUDA 12.8 images."
+        log_warn "The worker may still run due to CUDA minor-version compatibility, but it's not the clean supported path."
+        log_warn "For best results, update your NVIDIA driver."
+        log_warn "Download: https://www.nvidia.com/Download/index.aspx"
+        log_warn ""
+        read -p "Continue anyway? (Y/N): " CONTINUE_ANYWAY
+        if [[ ! "$CONTINUE_ANYWAY" =~ ^[Yy]$ ]]; then
+            exit 1
+        fi
+    else
+        log_success "Driver baseline check passed"
+    fi
+}
+
+# ==============================================================================
+# Optional: Validate selected worker image can access GPU (only if image is present)
+# ==============================================================================
+validate_selected_worker_gpu_access_if_present() {
+    log_info ""
+    log_info "Validating selected worker GPU access (if image is already present)..."
+
+    if ! docker image inspect "$WORKER_IMAGE" >/dev/null 2>&1; then
+        log_info "Image not present yet: $WORKER_IMAGE"
+        log_info "Skipping worker-image GPU validation (will be implicitly validated when you start the worker)."
+        return 0
+    fi
+
+    # A small torch CUDA op is the most representative check for these workers.
+    set +e
+    OUT=$(docker run --rm --gpus all "$WORKER_IMAGE" python - <<'PY'
+import sys
+try:
+    import torch
+    print("torch", torch.__version__)
+    print("compiled_cuda", torch.version.cuda)
+    ok = torch.cuda.is_available()
+    print("cuda_available", ok)
+    if not ok:
+        sys.exit(1)
+    x = torch.randn(1024, device="cuda")
+    print("gpu_test ok", float(x.sum().item()))
+    sys.exit(0)
+except Exception as e:
+    print("gpu_test error", str(e))
+    sys.exit(1)
+PY
+    2>&1)
+    CODE=$?
+    set -e
+
+    if [ $CODE -eq 0 ] && echo "$OUT" | grep -q "gpu_test ok"; then
+        log_success "Selected worker image can access GPU"
+    else
+        log_warn "Selected worker image GPU validation failed (image is present but test failed)."
+        log_warn "Output:"
+        echo "$OUT" | while IFS= read -r line; do
+            log_warn "  $line"
+        done
+        log_warn "You can still proceed, but expect runtime issues until the driver/toolkit stack is corrected."
+        read -p "Continue anyway? (Y/N): " CONTINUE_ANYWAY
+        if [[ ! "$CONTINUE_ANYWAY" =~ ^[Yy]$ ]]; then
+            exit 1
+        fi
+    fi
 }
 
 # ==============================================================================
@@ -301,7 +530,7 @@ setup_autostart() {
     if [[ "$ENABLE_DOCKER_STARTUP" =~ ^[Yy]$ ]]; then
         if [[ "$(uname)" != "Darwin" ]]; then
             log_info "Enabling Docker to start on boot..."
-            sudo systemctl enable docker
+            sudo systemctl enable docker || true
             log_success "Docker will start automatically on boot"
         else
             log_info "On macOS, enable auto-start in Docker Desktop preferences."
@@ -314,7 +543,7 @@ setup_autostart() {
     if [[ "$DISABLE_SLEEP" =~ ^[Yy]$ ]]; then
         if [[ "$(uname)" != "Darwin" ]]; then
             log_info "Disabling sleep mode..."
-            sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
+            sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target || true
             log_success "Sleep modes disabled. Re-enable with:"
             log_info "sudo systemctl unmask sleep.target suspend.target hibernate.target hybrid-sleep.target"
         else
@@ -336,6 +565,8 @@ main() {
     check_system_requirements
     check_docker
     select_worker_type
+    check_driver_baseline_for_selected_worker
+    validate_selected_worker_gpu_access_if_present
     configure_worker
     setup_autostart
 
@@ -353,5 +584,3 @@ main() {
 }
 
 main "$@"
-
-
