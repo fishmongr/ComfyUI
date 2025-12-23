@@ -75,7 +75,7 @@ echo To START: Double-click worker-start.bat
 echo To STOP:  Double-click worker-stop.bat
 echo To DEBUG: Double-click worker-debug.bat
 echo.
-echo Monitor your worker at: https://nft.sogni.ai/analytics
+echo Monitor your worker at: https://dashboard.sogni.ai/fast-workers
 echo.
 pause
 exit /b 0

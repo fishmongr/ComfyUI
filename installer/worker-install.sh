@@ -584,7 +584,7 @@ main() {
     log_info "To STOP:  Run ./worker-stop.sh"
     log_info "To DEBUG: Run ./worker-debug.sh"
     echo ""
-    log_info "Monitor your worker at: https://nft.sogni.ai/analytics"
+    log_info "Monitor your worker at: https://dashboard.sogni.ai/fast-workers"
     echo ""
 }
 

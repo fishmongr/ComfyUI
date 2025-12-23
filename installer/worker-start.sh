@@ -121,7 +121,7 @@ docker compose up -d
 
 log_success "Worker started as a background process."
 echo ""
-log_info "Monitor:  https://nft.sogni.ai/analytics"
+log_info "Monitor:  https://dashboard.sogni.ai/fast-workers"
 log_info "Logs:     docker compose logs -f"
 log_info "Stop:     ./worker-stop.sh"
 echo ""

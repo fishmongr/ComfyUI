@@ -169,7 +169,7 @@ volumes:
 
 ### Worker Status
 
-Monitor your worker at: https://nft.sogni.ai/analytics
+Monitor your worker at: https://dashboard.sogni.ai/fast-workers
 
 ### View Logs
 
@@ -327,7 +327,7 @@ If you encounter any issues with your Sogni Fast Worker, here are some steps to 
 ### Quick Diagnostics
 
 1. **Check Worker Status**
-   Visit [nft.sogni.ai/analytics](https://nft.sogni.ai/analytics?section=gpu) to see:
+   Visit [dashboard.sogni.ai/fast-workers](https://dashboard.sogni.ai/fast-workers) to see:
    - Connection status
    - Daily and lifetime jobs completed
    - Tokens earned
