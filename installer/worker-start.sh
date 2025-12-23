@@ -1,5 +1,5 @@
 #!/bin/bash
-# Version: 0.1.27
+# Version: 0.1.28
 # Date: 2025-12-23
 # ==============================================================================
 # Sogni Fast Worker - Start Script (Linux/macOS)
