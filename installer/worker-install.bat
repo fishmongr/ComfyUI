@@ -356,15 +356,18 @@ if not exist ".env" type NUL > .env
 REM Load existing values if present
 set "API_KEY="
 set "NFT_TOKEN_ID="
-for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
-    if not "%%A"=="" (
-        echo %%A| findstr /r /c:"=" >nul
+for /f "usebackq eol=# delims=" %%L in (".env") do (
+    set "LINE=%%L"
+    if not "!LINE!"=="" (
+        echo !LINE!| findstr /r /c:"=" >nul
         if !errorlevel! equ 0 (
-            if /i "%%A"=="API_KEY" (
-                set "API_KEY=%%B"
-            )
-            if /i "%%A"=="NFT_TOKEN_ID" (
-                set "NFT_TOKEN_ID=%%B"
+            for /f "tokens=1,* delims==" %%K in ("!LINE!") do (
+                if /i "%%K"=="API_KEY" (
+                    set "API_KEY=%%M"
+                )
+                if /i "%%K"=="NFT_TOKEN_ID" (
+                    set "NFT_TOKEN_ID=%%M"
+                )
             )
         )
     )
@@ -409,14 +412,17 @@ if "!API_KEY!"=="" (
 
 REM Rewrite .env without duplicating keys, preserve other settings
 type NUL > .env.tmp
-for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
-    if not "%%A"=="" (
-        echo %%A| findstr /r /c:"=" >nul
+for /f "usebackq eol=# delims=" %%L in (".env") do (
+    set "LINE=%%L"
+    if not "!LINE!"=="" (
+        echo !LINE!| findstr /r /c:"=" >nul
         if !errorlevel! equ 0 (
-            if /i not "%%A"=="API_KEY" if /i not "%%A"=="NFT_TOKEN_ID" if /i not "%%A"=="SOGNI_ENV" (
-                set "TEMP_KEY=%%A"
-                set "TEMP_VAL=%%B"
-                >>.env.tmp echo !TEMP_KEY!=!TEMP_VAL!
+            for /f "tokens=1,* delims==" %%K in ("!LINE!") do (
+                if /i not "%%K"=="API_KEY" if /i not "%%K"=="NFT_TOKEN_ID" if /i not "%%K"=="SOGNI_ENV" (
+                    set "TEMP_KEY=%%K"
+                    set "TEMP_VAL=%%M"
+                    >>.env.tmp echo !TEMP_KEY!=!TEMP_VAL!
+                )
             )
         )
     )
