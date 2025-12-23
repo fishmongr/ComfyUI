@@ -1,7 +1,7 @@
 @echo off
 setlocal enabledelayedexpansion
 
-REM Version: 0.1.22
+REM Version: 0.1.23
 REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Fast Worker Installer (Windows)
@@ -9,6 +9,8 @@ REM ============================================================================
 REM Installs and configures Sogni Fast Worker for AI generation.
 REM Supports Comfy Worker, Flux Worker, and Stable Diffusion Worker.
 REM ==============================================================================
+
+set "GPU_TEST_IMAGE=nvidia/cuda:12.0.0-base-ubuntu22.04"
 
 echo.
 echo ==============================================
@@ -47,15 +49,15 @@ if !ERRORLEVEL! neq 0 (
     exit /b 1
 )
 
-REM Optional: if the selected worker image is already present, validate it can access GPU
-call :validate_selected_worker_gpu_access_if_present
+REM Configure worker (.env)
+call :configure_worker
 if !ERRORLEVEL! neq 0 (
     pause
     exit /b 1
 )
 
-REM Configure worker
-call :configure_worker
+REM Optional: validate selected worker image can access GPU (if image is already present)
+call :validate_selected_worker_gpu_access_if_present
 if !ERRORLEVEL! neq 0 (
     pause
     exit /b 1
@@ -101,6 +103,7 @@ if "!GPU_MODEL!"=="" (
 
 echo Detected GPU: !GPU_MODEL!
 
+REM Validate GPU model
 echo !GPU_MODEL! | findstr /i /c:"RTX 4090" /c:"RTX 5090" /c:"RTX 5080" /c:"RTX 4080" /c:"RTX 4070 Ti Super" /c:"RTX 5070 Ti" /c:"RTX 3090" /c:"RTX 6000 Ada" /c:"RTX A6000" /c:"RTX Pro 6000" /c:"L40S" /c:"H100" /c:"H200" /c:"B100" /c:"B200" /c:"A100" >nul
 if !ERRORLEVEL! neq 0 (
     echo [WARN] GPU may not be fully supported: !GPU_MODEL!
@@ -109,6 +112,7 @@ if !ERRORLEVEL! neq 0 (
     if /i not "!CONTINUE!"=="Y" exit /b 1
 )
 
+REM Check RAM
 echo Checking system RAM...
 set "RAM_MB="
 set "RAM_GB="
@@ -128,7 +132,8 @@ if defined RAM_MB (
     echo [WARN] Could not detect RAM. Continuing.
 )
 
-echo Checking available disk space...
+REM Check disk space (C:)
+echo Checking available disk space on C: ...
 set "FREE_DISK_GB="
 for /f "usebackq tokens=*" %%A in (`powershell -NoProfile -Command "[Math]::Floor((Get-PSDrive -Name C).Free/1GB)"`) do (
     set "FREE_DISK_GB=%%A"
@@ -165,15 +170,15 @@ if !ERRORLEVEL! neq 0 (
 
 call :dockerCheck
 if !ERRORLEVEL! neq 0 (
-    echo Docker Desktop is not running. Please start Docker Desktop and run installer again.
+    echo [ERROR] Docker Desktop is not running.
+    echo Please start Docker Desktop and run installer again.
     exit /b 1
 )
 
 echo [SUCCESS] Docker is running
 
-set "TEST_IMAGE=nvidia/cuda:12.0.0-base-ubuntu22.04"
-echo Verifying Docker GPU passthrough using %TEST_IMAGE% ...
-docker run --rm --gpus all %TEST_IMAGE% nvidia-smi >nul 2>&1
+echo Verifying Docker GPU passthrough using %GPU_TEST_IMAGE% ...
+docker run --rm --gpus all %GPU_TEST_IMAGE% nvidia-smi >nul 2>&1
 if !ERRORLEVEL! neq 0 (
     echo [ERROR] Docker GPU passthrough test failed.
     echo Fix checklist:
@@ -233,11 +238,13 @@ if "!WORKER_CHOICE!"=="1" (
     set "WORKER_IMAGE=sogni/sogni-stable-diffusion-worker:latest"
     set "WORKER_NAME=Stable Diffusion Worker"
 
+    REM For Stable Diffusion Worker, set defaults for model download behavior
     if not exist ".env" (
         type NUL > .env
     )
 
     set "TEMP_ENV=%TEMP%\env_%RANDOM%.tmp"
+
     if exist ".env" (
         findstr /v /b /c:"MAX_MODEL_FOLDER_SIZE_GB=" /c:"AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT=" ".env" > "!TEMP_ENV!" 2>nul
     )
@@ -272,6 +279,7 @@ if "!WORKER_CHOICE!"=="1" (
     exit /b 1
 )
 
+REM Update docker-compose.yaml with selected worker image
 if exist "docker-compose.yaml" (
     powershell -NoProfile -Command "(Get-Content docker-compose.yaml) -replace 'image: sogni/.*:latest', 'image: !WORKER_IMAGE!' | Set-Content docker-compose.yaml"
     echo [SUCCESS] Updated docker-compose.yaml with !WORKER_NAME!
@@ -293,6 +301,7 @@ if not "!WORKER_CHOICE!"=="1" exit /b 0
 echo.
 echo Verifying NVIDIA driver baseline for Comfy Worker...
 
+REM CUDA 12.8 on Windows is best supported with newer drivers; use 570.65 as a practical baseline.
 set "REQUIRED_DRIVER=570.65"
 set "DRIVER_VERSION="
 
@@ -336,6 +345,75 @@ if "!BELOW!"=="1" (
 exit /b 0
 
 REM ==============================================================================
+REM Configure Worker (.env) + Validate Credentials
+REM ==============================================================================
+:configure_worker
+echo.
+echo Configuring Sogni Fast Worker...
+
+if not exist ".env" type NUL > .env
+
+REM Load existing values if present
+set "API_KEY="
+set "NFT_TOKEN_ID="
+for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
+    if /i "%%A"=="API_KEY" set "API_KEY=%%B"
+    if /i "%%A"=="NFT_TOKEN_ID" set "NFT_TOKEN_ID=%%B"
+)
+
+if "!API_KEY!"=="" (
+    echo.
+    echo API credentials required for worker authentication.
+    echo Get your credentials at: https://nft.sogni.ai
+    echo.
+
+:credential_input_loop
+    set /p API_KEY="Enter your API Key: "
+    set /p NFT_TOKEN_ID="Enter your NFT Token ID: "
+
+    REM Validate via API (requires curl; modern Windows ships curl)
+    curl -sS -m 15 -o response_body.txt -w "%%{http_code}" -X POST "https://api.sogni.ai/v1/account/api-key/token" ^
+        -H "Content-Type: application/json" ^
+        -d "{"""apiKey""":"""!API_KEY!""","""tokenId""":"""!NFT_TOKEN_ID!"""}" > response_code.txt
+
+    set "CURL_EXIT=!ERRORLEVEL!"
+    set "HTTP_CODE="
+    if exist response_code.txt set /p HTTP_CODE=<response_code.txt
+
+    del response_code.txt >nul 2>&1
+    del response_body.txt >nul 2>&1
+
+    if not "!CURL_EXIT!"=="0" (
+        echo [ERROR] Could not validate credentials (network/timeout). Please try again.
+        goto credential_input_loop
+    )
+
+    if not "!HTTP_CODE!"=="200" (
+        echo [ERROR] Invalid API Key or NFT Token ID (HTTP !HTTP_CODE!). Please try again.
+        goto credential_input_loop
+    )
+
+    echo [SUCCESS] Credentials validated successfully
+) else (
+    echo [INFO] Using existing credentials from .env
+)
+
+REM Rewrite .env without duplicating keys, preserve other settings
+type NUL > .env.tmp
+for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
+    if /i not "%%A"=="API_KEY" if /i not "%%A"=="NFT_TOKEN_ID" if /i not "%%A"=="SOGNI_ENV" (
+        echo %%A=%%B>>.env.tmp
+    )
+)
+echo API_KEY=!API_KEY!>>.env.tmp
+echo NFT_TOKEN_ID=!NFT_TOKEN_ID!>>.env.tmp
+echo SOGNI_ENV=production>>.env.tmp
+move /y .env.tmp .env >nul 2>&1
+
+echo [SUCCESS] Configuration saved to .env
+exit /b 0
+
+REM ==============================================================================
 REM Optional: Validate selected worker image can access GPU (only if image is present)
 REM ==============================================================================
 :validate_selected_worker_gpu_access_if_present
@@ -350,50 +428,24 @@ if !ERRORLEVEL! neq 0 (
 )
 
 echo [INFO] Image found locally. Running a small CUDA smoke test inside: !WORKER_IMAGE!
-docker run --rm --gpus all --entrypoint python "!WORKER_IMAGE!" -c "import sys,torch; print('torch',torch.__version__); print('compiled_cuda',torch.version.cuda); ok=torch.cuda.is_available(); print('cuda_available',ok); sys.exit(1) if (not ok) else None; x=torch.randn(1024,device='cuda'); print('gpu_test ok', float(x.sum().item()))" >nul 2>&1
 
-if !ERRORLEVEL! neq 0 (
-    echo [WARN] Worker image GPU validation failed.
+REM Run python -c inside the container to avoid stdin issues and avoid starting worker entrypoint.
+set "GPU_TEST_CMD=import sys; import torch; print('torch', torch.__version__); print('compiled_cuda', torch.version.cuda); ok=torch.cuda.is_available(); print('cuda_available', ok); sys.stdout.flush(); (sys.exit(1) if (not ok) else None); x=torch.randn(1024,device='cuda'); print('gpu_test ok', float(x.sum().item())); sys.exit(0)"
+
+docker run --rm --gpus all --entrypoint python "!WORKER_IMAGE!" -c "!GPU_TEST_CMD!" > worker-gpu-test.log 2>&1
+set "GPU_TEST_EXIT=!ERRORLEVEL!"
+
+if not "!GPU_TEST_EXIT!"=="0" (
+    echo [WARN] Worker image GPU validation failed (exit !GPU_TEST_EXIT!).
+    echo [WARN] Output:
+    type worker-gpu-test.log
+    del worker-gpu-test.log >nul 2>&1
     set /p CONTINUE="Continue anyway? (Y/N): "
     if /i not "!CONTINUE!"=="Y" exit /b 1
 ) else (
     echo [SUCCESS] Selected worker image can access GPU
-)
-
-exit /b 0
-
-REM ==============================================================================
-REM Configure Worker
-REM ==============================================================================
-:configure_worker
-echo.
-echo Configuring Sogni Fast Worker...
-
-if not exist ".env" type NUL > .env
-
-set "API_KEY="
-set "NFT_TOKEN_ID="
-for /f "tokens=1,* delims==" %%A in (.env) do (
-    if "%%A"=="API_KEY" set "API_KEY=%%B"
-    if "%%A"=="NFT_TOKEN_ID" set "NFT_TOKEN_ID=%%B"
-)
-
-if "!API_KEY!"=="" (
-    echo.
-    echo API credentials required for worker authentication.
-    echo Get your credentials at: https://nft.sogni.ai
-    echo.
-
-    set /p API_KEY="Enter your API Key: "
-    set /p NFT_TOKEN_ID="Enter your NFT Token ID: "
-
-    echo API_KEY=!API_KEY!> .env
-    echo NFT_TOKEN_ID=!NFT_TOKEN_ID!>> .env
-    echo SOGNI_ENV=production>> .env
-
-    echo [SUCCESS] Configuration saved to .env
-) else (
-    echo [INFO] Using existing credentials from .env
+    type worker-gpu-test.log
+    del worker-gpu-test.log >nul 2>&1
 )
 
 exit /b 0

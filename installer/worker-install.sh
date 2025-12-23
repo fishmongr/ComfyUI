@@ -1,5 +1,5 @@
 #!/bin/bash
-# Version: 0.1.22
+# Version: 0.1.23
 # Date: 2025-12-23
 # ==============================================================================
 # Sogni Fast Worker Installer (Linux/macOS)
@@ -473,7 +473,7 @@ validate_selected_worker_gpu_access_if_present() {
     OUT=$(
         timeout 180s docker run --rm --gpus all \
             --entrypoint python \
-            "$WORKER_IMAGE" - <<'PY' 2>&1
+            "$WORKER_IMAGE" -c '
 import sys
 print("step=import_torch"); sys.stdout.flush()
 import torch
@@ -488,7 +488,7 @@ print("step=alloc_compute"); sys.stdout.flush()
 x = torch.randn(1024, device="cuda")
 print("gpu_test ok", float(x.sum().item())); sys.stdout.flush()
 sys.exit(0)
-PY
+' 2>&1
     )
     CODE=$?
     set -e
@@ -496,8 +496,8 @@ PY
     kill "$HEARTBEAT_PID" >/dev/null 2>&1 || true
     trap - RETURN
 
-    if [ $CODE -eq 124 ]; then
-        log_warn "GPU validation timed out (180s)."
+    if [ $CODE -eq 124 ] || [ $CODE -eq 137 ] || [ $CODE -eq 143 ]; then
+        log_warn "GPU validation timed out (exit code $CODE)."
         log_warn "Try manually:"
         log_warn "  docker run --rm --gpus all --entrypoint python $WORKER_IMAGE -c \"import torch; print(torch.cuda.is_available()); x=torch.randn(1024,device='cuda'); print(x.sum().item())\""
         read -p "Continue anyway? (Y/N): " CONTINUE_ANYWAY
@@ -512,9 +512,13 @@ PY
 
     log_warn "Selected worker image GPU validation failed."
     log_warn "Output:"
-    echo "$OUT" | while IFS= read -r line; do
-        log_warn "  $line"
-    done
+    if [ -n "$OUT" ]; then
+        echo "$OUT" | while IFS= read -r line; do
+            log_warn "  $line"
+        done
+    else
+        log_warn "  (no output)"
+    fi
 
     read -p "Continue anyway? (Y/N): " CONTINUE_ANYWAY
     [[ "$CONTINUE_ANYWAY" =~ ^[Yy]$ ]] || exit 1
