@@ -1,7 +1,7 @@
 @echo off
 setlocal enabledelayedexpansion
 
-REM Version: 0.1.23
+REM Version: 0.1.24
 REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Fast Worker Installer (Windows)

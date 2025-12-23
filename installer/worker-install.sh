@@ -1,5 +1,5 @@
 #!/bin/bash
-# Version: 0.1.23
+# Version: 0.1.24
 # Date: 2025-12-23
 # ==============================================================================
 # Sogni Fast Worker Installer (Linux/macOS)
