@@ -57,6 +57,7 @@ export class SogniClient extends EventEmitter {
   private readonly workerId: string;
   private initialConnectionMade = false;
   private availableWorkflows: WorkflowId[] = [];
+  private refreshWorkflowsCallback: (() => WorkflowId[]) | null = null;
 
   // Health status tracking
   private _isDownloadingModel: boolean | string = false;
@@ -305,6 +306,22 @@ export class SogniClient extends EventEmitter {
   }
 
   /**
+   * Set a callback to refresh workflows from external source (e.g., configLoader).
+   * This callback will be called before sending worker info on reconnect to ensure
+   * the workflow list is up-to-date.
+   */
+  setRefreshWorkflowsCallback(callback: () => WorkflowId[]) {
+    this.refreshWorkflowsCallback = callback;
+  }
+
+  /**
+   * Get the current count of available workflows.
+   */
+  getAvailableWorkflowsCount(): number {
+    return this.availableWorkflows.length;
+  }
+
+  /**
    * Notify Sogni of model/workflow availability changes.
    * Uses workerModelsChange event (same as Flux worker).
    * Only use for incremental updates AFTER initial connection.
@@ -324,6 +341,15 @@ export class SogniClient extends EventEmitter {
    * Send full worker info to Sogni (called after authentication).
    */
   private sendWorkerInfo() {
+    // Refresh workflows from external source if callback is set (e.g., on reconnect)
+    if (this.refreshWorkflowsCallback) {
+      const refreshedWorkflows = this.refreshWorkflowsCallback();
+      if (refreshedWorkflows.length !== this.availableWorkflows.length) {
+        logger.info(`Refreshing workflows before sending worker info: ${refreshedWorkflows.length} available (was ${this.availableWorkflows.length})`);
+        this.availableWorkflows = [...refreshedWorkflows];
+      }
+    }
+
     const payload = {
       workerModels: this.availableWorkflows,
       loadedModelID: this.availableWorkflows[0] || null,

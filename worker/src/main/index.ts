@@ -200,6 +200,12 @@ async function main() {
     sogniSocket.setAvailableWorkflows(readyWorkflows);
     readyWorkflows.forEach(w => lastReportedWorkflows.add(w));
 
+    // Set callback to refresh workflows on reconnect (ensures we send correct count)
+    sogniSocket.setRefreshWorkflowsCallback(() => {
+      configLoader.updateAvailableWorkflows(config.comfyRoot, false);
+      return getReadyWorkflows();
+    });
+
     // Run warmup job to prime ComfyUI before connecting to Sogni
     // This ensures the first real job doesn't have cold-start latency
     // Warmup preference order:
@@ -395,9 +401,24 @@ async function main() {
     if (newWorkflows.length > 0) {
       logger.info(`Detected ${newWorkflows.length} newly available workflow(s): ${newWorkflows.join(', ')}`);
       if (connectedToSogni) {
+        // Update SogniClient with full current list to keep it in sync
+        const readyWorkflows = getReadyWorkflows();
+        sogniSocket.setAvailableWorkflows(readyWorkflows);
+        // Also send incremental update for the new workflows
         sogniSocket.sendWorkerModelsChange({ added: newWorkflows });
       }
       newWorkflows.forEach(w => lastReportedWorkflows.add(w));
+    } else if (connectedToSogni) {
+      // Even if no new workflows, refresh the SogniClient's list to ensure it's in sync
+      // This handles cases where workflows were detected but not yet reported
+      const readyWorkflows = getReadyWorkflows();
+      if (readyWorkflows.length !== sogniSocket.getAvailableWorkflowsCount()) {
+        logger.info(`Refreshing workflow list: ${readyWorkflows.length} available (was ${sogniSocket.getAvailableWorkflowsCount()})`);
+        sogniSocket.setAvailableWorkflows(readyWorkflows);
+        // Send full update to ensure server has correct count
+        sogniSocket.sendWorkerModelsChange({ added: readyWorkflows.filter(w => !lastReportedWorkflows.has(w)) });
+        readyWorkflows.forEach(w => lastReportedWorkflows.add(w));
+      }
     }
   };
 
@@ -507,7 +528,15 @@ async function main() {
           }
 
           await connectAndSetupSogni();
+        } else {
+          // Already connected - check for newly available workflows after downloads complete
+          await checkAndReportNewWorkflows();
         }
+
+        // Continue scanning for new models in background (in case downloads continue)
+        setInterval(async () => {
+          await checkAndReportNewWorkflows();
+        }, MODEL_SCAN_INTERVAL_MS);
       }
     } else {
       // All models already downloaded
