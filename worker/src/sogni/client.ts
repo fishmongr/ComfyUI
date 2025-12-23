@@ -149,19 +149,14 @@ export class SogniClient extends EventEmitter {
 
   send(type: string, payload: Record<string, unknown>) {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      logger.warn(`Cannot send ${type}, socket not open (readyState: ${this.ws?.readyState})`);
+      logger.warn(`Cannot send ${type}, socket not open`);
       return;
     }
     const envelope = {
       type,
       data: Buffer.from(JSON.stringify(payload)).toString('base64'),
     };
-    try {
-      this.ws.send(JSON.stringify(envelope));
-      logger.debug(`Sent ${type} message to Sogni socket`);
-    } catch (error) {
-      logger.error(`Failed to send ${type} message`, { error });
-    }
+    this.ws.send(JSON.stringify(envelope));
   }
 
   // ============================================================
@@ -332,19 +327,13 @@ export class SogniClient extends EventEmitter {
    * Only use for incremental updates AFTER initial connection.
    */
   sendWorkerModelsChange(payload: { added?: WorkflowId[]; removed?: WorkflowId[] }) {
-    // Only send if we've completed initial authentication
-    if (!this.initialConnectionMade) {
-      logger.warn('Cannot send worker models change - not yet authenticated');
-      return;
-    }
-
     if (payload.added) {
       this.availableWorkflows = [...new Set([...this.availableWorkflows, ...payload.added])];
     }
     if (payload.removed) {
       this.availableWorkflows = this.availableWorkflows.filter(w => !payload.removed?.includes(w));
     }
-    logger.info('Sending worker models change', { payload, socketReady: this.ws?.readyState === WebSocket.OPEN });
+    logger.info('Sending worker models change', { payload });
     this.send('workerModelsChange', payload);
   }
 
@@ -372,18 +361,6 @@ export class SogniClient extends EventEmitter {
     };
     logger.info('Sending worker info', { workflows: this.availableWorkflows.length });
     this.send('workerInfo', payload);
-  }
-
-  /**
-   * Send full worker info update (public method for external use).
-   * Use this when workflows change to ensure server has complete accurate list.
-   */
-  sendWorkerInfoUpdate() {
-    if (!this.initialConnectionMade) {
-      logger.warn('Cannot send worker info update - not yet authenticated');
-      return;
-    }
-    this.sendWorkerInfo();
   }
 
   // ============================================================
