@@ -5,7 +5,7 @@
 # Installs and configures Sogni Fast Worker for AI generation.
 # ==============================================================================
 
-set -e
+set -Eeuo pipefail
 
 # ANSI colors
 RED='\033[0;31m'
@@ -73,7 +73,7 @@ check_system_requirements() {
         fi
     fi
 
-    # Check RAM (video generation requires significant memory)
+    # Check RAM
     if [[ "$(uname)" == "Darwin" ]]; then
         TOTAL_RAM=$(($(sysctl -n hw.memsize) / 1024 / 1024 / 1024))
     else
@@ -83,16 +83,15 @@ check_system_requirements() {
     log_info "Detected RAM: ${TOTAL_RAM}GB"
 
     if [ "$TOTAL_RAM" -lt 16 ]; then
-        log_warn "All Sogni Fast Workers require at least 16GB of RAM for image generation."
-        log_warn "Video generation (Comfy Worker) requires at least 40GB of RAM."
-        log_warn "Detected RAM: ${TOTAL_RAM}GB"
+        log_warn "Recommended minimum RAM is 16GB for image generation."
+        log_warn "Comfy Worker video generation typically needs 40GB+."
         read -p "Continue anyway? (Y/N): " CONTINUE
         if [[ ! "$CONTINUE" =~ ^[Yy]$ ]]; then
             exit 1
         fi
     fi
 
-    # Check disk space (video models are large)
+    # Check disk space
     if [[ "$(uname)" == "Darwin" ]]; then
         FREE_DISK_GB=$(df -g . | tail -1 | awk '{print $4}')
     else
@@ -104,7 +103,6 @@ check_system_requirements() {
     if [ "$FREE_DISK_GB" -lt 30 ]; then
         log_warn "Sogni Fast Worker recommends at least 30GB of free disk space."
         log_warn "Comfy Worker requires 100-200GB for video models."
-        log_warn "Detected free disk space: ${FREE_DISK_GB}GB"
         read -p "Continue anyway? (Y/N): " CONTINUE
         if [[ ! "$CONTINUE" =~ ^[Yy]$ ]]; then
             exit 1
@@ -131,9 +129,10 @@ check_docker() {
         log_error "Docker Engine is not running."
         if [[ "$(uname)" == "Darwin" ]]; then
             log_error "Please start Docker Desktop."
+            exit 1
         else
             log_info "Attempting to start Docker..."
-            sudo systemctl start docker || true
+            sudo systemctl start docker >/dev/null 2>&1 || true
             sleep 3
             if ! docker info &>/dev/null; then
                 log_error "Failed to start Docker. Please check Docker service."
@@ -168,22 +167,11 @@ check_docker() {
         log_info "NVIDIA Container Toolkit package detected (rpm)"
     fi
 
-    # Check if docker info mentions nvidia (not authoritative, just a hint)
-    RUNTIME_HINT=false
-    if docker info 2>/dev/null | grep -qi nvidia; then
-        RUNTIME_HINT=true
-        log_info "NVIDIA runtime/hook appears in Docker info (hint)"
-    fi
-
-    # ==============================================================================
     # Check A: GPU passthrough works in Docker (authoritative)
-    # ==============================================================================
     log_info ""
     log_info "Check A: Verifying GPU passthrough works in Docker..."
 
-    # Default safe test image (kept conservative to avoid false negatives)
     TEST_IMAGE="nvidia/cuda:12.0.0-base-ubuntu22.04"
-    GPU_PASSTHROUGH_WORKS=false
 
     set +e
     GPU_TEST_OUTPUT=$(docker run --rm --gpus all "$TEST_IMAGE" nvidia-smi 2>&1)
@@ -191,88 +179,82 @@ check_docker() {
     set -e
 
     if [ $GPU_TEST_EXIT_CODE -eq 0 ]; then
-        GPU_PASSTHROUGH_WORKS=true
         log_success "GPU passthrough test passed (Docker can access GPU)"
-    else
-        log_error "GPU passthrough test failed using: $TEST_IMAGE"
-        log_error "Error output:"
-        echo "$GPU_TEST_OUTPUT" | while IFS= read -r line; do
-            log_error "  $line"
-        done
+        log_success "Docker + GPU passthrough checks passed"
+        return 0
     fi
 
-    # ==============================================================================
-    # Final Validation / Auto-configure (Linux only; avoid systemctl on WSL)
-    # ==============================================================================
-    if [ "$GPU_PASSTHROUGH_WORKS" = false ]; then
+    log_error "GPU passthrough test failed using: $TEST_IMAGE"
+    log_error "Error output:"
+    echo "$GPU_TEST_OUTPUT" | while IFS= read -r line; do
+        log_error "  $line"
+    done
+
+    log_error ""
+    log_error "GPU passthrough test failed. NVIDIA Container Toolkit may not be properly configured."
+
+    if [ "$TOOLKIT_INSTALLED" = false ]; then
+        log_error "NVIDIA Container Toolkit is not installed."
+        log_error "Please install: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html"
+        exit 1
+    fi
+
+    if [ "$WSL_ENV" = true ]; then
+        log_error "WSL detected. Docker is typically managed by Docker Desktop on Windows."
+        log_error "Fix checklist:"
+        log_error "  1) Ensure Docker Desktop has WSL integration enabled for this distro"
+        log_error "  2) Ensure NVIDIA drivers for WSL are installed on Windows"
+        log_error "  3) Restart Docker Desktop"
+        exit 1
+    fi
+
+    if command -v nvidia-ctk &> /dev/null; then
+        log_error "Toolkit appears installed. Docker GPU hook/runtime may not be configured."
+        log_error "Recommended fix:"
+        log_error "  sudo nvidia-ctk runtime configure --runtime=docker"
+        log_error "  sudo systemctl restart docker"
         log_error ""
-        log_error "GPU passthrough test failed. NVIDIA Container Toolkit may not be properly configured."
+        read -p "Would you like to configure it now? (requires sudo) (Y/N): " CONFIGURE_NOW
+        if [[ "$CONFIGURE_NOW" =~ ^[Yy]$ ]]; then
+            log_info "Configuring NVIDIA runtime/hook for Docker..."
+            sudo nvidia-ctk runtime configure --runtime=docker
 
-        if [ "$TOOLKIT_INSTALLED" = false ]; then
-            log_error "NVIDIA Container Toolkit is not installed."
-            log_error "Please install: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html"
-            exit 1
-        fi
-
-        if [ "$WSL_ENV" = true ]; then
-            log_error "WSL detected. Docker is typically managed by Docker Desktop on Windows."
-            log_error "Fix checklist:"
-            log_error "  1) Ensure Docker Desktop has WSL integration enabled for this distro"
-            log_error "  2) Ensure NVIDIA drivers for WSL are installed on Windows"
-            log_error "  3) Restart Docker Desktop"
-            exit 1
-        fi
-
-        if command -v nvidia-ctk &> /dev/null; then
-            log_error "Toolkit appears installed. Docker GPU hook/runtime may not be configured."
-            log_error "Recommended fix:"
-            log_error "  sudo nvidia-ctk runtime configure --runtime=docker"
-            log_error "  sudo systemctl restart docker"
-            log_error ""
-
-            read -p "Would you like to configure it now? (requires sudo) (Y/N): " CONFIGURE_NOW
-            if [[ "$CONFIGURE_NOW" =~ ^[Yy]$ ]]; then
-                log_info "Configuring NVIDIA runtime/hook for Docker..."
-                sudo nvidia-ctk runtime configure --runtime=docker
-
-                log_info "Restarting Docker daemon..."
-                if command -v systemctl >/dev/null 2>&1; then
-                    sudo systemctl restart docker
-                elif command -v service >/dev/null 2>&1; then
-                    sudo service docker restart
-                else
-                    log_warn "Could not auto-restart Docker. Please restart it manually, then re-run the installer."
-                    exit 1
-                fi
-
-                sleep 3
-
-                set +e
-                GPU_TEST_OUTPUT2=$(docker run --rm --gpus all "$TEST_IMAGE" nvidia-smi 2>&1)
-                GPU_TEST_EXIT_CODE2=$?
-                set -e
-
-                if [ $GPU_TEST_EXIT_CODE2 -eq 0 ]; then
-                    log_success "GPU passthrough test passed after configuration"
-                else
-                    log_error "GPU passthrough test still failing after configuration:"
-                    echo "$GPU_TEST_OUTPUT2" | while IFS= read -r line; do
-                        log_error "  $line"
-                    done
-                    exit 1
-                fi
+            log_info "Restarting Docker daemon..."
+            if command -v systemctl >/dev/null 2>&1; then
+                sudo systemctl restart docker
+            elif command -v service >/dev/null 2>&1; then
+                sudo service docker restart
             else
+                log_warn "Could not auto-restart Docker. Please restart it manually, then re-run the installer."
                 exit 1
             fi
-        else
-            log_error "Toolkit appears installed, but nvidia-ctk is not in PATH."
-            log_error "Try restarting Docker, and verify GPU container support:"
-            log_error "  docker run --rm --gpus all $TEST_IMAGE nvidia-smi"
+
+            sleep 3
+
+            set +e
+            GPU_TEST_OUTPUT2=$(docker run --rm --gpus all "$TEST_IMAGE" nvidia-smi 2>&1)
+            GPU_TEST_EXIT_CODE2=$?
+            set -e
+
+            if [ $GPU_TEST_EXIT_CODE2 -eq 0 ]; then
+                log_success "GPU passthrough test passed after configuration"
+                log_success "Docker + GPU passthrough checks passed"
+                return 0
+            fi
+
+            log_error "GPU passthrough test still failing after configuration:"
+            echo "$GPU_TEST_OUTPUT2" | while IFS= read -r line; do
+                log_error "  $line"
+            done
             exit 1
         fi
+        exit 1
     fi
 
-    log_success "Docker + GPU passthrough checks passed"
+    log_error "Toolkit appears installed, but nvidia-ctk is not in PATH."
+    log_error "Try restarting Docker, then verify:"
+    log_error "  docker run --rm --gpus all $TEST_IMAGE nvidia-smi"
+    exit 1
 }
 
 # ==============================================================================
@@ -313,7 +295,6 @@ select_worker_type() {
             WORKER_IMAGE="sogni/sogni-stable-diffusion-worker:latest"
             WORKER_NAME="Stable Diffusion Worker"
 
-            # For Stable Diffusion Worker, handle .env configuration for model settings
             if [ ! -f .env ]; then
                 touch .env
             fi
@@ -371,10 +352,9 @@ select_worker_type() {
 }
 
 # ==============================================================================
-# Driver Baseline Check (only when it matters)
+# Driver Baseline Check (Comfy Worker)
 # ==============================================================================
 check_driver_baseline_for_selected_worker() {
-    # Only enforce/warn for Comfy Worker (CUDA 12.8 image stack)
     if [ "${WORKER_CHOICE:-}" != "1" ]; then
         return 0
     fi
@@ -383,9 +363,8 @@ check_driver_baseline_for_selected_worker() {
     log_info "Check B: Verifying driver meets recommended baseline for Comfy Worker..."
 
     REQUIRED_DRIVER_VERSION="570.26"
-    DRIVER_VERSION=""
+    DRIVER_VERSION="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1 | tr -d ' ' || true)"
 
-    DRIVER_VERSION=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1 | tr -d ' ' || echo "")
     if [ -z "$DRIVER_VERSION" ]; then
         log_warn "Could not read NVIDIA driver version (nvidia-smi query failed). Skipping baseline check."
         return 0
@@ -416,73 +395,19 @@ check_driver_baseline_for_selected_worker() {
 }
 
 # ==============================================================================
-# Optional: Validate selected worker image can access GPU (only if image is present)
-# ==============================================================================
-validate_selected_worker_gpu_access_if_present() {
-    log_info ""
-    log_info "Validating selected worker GPU access (if image is already present)..."
-
-    if ! docker image inspect "$WORKER_IMAGE" >/dev/null 2>&1; then
-        log_info "Image not present yet: $WORKER_IMAGE"
-        log_info "Skipping worker-image GPU validation (will be implicitly validated when you start the worker)."
-        return 0
-    fi
-
-    # A small torch CUDA op is the most representative check for these workers.
-    set +e
-    OUT=$(docker run --rm --gpus all "$WORKER_IMAGE" python - <<'PY'
-import sys
-try:
-    import torch
-    print("torch", torch.__version__)
-    print("compiled_cuda", torch.version.cuda)
-    ok = torch.cuda.is_available()
-    print("cuda_available", ok)
-    if not ok:
-        sys.exit(1)
-    x = torch.randn(1024, device="cuda")
-    print("gpu_test ok", float(x.sum().item()))
-    sys.exit(0)
-except Exception as e:
-    print("gpu_test error", str(e))
-    sys.exit(1)
-PY
-    2>&1)
-    CODE=$?
-    set -e
-
-    if [ $CODE -eq 0 ] && echo "$OUT" | grep -q "gpu_test ok"; then
-        log_success "Selected worker image can access GPU"
-    else
-        log_warn "Selected worker image GPU validation failed (image is present but test failed)."
-        log_warn "Output:"
-        echo "$OUT" | while IFS= read -r line; do
-            log_warn "  $line"
-        done
-        log_warn "You can still proceed, but expect runtime issues until the driver/toolkit stack is corrected."
-        read -p "Continue anyway? (Y/N): " CONTINUE_ANYWAY
-        if [[ ! "$CONTINUE_ANYWAY" =~ ^[Yy]$ ]]; then
-            exit 1
-        fi
-    fi
-}
-
-# ==============================================================================
 # Configure Worker
 # ==============================================================================
 configure_worker() {
     log_info "Configuring Sogni Fast Worker..."
 
-    # Create .env file if not exists
     if [ ! -f .env ]; then
         touch .env
     fi
 
-    # Source existing .env
+    # shellcheck disable=SC1091
     source .env 2>/dev/null || true
 
-    # Prompt for API credentials if not set
-    if [ -z "$API_KEY" ] || [ -z "$NFT_TOKEN_ID" ]; then
+    if [ -z "${API_KEY:-}" ] || [ -z "${NFT_TOKEN_ID:-}" ]; then
         log_info ""
         log_info "API credentials required for worker authentication."
         log_info "Get your credentials at: https://nft.sogni.ai"
@@ -491,7 +416,6 @@ configure_worker() {
         read -p "Enter your API Key: " API_KEY
         read -p "Enter your NFT Token ID: " NFT_TOKEN_ID
 
-        # Validate credentials
         RESPONSE=$(curl -s -w "%{http_code}" -X POST "https://api.sogni.ai/v1/account/api-key/token" \
             -H "Content-Type: application/json" \
             -d "{\"apiKey\":\"$API_KEY\",\"tokenId\":\"$NFT_TOKEN_ID\"}")
@@ -506,7 +430,6 @@ configure_worker() {
         log_success "Credentials validated successfully"
     fi
 
-    # Write/update .env file
     TEMP_ENV=$(mktemp)
     if [ -f .env ]; then
         grep -v "^API_KEY=\|^NFT_TOKEN_ID=\|^SOGNI_ENV=" .env > "$TEMP_ENV" 2>/dev/null || true
@@ -520,6 +443,82 @@ configure_worker() {
 }
 
 # ==============================================================================
+# Validate Selected Worker GPU Access (SAFE: does NOT start worker entrypoint)
+# ==============================================================================
+validate_selected_worker_gpu_access_if_present() {
+    log_info ""
+    log_info "Validating selected worker GPU access (if image is already present)..."
+
+    if ! docker image inspect "$WORKER_IMAGE" >/dev/null 2>&1; then
+        log_info "Image not present yet: $WORKER_IMAGE"
+        log_info "Skipping worker-image GPU validation (will be validated when you start the worker)."
+        return 0
+    fi
+
+    log_info "Image is present locally: $WORKER_IMAGE"
+    log_info "Running GPU smoke test inside the image (without starting the worker entrypoint)..."
+
+    (
+        while true; do
+            sleep 5
+            log_info "…still validating (torch/CUDA init)"
+        done
+    ) &
+    HEARTBEAT_PID=$!
+    trap 'kill "$HEARTBEAT_PID" >/dev/null 2>&1 || true' RETURN
+
+    set +e
+    OUT=$(
+        timeout 180s docker run --rm --gpus all \
+            --entrypoint python \
+            "$WORKER_IMAGE" - <<'PY' 2>&1
+import sys
+print("step=import_torch"); sys.stdout.flush()
+import torch
+print("torch", torch.__version__); sys.stdout.flush()
+print("compiled_cuda", torch.version.cuda); sys.stdout.flush()
+print("step=cuda_is_available"); sys.stdout.flush()
+ok = torch.cuda.is_available()
+print("cuda_available", ok); sys.stdout.flush()
+if not ok:
+    sys.exit(1)
+print("step=alloc_compute"); sys.stdout.flush()
+x = torch.randn(1024, device="cuda")
+print("gpu_test ok", float(x.sum().item())); sys.stdout.flush()
+sys.exit(0)
+PY
+    )
+    CODE=$?
+    set -e
+
+    kill "$HEARTBEAT_PID" >/dev/null 2>&1 || true
+    trap - RETURN
+
+    if [ $CODE -eq 124 ]; then
+        log_warn "GPU validation timed out (180s)."
+        log_warn "Try manually:"
+        log_warn "  docker run --rm --gpus all --entrypoint python $WORKER_IMAGE -c \"import torch; print(torch.cuda.is_available()); x=torch.randn(1024,device='cuda'); print(x.sum().item())\""
+        read -p "Continue anyway? (Y/N): " CONTINUE_ANYWAY
+        [[ "$CONTINUE_ANYWAY" =~ ^[Yy]$ ]] || exit 1
+        return 0
+    fi
+
+    if [ $CODE -eq 0 ] && echo "$OUT" | grep -q "gpu_test ok"; then
+        log_success "Selected worker image can access GPU"
+        return 0
+    fi
+
+    log_warn "Selected worker image GPU validation failed."
+    log_warn "Output:"
+    echo "$OUT" | while IFS= read -r line; do
+        log_warn "  $line"
+    done
+
+    read -p "Continue anyway? (Y/N): " CONTINUE_ANYWAY
+    [[ "$CONTINUE_ANYWAY" =~ ^[Yy]$ ]] || exit 1
+}
+
+# ==============================================================================
 # Setup Auto-Start
 # ==============================================================================
 setup_autostart() {
@@ -530,7 +529,7 @@ setup_autostart() {
     if [[ "$ENABLE_DOCKER_STARTUP" =~ ^[Yy]$ ]]; then
         if [[ "$(uname)" != "Darwin" ]]; then
             log_info "Enabling Docker to start on boot..."
-            sudo systemctl enable docker || true
+            sudo systemctl enable docker >/dev/null 2>&1 || true
             log_success "Docker will start automatically on boot"
         else
             log_info "On macOS, enable auto-start in Docker Desktop preferences."
@@ -543,7 +542,7 @@ setup_autostart() {
     if [[ "$DISABLE_SLEEP" =~ ^[Yy]$ ]]; then
         if [[ "$(uname)" != "Darwin" ]]; then
             log_info "Disabling sleep mode..."
-            sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target || true
+            sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target >/dev/null 2>&1 || true
             log_success "Sleep modes disabled. Re-enable with:"
             log_info "sudo systemctl unmask sleep.target suspend.target hibernate.target hybrid-sleep.target"
         else
@@ -566,8 +565,8 @@ main() {
     check_docker
     select_worker_type
     check_driver_baseline_for_selected_worker
-    validate_selected_worker_gpu_access_if_present
     configure_worker
+    validate_selected_worker_gpu_access_if_present
     setup_autostart
 
     echo ""

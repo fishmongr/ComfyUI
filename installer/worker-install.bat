@@ -99,7 +99,6 @@ if "!GPU_MODEL!"=="" (
 
 echo Detected GPU: !GPU_MODEL!
 
-REM Validate GPU model
 echo !GPU_MODEL! | findstr /i /c:"RTX 4090" /c:"RTX 5090" /c:"RTX 5080" /c:"RTX 4080" /c:"RTX 4070 Ti Super" /c:"RTX 5070 Ti" /c:"RTX 3090" /c:"RTX 6000 Ada" /c:"RTX A6000" /c:"RTX Pro 6000" /c:"L40S" /c:"H100" /c:"H200" /c:"B100" /c:"B200" /c:"A100" >nul
 if !ERRORLEVEL! neq 0 (
     echo [WARN] GPU may not be fully supported: !GPU_MODEL!
@@ -108,30 +107,25 @@ if !ERRORLEVEL! neq 0 (
     if /i not "!CONTINUE!"=="Y" exit /b 1
 )
 
-REM Check RAM
 echo Checking system RAM...
 set "RAM_MB="
 set "RAM_GB="
 for /f "usebackq tokens=*" %%p in (`powershell -NoProfile -Command "([Math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1MB))"`) do (
     set "RAM_MB=%%p"
 )
-if not defined RAM_MB (
+if defined RAM_MB (
+    set /a RAM_GB=RAM_MB/1024
+    echo Detected RAM: !RAM_MB! MB ^(!RAM_GB! GB^)
+    if !RAM_GB! LSS 16 (
+        echo [WARN] Recommended minimum RAM is 16GB for image workers.
+        echo [WARN] Comfy Worker video generation typically needs 40GB+.
+        set /p CONTINUE="Continue anyway? (Y/N): "
+        if /i not "!CONTINUE!"=="Y" exit /b 1
+    )
+) else (
     echo [WARN] Could not detect RAM. Continuing.
-    goto :ram_done
 )
-set /a RAM_GB=RAM_MB/1024
-echo Detected RAM: !RAM_MB! MB ^(!RAM_GB! GB^)
 
-REM Minimum for all workers is 16GB (warn if below). Comfy needs much more; warn later after selection.
-if !RAM_GB! LSS 16 (
-    echo [WARN] Recommended minimum RAM is 16GB for image workers.
-    echo [WARN] Comfy Worker video generation typically needs 40GB+.
-    set /p CONTINUE="Continue anyway? (Y/N): "
-    if /i not "!CONTINUE!"=="Y" exit /b 1
-)
-:ram_done
-
-REM Check disk space
 echo Checking available disk space...
 set "FREE_DISK_GB="
 for /f "usebackq tokens=*" %%A in (`powershell -NoProfile -Command "[Math]::Floor((Get-PSDrive -Name C).Free/1GB)"`) do (
@@ -167,66 +161,29 @@ if !ERRORLEVEL! neq 0 (
     exit /b 1
 )
 
-REM Check if Docker is running
 call :dockerCheck
 if !ERRORLEVEL! neq 0 (
-    echo Docker Desktop is not running. Attempting to start...
-
-    set "FOUND_DOCKER=0"
-    for %%P in (
-        "C:\Program Files\Docker\Docker\Docker Desktop.exe"
-        "C:\Program Files\Docker Desktop\Docker Desktop.exe"
-        "%ProgramFiles%\Docker\Docker\Docker Desktop.exe"
-        "%ProgramFiles%\Docker Desktop\Docker Desktop.exe"
-    ) do (
-        if exist %%P (
-            start "" %%P
-            set "FOUND_DOCKER=1"
-        )
-    )
-
-    if !FOUND_DOCKER! equ 0 (
-        echo [ERROR] Could not find Docker Desktop. Please start it manually.
-        exit /b 1
-    )
-
-    echo Waiting for Docker to start ^(this may take a minute^)...
-    set /a attempts=0
-    :DOCKER_WAIT_LOOP
-    timeout /t 5 /nobreak >nul
-    set /a attempts+=1
-    call :dockerCheck
-    if !ERRORLEVEL! equ 0 goto :DOCKER_STARTED
-    echo Still waiting... ^(!attempts!/12^)
-    if !attempts! lss 12 goto :DOCKER_WAIT_LOOP
-    echo [ERROR] Docker failed to start after 60 seconds.
+    echo Docker Desktop is not running. Please start Docker Desktop and run installer again.
     exit /b 1
 )
 
-:DOCKER_STARTED
 echo [SUCCESS] Docker is running
 
-REM ------------------------------------------------------------------------------
-REM Check A: GPU passthrough works in Docker (authoritative)
-REM Use a conservative CUDA image to avoid false negatives from strict cuda>=X gates.
-REM ------------------------------------------------------------------------------
 set "TEST_IMAGE=nvidia/cuda:12.0.0-base-ubuntu22.04"
-echo Verifying GPU passthrough in Docker...
+echo Verifying Docker GPU passthrough using %TEST_IMAGE% ...
 docker run --rm --gpus all %TEST_IMAGE% nvidia-smi >nul 2>&1
 if !ERRORLEVEL! neq 0 (
-    echo [ERROR] Docker GPU passthrough test failed using: %TEST_IMAGE%
-    echo.
+    echo [ERROR] Docker GPU passthrough test failed.
     echo Fix checklist:
-    echo   1^) Ensure Docker Desktop is using the WSL 2 backend
-    echo   2^) Ensure WSL 2 is installed and your distro is WSL2
-    echo   3^) Ensure NVIDIA driver is installed and supports WSL GPU compute
-    echo   4^) Restart Docker Desktop
-    echo.
-    echo WSL status:
+    echo   1^) Docker Desktop Settings ^> General: "Use the WSL 2 based engine"
+    echo   2^) Docker Desktop Settings ^> Resources ^> WSL Integration: enable for your distro
+    echo   3^) Confirm WSL2: run "wsl -l -v" and ensure Version is 2
+    echo   4^) Update NVIDIA driver and reboot
+    echo   5^) Restart Docker Desktop
     where wsl >nul 2>nul
-    if !ERRORLEVEL! neq 0 (
-        echo   - wsl.exe not found. Install WSL2: Windows Features ^> "Windows Subsystem for Linux"
-    ) else (
+    if !ERRORLEVEL! equ 0 (
+        echo.
+        echo WSL distros:
         wsl -l -v
     )
     exit /b 1
@@ -235,9 +192,6 @@ if !ERRORLEVEL! neq 0 (
 echo [SUCCESS] Docker is properly configured with GPU support
 exit /b 0
 
-REM ==============================================================================
-REM Docker Check Helper
-REM ==============================================================================
 :dockerCheck
 docker info >nul 2>&1
 exit /b %ERRORLEVEL%
@@ -258,12 +212,12 @@ echo.
 echo 2^) Sogni Flux Worker ^(17.29GB image^)
 echo    - Flux image generation only
 echo    - Fast setup, minimal disk space
-echo    - Requires 16GB+ VRAM, 16GB+ system RAM
+echo    - Requires 16GB+ VRAM
 echo.
 echo 3^) Sogni Stable Diffusion Worker ^(16.45GB image^)
 echo    - 87+ SD models + Controlnets
 echo    - Maximum model variety
-echo    - Requires 16GB+ VRAM, 16GB+ system RAM
+echo    - Requires 16GB+ VRAM
 echo.
 set /p WORKER_CHOICE=Enter your choice ^(1, 2, or 3^): 
 
@@ -277,13 +231,11 @@ if "!WORKER_CHOICE!"=="1" (
     set "WORKER_IMAGE=sogni/sogni-stable-diffusion-worker:latest"
     set "WORKER_NAME=Stable Diffusion Worker"
 
-    REM For Stable Diffusion Worker, handle .env configuration for model settings
     if not exist ".env" (
         type NUL > .env
     )
 
     set "TEMP_ENV=%TEMP%\env_%RANDOM%.tmp"
-
     if exist ".env" (
         findstr /v /b /c:"MAX_MODEL_FOLDER_SIZE_GB=" /c:"AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT=" ".env" > "!TEMP_ENV!" 2>nul
     )
@@ -300,7 +252,6 @@ if "!WORKER_CHOICE!"=="1" (
     if /i "!CHANGE_ENV_VARS!"=="Y" (
         set /p "MAX_MODEL_SIZE=Enter MAX_MODEL_FOLDER_SIZE_GB (default 999): "
         set /p "AUTO_DOWNLOAD_COUNT=Enter AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT (default 9999): "
-
         if "!MAX_MODEL_SIZE!"=="" set "MAX_MODEL_SIZE=999"
         if "!AUTO_DOWNLOAD_COUNT!"=="" set "AUTO_DOWNLOAD_COUNT=9999"
 
@@ -319,7 +270,6 @@ if "!WORKER_CHOICE!"=="1" (
     exit /b 1
 )
 
-REM Update docker-compose.yaml with selected worker image
 if exist "docker-compose.yaml" (
     powershell -NoProfile -Command "(Get-Content docker-compose.yaml) -replace 'image: sogni/.*:latest', 'image: !WORKER_IMAGE!' | Set-Content docker-compose.yaml"
     echo [SUCCESS] Updated docker-compose.yaml with !WORKER_NAME!
@@ -398,11 +348,10 @@ if !ERRORLEVEL! neq 0 (
 )
 
 echo [INFO] Image found locally. Running a small CUDA smoke test inside: !WORKER_IMAGE!
-docker run --rm --gpus all "!WORKER_IMAGE!" python -c "import sys,torch; print('torch',torch.__version__); print('compiled_cuda',torch.version.cuda); ok=torch.cuda.is_available(); print('cuda_available',ok); 0 if ok else 0;  import torch as _t;  import sys as _s;  (_s.exit(1) if (not ok) else None); x=_t.randn(1024,device='cuda'); print('gpu_test ok', float(x.sum().item())); _s.exit(0)" >nul 2>&1
+docker run --rm --gpus all --entrypoint python "!WORKER_IMAGE!" -c "import sys,torch; print('torch',torch.__version__); print('compiled_cuda',torch.version.cuda); ok=torch.cuda.is_available(); print('cuda_available',ok); sys.exit(1) if (not ok) else None; x=torch.randn(1024,device='cuda'); print('gpu_test ok', float(x.sum().item()))" >nul 2>&1
 
 if !ERRORLEVEL! neq 0 (
     echo [WARN] Worker image GPU validation failed.
-    echo [WARN] This can happen if Docker GPU support is flaky or the driver/toolkit stack needs updating.
     set /p CONTINUE="Continue anyway? (Y/N): "
     if /i not "!CONTINUE!"=="Y" exit /b 1
 ) else (

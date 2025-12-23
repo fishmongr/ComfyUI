@@ -331,8 +331,22 @@ async function createPackage(platform) {
     archive.addDirectory(archivePrefix + dir);
   }
 
+  // Filter files by platform
+  const platformFiles = COMMON_FILES.filter(file => {
+    // Always include common files (no extension or .yaml/.md)
+    if (!file.includes('.') || file.endsWith('.yaml') || file.endsWith('.md')) {
+      return true;
+    }
+    // Linux: only .sh files
+    if (!isWindows) {
+      return file.endsWith('.sh');
+    }
+    // Windows: only .bat files
+    return file.endsWith('.bat');
+  });
+
   // Add installer files
-  for (const file of COMMON_FILES) {
+  for (const file of platformFiles) {
     const srcPath = join(INSTALLER_DIR, file);
     if (existsSync(srcPath)) {
       let content = readFileSync(srcPath, 'utf-8');

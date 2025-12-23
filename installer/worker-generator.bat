@@ -1,6 +1,8 @@
 @echo off
 setlocal enabledelayedexpansion
 
+REM Version: 0.1.21
+REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Comfy Worker - Multi-GPU Configuration Generator (Windows)
 REM ==============================================================================
