@@ -1,7 +1,7 @@
 @echo off
 setlocal enabledelayedexpansion
 
-REM Version: 0.1.25
+REM Version: 0.1.26
 REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Comfy Worker - Multi-GPU Configuration Generator (Windows)
@@ -101,7 +101,7 @@ for /l %%i in (0,1,%NUM_GPUS%) do (
         set "TEMP_FILE=!ENV_FILE!.tmp"
         type nul > "!TEMP_FILE!"
         if exist "!ENV_FILE!" (
-            for /f "usebackq tokens=*" %%a in ("!ENV_FILE!") do (
+            for /f "tokens=*" %%a in ("!ENV_FILE!") do (
                 set "line=%%a"
                 echo !line! | findstr /b "GPU_INDEX= GPU_COUNT=" >nul
                 if errorlevel 1 (

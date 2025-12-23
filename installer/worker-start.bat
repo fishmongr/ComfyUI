@@ -1,7 +1,7 @@
 @echo off
 setlocal enabledelayedexpansion
 
-REM Version: 0.1.25
+REM Version: 0.1.26
 REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Fast Worker - Start Script (Windows)
@@ -33,7 +33,7 @@ if not exist ".env" (
 )
 
 echo Reading from .env file...
-for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
+for /f "tokens=1,* delims==" %%A in (".env") do (
     if "%%A"=="API_KEY" (
         set "API_KEY=%%B"
         if not "!API_KEY!"=="" (
@@ -116,7 +116,7 @@ if "%API_KEY%"=="" (
 
     REM Rewrite .env without duplicating keys
     type NUL > .env.tmp
-    for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
+    for /f "tokens=1,* delims==" %%A in (".env") do (
         if /i not "%%A"=="API_KEY" if /i not "%%A"=="NFT_TOKEN_ID" (
             echo %%A=%%B>>.env.tmp
         )

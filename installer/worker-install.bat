@@ -1,7 +1,7 @@
 @echo off
 setlocal enabledelayedexpansion
 
-REM Version: 0.1.25
+REM Version: 0.1.26
 REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Fast Worker Installer (Windows)
@@ -305,7 +305,7 @@ REM CUDA 12.8 on Windows is best supported with newer drivers; use 570.65 as a p
 set "REQUIRED_DRIVER=570.65"
 set "DRIVER_VERSION="
 
-for /f "tokens=* usebackq" %%D in (`nvidia-smi --query-gpu=driver_version --format=csv,noheader 2^>nul`) do (
+for /f "skip=1 tokens=*" %%D in ('nvidia-smi --query-gpu=driver_version --format=csv 2^>nul') do (
     if not defined DRIVER_VERSION set "DRIVER_VERSION=%%D"
 )
 
@@ -356,7 +356,7 @@ if not exist ".env" type NUL > .env
 REM Load existing values if present
 set "API_KEY="
 set "NFT_TOKEN_ID="
-for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
+for /f "tokens=1,* delims==" %%A in (".env") do (
     if /i "%%A"=="API_KEY" set "API_KEY=%%B"
     if /i "%%A"=="NFT_TOKEN_ID" set "NFT_TOKEN_ID=%%B"
 )
@@ -400,7 +400,7 @@ if "!API_KEY!"=="" (
 
 REM Rewrite .env without duplicating keys, preserve other settings
 type NUL > .env.tmp
-for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
+for /f "tokens=1,* delims==" %%A in (".env") do (
     if /i not "%%A"=="API_KEY" if /i not "%%A"=="NFT_TOKEN_ID" if /i not "%%A"=="SOGNI_ENV" (
         echo %%A=%%B>>.env.tmp
     )
