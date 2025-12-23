@@ -1,5 +1,5 @@
 #!/bin/bash
-# Version: 0.1.28
+# Version: 0.1.34
 # Date: 2025-12-23
 # ==============================================================================
 # Sogni Comfy Worker - Stop Script (Linux/macOS)

@@ -1,7 +1,7 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal EnableExtensions EnableDelayedExpansion
 
-REM Version: 0.1.28
+REM Version: 0.1.34
 REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Comfy Worker - Multi-GPU Configuration Generator (Windows)
@@ -21,10 +21,12 @@ if errorlevel 1 (
 )
 
 REM Count GPUs
+setlocal EnableExtensions EnableDelayedExpansion
 set GPU_COUNT=0
 for /f "tokens=*" %%a in ('nvidia-smi --list-gpus 2^>nul') do (
     set /a GPU_COUNT+=1
 )
+endlocal & set "GPU_COUNT=%GPU_COUNT%"
 
 if %GPU_COUNT% equ 0 (
     echo [ERROR] No GPUs detected. Exiting.

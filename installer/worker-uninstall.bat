@@ -1,7 +1,7 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal EnableExtensions DisableDelayedExpansion
 
-REM Version: 0.1.28
+REM Version: 0.1.34
 REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Comfy Worker - Uninstall Script (Windows)
@@ -20,11 +20,11 @@ echo.
 echo Your data and models in comfy-data and comfy-data-models folders will be preserved.
 echo.
 
-set /p CONFIRM="Are you sure you want to uninstall? (Y/N): "
-if /i not "!CONFIRM!"=="Y" (
-    echo Uninstall cancelled.
-    pause
-    exit /b 0
+set /p "CONFIRM=Are you sure you want to uninstall? (Y/N): "
+if /i not "%CONFIRM%"=="Y" (
+  echo Uninstall cancelled.
+  pause
+  exit /b 0
 )
 
 echo.

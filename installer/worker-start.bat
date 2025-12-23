@@ -1,182 +1,184 @@
 @echo off
-setlocal EnableExtensions EnableDelayedExpansion
+setlocal EnableExtensions DisableDelayedExpansion
 
-REM Version: 0.1.28
+REM Version: 0.1.34
 REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Fast Worker - Start Script (Windows)
-REM ==============================================================================
 REM Usage: worker-start.bat [--no-update]
-REM   --no-update: Skip Docker image update check and start with current images
 REM ==============================================================================
 
 set "UPDATE_CHECKER=worker-update-checker.bat"
 set "UPDATE_CHECKER_LOG=update-checker.log"
-set "UPDATE_CHECKER_PIDFILE=.worker-update-checker.pid"
-set "GPU_TEST_IMAGE=nvidia/cuda:12.0.0-base-ubuntu22.04"
+
+REM Prefer CUDA 12.8 probe to match cu128 images
+set "GPU_TEST_IMAGE=nvidia/cuda:12.8.0-base-ubuntu22.04"
 
 call :load_environment
-call :validate_credentials
+if errorlevel 1 exit /b 1
+
+call :validate_credentials_soft
+if errorlevel 1 exit /b 1
+
 call :check_docker_running
+if errorlevel 1 exit /b 1
+
 call :check_gpu_passthrough
+if errorlevel 1 exit /b 1
+
 call :compose_sanity_check
-call :start_worker
-goto :eof
+if errorlevel 1 exit /b 1
+
+call :start_worker %*
+exit /b %ERRORLEVEL%
 
 REM ------------------------------------------------------------------------------
 REM Load .env
 REM ------------------------------------------------------------------------------
 :load_environment
 if not exist ".env" (
-    echo [ERROR] .env file not found. Please run worker-install first.
-    exit /b 1
+  echo [ERROR] .env file not found. Please run worker-install first.
+  exit /b 1
 )
 
-echo Reading from .env file...
 set "API_KEY="
 set "NFT_TOKEN_ID="
+
+echo Reading from .env file...
 for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
-    if /i "%%A"=="API_KEY" set "API_KEY=%%B"
-    if /i "%%A"=="NFT_TOKEN_ID" set "NFT_TOKEN_ID=%%B"
+  if /i "%%A"=="API_KEY" set "API_KEY=%%B"
+  if /i "%%A"=="NFT_TOKEN_ID" set "NFT_TOKEN_ID=%%B"
 )
 
 if defined NFT_TOKEN_ID echo Found NFT_TOKEN_ID: %NFT_TOKEN_ID%
-if defined API_KEY (
-    set "MASKED_KEY=%API_KEY:~0,8%-****-****-****-************"
-    echo Found API_KEY: %MASKED_KEY%
-)
+call :print_masked_api_key
+exit /b 0
+
+:print_masked_api_key
+if not defined API_KEY exit /b 0
+set "MASKED_KEY=%API_KEY:~0,8%-****-****-****-************"
+echo Found API_KEY: %MASKED_KEY%
 exit /b 0
 
 REM ------------------------------------------------------------------------------
-REM Validate credentials
-REM - Network errors warn but do not hard-fail (lets worker start if API is transient)
-REM - Auth errors force re-entry
+REM Validate credentials (soft)
 REM ------------------------------------------------------------------------------
-:validate_credentials
-if not defined API_KEY (
-    set "API_KEY="
-)
-if not defined NFT_TOKEN_ID (
-    set "NFT_TOKEN_ID="
-)
+:validate_credentials_soft
+if not defined API_KEY goto :prompt_creds
 
-if not "%API_KEY%"=="" (
-    REM Use curl with timeout; capture http code robustly without temp parsing tricks
-    curl -sS -m 15 -o response_body.txt -w "%%{http_code}" -X POST "https://api.sogni.ai/v1/account/api-key/token" ^
-        -H "Content-Type: application/json" ^
-        -d "{"""apiKey""":"""%API_KEY%""","""tokenId""":"""%NFT_TOKEN_ID%"""}" > response_code.txt
-
-    set "CURL_CODE=!ERRORLEVEL!"
-    set /p HTTP_CODE=<response_code.txt
-
-    del response_code.txt >nul 2>&1
-    del response_body.txt >nul 2>&1
-
-    if not "!CURL_CODE!"=="0" (
-        echo [WARN] Credential validation request failed (network/timeout). Continuing anyway.
-        goto :credentials_ok
-    )
-
-    if not "!HTTP_CODE!"=="200" (
-        echo [ERROR] Invalid credentials (HTTP !HTTP_CODE!). Please enter new credentials.
-        set "API_KEY="
-        set "NFT_TOKEN_ID="
-    )
+call :api_validate_3state "%API_KEY%" "%NFT_TOKEN_ID%"
+if "%ERRORLEVEL%"=="0" goto :creds_ok
+if "%ERRORLEVEL%"=="2" (
+  echo [WARN] Credential validation request failed (network/timeout). Continuing anyway.
+  goto :creds_ok
 )
 
-if "%API_KEY%"=="" (
-:credential_input_loop
-    echo.
-    echo API_KEY or NFT_TOKEN_ID not found/invalid.
-    echo Go to https://nft.sogni.ai to mint a Fast Worker NFT and get your API Key.
-    echo.
-    set /p "API_KEY=Enter your API Key: "
-    set /p "NFT_TOKEN_ID=Enter your NFT Token ID: "
+echo [ERROR] Invalid credentials. Please enter new credentials.
+set "API_KEY="
+set "NFT_TOKEN_ID="
 
-    curl -sS -m 15 -o response_body.txt -w "%%{http_code}" -X POST "https://api.sogni.ai/v1/account/api-key/token" ^
-        -H "Content-Type: application/json" ^
-        -d "{"""apiKey""":"""%API_KEY%""","""tokenId""":"""%NFT_TOKEN_ID%"""}" > response_code.txt
+:prompt_creds
+echo.
+echo API_KEY or NFT_TOKEN_ID not found/invalid.
+echo Go to https://nft.sogni.ai to mint a Fast Worker NFT and get your API Key.
+echo.
+:prompt_again
+set /p "API_KEY=Enter your API Key: "
+set /p "NFT_TOKEN_ID=Enter your NFT Token ID: "
 
-    set "CURL_CODE=!ERRORLEVEL!"
-    set /p HTTP_CODE=<response_code.txt
-
-    del response_code.txt >nul 2>&1
-    del response_body.txt >nul 2>&1
-
-    if not "!CURL_CODE!"=="0" (
-        echo [WARN] Validation request failed (network/timeout). If you are sure the credentials are correct, you can try again.
-        goto credential_input_loop
-    )
-
-    if not "!HTTP_CODE!"=="200" (
-        echo [ERROR] The combination of API Key and NFT Token ID is invalid (HTTP !HTTP_CODE!). Please try again.
-        goto credential_input_loop
-    )
-
-    REM Rewrite .env without duplicating keys
-    type NUL > .env.tmp
-    for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
-        if not "%%A"=="" (
-            if /i not "%%A"=="API_KEY" if /i not "%%A"=="NFT_TOKEN_ID" (
-                >>.env.tmp echo %%A=%%B
-            )
-        )
-    )
-    echo API_KEY=%API_KEY%>>.env.tmp
-    echo NFT_TOKEN_ID=%NFT_TOKEN_ID%>>.env.tmp
-    if not exist ".env.tmp" (
-        echo [ERROR] Failed writing .env.tmp
-        exit /b 1
-    )
-    move /y .env.tmp .env >nul 2>&1
-
-    echo [SUCCESS] API Key and NFT Token ID saved to .env
+call :api_validate_3state "%API_KEY%" "%NFT_TOKEN_ID%"
+if "%ERRORLEVEL%"=="2" (
+  echo [WARN] Validation request failed (network/timeout). Try again.
+  goto :prompt_again
+)
+if not "%ERRORLEVEL%"=="0" (
+  echo [ERROR] The combination of API Key and NFT Token ID is invalid. Please try again.
+  goto :prompt_again
 )
 
-:credentials_ok
+call :write_env_credentials_ps
+if errorlevel 1 (
+  echo [ERROR] Failed to write .env
+  exit /b 1
+)
+
+echo [SUCCESS] API Key and NFT Token ID saved to .env
+
+:creds_ok
 echo [SUCCESS] Credentials OK (or validation skipped due to network error)
 exit /b 0
+
+:api_validate_3state
+REM 0=HTTP200, 1=auth invalid, 2=network/timeout
+set "K=%~1"
+set "T=%~2"
+set "TMP_HTTP=%TEMP%\sogni_http_%RANDOM%.txt"
+set "TMP_BODY=%TEMP%\sogni_body_%RANDOM%.txt"
+set "HTTP_CODE="
+
+curl -sS -m 15 -o "%TMP_BODY%" -w "%%{http_code}" -X POST "https://api.sogni.ai/v1/account/api-key/token" ^
+  -H "Content-Type: application/json" ^
+  -d "{""apiKey"":""%K%"",""tokenId"":""%T%""}" > "%TMP_HTTP%"
+
+if errorlevel 1 (
+  if exist "%TMP_HTTP%" del "%TMP_HTTP%" >nul 2>&1
+  if exist "%TMP_BODY%" del "%TMP_BODY%" >nul 2>&1
+  exit /b 2
+)
+
+if exist "%TMP_HTTP%" set /p "HTTP_CODE="<"%TMP_HTTP%"
+if exist "%TMP_HTTP%" del "%TMP_HTTP%" >nul 2>&1
+if exist "%TMP_BODY%" del "%TMP_BODY%" >nul 2>&1
+
+if "%HTTP_CODE%"=="200" exit /b 0
+exit /b 1
+
+:write_env_credentials_ps
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$p='.env'; if(-not (Test-Path -LiteralPath $p)){ New-Item -ItemType File -Path $p -Force | Out-Null }; " ^
+  "$lines=Get-Content -LiteralPath $p -ErrorAction SilentlyContinue; " ^
+  "$out=New-Object 'System.Collections.Generic.List[String]'; " ^
+  "foreach($l in $lines){ " ^
+  "  if($l -match '^\s*#' -or $l -notmatch '='){ $out.Add($l); continue } " ^
+  "  $k,$v=$l -split '=',2; " ^
+  "  if($k -in @('API_KEY','NFT_TOKEN_ID')){ continue } " ^
+  "  $out.Add($l) " ^
+  "} " ^
+  "$out.Add('API_KEY=' + $env:API_KEY); " ^
+  "$out.Add('NFT_TOKEN_ID=' + $env:NFT_TOKEN_ID); " ^
+  "$enc=New-Object System.Text.UTF8Encoding($false); " ^
+  "[System.IO.File]::WriteAllLines($p,$out,$enc)"
+exit /b %ERRORLEVEL%
 
 REM ------------------------------------------------------------------------------
 REM Ensure Docker is running
 REM ------------------------------------------------------------------------------
 :check_docker_running
 docker info >nul 2>&1
-if %ERRORLEVEL% neq 0 (
-    echo [ERROR] Docker Desktop is not running.
-    echo Please start Docker Desktop and try again.
-    exit /b 1
+if errorlevel 1 (
+  echo [ERROR] Docker Desktop is not running.
+  echo Please start Docker Desktop and try again.
+  exit /b 1
 )
 exit /b 0
 
 REM ------------------------------------------------------------------------------
-REM GPU passthrough check (conservative image to avoid CUDA 12.8 strict gates)
+REM GPU passthrough check
 REM ------------------------------------------------------------------------------
 :check_gpu_passthrough
 where nvidia-smi >nul 2>nul
-if %ERRORLEVEL% neq 0 (
-    echo [ERROR] nvidia-smi not found. NVIDIA driver not installed or not visible.
-    exit /b 1
+if errorlevel 1 (
+  echo [ERROR] nvidia-smi not found. NVIDIA driver not installed or not visible.
+  exit /b 1
 )
 
 echo Verifying Docker GPU passthrough using %GPU_TEST_IMAGE% ...
 docker run --rm --gpus all %GPU_TEST_IMAGE% nvidia-smi >nul 2>&1
-if %ERRORLEVEL% neq 0 (
-    echo [ERROR] Docker GPU passthrough test failed.
-    echo Fix checklist:
-    echo   1^) Docker Desktop Settings ^> General: "Use the WSL 2 based engine"
-    echo   2^) Docker Desktop Settings ^> Resources ^> WSL Integration: enable for your distro
-    echo   3^) Confirm WSL2: run "wsl -l -v" and ensure Version is 2
-    echo   4^) Update NVIDIA driver (supports WSL GPU compute) and reboot
-    echo   5^) Restart Docker Desktop
-    echo.
-    where wsl >nul 2>nul
-    if %ERRORLEVEL% equ 0 (
-        echo WSL distros:
-        wsl -l -v
-    )
-    exit /b 1
+if errorlevel 1 (
+  echo [ERROR] Docker GPU passthrough test failed.
+  exit /b 1
 )
+
 echo [SUCCESS] Docker GPU passthrough OK
 exit /b 0
 
@@ -185,10 +187,9 @@ REM docker compose sanity check
 REM ------------------------------------------------------------------------------
 :compose_sanity_check
 docker compose config >nul 2>&1
-if %ERRORLEVEL% neq 0 (
-    echo [ERROR] docker-compose.yaml appears invalid or missing.
-    echo Run: docker compose config
-    exit /b 1
+if errorlevel 1 (
+  echo [ERROR] docker-compose.yaml appears invalid or missing.
+  exit /b 1
 )
 exit /b 0
 
@@ -200,30 +201,24 @@ echo.
 echo Starting Sogni Worker...
 echo.
 
-if "%1"=="--no-update" (
-    echo Skipping update check as requested...
-    docker compose up -d
-    if %ERRORLEVEL% neq 0 (
-        echo [ERROR] Failed to start containers.
-        exit /b 1
-    )
-    goto :post_start
+if "%~1"=="--no-update" (
+  echo Skipping update check as requested...
+  docker compose up -d
+  if errorlevel 1 (
+    echo [ERROR] Failed to start containers.
+    exit /b 1
+  )
+  goto :post_start
 )
 
 echo Checking for updates...
-echo [%time%] Starting Docker image pull...
 docker compose pull
-set "PULL_RESULT=%ERRORLEVEL%"
-
-echo [%time%] Docker pull completed with exit code %PULL_RESULT%.
-if %PULL_RESULT% neq 0 (
-    echo [WARN] Failed to check for updates. Starting with current images...
-)
+if errorlevel 1 echo [WARN] Failed to check for updates. Starting with current images...
 
 docker compose up -d
-if %ERRORLEVEL% neq 0 (
-    echo [ERROR] Failed to start containers.
-    exit /b 1
+if errorlevel 1 (
+  echo [ERROR] Failed to start containers.
+  exit /b 1
 )
 
 :post_start
@@ -233,47 +228,29 @@ echo    Worker Started!
 echo ==============================================
 echo.
 echo Monitor your worker at: https://dashboard.sogni.ai/fast-workers
-echo View logs: worker-debug.bat
+echo To DEBUG: Double-click worker-debug.bat
 echo Stop worker: Double-click worker-stop.bat
 echo.
 
 call :start_update_checker
-
 exit /b 0
 
 REM ------------------------------------------------------------------------------
-REM Start update checker (avoid duplicates)
+REM Start update checker (PowerShell Start-Process; zero CMD parsing issues)
 REM ------------------------------------------------------------------------------
 :start_update_checker
 if not exist "%UPDATE_CHECKER%" (
-    echo [INFO] No update checker found at %UPDATE_CHECKER% (skipping).
-    exit /b 0
-)
-
-REM If pidfile exists and process is alive, don't start another
-if exist "%UPDATE_CHECKER_PIDFILE%" (
-    set /p "PID="<"%UPDATE_CHECKER_PIDFILE%"
-    if not "!PID!"=="" (
-        tasklist /FI "PID eq !PID!" 2>nul | findstr /I "!PID!" >nul
-        if !ERRORLEVEL! equ 0 (
-            echo [INFO] Background update checker already running (pid !PID!).
-            exit /b 0
-        )
-    )
+  echo [INFO] No update checker found at %UPDATE_CHECKER% (skipping).
+  exit /b 0
 )
 
 echo [INFO] Starting background update checker...
-start "" /b cmd /c "%UPDATE_CHECKER% >> %UPDATE_CHECKER_LOG% 2>&1"
 
-REM Best-effort: capture most recent cmd.exe pid that launched (not perfect, but prevents many dupes)
-for /f "tokens=2 delims=," %%P in ('tasklist /FI "IMAGENAME eq cmd.exe" /FO CSV /NH') do (
-    if not defined LASTCMDPID set "LASTCMDPID=%%~P"
-)
-if defined LASTCMDPID (
-    echo !LASTCMDPID! > "%UPDATE_CHECKER_PIDFILE%"
-    echo [INFO] Update checker started (pid !LASTCMDPID!)
-) else (
-    echo [INFO] Update checker started
-)
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$checker = (Resolve-Path -LiteralPath '%UPDATE_CHECKER%').Path; " ^
+  "$log = (Join-Path (Get-Location) '%UPDATE_CHECKER_LOG%'); " ^
+  "$already = Get-CimInstance Win32_Process -Filter ""Name='cmd.exe'"" | Where-Object { $_.CommandLine -match [regex]::Escape($checker) }; " ^
+  "if($already){ exit 0 } " ^
+  "Start-Process -WindowStyle Hidden -FilePath 'cmd.exe' -ArgumentList @('/c','call',('\"'+$checker+'\"')) -RedirectStandardOutput $log -RedirectStandardError $log | Out-Null"
 
 exit /b 0
