@@ -404,8 +404,10 @@ async function main() {
         // Update SogniClient with full current list to keep it in sync
         const readyWorkflows = getReadyWorkflows();
         sogniSocket.setAvailableWorkflows(readyWorkflows);
-        // Also send incremental update for the new workflows
-        sogniSocket.sendWorkerModelsChange({ added: newWorkflows });
+        // Send full workerInfo update to ensure server has complete accurate list
+        // This is more reliable than incremental workerModelsChange
+        sogniSocket.sendWorkerInfoUpdate();
+        logger.info(`Sent worker info update with ${readyWorkflows.length} total workflows`);
       }
       newWorkflows.forEach(w => lastReportedWorkflows.add(w));
     } else if (connectedToSogni) {
@@ -415,8 +417,9 @@ async function main() {
       if (readyWorkflows.length !== sogniSocket.getAvailableWorkflowsCount()) {
         logger.info(`Refreshing workflow list: ${readyWorkflows.length} available (was ${sogniSocket.getAvailableWorkflowsCount()})`);
         sogniSocket.setAvailableWorkflows(readyWorkflows);
-        // Send full update to ensure server has correct count
-        sogniSocket.sendWorkerModelsChange({ added: readyWorkflows.filter(w => !lastReportedWorkflows.has(w)) });
+        // Send full workerInfo update to ensure server has correct count
+        sogniSocket.sendWorkerInfoUpdate();
+        logger.info(`Sent worker info update with ${readyWorkflows.length} total workflows`);
         readyWorkflows.forEach(w => lastReportedWorkflows.add(w));
       }
     }
