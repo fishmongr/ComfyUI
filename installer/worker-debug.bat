@@ -1,5 +1,5 @@
 @echo off
-REM Version: 0.1.26
+REM Version: 0.1.27
 REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Comfy Worker - Debug Script (Windows)

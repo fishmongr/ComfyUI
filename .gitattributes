@@ -1,3 +1,10 @@
 /web/assets/** linguist-generated
 /web/** linguist-vendored
 comfy_api_nodes/apis/__init__.py linguist-generated
+
+# Ensure batch files use CRLF line endings for Windows compatibility
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Ensure shell scripts use LF line endings for Unix/Mac compatibility
+*.sh text eol=lf

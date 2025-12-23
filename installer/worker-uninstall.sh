@@ -1,5 +1,5 @@
 #!/bin/bash
-# Version: 0.1.26
+# Version: 0.1.27
 # Date: 2025-12-23
 # ==============================================================================
 # Sogni Comfy Worker - Uninstall Script (Linux/macOS)

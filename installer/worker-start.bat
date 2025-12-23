@@ -1,7 +1,7 @@
 @echo off
 setlocal enabledelayedexpansion
 
-REM Version: 0.1.26
+REM Version: 0.1.27
 REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Fast Worker - Start Script (Windows)
@@ -33,17 +33,19 @@ if not exist ".env" (
 )
 
 echo Reading from .env file...
-for /f "tokens=1,* delims==" %%A in (".env") do (
-    if "%%A"=="API_KEY" (
-        set "API_KEY=%%B"
-        if not "!API_KEY!"=="" (
-            set "MASKED_KEY=!API_KEY:~0,8!-****-****-****-************"
-            echo Found API_KEY: !MASKED_KEY!
+for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
+    if not "%%A"=="" (
+        if "%%A"=="API_KEY" (
+            set "API_KEY=%%B"
+            if not "!API_KEY!"=="" (
+                set "MASKED_KEY=!API_KEY:~0,8!-****-****-****-************"
+                echo Found API_KEY: !MASKED_KEY!
+            )
         )
-    )
-    if "%%A"=="NFT_TOKEN_ID" (
-        set "NFT_TOKEN_ID=%%B"
-        if not "!NFT_TOKEN_ID!"=="" echo Found NFT_TOKEN_ID: !NFT_TOKEN_ID!
+        if "%%A"=="NFT_TOKEN_ID" (
+            set "NFT_TOKEN_ID=%%B"
+            if not "!NFT_TOKEN_ID!"=="" echo Found NFT_TOKEN_ID: !NFT_TOKEN_ID!
+        )
     )
 )
 exit /b 0
@@ -116,9 +118,11 @@ if "%API_KEY%"=="" (
 
     REM Rewrite .env without duplicating keys
     type NUL > .env.tmp
-    for /f "tokens=1,* delims==" %%A in (".env") do (
-        if /i not "%%A"=="API_KEY" if /i not "%%A"=="NFT_TOKEN_ID" (
-            echo %%A=%%B>>.env.tmp
+    for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
+        if not "%%A"=="" (
+            if /i not "%%A"=="API_KEY" if /i not "%%A"=="NFT_TOKEN_ID" (
+                echo %%A=%%B>>.env.tmp
+            )
         )
     )
     echo API_KEY=%API_KEY%>>.env.tmp

@@ -1,7 +1,7 @@
 @echo off
 setlocal enabledelayedexpansion
 
-REM Version: 0.1.26
+REM Version: 0.1.27
 REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Fast Worker Installer (Windows)
@@ -356,9 +356,11 @@ if not exist ".env" type NUL > .env
 REM Load existing values if present
 set "API_KEY="
 set "NFT_TOKEN_ID="
-for /f "tokens=1,* delims==" %%A in (".env") do (
-    if /i "%%A"=="API_KEY" set "API_KEY=%%B"
-    if /i "%%A"=="NFT_TOKEN_ID" set "NFT_TOKEN_ID=%%B"
+for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
+    if not "%%A"=="" (
+        if /i "%%A"=="API_KEY" set "API_KEY=%%B"
+        if /i "%%A"=="NFT_TOKEN_ID" set "NFT_TOKEN_ID=%%B"
+    )
 )
 
 if "!API_KEY!"=="" (
@@ -400,9 +402,11 @@ if "!API_KEY!"=="" (
 
 REM Rewrite .env without duplicating keys, preserve other settings
 type NUL > .env.tmp
-for /f "tokens=1,* delims==" %%A in (".env") do (
-    if /i not "%%A"=="API_KEY" if /i not "%%A"=="NFT_TOKEN_ID" if /i not "%%A"=="SOGNI_ENV" (
-        echo %%A=%%B>>.env.tmp
+for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
+    if not "%%A"=="" (
+        if /i not "%%A"=="API_KEY" if /i not "%%A"=="NFT_TOKEN_ID" if /i not "%%A"=="SOGNI_ENV" (
+            echo %%A=%%B>>.env.tmp
+        )
     )
 )
 echo API_KEY=!API_KEY!>>.env.tmp
