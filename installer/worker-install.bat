@@ -356,10 +356,17 @@ if not exist ".env" type NUL > .env
 REM Load existing values if present
 set "API_KEY="
 set "NFT_TOKEN_ID="
-for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
+for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
     if not "%%A"=="" (
-        if /i "%%A"=="API_KEY" set "API_KEY=%%B"
-        if /i "%%A"=="NFT_TOKEN_ID" set "NFT_TOKEN_ID=%%B"
+        echo %%A| findstr /r /c:"=" >nul
+        if !errorlevel! equ 0 (
+            if /i "%%A"=="API_KEY" (
+                set "API_KEY=%%B"
+            )
+            if /i "%%A"=="NFT_TOKEN_ID" (
+                set "NFT_TOKEN_ID=%%B"
+            )
+        )
     )
 )
 
@@ -402,10 +409,15 @@ if "!API_KEY!"=="" (
 
 REM Rewrite .env without duplicating keys, preserve other settings
 type NUL > .env.tmp
-for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
+for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
     if not "%%A"=="" (
-        if /i not "%%A"=="API_KEY" if /i not "%%A"=="NFT_TOKEN_ID" if /i not "%%A"=="SOGNI_ENV" (
-            echo %%A=%%B>>.env.tmp
+        echo %%A| findstr /r /c:"=" >nul
+        if !errorlevel! equ 0 (
+            if /i not "%%A"=="API_KEY" if /i not "%%A"=="NFT_TOKEN_ID" if /i not "%%A"=="SOGNI_ENV" (
+                set "TEMP_KEY=%%A"
+                set "TEMP_VAL=%%B"
+                >>.env.tmp echo !TEMP_KEY!=!TEMP_VAL!
+            )
         )
     )
 )
@@ -478,4 +490,5 @@ if /i "!DISABLE_SLEEP!"=="Y" (
     echo You can restore these settings in: Windows Settings ^> System ^> Power
 )
 
+exit /b 0
 exit /b 0
