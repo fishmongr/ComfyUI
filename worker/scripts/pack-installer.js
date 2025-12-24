@@ -21,7 +21,7 @@
  * ==============================================================================
  */
 
-import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'fs';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'fs';
 import { join, dirname, basename } from 'path';
 import { fileURLToPath } from 'url';
 import { createGzip } from 'zlib';
@@ -416,6 +416,15 @@ async function uploadToR2(packagePath) {
 }
 
 /**
+ * Update VERSION file to match package.json version
+ */
+function updateVersionFile() {
+  const versionFilePath = join(INSTALLER_DIR, 'VERSION');
+  writeFileSync(versionFilePath, `${VERSION}\n`, 'utf-8');
+  console.log(`📝 Updated VERSION file: ${VERSION}`);
+}
+
+/**
  * Main entry point
  */
 async function main() {
@@ -425,6 +434,9 @@ async function main() {
   console.log(`\nVersion: ${VERSION}`);
   console.log(`Source:  ${INSTALLER_DIR}`);
   console.log(`Output:  ${DIST_DIR}`);
+
+  // Update VERSION file to match package.json before packaging
+  updateVersionFile();
 
   const args = process.argv.slice(2);
   const platform = args[0]?.toLowerCase();
