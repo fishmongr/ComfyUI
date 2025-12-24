@@ -63,6 +63,23 @@ export interface WorkerConfig {
    * Use this to test specific workflows without changing the default.
    */
   warmupWorkflow: string | null;
+  /**
+   * Whether to unload models after warmup.
+   * On some GPUs (like RTX 5090/Blackwell), the model unload->reload cycle
+   * can cause OOM due to memory fragmentation. Set to false to keep warmup
+   * models loaded (at the cost of using warmup memory until first job).
+   *
+   * Default: true (unload models after warmup to free memory)
+   */
+  unloadModelsAfterWarmup: boolean;
+  /**
+   * Whether to attempt OOM recovery before failing a job.
+   * When enabled, on OOM error the worker will unload models, free memory,
+   * and retry the job once before giving up.
+   *
+   * Default: true
+   */
+  attemptOOMRecovery: boolean;
 }
 
 const numeric = (value: string | undefined, fallback: number) => {
@@ -140,6 +157,14 @@ export function loadConfig(): WorkerConfig {
   // Warmup workflow override (only affects warmup, not model prioritization)
   const warmupWorkflow = process.env.WARMUP_WORKFLOW || null;
 
+  // Whether to unload models after warmup (default true)
+  // On Blackwell GPUs (5090, RTX PRO 6000), keeping models loaded can prevent OOM
+  const unloadModelsAfterWarmup = process.env.UNLOAD_MODELS_AFTER_WARMUP !== '0';
+
+  // Whether to attempt OOM recovery (default true)
+  // On OOM, tries to free memory and retry once before failing
+  const attemptOOMRecovery = process.env.ATTEMPT_OOM_RECOVERY !== '0';
+
   return {
     apiKey,
     nftTokenId,
@@ -167,6 +192,8 @@ export function loadConfig(): WorkerConfig {
     trustRemoteModels,
     defaultWorkflowId,
     warmupWorkflow,
+    unloadModelsAfterWarmup,
+    attemptOOMRecovery,
   };
 }
 
