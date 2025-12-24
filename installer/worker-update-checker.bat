@@ -1,8 +1,8 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 
-REM Version: 0.1.41
-REM Date: 2025-12-23
+REM Version: 0.1.42
+REM Date: 2025-12-24
 REM ==============================================================================
 REM Sogni Fast Worker - Background Update Checker (Windows)
 REM ==============================================================================
@@ -11,7 +11,6 @@ REM - Single-instance guard using lock + pid
 REM - Checks immediately on start
 REM - Supports multiple images in compose
 REM - Retries pull on transient failures
-REM - Optional GPU passthrough check before restart
 REM IMPORTANT CMD HARDENING:
 REM - No parentheses characters in any echo inside block bodies to avoid
 REM   ". was unexpected at this time." parser failures.
@@ -22,8 +21,6 @@ set "LOCK_FILE=.update-checker.lock"
 set "PID_FILE=.worker-update-checker.pid"
 set "PULL_RETRIES=2"
 set "PULL_RETRY_SLEEP=10"
-set "GPU_CHECK=1"
-set "GPU_TEST_IMAGE=nvidia/cuda:12.8.0-base-ubuntu22.04"
 
 call :single_instance
 if errorlevel 1 exit /b 0
@@ -59,15 +56,6 @@ if errorlevel 1 (
 )
 
 echo [%date% %time%] New image detected
-
-if "%GPU_CHECK%"=="1" (
-  call :gpu_passthrough_check
-  if errorlevel 1 (
-    echo [%date% %time%] [ERROR] GPU passthrough check failed. Skipping restart.
-    goto :SLEEP
-  )
-)
-
 echo [%date% %time%] Restarting containers...
 docker compose up -d --force-recreate >nul 2>&1
 if errorlevel 1 (
@@ -98,8 +86,8 @@ if exist "%LOCK_FILE%" (
   )
 )
 
-REM Get current PID via PowerShell
-for /f "usebackq tokens=*" %%P in (`powershell -NoProfile -Command "$pid"`) do set "THISPID=%%P"
+REM Get current cmd.exe PID via PowerShell (parent of the PowerShell process)
+for /f "usebackq tokens=*" %%P in (`powershell -NoProfile -Command "(Get-Process -Id $pid).Parent.Id"`) do set "THISPID=%%P"
 
 > "%LOCK_FILE%" echo !THISPID!
 > "%PID_FILE%"  echo !THISPID!
@@ -195,29 +183,3 @@ if "!CHANGED!"=="1" exit /b 0
 exit /b 1
 
 
-REM ------------------------------------------------------------------------------
-REM Optional GPU passthrough check
-REM ------------------------------------------------------------------------------
-:gpu_passthrough_check
-where nvidia-smi >nul 2>nul
-if errorlevel 1 (
-  echo [%date% %time%] [WARN] nvidia-smi not found; skipping GPU passthrough check.
-  exit /b 0
-)
-
-REM Try CUDA 12.8 first (recommended)
-docker run --rm --gpus all %GPU_TEST_IMAGE% nvidia-smi >nul 2>&1
-if not errorlevel 1 (
-  exit /b 0
-)
-
-REM If 12.8 fails, try 12.6 as fallback
-set "GPU_TEST_IMAGE_FALLBACK=nvidia/cuda:12.6.0-base-ubuntu22.04"
-docker run --rm --gpus all !GPU_TEST_IMAGE_FALLBACK! nvidia-smi >nul 2>&1
-if not errorlevel 1 (
-  echo [%date% %time%] [WARN] GPU passthrough works with CUDA 12.6 but not 12.8. Driver may be behind baseline.
-  exit /b 0
-)
-
-REM Both failed - real error
-exit /b 1

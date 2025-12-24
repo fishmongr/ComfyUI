@@ -1,6 +1,6 @@
 #!/bin/bash
-# Version: 0.1.41
-# Date: 2025-12-23
+# Version: 0.1.42
+# Date: 2025-12-24
 # ==============================================================================
 # Sogni Fast Worker - Background Update Checker (Linux/macOS)
 # ==============================================================================
@@ -11,8 +11,6 @@ set -Eeuo pipefail
 
 INTERVAL="${INTERVAL:-900}"          # 15 minutes default
 LOCK_FILE="${LOCK_FILE:-.update-checker.lock}"
-TEST_IMAGE="${TEST_IMAGE:-nvidia/cuda:12.0.0-base-ubuntu22.04}"
-GPU_CHECK="${GPU_CHECK:-1}"          # set to 0 to disable GPU check
 PULL_RETRIES="${PULL_RETRIES:-2}"
 PULL_RETRY_SLEEP="${PULL_RETRY_SLEEP:-10}"
 
@@ -51,11 +49,7 @@ fi
 
 # Get images from compose config
 images_in_compose() {
-  docker compose config 2>/dev/null \
-    | sed -n 's/^[[:space:]]*image:[[:space:]]*//p' \
-    | tr -d '"' \
-    | awk 'NF' \
-    | sort -u
+  docker compose config --images 2>/dev/null | sort -u
 }
 
 image_id() {
@@ -66,12 +60,6 @@ containers_running() {
   local running
   running=$(docker compose ps --status running -q 2>/dev/null || true)
   [ -n "$running" ]
-}
-
-check_gpu_passthrough() {
-  [ "$GPU_CHECK" = "0" ] && return 0
-  command -v nvidia-smi >/dev/null 2>&1 || return 0  # don't hard-fail on non-GPU nodes
-  docker run --rm --gpus all "$TEST_IMAGE" nvidia-smi >/dev/null 2>&1
 }
 
 pull_with_retries() {
@@ -129,13 +117,6 @@ while true; do
   done
 
   if [ "$changed" -eq 1 ]; then
-    # Optional: verify GPU passthrough still works before we bounce containers
-    if ! check_gpu_passthrough; then
-      log "❌ GPU passthrough check failed (using $TEST_IMAGE). Skipping restart to avoid thrash."
-      sleep "$INTERVAL"
-      continue
-    fi
-
     log "New image detected → recreating containers"
     if docker compose up -d --force-recreate; then
       log "✅ Containers restarted with latest images"
