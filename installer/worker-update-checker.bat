@@ -1,16 +1,20 @@
 @echo off
-setlocal EnableExtensions DisableDelayedExpansion
+setlocal EnableExtensions EnableDelayedExpansion
 
-REM Version: 0.1.39
+REM Version: 0.1.40
 REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Fast Worker - Background Update Checker (Windows)
 REM ==============================================================================
-REM Safe rewrite:
-REM - No global delayed expansion
-REM - Lockfile read is robust (no "set /p < file 2>nul" footgun)
-REM - Running-container detection checks for actual IDs
-REM - Image snapshot/compare is stable
+REM Checks for Docker image updates periodically and restarts if needed.
+REM - Single-instance guard using lock + pid
+REM - Checks immediately on start
+REM - Supports multiple images in compose
+REM - Retries pull on transient failures
+REM - Optional GPU passthrough check before restart
+REM IMPORTANT CMD HARDENING:
+REM - No parentheses characters in any echo inside block bodies to avoid
+REM   ". was unexpected at this time." parser failures.
 REM ==============================================================================
 
 set "INTERVAL=900"
@@ -24,7 +28,7 @@ set "GPU_TEST_IMAGE=nvidia/cuda:12.8.0-base-ubuntu22.04"
 call :single_instance
 if errorlevel 1 exit /b 0
 
-echo [%date% %time%] === Sogni Worker Update Checker started (interval: %INTERVAL%s) ===
+echo [%date% %time%] === Sogni Worker Update Checker started; interval %INTERVAL%s ===
 
 :LOOP
 call :containers_running
@@ -59,7 +63,7 @@ echo [%date% %time%] New image detected
 if "%GPU_CHECK%"=="1" (
   call :gpu_passthrough_check
   if errorlevel 1 (
-    echo [%date% %time%] [ERROR] GPU passthrough check failed. Skipping restart to avoid thrash.
+    echo [%date% %time%] [ERROR] GPU passthrough check failed. Skipping restart.
     goto :SLEEP
   )
 )
@@ -76,151 +80,123 @@ if errorlevel 1 (
 timeout /t %INTERVAL% /nobreak >nul
 goto :LOOP
 
+
 REM ------------------------------------------------------------------------------
 REM Single-instance guard
 REM ------------------------------------------------------------------------------
 :single_instance
-set "LOCKPID="
-
+REM If lock exists and PID is running, exit
 if exist "%LOCK_FILE%" (
-  for /f "usebackq tokens=1 delims= " %%P in ("%LOCK_FILE%") do (
-    if not defined LOCKPID set "LOCKPID=%%P"
-  )
-
-  if defined LOCKPID (
-    tasklist /FI "PID eq %LOCKPID%" 2>nul | findstr /I "%LOCKPID%" >nul
+  set "LOCKPID="
+  set /p LOCKPID=<"%LOCK_FILE%" 2>nul
+  if not "!LOCKPID!"=="" (
+    tasklist /FI "PID eq !LOCKPID!" 2>nul | findstr /I "!LOCKPID!" >nul
     if not errorlevel 1 (
-      echo [%date% %time%] Another update checker is already running (pid %LOCKPID%). Exiting.
+      echo [%date% %time%] Another update checker is already running; pid !LOCKPID!. Exiting.
       exit /b 1
     )
   )
 )
 
-REM Get this process PID reliably
-set "THISPID="
-for /f "usebackq tokens=*" %%P in (`powershell -NoProfile -Command "$PID"`) do set "THISPID=%%P"
+REM Get current PID via PowerShell
+for /f "usebackq tokens=*" %%P in (`powershell -NoProfile -Command "$pid"`) do set "THISPID=%%P"
 
-if not defined THISPID (
-  echo [%date% %time%] [WARN] Could not determine PID; skipping lock.
-  exit /b 0
-)
-
-> "%LOCK_FILE%" echo %THISPID%
-> "%PID_FILE%"  echo %THISPID%
+> "%LOCK_FILE%" echo !THISPID!
+> "%PID_FILE%"  echo !THISPID!
 exit /b 0
+
 
 :cleanup
 del "%LOCK_FILE%" >nul 2>&1
-del "%PID_FILE%"  >nul 2>&1
+del "%PID_FILE%" >nul 2>&1
 exit /b 0
 
+
 REM ------------------------------------------------------------------------------
-REM Are any containers running?
+REM Determine if any containers are running for this compose project
 REM ------------------------------------------------------------------------------
 :containers_running
-setlocal EnableExtensions DisableDelayedExpansion
-set "FOUND="
-
-for /f "usebackq delims=" %%C in (`docker compose ps --status running -q 2^>nul`) do (
-  set "FOUND=1"
-  goto :cr_done
+REM docker compose ps returns 0 even when empty; check output explicitly
+set "RUNNING_ID="
+for /f "usebackq delims=" %%R in (`docker compose ps --status running -q 2^>nul`) do (
+  if not defined RUNNING_ID set "RUNNING_ID=%%R"
 )
 
-:cr_done
-endlocal & (
-  if defined FOUND (exit /b 0) else exit /b 1
-)
+if not defined RUNNING_ID exit /b 1
+exit /b 0
+
 
 REM ------------------------------------------------------------------------------
-REM Get images from compose
+REM Get all images referenced by compose config
 REM ------------------------------------------------------------------------------
 :get_images
-setlocal EnableExtensions EnableDelayedExpansion
 set "IMAGE_COUNT=0"
-
 for /f "usebackq delims=" %%A in (`docker compose config --images 2^>nul`) do (
   set /a IMAGE_COUNT+=1
   set "IMG_!IMAGE_COUNT!=%%A"
 )
 
-if !IMAGE_COUNT! LEQ 0 (
-  endlocal & exit /b 1
-)
-
-endlocal & (
-  set "IMAGE_COUNT=%IMAGE_COUNT%"
-  for /l %%I in (1,1,%IMAGE_COUNT%) do call set "IMG_%%I=%%IMG_%%I%%"
-)
+if !IMAGE_COUNT! LEQ 0 exit /b 1
 exit /b 0
 
+
 REM ------------------------------------------------------------------------------
-REM Snapshot docker image IDs
+REM Snapshot image IDs for all images
 REM ------------------------------------------------------------------------------
 :snapshot_ids
-setlocal EnableExtensions EnableDelayedExpansion
+REM %1 is prefix: BEFORE or AFTER
 set "PREFIX=%~1"
-
-for /l %%I in (1,1,%IMAGE_COUNT%) do (
-  call set "IMG=%%IMG_%%I%%"
+for /l %%I in (1,1,!IMAGE_COUNT!) do (
+  set "IMG=!IMG_%%I!"
   set "ID="
   for /f "usebackq delims=" %%Z in (`docker image inspect "!IMG!" -f "{{.Id}}" 2^>nul`) do (
     set "ID=%%Z"
   )
-  set "%PREFIX%_ID_%%I=!ID!"
-)
-
-endlocal & (
-  for /l %%I in (1,1,%IMAGE_COUNT%) do (
-    call set "%~1_ID_%%I=%%%~1_ID_%%I%%"
-  )
+  set "!PREFIX!_ID_%%I=!ID!"
 )
 exit /b 0
+
 
 REM ------------------------------------------------------------------------------
 REM Pull with retries
 REM ------------------------------------------------------------------------------
 :pull_with_retries
-setlocal EnableExtensions DisableDelayedExpansion
 set /a TRY=0
 
-:pull_try
+:PULL_TRY
 set /a TRY+=1
 docker compose pull >nul 2>&1
-if not errorlevel 1 (
-  endlocal & exit /b 0
-)
+if not errorlevel 1 exit /b 0
 
-if %TRY% GTR %PULL_RETRIES% (
-  endlocal & exit /b 1
-)
+if !TRY! GTR %PULL_RETRIES% exit /b 1
 
-echo [%date% %time%] [WARN] Pull failed (attempt %TRY%/%PULL_RETRIES%). Retrying in %PULL_RETRY_SLEEP%s...
+echo [%date% %time%] [WARN] Pull failed; attempt !TRY! of %PULL_RETRIES%. Retrying in %PULL_RETRY_SLEEP%s.
 timeout /t %PULL_RETRY_SLEEP% /nobreak >nul
-goto :pull_try
+goto :PULL_TRY
+
 
 REM ------------------------------------------------------------------------------
-REM Detect changes (return 0 if changed, 1 if not)
+REM Detect if any images changed
 REM ------------------------------------------------------------------------------
 :detect_changes
-setlocal EnableExtensions EnableDelayedExpansion
 set "CHANGED=0"
-
-for /l %%I in (1,1,%IMAGE_COUNT%) do (
-  call set "B=%%BEFORE_ID_%%I%%"
-  call set "A=%%AFTER_ID_%%I%%"
-  if not "!A!"=="" if not "!B!"=="!A!" (
-    set "CHANGED=1"
-    call echo [%date% %time%] Updated: %%IMG_%%I%%
+for /l %%I in (1,1,!IMAGE_COUNT!) do (
+  set "B=!BEFORE_ID_%%I!"
+  set "A=!AFTER_ID_%%I!"
+  if not "!B!"=="!A!" (
+    if not "!A!"=="" (
+      set "CHANGED=1"
+      echo [%date% %time%] Updated image: !IMG_%%I!
+    )
   )
 )
 
-if "!CHANGED!"=="1" (
-  endlocal & exit /b 0
-)
-endlocal & exit /b 1
+if "!CHANGED!"=="1" exit /b 0
+exit /b 1
+
 
 REM ------------------------------------------------------------------------------
-REM GPU passthrough check
+REM Optional GPU passthrough check
 REM ------------------------------------------------------------------------------
 :gpu_passthrough_check
 where nvidia-smi >nul 2>nul
