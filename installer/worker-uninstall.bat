@@ -16,10 +16,13 @@ for %%A in (%*) do (
 if "%SKIP_UPDATE_CHECK%"=="0" (
   if exist "%~dp0check-installer-update.bat" (
     call "%~dp0check-installer-update.bat"
-    if errorlevel 2 (
-      exit /b 0
-    )
   )
+)
+
+REM Check if update was applied (marker file exists)
+if exist "%~dp0.update-applied" (
+  del "%~dp0.update-applied" >nul 2>&1
+  exit /b 0
 )
 
 echo.
