@@ -30,45 +30,11 @@
       "title": "UNETLoader Low Noise"
     }
   },
-  "91": {
-    "inputs": {
-      "model": [
-        "76",
-        0
-      ],
-      "model_type": "wan2.1_i2v_720p_14B_ret_mode",
-      "rel_l1_thresh": 0.0,
-      "start_percent": 0.2,
-      "end_percent": 0.9,
-      "cache_device": "cuda"
-    },
-    "class_type": "TeaCache",
-    "_meta": {
-      "title": "TeaCache High Noise (set rel_l1_thresh=0.2 for conservative quality-focused caching)"
-    }
-  },
-  "92": {
-    "inputs": {
-      "model": [
-        "77",
-        0
-      ],
-      "model_type": "wan2.1_i2v_720p_14B_ret_mode",
-      "rel_l1_thresh": 0.0,
-      "start_percent": 0.2,
-      "end_percent": 0.9,
-      "cache_device": "cuda"
-    },
-    "class_type": "TeaCache",
-    "_meta": {
-      "title": "TeaCache Low Noise (set rel_l1_thresh=0.2 for conservative quality-focused caching)"
-    }
-  },
   "73": {
     "inputs": {
       "shift": 8.0,
       "model": [
-        "91",
+        "76",
         0
       ]
     },
@@ -81,7 +47,7 @@
     "inputs": {
       "shift": 8.0,
       "model": [
-        "92",
+        "77",
         0
       ]
     },

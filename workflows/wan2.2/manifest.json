@@ -97,10 +97,6 @@
         "scheduler": [
           { "node": "84", "path": "inputs.scheduler" },
           { "node": "87", "path": "inputs.scheduler" }
-        ],
-        "teacacheThreshold": [
-          { "node": "91", "path": "inputs.rel_l1_thresh" },
-          { "node": "92", "path": "inputs.rel_l1_thresh" }
         ]
       },
       "assets": {
@@ -122,10 +118,9 @@
           "steps": 20,
           "cfg": 4.0,
           "sampler": "euler",
-          "scheduler": "simple",
-          "teacacheThreshold": 0.0
+          "scheduler": "simple"
         },
-        "description": "I2V workflow. Set teacacheThreshold to 0.2 for conservative quality-focused TeaCache optimization (compatible with all resolutions up to 720p). Default 0.0 = disabled."
+        "description": "I2V workflow. TeaCache optimization is dynamically injected when teacacheThreshold > 0 is passed (requires TeaCache custom node)."
       }
     },
     {
@@ -215,10 +210,6 @@
         "scheduler": [
           { "node": "81", "path": "inputs.scheduler" },
           { "node": "78", "path": "inputs.scheduler" }
-        ],
-        "teacacheThreshold": [
-          { "node": "90", "path": "inputs.rel_l1_thresh" },
-          { "node": "91", "path": "inputs.rel_l1_thresh" }
         ]
       },
       "limits": {
@@ -236,10 +227,9 @@
           "steps": 20,
           "cfg": 3.5,
           "sampler": "euler",
-          "scheduler": "simple",
-          "teacacheThreshold": 0.0
+          "scheduler": "simple"
         },
-        "description": "T2V workflow. Set teacacheThreshold to 0.15 to enable TeaCache optimization (~1.5x speedup)."
+        "description": "T2V workflow. TeaCache optimization is dynamically injected when teacacheThreshold > 0 is passed (requires TeaCache custom node)."
       }
     },
     {

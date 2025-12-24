@@ -205,26 +205,35 @@ export function buildWorkflowPrompt(
     }
   }
 
-  // Handle teacacheThreshold for Wan22 t2v and i2v workflows
-  // Priority: clientParams.teacacheThreshold > job.teaCache > manifest default
-  // Only applies to workflows that support teacacheThreshold parameter
-  if (template.descriptor.parameters?.teacacheThreshold) {
-    const isT2V = job.workflowId.includes('_t2v');
-    const isI2V = job.workflowId.includes('_i2v');
-    
-    // Only apply if this is a t2v or i2v workflow
-    if (isT2V || isI2V) {
-      // clientParams.teacacheThreshold takes precedence (set by Sogni Socket)
-      if (job.clientParams.teacacheThreshold !== undefined) {
-        setParam(graph, template.descriptor, 'teacacheThreshold', job.clientParams.teacacheThreshold);
-      } else if (job.teaCache !== undefined) {
-        // Fall back to teaCache boolean property if teacacheThreshold not provided
-        const threshold = job.teaCache
-          ? (isT2V ? 0.15 : 0.2) // t2v: 0.15, i2v: 0.2 (updated from 0.3 to match manifest description)
-          : 0.0; // Disable teaCache
-        setParam(graph, template.descriptor, 'teacacheThreshold', threshold);
+  // Handle teacacheThreshold for Wan22 t2v and i2v workflows (full versions only)
+  // TeaCache is dynamically injected ONLY when threshold > 0
+  // This ensures workflows work even without TeaCache custom node installed
+  //
+  // Note: Lightning/LightX2V workflows use LoRA distillation and have a different
+  // node structure (UNETLoader → LoRA → ModelSampling). TeaCache injection is
+  // only supported for full workflows (UNETLoader → ModelSampling).
+  const isT2V = job.workflowId.includes('_t2v');
+  const isI2V = job.workflowId.includes('_i2v');
+  const isLightning = job.workflowId.includes('_lightx2v') || job.workflowId.includes('_lightning');
+
+  if ((isT2V || isI2V) && !isLightning) {
+    // Determine threshold: clientParams takes precedence, then job.teaCache boolean
+    let teacacheThreshold: number | undefined;
+    if (job.clientParams.teacacheThreshold !== undefined) {
+      teacacheThreshold = job.clientParams.teacacheThreshold as number;
+    } else if (job.teaCache !== undefined) {
+      teacacheThreshold = job.teaCache
+        ? (isT2V ? 0.15 : 0.2)
+        : 0.0;
+    }
+
+    // Only inject TeaCache nodes if threshold > 0
+    if (teacacheThreshold !== undefined && teacacheThreshold > 0) {
+      const modelType = isT2V ? 'wan2.1_t2v_14B_ret_mode' : 'wan2.1_i2v_720p_14B_ret_mode';
+      const injectedCount = injectTeaCacheNodes(graph, teacacheThreshold, modelType);
+      if (injectedCount === 0) {
+        console.warn(`TeaCache injection requested (threshold=${teacacheThreshold}) but no eligible nodes found in workflow ${job.workflowId}`);
       }
-      // If neither is provided, manifest default (0.0) will be used
     }
   }
 
@@ -524,4 +533,75 @@ function createVFINode(
       },
     };
   }
+}
+
+/**
+ * Dynamically inject TeaCache nodes into a Wan 2-pass workflow.
+ *
+ * TeaCache is inserted between UNETLoader and ModelSamplingSD3 nodes.
+ * This is only called when teacacheThreshold > 0, so workflows work
+ * without TeaCache installed when the parameter is not passed or is 0.
+ *
+ * Structure before: UNETLoader -> ModelSamplingSD3
+ * Structure after:  UNETLoader -> TeaCache -> ModelSamplingSD3
+ *
+ * @returns Number of TeaCache nodes injected (typically 2 for 2-pass workflows)
+ */
+function injectTeaCacheNodes(
+  graph: Record<string, unknown>,
+  threshold: number,
+  modelType: string,
+): number {
+  // Find the highest existing node ID to generate unique IDs for new nodes
+  const existingIds = Object.keys(graph).map(id => parseInt(id, 10)).filter(n => !isNaN(n));
+  let nextNodeId = Math.max(...existingIds, 0) + 100;
+  let injectedCount = 0;
+
+  // Find ModelSamplingSD3 nodes that reference UNETLoader nodes
+  // These are the connection points where we need to insert TeaCache
+  for (const [, node] of Object.entries(graph)) {
+    if (!node || typeof node !== 'object') continue;
+    const nodeObj = node as Record<string, unknown>;
+
+    if (nodeObj.class_type !== 'ModelSamplingSD3') continue;
+
+    const inputs = nodeObj.inputs as Record<string, unknown> | undefined;
+    if (!inputs) continue;
+
+    // Check if model input is a reference to another node
+    const modelInput = inputs.model;
+    if (!Array.isArray(modelInput) || modelInput.length < 2) continue;
+
+    const [sourceNodeId, sourceSlot] = modelInput as [string, number];
+    const sourceNode = graph[sourceNodeId] as Record<string, unknown> | undefined;
+    if (!sourceNode) continue;
+
+    // Only inject TeaCache if the source is a UNETLoader (not LoRA or other)
+    // This ensures we don't inject into lightning workflows which have:
+    // UNETLoader -> LoraLoaderModelOnly -> ModelSamplingSD3
+    if (sourceNode.class_type !== 'UNETLoader') continue;
+
+    // Create a new TeaCache node
+    const teaCacheNodeId = String(nextNodeId++);
+    graph[teaCacheNodeId] = {
+      inputs: {
+        model: [sourceNodeId, sourceSlot],
+        model_type: modelType,
+        rel_l1_thresh: threshold,
+        start_percent: 0.2,
+        end_percent: 0.9,
+        cache_device: 'cuda',
+      },
+      class_type: 'TeaCache',
+      _meta: {
+        title: `TeaCache (threshold=${threshold})`,
+      },
+    };
+
+    // Rewire ModelSamplingSD3 to use TeaCache output instead of UNETLoader
+    inputs.model = [teaCacheNodeId, 0];
+    injectedCount++;
+  }
+
+  return injectedCount;
 }
