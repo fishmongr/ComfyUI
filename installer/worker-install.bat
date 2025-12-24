@@ -182,27 +182,40 @@ if errorlevel 1 (
 
 echo [SUCCESS] Docker is running
 
-echo [INFO] Verifying Docker GPU passthrough using %GPU_TEST_IMAGE% ...
+echo [INFO] Verifying Docker GPU passthrough...
+REM Try CUDA 12.8 first (recommended)
 docker run --rm --gpus all %GPU_TEST_IMAGE% nvidia-smi >nul 2>&1
-if errorlevel 1 (
-  echo [ERROR] Docker GPU passthrough test failed.
-  echo Fix checklist:
-  echo   1^) Docker Desktop Settings ^> General: Use the WSL 2 based engine
-  echo   2^) Docker Desktop Settings ^> Resources ^> WSL Integration: enable for your distro
-  echo   3^) Confirm WSL2: run wsl -l -v and ensure Version is 2
-  echo   4^) Update NVIDIA driver and reboot
-  echo   5^) Restart Docker Desktop
-  where wsl >nul 2>nul
-  if not errorlevel 1 (
-    echo.
-    echo WSL distros:
-    wsl -l -v
-  )
-  exit /b 1
+if not errorlevel 1 (
+  echo [SUCCESS] Docker GPU passthrough OK with CUDA 12.8
+  exit /b 0
 )
 
-echo [SUCCESS] Docker is properly configured with GPU support
-exit /b 0
+REM If 12.8 fails, try 12.6 as fallback
+set "GPU_TEST_IMAGE_FALLBACK=nvidia/cuda:12.6.0-base-ubuntu22.04"
+echo [INFO] CUDA 12.8 test failed. Trying CUDA 12.6 fallback...
+docker run --rm --gpus all %GPU_TEST_IMAGE_FALLBACK% nvidia-smi >nul 2>&1
+if not errorlevel 1 (
+  echo [WARN] Docker GPU passthrough works with CUDA 12.6 but not 12.8.
+  echo [WARN] Your driver may be behind the recommended baseline for CUDA 12.8 images.
+  echo [WARN] The worker may still run, but updating your NVIDIA driver is recommended.
+  exit /b 0
+)
+
+REM Both failed - real error
+echo [ERROR] Docker GPU passthrough test failed with both CUDA 12.8 and 12.6.
+echo Fix checklist:
+echo   1^) Docker Desktop Settings ^> General: Use the WSL 2 based engine
+echo   2^) Docker Desktop Settings ^> Resources ^> WSL Integration: enable for your distro
+echo   3^) Confirm WSL2: run wsl -l -v and ensure Version is 2
+echo   4^) Update NVIDIA driver and reboot
+echo   5^) Restart Docker Desktop
+where wsl >nul 2>nul
+if not errorlevel 1 (
+  echo.
+  echo WSL distros:
+  wsl -l -v
+)
+exit /b 1
 
 
 REM ==============================================================================

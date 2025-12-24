@@ -205,6 +205,19 @@ if errorlevel 1 (
   exit /b 0
 )
 
+REM Try CUDA 12.8 first (recommended)
 docker run --rm --gpus all %GPU_TEST_IMAGE% nvidia-smi >nul 2>&1
-if errorlevel 1 exit /b 1
-exit /b 0
+if not errorlevel 1 (
+  exit /b 0
+)
+
+REM If 12.8 fails, try 12.6 as fallback
+set "GPU_TEST_IMAGE_FALLBACK=nvidia/cuda:12.6.0-base-ubuntu22.04"
+docker run --rm --gpus all !GPU_TEST_IMAGE_FALLBACK! nvidia-smi >nul 2>&1
+if not errorlevel 1 (
+  echo [%date% %time%] [WARN] GPU passthrough works with CUDA 12.6 but not 12.8. Driver may be behind baseline.
+  exit /b 0
+)
+
+REM Both failed - real error
+exit /b 1
