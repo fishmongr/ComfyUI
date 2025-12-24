@@ -343,7 +343,7 @@ export class ModelDownloadManager {
     files: ModelFileDescriptor[],
     options: {
       onProgress?: (completed: number, total: number) => void;
-      onFileComplete?: (result: DownloadResult, filename: string) => void;
+      onFileComplete?: (result: DownloadResult, filename: string) => void | Promise<void>;
     } = {}
   ): Promise<DownloadResult[]> {
     const { onProgress, onFileComplete } = options;
@@ -377,8 +377,10 @@ export class ModelDownloadManager {
           results.push(result);
           completed++;
 
+          // Await callback to ensure workflow availability checks complete
+          // before starting next download (critical for incremental registration)
           if (onFileComplete) {
-            onFileComplete(result, file.tensorFile);
+            await onFileComplete(result, file.tensorFile);
           }
 
           if (onProgress) {

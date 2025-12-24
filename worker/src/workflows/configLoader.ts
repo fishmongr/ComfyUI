@@ -846,18 +846,21 @@ export class WorkflowConfigLoader {
   }
 
   /**
-   * Get missing files with prioritized workflow's files first.
+   * Get missing files grouped by workflow, with prioritized workflow first.
    * Priority order:
    * 1. DEFAULT_WORKFLOW_ID (if set via env var)
    * 2. priorityWorkflowId (if provided, e.g., from last completed workflow)
    * 3. z_image_turbo_bf16 (fastest, smallest - good for quick warmup)
-   * 4. Others
+   * 4. Other workflows (all files for each workflow grouped together)
    * 
-   * This ensures the prioritized workflow becomes available as quickly as possible.
+   * This ensures:
+   * - The prioritized workflow becomes available as quickly as possible
+   * - All files for one workflow download before starting another workflow
+   * - Shared files are assigned to the prioritized workflow (so it completes first)
    */
   getMissingFilesPrioritized(comfyRoot: string, priorityWorkflowId?: WorkflowId | null): ModelFileDescriptor[] {
-    const allMissing = this.getMissingFiles(comfyRoot);
     const targetWorkflows = this.getTargetWorkflows();
+    const downloadedModels = this.checkDownloadedModels(comfyRoot);
 
     // Determine which workflow to prioritize
     let workflowToPrioritize: WorkflowId | null = null;
@@ -875,28 +878,47 @@ export class WorkflowConfigLoader {
       workflowToPrioritize = 'z_image_turbo_bf16';
     }
 
-    // If no workflow to prioritize, return files as-is
-    if (!workflowToPrioritize) {
-      return allMissing;
+    // Build priority-ordered workflow list: prioritized workflow first, then others
+    // This ensures shared files get assigned to the prioritized workflow
+    const orderedWorkflows: WorkflowId[] = [];
+    if (workflowToPrioritize) {
+      orderedWorkflows.push(workflowToPrioritize);
     }
-
-    // Get files specifically needed for the prioritized workflow
-    const prioritizedWorkflowFiles = new Set(
-      this.getRequiredFilesForWorkflow(workflowToPrioritize).map(f => f.tensorFile)
-    );
-
-    // Partition: prioritized workflow files first, then others
-    const prioritized: ModelFileDescriptor[] = [];
-    const others: ModelFileDescriptor[] = [];
-
-    for (const file of allMissing) {
-      if (prioritizedWorkflowFiles.has(file.tensorFile)) {
-        prioritized.push(file);
-      } else {
-        others.push(file);
+    for (const workflowId of targetWorkflows) {
+      if (workflowId !== workflowToPrioritize) {
+        orderedWorkflows.push(workflowId);
       }
     }
 
-    return [...prioritized, ...others];
+    // Group missing files by workflow, iterating in priority order
+    // This ensures the prioritized workflow gets all its files (including shared ones)
+    const filesByWorkflow = new Map<WorkflowId, ModelFileDescriptor[]>();
+    const seen = new Set<string>();
+
+    for (const workflowId of orderedWorkflows) {
+      const files = this.getRequiredFilesForWorkflow(workflowId);
+      const missingForWorkflow: ModelFileDescriptor[] = [];
+      
+      for (const file of files) {
+        if (!seen.has(file.tensorFile) && !downloadedModels.get(file.tensorFile)) {
+          seen.add(file.tensorFile);
+          missingForWorkflow.push(file);
+        }
+      }
+      
+      if (missingForWorkflow.length > 0) {
+        filesByWorkflow.set(workflowId, missingForWorkflow);
+      }
+    }
+
+    // Build final ordered list (already in correct order from orderedWorkflows)
+    const ordered: ModelFileDescriptor[] = [];
+    for (const workflowId of orderedWorkflows) {
+      if (filesByWorkflow.has(workflowId)) {
+        ordered.push(...filesByWorkflow.get(workflowId)!);
+      }
+    }
+
+    return ordered;
   }
 }

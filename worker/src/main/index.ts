@@ -526,13 +526,16 @@ async function main() {
 
         // Start downloads with periodic availability checks and incremental workflow registration
         const downloadPromise = downloadManager.ensureModelsForWorkflow(config.comfyRoot, missingFiles, {
-          onFileComplete: async () => {
-            // Check for newly available workflows after each model completes
-            if (hasConnected && connectedToSogni) {
-              await checkAndReportNewWorkflows();
-            } else {
-              // Check if we can connect now
-              await checkAndConnect();
+          onFileComplete: async (result, filename) => {
+            if (result.success) {
+              // Check for newly available workflows after each model completes
+              if (hasConnected && connectedToSogni) {
+                await checkAndReportNewWorkflows();
+              } else {
+                // Check if we can connect now - force a fresh scan after file completes
+                configLoader.updateAvailableWorkflows(config.comfyRoot, false);
+                await checkAndConnect();
+              }
             }
           },
         });
