@@ -104,7 +104,7 @@ async function main() {
   // Initialize model download manager for on-demand downloads
   const downloadManager = new ModelDownloadManager({
     tempDir: `${config.comfyRoot}/.tmp-downloads`,
-    maxConcurrentDownloads: 2,
+    maxConcurrentDownloads: 1,
     maxRetries: 3,
   });
 
@@ -476,10 +476,18 @@ async function main() {
         logger.info('Starting background download of remaining models...');
         sogniSocket.setDownloadingModel(true);
 
-        downloadManager.ensureModelsForWorkflow(config.comfyRoot, missingFiles).then(async success => {
+        downloadManager.ensureModelsForWorkflow(config.comfyRoot, missingFiles, {
+          onFileComplete: async (result, filename) => {
+            if (result.success && connectedToSogni) {
+              // Check for newly available workflows after each model completes
+              await checkAndReportNewWorkflows();
+            }
+          },
+        }).then(async success => {
           sogniSocket.setDownloadingModel(false);
           if (success) {
             logger.info('Background model download completed');
+            // Final check after all downloads complete
             await checkAndReportNewWorkflows();
           } else {
             logger.warn('Some background model downloads failed');
@@ -507,8 +515,18 @@ async function main() {
           }
         };
 
-        // Start downloads with periodic availability checks
-        const downloadPromise = downloadManager.ensureModelsForWorkflow(config.comfyRoot, missingFiles);
+        // Start downloads with periodic availability checks and incremental workflow registration
+        const downloadPromise = downloadManager.ensureModelsForWorkflow(config.comfyRoot, missingFiles, {
+          onFileComplete: async () => {
+            // Check for newly available workflows after each model completes
+            if (hasConnected && connectedToSogni) {
+              await checkAndReportNewWorkflows();
+            } else {
+              // Check if we can connect now
+              await checkAndConnect();
+            }
+          },
+        });
 
         // Check every few seconds during download
         const checkInterval = setInterval(checkAndConnect, 5000);

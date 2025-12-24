@@ -410,7 +410,10 @@ export class ModelDownloadManager {
    */
   async ensureModelsForWorkflow(
     comfyRoot: string,
-    requiredFiles: ModelFileDescriptor[]
+    requiredFiles: ModelFileDescriptor[],
+    options: {
+      onFileComplete?: (result: DownloadResult, filename: string) => void | Promise<void>;
+    } = {}
   ): Promise<boolean> {
     const missingFiles = requiredFiles.filter(file => {
       const localPath = path.join(comfyRoot, normalizeDestinationFolder(file.destinationFolder), file.tensorFile);
@@ -428,6 +431,7 @@ export class ModelDownloadManager {
       onProgress: (completed, total) => {
         logger.info(`Model download progress: ${completed}/${total}`);
       },
+      onFileComplete: options.onFileComplete,
     });
 
     const failedRequired = results.filter(r => !r.success && !r.skipped);
