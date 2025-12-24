@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 
-REM Version: 0.1.35
+REM Version: 0.1.39
 REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Fast Worker Installer (Windows)
@@ -73,15 +73,18 @@ echo.
 pause
 exit /b 0
 
+
 REM ==============================================================================
 REM System Requirements Check
 REM ==============================================================================
 :check_system_requirements
+setlocal EnableExtensions DisableDelayedExpansion
+
 echo [INFO] Checking GPU...
 where nvidia-smi >nul 2>nul
 if errorlevel 1 (
   echo [ERROR] NVIDIA drivers not found. Please install NVIDIA drivers.
-  exit /b 1
+  endlocal & exit /b 1
 )
 
 set "GPU_MODEL="
@@ -91,7 +94,7 @@ for /f "skip=1 tokens=*" %%G in ('nvidia-smi --query-gpu=name --format=csv 2^>nu
 
 if not defined GPU_MODEL (
   echo [ERROR] Failed to detect GPU model.
-  exit /b 1
+  endlocal & exit /b 1
 )
 
 echo [INFO] Detected GPU: %GPU_MODEL%
@@ -99,52 +102,63 @@ echo [INFO] Detected GPU: %GPU_MODEL%
 echo %GPU_MODEL% | findstr /i /c:"RTX 4090" /c:"RTX 5090" /c:"RTX 5080" /c:"RTX 4080" /c:"RTX 4070 Ti Super" /c:"RTX 5070 Ti" /c:"RTX 3090" /c:"RTX 6000 Ada" /c:"RTX A6000" /c:"RTX Pro 6000" /c:"L40S" /c:"H100" /c:"H200" /c:"B100" /c:"B200" /c:"A100" >nul
 if errorlevel 1 (
   echo [WARN] GPU may not be fully supported: %GPU_MODEL%
-  echo [WARN] Recommended GPUs: RTX 4090, RTX 5090, H100, A100
+  echo [WARN] Recommended GPUs include RTX 4090, RTX 5090, H100, A100.
   choice /c YN /n /m "Continue anyway? (Y/N): "
-  if errorlevel 2 exit /b 1
+  if errorlevel 2 endlocal & exit /b 1
 )
 
 echo [INFO] Checking system RAM...
-set "RAM_MB="
-for /f "usebackq tokens=*" %%p in (`powershell -NoProfile -Command "([Math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1MB))"`) do (
-  set "RAM_MB=%%p"
+set "RAM_GB="
+for /f "usebackq tokens=*" %%R in (`powershell -NoProfile -Command "try { [int]([Math]::Floor((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB)) } catch { '' }"`) do (
+  set "RAM_GB=%%R"
 )
 
-if defined RAM_MB (
-  set /a RAM_GB=RAM_MB/1024
-  echo [INFO] Detected RAM: %RAM_MB% MB (%RAM_GB% GB)
-  if %RAM_GB% LSS 16 (
-    echo [WARN] Recommended minimum RAM is 16GB for image workers.
-    echo [WARN] Comfy Worker video generation typically needs 40GB+.
-    choice /c YN /n /m "Continue anyway? (Y/N): "
-    if errorlevel 2 exit /b 1
-  )
-) else (
+if not defined RAM_GB (
   echo [WARN] Could not detect RAM. Continuing.
+) else (
+  echo [INFO] Detected RAM: %RAM_GB% GB
+  for /f "delims=0123456789" %%X in ("%RAM_GB%") do (
+    echo [WARN] RAM parse looked non-numeric. Continuing.
+    set "RAM_GB="
+  )
+  if defined RAM_GB (
+    if %RAM_GB% LSS 16 (
+      echo [WARN] Recommended minimum RAM is 16GB for image workers.
+      echo [WARN] Comfy Worker video generation typically needs 40GB+.
+      choice /c YN /n /m "Continue anyway? (Y/N): "
+      if errorlevel 2 endlocal & exit /b 1
+    )
+  )
 )
 
 echo [INFO] Checking available disk space on C: ...
 set "FREE_DISK_GB="
-for /f "usebackq tokens=*" %%A in (`powershell -NoProfile -Command "[Math]::Floor((Get-PSDrive -Name C).Free/1GB)"`) do (
-  set "FREE_DISK_GB=%%A"
+for /f "usebackq tokens=*" %%D in (`powershell -NoProfile -Command "try { [int]([Math]::Floor((Get-PSDrive -Name C).Free/1GB)) } catch { '' }"`) do (
+  set "FREE_DISK_GB=%%D"
 )
 
 if not defined FREE_DISK_GB (
   echo [ERROR] Could not detect free disk space.
-  exit /b 1
+  endlocal & exit /b 1
 )
 
 echo [INFO] Detected free disk space: %FREE_DISK_GB% GB
 
-set /a DISK_CHECK=%FREE_DISK_GB% >nul 2>&1
-if %DISK_CHECK% LSS 30 (
-  echo [WARN] Sogni Fast Worker recommends at least 30GB free disk space (100GB+ for Comfy Worker).
+for /f "delims=0123456789" %%X in ("%FREE_DISK_GB%") do (
+  echo [ERROR] Disk free space parse looked non-numeric.
+  endlocal & exit /b 1
+)
+
+if %FREE_DISK_GB% LSS 30 (
+  echo [WARN] Sogni Fast Worker recommends at least 30GB free disk space.
+  echo [WARN] Comfy Worker typically needs 100GB+ free for models and caches.
   choice /c YN /n /m "Continue anyway? (Y/N): "
-  if errorlevel 2 exit /b 1
+  if errorlevel 2 endlocal & exit /b 1
 )
 
 echo [SUCCESS] System requirements check passed
-exit /b 0
+endlocal & exit /b 0
+
 
 REM ==============================================================================
 REM Docker Check
@@ -173,9 +187,9 @@ docker run --rm --gpus all %GPU_TEST_IMAGE% nvidia-smi >nul 2>&1
 if errorlevel 1 (
   echo [ERROR] Docker GPU passthrough test failed.
   echo Fix checklist:
-  echo   1^) Docker Desktop Settings ^> General: "Use the WSL 2 based engine"
+  echo   1^) Docker Desktop Settings ^> General: Use the WSL 2 based engine
   echo   2^) Docker Desktop Settings ^> Resources ^> WSL Integration: enable for your distro
-  echo   3^) Confirm WSL2: run "wsl -l -v" and ensure Version is 2
+  echo   3^) Confirm WSL2: run wsl -l -v and ensure Version is 2
   echo   4^) Update NVIDIA driver and reboot
   echo   5^) Restart Docker Desktop
   where wsl >nul 2>nul
@@ -189,6 +203,7 @@ if errorlevel 1 (
 
 echo [SUCCESS] Docker is properly configured with GPU support
 exit /b 0
+
 
 REM ==============================================================================
 REM Select Worker Type
@@ -227,7 +242,6 @@ if "%WORKER_CHOICE%"=="1" (
   set "WORKER_IMAGE=sogni/sogni-stable-diffusion-worker:latest"
   set "WORKER_NAME=Stable Diffusion Worker"
 
-  REM Stable Diffusion defaults for model download behavior
   if not exist ".env" type NUL > .env
 
   set "MAX_MODEL_SIZE=999"
@@ -263,6 +277,7 @@ if exist "docker-compose.yaml" (
 echo.
 echo [SUCCESS] Selected %WORKER_NAME%
 exit /b 0
+
 
 REM ==============================================================================
 REM Check Driver Baseline (only for Comfy Worker CUDA 12.8 images)
@@ -314,6 +329,7 @@ if "%BELOW%"=="1" (
 
 exit /b 0
 
+
 REM ==============================================================================
 REM Configure Worker (.env) + Validate Credentials
 REM ==============================================================================
@@ -347,7 +363,7 @@ set /p "NFT_TOKEN_ID=Enter your NFT Token ID: "
 
 call :api_validate_3state_installer "%API_KEY%" "%NFT_TOKEN_ID%"
 if "%ERRORLEVEL%"=="2" (
-  echo [ERROR] Could not validate credentials (network/timeout). Please try again.
+  echo [ERROR] Could not validate credentials. Network or timeout. Please try again.
   goto :credential_input_loop
 )
 if not "%ERRORLEVEL%"=="0" (
@@ -410,42 +426,30 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "[System.IO.File]::WriteAllLines($p,$out,$enc)"
 exit /b %ERRORLEVEL%
 
+
 REM ==============================================================================
-REM Optional: Validate selected worker image can access GPU (only if image is present)
+REM Optional: Validate selected worker image can access GPU
 REM ==============================================================================
 :validate_selected_worker_gpu_access_if_present
 echo.
-echo Validating selected worker GPU access (if image is already present)...
+echo Validating selected worker GPU access if image is already present...
 
 docker image inspect "%WORKER_IMAGE%" >nul 2>&1
 if errorlevel 1 (
   echo [INFO] Image not present yet: %WORKER_IMAGE%
-  echo [INFO] Skipping worker-image GPU validation (it will be validated when you start the worker).
+  echo [INFO] Skipping worker-image GPU validation. It will be validated when you start the worker.
   exit /b 0
 )
 
 echo [INFO] Image found locally. Running a small CUDA smoke test inside: %WORKER_IMAGE%
 
-set "PYTEST=%TEMP%\sogni_gpu_test_%RANDOM%.py"
-> "%PYTEST%" echo import sys
->>"%PYTEST%" echo import torch
->>"%PYTEST%" echo print("torch", torch.__version__)
->>"%PYTEST%" echo print("compiled_cuda", torch.version.cuda)
->>"%PYTEST%" echo ok = torch.cuda.is_available()
->>"%PYTEST%" echo print("cuda_available", ok)
->>"%PYTEST%" echo sys.stdout.flush()
->>"%PYTEST%" echo sys.exit(1) if (not ok) else None
->>"%PYTEST%" echo x = torch.randn(1024, device="cuda")
->>"%PYTEST%" echo print("gpu_test ok", float(x.sum().item()))
->>"%PYTEST%" echo sys.exit(0)
+set "GPU_TEST_CMD=import sys; import torch; print('torch', torch.__version__); print('compiled_cuda', torch.version.cuda); ok=torch.cuda.is_available(); print('cuda_available', ok); sys.stdout.flush(); (sys.exit(1) if (not ok) else None); x=torch.randn(1024,device='cuda'); print('gpu_test ok', float(x.sum().item())); sys.exit(0)"
 
-docker run --rm --gpus all --entrypoint python -v "%TEMP%":/hosttmp "%WORKER_IMAGE%" /hosttmp/%~nxPYTEST% > worker-gpu-test.log 2>&1
+docker run --rm --gpus all --entrypoint python "%WORKER_IMAGE%" -c "%GPU_TEST_CMD%" > worker-gpu-test.log 2>&1
 set "GPU_TEST_EXIT=%ERRORLEVEL%"
 
-del "%PYTEST%" >nul 2>&1
-
 if not "%GPU_TEST_EXIT%"=="0" (
-  echo [WARN] Worker image GPU validation failed (exit %GPU_TEST_EXIT%).
+  echo [WARN] Worker image GPU validation failed; exit code %GPU_TEST_EXIT%.
   echo [WARN] Output:
   type worker-gpu-test.log
   del worker-gpu-test.log >nul 2>&1
@@ -459,6 +463,7 @@ type worker-gpu-test.log
 del worker-gpu-test.log >nul 2>&1
 exit /b 0
 
+
 REM ==============================================================================
 REM Setup Auto-Start
 REM ==============================================================================
@@ -469,7 +474,7 @@ echo.
 echo We recommend configuring Docker Desktop to start automatically:
 echo 1. Open Docker Desktop
 echo 2. Click Settings (gear icon)
-echo 3. Enable "Start Docker Desktop when you sign in"
+echo 3. Enable Start Docker Desktop when you sign in
 echo.
 pause
 
@@ -481,11 +486,12 @@ powercfg -change -standby-timeout-ac 0
 powercfg -change -monitor-timeout-ac 0
 powercfg -change -hibernate-timeout-ac 0
 echo [SUCCESS] Sleep mode disabled
-echo You can restore these settings in: Windows Settings ^> System ^> Power
+echo You can restore these settings in Windows Settings > System > Power
 exit /b 0
 
+
 REM ==============================================================================
-REM Helper: write/update a single KEY=VALUE in .env (preserves other lines)
+REM Helper: write/update a single KEY=VALUE in .env
 REM ==============================================================================
 :write_env_key_value
 REM %1=KEY  %2=VALUE

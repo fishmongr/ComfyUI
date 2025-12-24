@@ -1,5 +1,5 @@
 #!/bin/bash
-# Version: 0.1.35
+# Version: 0.1.39
 # Date: 2025-12-23
 # ==============================================================================
 # Sogni Comfy Worker - Multi-GPU Configuration Generator

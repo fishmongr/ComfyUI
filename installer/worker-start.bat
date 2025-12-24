@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 
-REM Version: 0.1.35
+REM Version: 0.1.39
 REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Fast Worker - Start Script (Windows)
@@ -69,7 +69,7 @@ if not defined API_KEY goto :prompt_creds
 call :api_validate_3state "%API_KEY%" "%NFT_TOKEN_ID%"
 if "%ERRORLEVEL%"=="0" goto :creds_ok
 if "%ERRORLEVEL%"=="2" (
-  echo [WARN] Credential validation request failed (network/timeout). Continuing anyway.
+  echo [WARN] Credential validation request failed. Network or timeout. Continuing anyway.
   goto :creds_ok
 )
 
@@ -79,7 +79,7 @@ set "NFT_TOKEN_ID="
 
 :prompt_creds
 echo.
-echo API_KEY or NFT_TOKEN_ID not found/invalid.
+echo API_KEY or NFT_TOKEN_ID not found or invalid.
 echo Go to https://nft.sogni.ai to mint a Fast Worker NFT and get your API Key.
 echo.
 :prompt_again
@@ -88,7 +88,7 @@ set /p "NFT_TOKEN_ID=Enter your NFT Token ID: "
 
 call :api_validate_3state "%API_KEY%" "%NFT_TOKEN_ID%"
 if "%ERRORLEVEL%"=="2" (
-  echo [WARN] Validation request failed (network/timeout). Try again.
+  echo [WARN] Validation request failed. Network or timeout. Try again.
   goto :prompt_again
 )
 if not "%ERRORLEVEL%"=="0" (
@@ -96,7 +96,7 @@ if not "%ERRORLEVEL%"=="0" (
   goto :prompt_again
 )
 
-call :write_env_credentials_ps
+call :write_env_credentials_ps "%API_KEY%" "%NFT_TOKEN_ID%"
 if errorlevel 1 (
   echo [ERROR] Failed to write .env
   exit /b 1
@@ -105,7 +105,7 @@ if errorlevel 1 (
 echo [SUCCESS] API Key and NFT Token ID saved to .env
 
 :creds_ok
-echo [SUCCESS] Credentials OK (or validation skipped due to network error)
+echo [SUCCESS] Credentials OK. Or validation skipped due to network error.
 exit /b 0
 
 :api_validate_3state
@@ -134,8 +134,12 @@ if "%HTTP_CODE%"=="200" exit /b 0
 exit /b 1
 
 :write_env_credentials_ps
+REM Args: %1=API_KEY %2=NFT_TOKEN_ID
+set "AK=%~1"
+set "NT=%~2"
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$p='.env'; if(-not (Test-Path -LiteralPath $p)){ New-Item -ItemType File -Path $p -Force | Out-Null }; " ^
+  "$ak='%AK%'; $nt='%NT%'; " ^
   "$lines=Get-Content -LiteralPath $p -ErrorAction SilentlyContinue; " ^
   "$out=New-Object 'System.Collections.Generic.List[String]'; " ^
   "foreach($l in $lines){ " ^
@@ -144,8 +148,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "  if($k -in @('API_KEY','NFT_TOKEN_ID')){ continue } " ^
   "  $out.Add($l) " ^
   "} " ^
-  "$out.Add('API_KEY=' + $env:API_KEY); " ^
-  "$out.Add('NFT_TOKEN_ID=' + $env:NFT_TOKEN_ID); " ^
+  "$out.Add('API_KEY=' + $ak); " ^
+  "$out.Add('NFT_TOKEN_ID=' + $nt); " ^
   "$enc=New-Object System.Text.UTF8Encoding($false); " ^
   "[System.IO.File]::WriteAllLines($p,$out,$enc)"
 exit /b %ERRORLEVEL%
@@ -236,21 +240,23 @@ call :start_update_checker
 exit /b 0
 
 REM ------------------------------------------------------------------------------
-REM Start update checker (PowerShell Start-Process; zero CMD parsing issues)
+REM Start update checker in background.
+REM IMPORTANT: Do output redirection in cmd.exe, not Start-Process.
 REM ------------------------------------------------------------------------------
 :start_update_checker
 if not exist "%UPDATE_CHECKER%" (
-  echo [INFO] No update checker found at %UPDATE_CHECKER% (skipping).
+  echo [INFO] No update checker found at %UPDATE_CHECKER%. Skipping.
   exit /b 0
 )
 
 echo [INFO] Starting background update checker...
 
+REM Shell redirection to a single log file: >> log 2>&1
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$checker = (Resolve-Path -LiteralPath '%UPDATE_CHECKER%').Path; " ^
-  "$log = (Join-Path (Get-Location) '%UPDATE_CHECKER_LOG%'); " ^
-  "$already = Get-CimInstance Win32_Process -Filter ""Name='cmd.exe'"" | Where-Object { $_.CommandLine -match [regex]::Escape($checker) }; " ^
-  "if($already){ exit 0 } " ^
-  "Start-Process -WindowStyle Hidden -FilePath 'cmd.exe' -ArgumentList @('/c','call',('\"'+$checker+'\"')) -RedirectStandardOutput $log -RedirectStandardError $log | Out-Null"
+  "$wd=(Get-Location).Path; " ^
+  "$checker=Join-Path $wd '%UPDATE_CHECKER%'; " ^
+  "$log=Join-Path $wd '%UPDATE_CHECKER_LOG%'; " ^
+  "$cmd = 'call ""' + $checker + '"" >> ""' + $log + '"" 2^>^&1'; " ^
+  "Start-Process -WindowStyle Hidden -FilePath 'cmd.exe' -ArgumentList @('/c', $cmd) | Out-Null"
 
 exit /b 0
