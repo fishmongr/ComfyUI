@@ -40,7 +40,7 @@ if errorlevel 1 (
   goto :eof
 )
 
-for /f "usebackq delims=" %%a in (`powershell -NoProfile -Command "try { $json = Get-Content '%TMP_RESPONSE%' -Raw ^| ConvertFrom-Json; Write-Host $json.downloadSogniWorker } catch { Write-Host '' }"`) do (
+for /f "usebackq delims=" %%a in (`powershell -NoProfile -Command "try { Write-Host (Get-Content '%TMP_RESPONSE%' -Raw | ConvertFrom-Json).downloadSogniWorker } catch { Write-Host '' }"`) do (
   set "REMOTE_VERSION=%%a"
 )
 if exist "%TMP_RESPONSE%" del "%TMP_RESPONSE%" >nul 2>&1
