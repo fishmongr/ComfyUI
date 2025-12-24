@@ -846,27 +846,51 @@ export class WorkflowConfigLoader {
   }
 
   /**
-   * Get missing files with the default workflow's files prioritized first.
-   * This ensures the default workflow becomes available as quickly as possible.
+   * Get missing files with prioritized workflow's files first.
+   * Priority order:
+   * 1. DEFAULT_WORKFLOW_ID (if set via env var)
+   * 2. priorityWorkflowId (if provided, e.g., from last completed workflow)
+   * 3. z_image_turbo_bf16 (fastest, smallest - good for quick warmup)
+   * 4. Others
+   * 
+   * This ensures the prioritized workflow becomes available as quickly as possible.
    */
-  getMissingFilesPrioritized(comfyRoot: string): ModelFileDescriptor[] {
+  getMissingFilesPrioritized(comfyRoot: string, priorityWorkflowId?: WorkflowId | null): ModelFileDescriptor[] {
     const allMissing = this.getMissingFiles(comfyRoot);
+    const targetWorkflows = this.getTargetWorkflows();
 
-    if (!this.defaultWorkflowId) {
+    // Determine which workflow to prioritize
+    let workflowToPrioritize: WorkflowId | null = null;
+    
+    // 1. Use DEFAULT_WORKFLOW_ID if set and in target workflows
+    if (this.defaultWorkflowId && targetWorkflows.includes(this.defaultWorkflowId)) {
+      workflowToPrioritize = this.defaultWorkflowId;
+    }
+    // 2. Use provided priority workflow (e.g., last completed) if no default and it's in target workflows
+    else if (priorityWorkflowId && targetWorkflows.includes(priorityWorkflowId)) {
+      workflowToPrioritize = priorityWorkflowId;
+    }
+    // 3. Fall back to Z-Image Turbo (fastest, smallest - good for quick warmup) if it's in target workflows
+    else if (targetWorkflows.includes('z_image_turbo_bf16')) {
+      workflowToPrioritize = 'z_image_turbo_bf16';
+    }
+
+    // If no workflow to prioritize, return files as-is
+    if (!workflowToPrioritize) {
       return allMissing;
     }
 
-    // Get files specifically needed for the default workflow
-    const defaultWorkflowFiles = new Set(
-      this.getRequiredFilesForWorkflow(this.defaultWorkflowId).map(f => f.tensorFile)
+    // Get files specifically needed for the prioritized workflow
+    const prioritizedWorkflowFiles = new Set(
+      this.getRequiredFilesForWorkflow(workflowToPrioritize).map(f => f.tensorFile)
     );
 
-    // Partition: default workflow files first, then others
+    // Partition: prioritized workflow files first, then others
     const prioritized: ModelFileDescriptor[] = [];
     const others: ModelFileDescriptor[] = [];
 
     for (const file of allMissing) {
-      if (defaultWorkflowFiles.has(file.tensorFile)) {
+      if (prioritizedWorkflowFiles.has(file.tensorFile)) {
         prioritized.push(file);
       } else {
         others.push(file);

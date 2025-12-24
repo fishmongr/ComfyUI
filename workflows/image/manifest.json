@@ -87,7 +87,7 @@
           "node": "41",
           "path": "inputs.image",
           "jobKey": ["startingImage", "guideImage", "referenceImage"],
-          "optional": false
+          "optional": true
         }
       },
       "limits": {
@@ -193,7 +193,7 @@
           "node": "46",
           "path": "inputs.image",
           "jobKey": ["contextImage1"],
-          "optional": false
+          "optional": true
         }
       },
       "limits": {
@@ -248,13 +248,13 @@
           "node": "50",
           "path": "inputs.image",
           "jobKey": ["contextImage1"],
-          "optional": false
+          "optional": true
         },
         "contextImage2": {
           "node": "55",
           "path": "inputs.image",
           "jobKey": ["contextImage2"],
-          "optional": false
+          "optional": true
         }
       },
       "limits": {
@@ -315,19 +315,19 @@
           "node": "50",
           "path": "inputs.image",
           "jobKey": ["contextImage1"],
-          "optional": false
+          "optional": true
         },
         "contextImage2": {
           "node": "55",
           "path": "inputs.image",
           "jobKey": ["contextImage2"],
-          "optional": false
+          "optional": true
         },
         "contextImage3": {
           "node": "70",
           "path": "inputs.image",
           "jobKey": ["contextImage3"],
-          "optional": false
+          "optional": true
         }
       },
       "limits": {
@@ -381,7 +381,7 @@
           "node": "78",
           "path": "inputs.image",
           "jobKey": ["contextImage1", "sourceImage", "startingImage", "inputImage", "guideImage"],
-          "optional": false
+          "optional": true
         }
       },
       "limits": {
@@ -438,13 +438,13 @@
           "node": "78",
           "path": "inputs.image",
           "jobKey": ["contextImage1", "sourceImage"],
-          "optional": false
+          "optional": true
         },
         "contextImage2": {
           "node": "79",
           "path": "inputs.image",
           "jobKey": ["contextImage2"],
-          "optional": false
+          "optional": true
         }
       },
       "limits": {
@@ -499,19 +499,19 @@
           "node": "78",
           "path": "inputs.image",
           "jobKey": ["contextImage1", "sourceImage"],
-          "optional": false
+          "optional": true
         },
         "contextImage2": {
           "node": "79",
           "path": "inputs.image",
           "jobKey": ["contextImage2"],
-          "optional": false
+          "optional": true
         },
         "contextImage3": {
           "node": "80",
           "path": "inputs.image",
           "jobKey": ["contextImage3"],
-          "optional": false
+          "optional": true
         }
       },
       "limits": {
@@ -567,7 +567,7 @@
           "node": "78",
           "path": "inputs.image",
           "jobKey": ["contextImage1", "sourceImage", "startingImage", "inputImage", "guideImage"],
-          "optional": false
+          "optional": true
         }
       },
       "limits": {
@@ -622,13 +622,13 @@
           "node": "78",
           "path": "inputs.image",
           "jobKey": ["contextImage1", "sourceImage"],
-          "optional": false
+          "optional": true
         },
         "contextImage2": {
           "node": "79",
           "path": "inputs.image",
           "jobKey": ["contextImage2"],
-          "optional": false
+          "optional": true
         }
       },
       "limits": {
@@ -683,19 +683,19 @@
           "node": "78",
           "path": "inputs.image",
           "jobKey": ["contextImage1", "sourceImage"],
-          "optional": false
+          "optional": true
         },
         "contextImage2": {
           "node": "79",
           "path": "inputs.image",
           "jobKey": ["contextImage2"],
-          "optional": false
+          "optional": true
         },
         "contextImage3": {
           "node": "80",
           "path": "inputs.image",
           "jobKey": ["contextImage3"],
-          "optional": false
+          "optional": true
         }
       },
       "limits": {

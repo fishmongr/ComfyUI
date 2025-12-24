@@ -267,8 +267,13 @@ async function main() {
           logger.info(`Using default warmup workflow: ${warmupWorkflow}`);
         } else {
           // 7. Fall back to any available workflow
-          warmupWorkflow = readyWorkflows[0];
-          logger.info(`Using first available workflow for warmup: ${warmupWorkflow}`);
+          if (readyWorkflows.length > 0) {
+            warmupWorkflow = readyWorkflows[0];
+            logger.info(`Using first available workflow for warmup: ${warmupWorkflow}`);
+          } else {
+            logger.error('No workflows available for warmup');
+            process.exit(3);
+          }
         }
       }
 
@@ -455,9 +460,13 @@ async function main() {
   }
   // PRIMARY WORKER: Download models and connect when at least one is ready
   else if (config.isPrimaryWorker && !config.disableAutomaticDownloads) {
-    // Use prioritized missing files to download DEFAULT_WORKFLOW_ID's models first
+    // Use prioritized missing files to download models in priority order:
+    // 1. DEFAULT_WORKFLOW_ID (if set via env var)
+    // 2. Last completed workflow (if available)
+    // 3. Z-Image Turbo (fastest, smallest - good for quick warmup)
     // (similar to how automatic-query prioritizes DEFAULT_MODEL_ID)
-    const missingFiles = configLoader.getMissingFilesPrioritized(config.comfyRoot);
+    const lastCompleted = getLastCompletedWorkflow() as WorkflowId | null;
+    const missingFiles = configLoader.getMissingFilesPrioritized(config.comfyRoot, lastCompleted);
 
     if (missingFiles.length > 0) {
       logger.info(`Found ${missingFiles.length} missing model file(s) to download`);
