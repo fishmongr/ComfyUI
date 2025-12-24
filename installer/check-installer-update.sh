@@ -116,7 +116,15 @@ perform_update() {
 
   log_info "Applying update..."
 
+  # Preserve existing docker-compose.yaml - never overwrite it
+  TEMP_COMPOSE="$temp_dir/docker-compose.yaml"
+  if [ -f "$SCRIPT_DIR/docker-compose.yaml" ] && [ -f "$TEMP_COMPOSE" ]; then
+    log_info "Preserving your existing docker-compose.yaml (not overwriting)"
+    rm -f "$TEMP_COMPOSE"
+  fi
+
   # Copy all files from temp directory, overwriting existing
+  # (docker-compose.yaml has been removed if it existed)
   command cp -afv "$temp_dir"/. "$SCRIPT_DIR"/ 2>/dev/null || cp -Rf "$temp_dir"/. "$SCRIPT_DIR"/
 
   # Make scripts executable

@@ -165,7 +165,19 @@ if not exist "%EXTRACT_DIR%\VERSION" (
 
 echo [INFO] Applying update...
 
+REM Preserve existing docker-compose.yaml - never overwrite it
+set "COMPOSE_FILE=%SCRIPT_DIR%docker-compose.yaml"
+set "TEMP_COMPOSE=%EXTRACT_DIR%\docker-compose.yaml"
+
+if exist "%COMPOSE_FILE%" (
+  if exist "%TEMP_COMPOSE%" (
+    echo [INFO] Preserving your existing docker-compose.yaml (not overwriting^)
+    del "%TEMP_COMPOSE%" >nul 2>&1
+  )
+)
+
 REM Copy all files from extracted directory, overwriting existing
+REM (docker-compose.yaml has been removed if it existed)
 xcopy /E /Y /Q "%EXTRACT_DIR%\*" "%SCRIPT_DIR%" >nul 2>&1
 
 REM Cleanup
