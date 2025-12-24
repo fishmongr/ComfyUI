@@ -1,14 +1,29 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 
-REM Version: 0.1.41
-REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Comfy Worker - Multi-GPU Configuration Generator (Windows)
 REM ==============================================================================
 REM Generates docker-compose-generated.yml and .envN files for multi-GPU setups.
 REM Each GPU runs as a separate container with its own NFT authentication.
 REM ==============================================================================
+
+REM ------------------------------------------------------------------------------
+REM Check for installer updates (unless --skip-update-check is passed)
+REM ------------------------------------------------------------------------------
+set "SKIP_UPDATE_CHECK=0"
+for %%A in (%*) do (
+  if /i "%%~A"=="--skip-update-check" set "SKIP_UPDATE_CHECK=1"
+)
+
+if "%SKIP_UPDATE_CHECK%"=="0" (
+  if exist "%~dp0check-installer-update.bat" (
+    call "%~dp0check-installer-update.bat"
+    if !ERRORLEVEL! EQU 2 (
+      exit /b 0
+    )
+  )
+)
 
 set "WORKER_IMAGE=sogni/comfy-worker:latest"
 

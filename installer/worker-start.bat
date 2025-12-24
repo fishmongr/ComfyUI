@@ -1,12 +1,27 @@
 @echo off
-setlocal EnableExtensions DisableDelayedExpansion
+setlocal EnableExtensions EnableDelayedExpansion
 
-REM Version: 0.1.41
-REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Fast Worker - Start Script (Windows)
-REM Usage: worker-start.bat [--no-update]
+REM Usage: worker-start.bat [--no-update] [--skip-update-check]
 REM ==============================================================================
+
+REM ------------------------------------------------------------------------------
+REM Check for installer updates (unless --skip-update-check is passed)
+REM ------------------------------------------------------------------------------
+set "SKIP_UPDATE_CHECK=0"
+for %%A in (%*) do (
+  if /i "%%~A"=="--skip-update-check" set "SKIP_UPDATE_CHECK=1"
+)
+
+if "%SKIP_UPDATE_CHECK%"=="0" (
+  if exist "%~dp0check-installer-update.bat" (
+    call "%~dp0check-installer-update.bat"
+    if !ERRORLEVEL! EQU 2 (
+      exit /b 0
+    )
+  )
+)
 
 set "UPDATE_CHECKER=worker-update-checker.bat"
 set "UPDATE_CHECKER_LOG=update-checker.log"

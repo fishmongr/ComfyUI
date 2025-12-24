@@ -1,8 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 
-REM Version: 0.1.42
-REM Date: 2025-12-24
 REM ==============================================================================
 REM Sogni Fast Worker - Background Update Checker (Windows)
 REM ==============================================================================
@@ -15,6 +13,23 @@ REM IMPORTANT CMD HARDENING:
 REM - No parentheses characters in any echo inside block bodies to avoid
 REM   ". was unexpected at this time." parser failures.
 REM ==============================================================================
+
+REM ------------------------------------------------------------------------------
+REM Check for installer updates (unless --skip-update-check is passed)
+REM ------------------------------------------------------------------------------
+set "SKIP_UPDATE_CHECK=0"
+for %%A in (%*) do (
+  if /i "%%~A"=="--skip-update-check" set "SKIP_UPDATE_CHECK=1"
+)
+
+if "%SKIP_UPDATE_CHECK%"=="0" (
+  if exist "%~dp0check-installer-update.bat" (
+    call "%~dp0check-installer-update.bat"
+    if !ERRORLEVEL! EQU 2 (
+      exit /b 0
+    )
+  )
+)
 
 set "INTERVAL=900"
 set "LOCK_FILE=.update-checker.lock"

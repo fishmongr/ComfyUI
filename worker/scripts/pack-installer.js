@@ -45,6 +45,9 @@ const VERSION = packageJson.version;
 const COMMON_FILES = [
   'docker-compose.yaml',
   'README.md',
+  'VERSION',
+  'check-installer-update.sh',
+  'check-installer-update.bat',
   'worker-install.sh',
   'worker-install.bat',
   'worker-start.sh',

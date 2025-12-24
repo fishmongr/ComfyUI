@@ -1,14 +1,29 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 
-REM Version: 0.1.41
-REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Fast Worker Installer (Windows)
 REM ==============================================================================
 REM Installs and configures Sogni Fast Worker for AI generation.
 REM Supports Comfy Worker, Flux Worker, and Stable Diffusion Worker.
 REM ==============================================================================
+
+REM ------------------------------------------------------------------------------
+REM Check for installer updates (unless --skip-update-check is passed)
+REM ------------------------------------------------------------------------------
+set "SKIP_UPDATE_CHECK=0"
+for %%A in (%*) do (
+  if /i "%%~A"=="--skip-update-check" set "SKIP_UPDATE_CHECK=1"
+)
+
+if "%SKIP_UPDATE_CHECK%"=="0" (
+  if exist "%~dp0check-installer-update.bat" (
+    call "%~dp0check-installer-update.bat"
+    if !ERRORLEVEL! EQU 2 (
+      exit /b 0
+    )
+  )
+)
 
 set "GPU_TEST_IMAGE=nvidia/cuda:12.8.0-base-ubuntu22.04"
 

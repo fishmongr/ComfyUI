@@ -1,6 +1,4 @@
 #!/bin/bash
-# Version: 0.1.42
-# Date: 2025-12-24
 # ==============================================================================
 # Sogni Fast Worker - Background Update Checker (Linux/macOS)
 # ==============================================================================
@@ -8,6 +6,28 @@
 # ==============================================================================
 
 set -Eeuo pipefail
+
+# ------------------------------------------------------------------------------
+# Check for installer updates (unless --skip-update-check is passed)
+# ------------------------------------------------------------------------------
+SKIP_UPDATE_CHECK=false
+for arg in "$@"; do
+  if [ "$arg" = "--skip-update-check" ]; then
+    SKIP_UPDATE_CHECK=true
+    break
+  fi
+done
+
+if [ "$SKIP_UPDATE_CHECK" = false ]; then
+  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  if [ -x "$SCRIPT_DIR/check-installer-update.sh" ]; then
+    "$SCRIPT_DIR/check-installer-update.sh"
+    UPDATE_EXIT_CODE=$?
+    if [ $UPDATE_EXIT_CODE -eq 2 ]; then
+      exit 0
+    fi
+  fi
+fi
 
 INTERVAL="${INTERVAL:-900}"          # 15 minutes default
 LOCK_FILE="${LOCK_FILE:-.update-checker.lock}"
