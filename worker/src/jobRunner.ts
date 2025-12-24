@@ -219,6 +219,76 @@ export class JobRunner {
   }
 
   /**
+   * Check if an error message indicates an OOM (Out of Memory) error.
+   * These are potentially recoverable by freeing memory and retrying.
+   */
+  private isOOMError(errorMessage: string): boolean {
+    return (
+      errorMessage.includes('CUDA driver error: out of memory') ||
+      errorMessage.includes('CUDA error: out of memory') ||
+      errorMessage.includes('OutOfMemoryError') ||
+      errorMessage.includes('Allocation on device')
+    );
+  }
+
+  /**
+   * Check if an error indicates corrupted CUDA allocator state.
+   * These are NOT recoverable and require a process restart.
+   */
+  private isAllocatorCorruption(errorMessage: string): boolean {
+    return (
+      errorMessage.includes('CUDACachingAllocator') &&
+      errorMessage.includes('INTERNAL ASSERT FAILED')
+    );
+  }
+
+  /**
+   * Get the wait time in milliseconds for a given OOM retry attempt.
+   * Uses progressive delays: 10s for first retry, 20s for second.
+   */
+  private getOOMRetryWaitMs(retryCount: number): number {
+    // retryCount 0 = first retry (10s), retryCount 1 = second retry (20s)
+    return retryCount === 0 ? 10000 : 20000;
+  }
+
+  /**
+   * Maximum number of OOM retry attempts before giving up.
+   */
+  private readonly MAX_OOM_RETRIES = 2;
+
+  /**
+   * Attempt to recover from OOM by unloading models and freeing memory.
+   * Uses progressive wait times to ensure the async /free endpoint has time to process.
+   * Returns true if recovery was successful, false otherwise.
+   */
+  private async attemptOOMRecovery(jobId: string, retryCount: number): Promise<boolean> {
+    const waitMs = this.getOOMRetryWaitMs(retryCount);
+    const waitSec = waitMs / 1000;
+
+    logger.info(`Attempting OOM recovery for job ${jobId} (attempt ${retryCount + 1}/${this.MAX_OOM_RETRIES}, waiting ${waitSec}s)...`);
+    try {
+      // Unload all models and free GPU memory
+      // Note: /free endpoint only sets flags - actual cleanup is async in ComfyUI's main loop
+      await this.sharedSession.unloadModels();
+
+      // Reset workflow tracking so next job does a fresh model load
+      this.currentlyLoadedWorkflow = null;
+
+      // Wait for memory to be freed
+      // The /free endpoint is async - flags are processed on next main loop iteration
+      // which can take time if the queue is empty. Use progressive waits to ensure cleanup.
+      logger.info(`Waiting ${waitSec}s for ComfyUI to process memory cleanup...`);
+      await new Promise(resolve => setTimeout(resolve, waitMs));
+
+      logger.info(`OOM recovery complete for job ${jobId} - memory should be freed`);
+      return true;
+    } catch (error) {
+      logger.error(`OOM recovery failed for job ${jobId}`, { error: (error as Error).message });
+      return false;
+    }
+  }
+
+  /**
    * Auto-select the appropriate template variant based on job assets.
    * This matches the automatic-query worker's behavior for reference images.
    *
@@ -387,20 +457,24 @@ export class JobRunner {
         const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
         logger.info(`Warmup completed successfully in ${elapsed}s`);
 
-        // Unload models after warmup to prevent OOM when first real job arrives
-        // This is especially important for large models (wan_v2.2-14b) on RTX 5090s
-        // The warmup model stays in memory and can cause OOM when loading the first real job
-        logger.info('Unloading models after warmup to free memory...');
-        try {
-          await this.sharedSession.unloadModels();
-          // Small delay to allow cleanup to complete before connecting to Sogni
-          // This ensures memory is fully freed before the first real job arrives
-          await new Promise(resolve => setTimeout(resolve, 2000));
-          logger.info('Memory cleanup complete');
-        } catch (error) {
-          logger.warn('Failed to unload models after warmup', { error: (error as Error).message });
-          // Continue anyway - the delay still helps
-          await new Promise(resolve => setTimeout(resolve, 2000));
+        // Optionally unload models after warmup to prevent OOM when first real job arrives
+        // On Blackwell GPUs (5090, RTX PRO 6000), the unload->reload cycle can cause
+        // memory fragmentation leading to OOM. In those cases, keep models loaded.
+        if (this.config.unloadModelsAfterWarmup) {
+          logger.info('Unloading models after warmup to free memory...');
+          try {
+            await this.sharedSession.unloadModels();
+            // Small delay to allow cleanup to complete before connecting to Sogni
+            // This ensures memory is fully freed before the first real job arrives
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            logger.info('Memory cleanup complete');
+          } catch (error) {
+            logger.warn('Failed to unload models after warmup', { error: (error as Error).message });
+            // Continue anyway - the delay still helps
+            await new Promise(resolve => setTimeout(resolve, 2000));
+          }
+        } else {
+          logger.info('Keeping warmup models loaded (UNLOAD_MODELS_AFTER_WARMUP=0)');
         }
 
         // Mark this workflow as loaded (for cold/hot start tracking)
@@ -422,13 +496,14 @@ export class JobRunner {
     }
   }
 
-  async run(job: SogniJobPayload) {
+  async run(job: SogniJobPayload, oomRetryCount = 0) {
     // Generate imageId if not provided (matching automatic-query behavior)
     if (!job.imageId) {
       job.imageId = randomUUID().toUpperCase();
     }
 
-    logger.info(`Starting job ${job.jobID} (${job.workflowId})`);
+    const retryLabel = oomRetryCount > 0 ? ` (OOM retry ${oomRetryCount}/${this.MAX_OOM_RETRIES})` : '';
+    logger.info(`Starting job ${job.jobID} (${job.workflowId})${retryLabel}`);
 
     const activeJob: ActiveJob = {
       job,
@@ -532,6 +607,23 @@ export class JobRunner {
       if (needsModelInit) {
         // Workflow is different - send initiatingModel, track model init time
         logger.info(`Switching workflow from ${this.currentlyLoadedWorkflow || '(none)'} to ${job.workflowId}`);
+
+        // Proactively free memory before loading a new model
+        // This helps prevent OOM on GPUs with tight memory (especially Blackwell/5090)
+        // The model switch is the most memory-intensive operation
+        if (this.currentlyLoadedWorkflow !== null) {
+          logger.info('Clearing memory before model switch...');
+          try {
+            await this.sharedSession.unloadModels();
+            // Brief pause to let CUDA fully release memory
+            await new Promise(resolve => setTimeout(resolve, 1000));
+          } catch (cleanupError) {
+            logger.warn('Memory cleanup before model switch failed', {
+              error: (cleanupError as Error).message,
+            });
+            // Continue anyway - the switch may still work
+          }
+        }
         this.sogniSocket.initiatingModel(job.jobID, job.imageId);
         activeJob.modelInitStart = Date.now();
         markModelLoadStart(activeJob.etaState);
@@ -667,32 +759,16 @@ export class JobRunner {
         if (err.comfyError) logData.comfyError = err.comfyError;
         logger.error('Job failed', logData);
 
-        // Detect fatal CUDA errors that poison the allocator - requires process restart
-        // OOM corrupts PyTorch's CUDACachingAllocator state, making subsequent jobs fail
-        // Common OOM patterns:
-        // - "CUDA driver error: out of memory" - driver-level OOM
-        // - "CUDA error: out of memory" - runtime OOM
-        // - "OutOfMemoryError: Allocation on device" - PyTorch allocation failure (e.g., during LoRA)
-        // - "CUDACachingAllocator" + "INTERNAL ASSERT FAILED" - allocator corruption
-        const isOOMError =
-          detailedMessage.includes('CUDA driver error: out of memory') ||
-          detailedMessage.includes('CUDA error: out of memory') ||
-          detailedMessage.includes('OutOfMemoryError') ||
-          detailedMessage.includes('Allocation on device');
+        // Detect CUDA memory errors
+        const isOOM = this.isOOMError(detailedMessage);
+        const isCorruption = this.isAllocatorCorruption(detailedMessage);
 
-        const isAllocatorCorruption =
-          detailedMessage.includes('CUDACachingAllocator') && detailedMessage.includes('INTERNAL ASSERT FAILED');
-
-        const isFatalCudaError = isOOMError || isAllocatorCorruption;
-
-        if (isFatalCudaError) {
-          const errorType = isOOMError ? 'OOM' : 'AllocatorCorruption';
-          logger.error('Fatal CUDA error detected - allocator may be corrupted, triggering restart', {
+        // Allocator corruption is always fatal - requires restart
+        if (isCorruption) {
+          logger.error('Fatal allocator corruption detected - triggering restart', {
             jobID: job.jobID,
-            errorType,
           });
 
-          // Send error to Sogni before exit
           this.sogniSocket.jobResult({
             jobID: job.jobID,
             imgID: job.imageId,
@@ -710,13 +786,76 @@ export class JobRunner {
             imgID: job.imageId,
           });
 
-          // Allow time for error to be sent before exit
           setTimeout(() => {
-            logger.error('Exiting process due to fatal CUDA error (container will restart)');
+            logger.error('Exiting process due to allocator corruption (container will restart)');
             process.exit(1);
           }, 1000);
 
-          return; // Skip normal error handling below
+          return;
+        }
+
+        // OOM errors are potentially recoverable - try cleanup and retry with progressive waits
+        // First retry: wait 10s, second retry: wait 20s
+        if (isOOM && oomRetryCount < this.MAX_OOM_RETRIES && this.config.attemptOOMRecovery) {
+          logger.warn(`OOM detected on job ${job.jobID} - attempting recovery (attempt ${oomRetryCount + 1}/${this.MAX_OOM_RETRIES})`);
+
+          // Clean up this job from active jobs before retry
+          this.activeJobs.delete(job.jobID);
+
+          // Stop ETA logging for the failed attempt
+          stopETALogging(activeJob.etaState);
+
+          // Attempt memory recovery with progressive wait time
+          const recoverySuccess = await this.attemptOOMRecovery(job.jobID, oomRetryCount);
+
+          if (recoverySuccess) {
+            logger.info(`Retrying job ${job.jobID} after OOM recovery (attempt ${oomRetryCount + 1})`);
+            // Retry the job (recursive call with incremented retry count)
+            await this.run(job, oomRetryCount + 1);
+            return; // Exit this attempt - retry will handle the rest
+          }
+
+          // Recovery failed but we haven't exhausted retries - try next retry level
+          if (oomRetryCount + 1 < this.MAX_OOM_RETRIES) {
+            logger.warn(`OOM recovery attempt ${oomRetryCount + 1} failed, trying longer wait...`);
+            await this.run(job, oomRetryCount + 1);
+            return;
+          }
+
+          logger.error(`OOM recovery failed after ${this.MAX_OOM_RETRIES} attempts for job ${job.jobID} - triggering restart`);
+        }
+
+        // If we get here and it's an OOM (all retries exhausted or recovery disabled),
+        // it's fatal and requires restart
+        if (isOOM) {
+          logger.error('OOM error not recoverable after all retries - triggering restart', {
+            jobID: job.jobID,
+            retryCount: oomRetryCount,
+          });
+
+          this.sogniSocket.jobResult({
+            jobID: job.jobID,
+            imgID: job.imageId,
+            performedStepCount: activeJob.lastStep,
+            lastSeed: activeJob.seed,
+            userCanceled: false,
+            triggeredNSFWFilter: false,
+            timings: ensureCompleteTimings(activeJob.timings),
+          });
+          this.sogniSocket.jobError({
+            error_message: detailedMessage,
+            jobID: job.jobID,
+            error: 'genfailure',
+            isFromWorker: true,
+            imgID: job.imageId,
+          });
+
+          setTimeout(() => {
+            logger.error('Exiting process due to unrecoverable OOM (container will restart)');
+            process.exit(1);
+          }, 1000);
+
+          return;
         }
 
         // Send error result with timings
