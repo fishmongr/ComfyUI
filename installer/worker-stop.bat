@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 
-REM Version: 0.1.39
+REM Version: 0.1.41
 REM Date: 2025-12-23
 REM ==============================================================================
 REM Sogni Comfy Worker - Stop Script (Windows)
