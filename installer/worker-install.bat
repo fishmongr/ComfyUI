@@ -19,7 +19,7 @@ for %%A in (%*) do (
 if "%SKIP_UPDATE_CHECK%"=="0" (
   if exist "%~dp0check-installer-update.bat" (
     call "%~dp0check-installer-update.bat"
-    if !ERRORLEVEL! EQU 2 (
+    if errorlevel 2 (
       exit /b 0
     )
   )
