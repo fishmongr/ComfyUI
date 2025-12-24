@@ -18,6 +18,8 @@ export interface HardwareInfo {
   ram: number;
   hostname: string;
   useragent: string;
+  nvidiaDriverVersion: string | null;
+  nvidiaCudaVersion: string | null;
 }
 
 let cachedHardwareInfo: HardwareInfo | null = null;
@@ -51,33 +53,69 @@ export function isRunningInDocker(): boolean {
   }
 }
 
+interface NvidiaSmiInfo {
+  gpuBrand: string | null;
+  vramGB: number | null;
+  driverVersion: string | null;
+  cudaVersion: string | null;
+}
+
 /**
  * Get GPU info from nvidia-smi if available.
  */
-async function getGpuInfoFromNvidiaSmi(): Promise<{ gpuBrand: string | null; vramGB: number | null }> {
+async function getGpuInfoFromNvidiaSmi(): Promise<NvidiaSmiInfo> {
+  const result: NvidiaSmiInfo = {
+    gpuBrand: null,
+    vramGB: null,
+    driverVersion: null,
+    cudaVersion: null,
+  };
+
   try {
     const { stdout } = await asyncExec(
-      'nvidia-smi --query-gpu=gpu_name,memory.total --format=csv,noheader,nounits'
+      'nvidia-smi --query-gpu=gpu_name,memory.total,driver_version --format=csv,noheader,nounits'
     );
     if (stdout) {
       const lines = stdout.trim().split('\n');
       if (lines.length > 0) {
         const parts = lines[0].split(',');
-        if (parts.length >= 2) {
+        if (parts.length >= 3) {
           const gpuName = parts[0].trim();
           const vramMB = parseInt(parts[1].trim(), 10);
-          if (!Number.isNaN(vramMB)) {
-            const vramGB = Math.round(vramMB / 1024);
-            logger.info(`nvidia-smi GPU info: ${gpuName}, ${vramGB}GB VRAM`);
-            return { gpuBrand: gpuName, vramGB };
+          const driverVersion = parts[2].trim();
+
+          if (gpuName) {
+            result.gpuBrand = gpuName;
           }
+          if (!Number.isNaN(vramMB)) {
+            result.vramGB = Math.round(vramMB / 1024);
+          }
+          if (driverVersion) {
+            result.driverVersion = driverVersion;
+          }
+
+          logger.info(`nvidia-smi GPU info: ${gpuName}, ${result.vramGB}GB VRAM, driver ${driverVersion}`);
         }
       }
     }
   } catch (error: any) {
     logger.debug(`nvidia-smi not available: ${error?.message}`);
   }
-  return { gpuBrand: null, vramGB: null };
+
+  // Get CUDA version from nvidia-smi header output
+  try {
+    // nvidia-smi header shows CUDA version, parse it from full output
+    const fullOutput = await asyncExec('nvidia-smi');
+    const cudaMatch = fullOutput.stdout.match(/CUDA Version:\s*([0-9.]+)/);
+    if (cudaMatch) {
+      result.cudaVersion = cudaMatch[1];
+      logger.info(`nvidia-smi CUDA version: ${result.cudaVersion}`);
+    }
+  } catch {
+    // CUDA version extraction failed, that's okay
+  }
+
+  return result;
 }
 
 /**
@@ -103,12 +141,16 @@ export async function getHardwareInfo(): Promise<HardwareInfo> {
     // Get GPU info - prefer nvidia-smi for accuracy, fall back to systeminformation
     let gpuBrand = gpuInfo.controllers[0]?.model || 'Unknown';
     let vramGB: number | null = null;
+    let nvidiaDriverVersion: string | null = null;
+    let nvidiaCudaVersion: string | null = null;
 
     // Try nvidia-smi for more accurate GPU info
     const nvidiaSmiInfo = await getGpuInfoFromNvidiaSmi();
     if (nvidiaSmiInfo.gpuBrand) {
       gpuBrand = nvidiaSmiInfo.gpuBrand;
       vramGB = nvidiaSmiInfo.vramGB;
+      nvidiaDriverVersion = nvidiaSmiInfo.driverVersion;
+      nvidiaCudaVersion = nvidiaSmiInfo.cudaVersion;
     } else if (gpuInfo.controllers[0]?.vram) {
       vramGB = Math.round(gpuInfo.controllers[0].vram / 1024);
     }
@@ -133,9 +175,13 @@ export async function getHardwareInfo(): Promise<HardwareInfo> {
       ram,
       hostname: os.hostname(),
       useragent: platform,
+      nvidiaDriverVersion,
+      nvidiaCudaVersion,
     };
 
-    logger.info(`Hardware: ${cachedHardwareInfo.cpuBrand}, ${gpuBrand}, ${vramGB || '?'}GB VRAM`);
+    const driverInfo = nvidiaDriverVersion ? `, driver ${nvidiaDriverVersion}` : '';
+    const cudaInfo = nvidiaCudaVersion ? `, CUDA ${nvidiaCudaVersion}` : '';
+    logger.info(`Hardware: ${cachedHardwareInfo.cpuBrand}, ${gpuBrand}, ${vramGB || '?'}GB VRAM${driverInfo}${cudaInfo}`);
 
     return cachedHardwareInfo;
   } catch (error: any) {
@@ -154,6 +200,8 @@ export async function getHardwareInfo(): Promise<HardwareInfo> {
       ram: Math.round(os.totalmem() / 1024 / 1024 / 1024),
       hostname: os.hostname(),
       useragent: `${process.platform} ${os.release()}`,
+      nvidiaDriverVersion: null,
+      nvidiaCudaVersion: null,
     };
 
     return cachedHardwareInfo;
