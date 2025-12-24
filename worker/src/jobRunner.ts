@@ -387,6 +387,22 @@ export class JobRunner {
         const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
         logger.info(`Warmup completed successfully in ${elapsed}s`);
 
+        // Unload models after warmup to prevent OOM when first real job arrives
+        // This is especially important for large models (wan_v2.2-14b) on RTX 5090s
+        // The warmup model stays in memory and can cause OOM when loading the first real job
+        logger.info('Unloading models after warmup to free memory...');
+        try {
+          await this.sharedSession.unloadModels();
+          // Small delay to allow cleanup to complete before connecting to Sogni
+          // This ensures memory is fully freed before the first real job arrives
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          logger.info('Memory cleanup complete');
+        } catch (error) {
+          logger.warn('Failed to unload models after warmup', { error: (error as Error).message });
+          // Continue anyway - the delay still helps
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        }
+
         // Mark this workflow as loaded (for cold/hot start tracking)
         // But DON'T record in benchmark data - warmup jobs are not representative
         this.currentlyLoadedWorkflow = workflowId;

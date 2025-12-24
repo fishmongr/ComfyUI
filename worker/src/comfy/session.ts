@@ -356,6 +356,31 @@ export class ComfySession {
     await this.client.interrupt();
   }
 
+  /**
+   * Unload all models and free memory on the ComfyUI server.
+   * This is useful after warmup jobs to prevent OOM when the first real job arrives.
+   * Calls the /free endpoint with unload_models and free_memory flags.
+   */
+  async unloadModels(): Promise<void> {
+    await this.connect();
+    const url = new URL(this.config.comfyUrl);
+    const freeUrl = `${url.origin}${url.pathname.replace(/\/$/, '')}/free`;
+
+    const response = await fetch(freeUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ unload_models: true, free_memory: true }),
+    });
+
+    if (!response.ok) {
+      logger.warn(`Failed to unload models: ${response.status} ${response.statusText}`);
+      // Don't throw - this is best-effort cleanup
+      return;
+    }
+
+    logger.info('Models unloaded and memory freed on ComfyUI server');
+  }
+
   close() {
     this.unsubscribers.forEach((fn) => fn());
     this.unsubscribers = [];
