@@ -203,6 +203,11 @@ ensure_gpu() {
     *h100*|*h200*)
       gpu_class="hopper"
       ;;
+    *"rtx 6000"*|*"6000 ada"*)
+      # RTX 6000 Ada Generation - 48GB workstation GPU (Ada Lovelace, SM89)
+      # NOT the RTX PRO 6000 (Blackwell) - that's matched above by "pro 6000"
+      gpu_class="ada_workstation"
+      ;;
     *4090*)
       gpu_class="ada_high"
       ;;
@@ -257,6 +262,11 @@ ensure_gpu() {
         log "FlashAttention not available, using SageAttention for H100"
       fi
       ;;
+    ada_workstation)
+      # RTX 6000 Ada Generation - 48GB workstation GPU
+      # Plenty of VRAM - use --gpu-only to keep everything on GPU
+      COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --use-sage-attention"
+      ;;
     ada_high)
       # RTX 4090 - 24GB, needs careful management
       COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention"
@@ -294,6 +304,10 @@ ensure_gpu() {
       ;;
     blackwell_workstation|blackwell_datacenter|hopper)
       export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:2048,expandable_segments:True"
+      ;;
+    ada_workstation)
+      # RTX 6000 Ada - 48GB, can use larger split sizes
+      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:1024,expandable_segments:True"
       ;;
     ada_high|ampere_consumer)
       export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:256,expandable_segments:True"
