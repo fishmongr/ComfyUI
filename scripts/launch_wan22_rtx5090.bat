@@ -23,7 +23,8 @@ REM Disable ComfyUI Manager front-end and registry fetching (faster startup)
 set DISABLE_COMFYUI_MANAGER_FRONT=1
 
 REM Enable CUDA memory optimizations
-set PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:512,expandable_segments:True
+REM NO expandable_segments - causes allocator corruption on Blackwell after OOM
+set PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:256,garbage_collection_threshold:0.8,expandable_segments:False
 
 REM Disable PyTorch compile (adds VRAM overhead, causes model offloading at 81 frames)
 set TORCH_COMPILE=0

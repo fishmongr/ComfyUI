@@ -49,8 +49,11 @@ case "${GPU_TYPE}" in
 # 32GB VRAM - IMPORTANT: --highvram causes OOM due to pinned memory issues!
 # Use --normalvram + --disable-pinned-memory for stability
 
-# CUDA Memory Allocator - generous for 32GB VRAM
-PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:1024,expandable_segments:True
+# CUDA Memory Allocator - for 32GB VRAM
+# NO expandable_segments - causes allocator corruption (!handles_.at(i)) on Blackwell after OOM
+# Reduced split size (256MB) to reduce fragmentation
+# Higher GC threshold (0.8) triggers more aggressive garbage collection
+PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:256,garbage_collection_threshold:0.8,expandable_segments:False
 
 # Disable torch.compile for now (may cause issues with new arch)
 TORCH_COMPILE=0
@@ -87,8 +90,9 @@ EOF
 # 96GB GDDR7 VRAM - Massive headroom, can run anything
 # Supports MIG: 4x24GB, 2x48GB, or 1x96GB instances
 
-# CUDA Memory Allocator - very generous for 96GB
-PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:2048,expandable_segments:True
+# CUDA Memory Allocator - generous for 96GB
+# NO expandable_segments - causes allocator corruption (!handles_.at(i)) on Blackwell after OOM
+PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:2048,garbage_collection_threshold:0.8,expandable_segments:False
 
 # Enable torch.compile - 96GB can handle the overhead
 TORCH_COMPILE=1
@@ -124,7 +128,8 @@ EOF
 # 180GB HBM3e VRAM - Datacenter GPU, massive capacity
 
 # CUDA Memory Allocator - maximum for 180GB
-PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:4096,expandable_segments:True
+# NO expandable_segments - causes allocator corruption on Blackwell after OOM
+PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:4096,garbage_collection_threshold:0.8,expandable_segments:False
 
 # Enable torch.compile - plenty of headroom
 TORCH_COMPILE=1
@@ -158,7 +163,8 @@ EOF
 # 192GB HBM3e VRAM - Flagship datacenter GPU
 
 # CUDA Memory Allocator - maximum for 192GB
-PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:4096,expandable_segments:True
+# NO expandable_segments - causes allocator corruption on Blackwell after OOM
+PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:4096,garbage_collection_threshold:0.8,expandable_segments:False
 
 # Enable torch.compile - plenty of headroom
 TORCH_COMPILE=1
