@@ -208,13 +208,18 @@ async function main() {
 
     // Run warmup job to prime ComfyUI before connecting to Sogni
     // This ensures the first real job doesn't have cold-start latency
-    // Warmup preference order:
+    //
+    // CRITICAL: On Blackwell GPUs (5090, RTX PRO 6000), warming up with a different model
+    // than the first real job causes OOM during the two-pass LightX2V inference. The CUDA
+    // memory allocator needs to be "primed" with the actual workflow's memory patterns.
+    //
+    // Warmup preference order (prioritizes matching expected jobs over speed):
     // 1. WARMUP_WORKFLOW env var override (for testing specific workflows)
-    // 2. z_image_turbo_bf16 (fastest, smallest model - good for quick warmup and OOM prevention)
-    // 3. Last completed workflow before restart (enables hot start)
-    // 4. DEFAULT_WORKFLOW_ID (user-configured preference)
-    // 5. First workflow in PREFERRED_WORKFLOW_IDS (if set)
-    // 6. wan_v2.2-14b-fp8_i2v_lightx2v (if available)
+    // 2. DEFAULT_WORKFLOW_ID (user-configured preference - MOST IMPORTANT for matching jobs)
+    // 3. First workflow in PREFERRED_WORKFLOW_IDS (if set)
+    // 4. Last completed workflow before restart (enables hot start)
+    // 5. wan_v2.2-14b-fp8_i2v_lightx2v (if available - common workflow)
+    // 6. z_image_turbo_bf16 (fast fallback when no heavy models needed)
     // 7. Any available workflow
     if (ENABLE_WARMUP && readyWorkflows.length > 0) {
       let warmupWorkflow: WorkflowId;
@@ -225,22 +230,13 @@ async function main() {
         warmupWorkflow = forcedWarmup;
         logger.info(`Using forced warmup workflow from WARMUP_WORKFLOW env: ${warmupWorkflow}`);
       }
-      // 2. Prefer Z-Image Turbo for warmup (fastest, smallest model - reduces OOM risk)
-      else if (readyWorkflows.includes('z_image_turbo_bf16')) {
-        warmupWorkflow = 'z_image_turbo_bf16';
-        logger.info(`Using Z-Image Turbo for warmup (fastest, smallest model): ${warmupWorkflow}`);
-      }
-      // 3. Use last completed workflow from before restart (enables hot start)
-      else if (getLastCompletedWorkflow() && readyWorkflows.includes(getLastCompletedWorkflow() as WorkflowId)) {
-        warmupWorkflow = getLastCompletedWorkflow() as WorkflowId;
-        logger.info(`Using last completed workflow for warmup (hot start): ${warmupWorkflow}`);
-      }
-      // 4. Use DEFAULT_WORKFLOW_ID if configured and available
+      // 2. Use DEFAULT_WORKFLOW_ID if configured - this is the most important for Blackwell GPUs
+      // Warmup should match the expected primary workload to prime CUDA memory patterns correctly
       else if (configLoader.getDefaultWorkflowId() && readyWorkflows.includes(configLoader.getDefaultWorkflowId()!)) {
         warmupWorkflow = configLoader.getDefaultWorkflowId()!;
-        logger.info(`Using DEFAULT_WORKFLOW_ID for warmup: ${warmupWorkflow}`);
+        logger.info(`Using DEFAULT_WORKFLOW_ID for warmup (primes GPU for expected workload): ${warmupWorkflow}`);
       }
-      // 5. Use first workflow in PREFERRED_WORKFLOW_IDS if set
+      // 3. Use first workflow in PREFERRED_WORKFLOW_IDS if set
       else if (process.env.PREFERRED_WORKFLOW_IDS) {
         const preferredList = process.env.PREFERRED_WORKFLOW_IDS.split(',').map(id => id.trim()) as WorkflowId[];
         const firstAvailablePreferred = preferredList.find(id => readyWorkflows.includes(id));
@@ -248,33 +244,18 @@ async function main() {
           warmupWorkflow = firstAvailablePreferred;
           logger.info(`Using first available from PREFERRED_WORKFLOW_IDS for warmup: ${warmupWorkflow}`);
         } else {
-          // Fall through to default selection (wan_v2.2-14b-fp8_i2v_lightx2v or first available)
-          const defaultWorkflow: WorkflowId = 'wan_v2.2-14b-fp8_i2v_lightx2v';
-          if (readyWorkflows.includes(defaultWorkflow)) {
-            warmupWorkflow = defaultWorkflow;
-            logger.info(`Using default warmup workflow: ${warmupWorkflow}`);
-          } else {
-            warmupWorkflow = readyWorkflows[0];
-            logger.info(`Using first available workflow for warmup: ${warmupWorkflow}`);
-          }
+          // Fall through to defaults
+          warmupWorkflow = selectDefaultWarmupWorkflow(readyWorkflows);
         }
       }
-      // 6. Use wan_v2.2-14b-fp8_i2v_lightx2v if available
+      // 4. Use last completed workflow from before restart (enables hot start)
+      else if (getLastCompletedWorkflow() && readyWorkflows.includes(getLastCompletedWorkflow() as WorkflowId)) {
+        warmupWorkflow = getLastCompletedWorkflow() as WorkflowId;
+        logger.info(`Using last completed workflow for warmup (hot start): ${warmupWorkflow}`);
+      }
+      // 5-7. Fall through to default selection
       else {
-        const defaultWorkflow: WorkflowId = 'wan_v2.2-14b-fp8_i2v_lightx2v';
-        if (readyWorkflows.includes(defaultWorkflow)) {
-          warmupWorkflow = defaultWorkflow;
-          logger.info(`Using default warmup workflow: ${warmupWorkflow}`);
-        } else {
-          // 7. Fall back to any available workflow
-          if (readyWorkflows.length > 0) {
-            warmupWorkflow = readyWorkflows[0];
-            logger.info(`Using first available workflow for warmup: ${warmupWorkflow}`);
-          } else {
-            logger.error('No workflows available for warmup');
-            process.exit(3);
-          }
-        }
+        warmupWorkflow = selectDefaultWarmupWorkflow(readyWorkflows);
       }
 
       const warmupSuccess = await runner.runWarmup(warmupWorkflow);
@@ -282,6 +263,24 @@ async function main() {
         logger.error('Warmup failed - cannot continue without successful warmup');
         process.exit(4);
       }
+    }
+
+    // Helper function to select default warmup workflow when no explicit preference
+    function selectDefaultWarmupWorkflow(workflows: WorkflowId[]): WorkflowId {
+      // 5. Prefer 14B WAN model (common workflow, primes GPU for heavy workloads)
+      const wanWorkflow: WorkflowId = 'wan_v2.2-14b-fp8_i2v_lightx2v';
+      if (workflows.includes(wanWorkflow)) {
+        logger.info(`Using default warmup workflow (14B WAN): ${wanWorkflow}`);
+        return wanWorkflow;
+      }
+      // 6. Fall back to Z-Image Turbo (fast, lightweight)
+      if (workflows.includes('z_image_turbo_bf16')) {
+        logger.info(`Using Z-Image Turbo for warmup (lightweight fallback): z_image_turbo_bf16`);
+        return 'z_image_turbo_bf16';
+      }
+      // 7. Any available workflow
+      logger.info(`Using first available workflow for warmup: ${workflows[0]}`);
+      return workflows[0];
     }
 
     // Handle incoming job requests
