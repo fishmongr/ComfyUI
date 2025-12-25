@@ -176,7 +176,7 @@ export function loadConfig(): WorkerConfig {
   const attemptOOMRecovery = process.env.ATTEMPT_OOM_RECOVERY !== '0';
 
   // Delay before warmup to let CUDA contexts initialize (default 0, recommended 5000+ for Blackwell)
-  const warmupDelayMs = numeric(process.env.WARMUP_DELAY_MS, 0);
+  const warmupDelayMs = numeric(process.env.WARMUP_DELAY_MS, 5000);
 
   return {
     apiKey,
