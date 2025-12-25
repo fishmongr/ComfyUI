@@ -224,6 +224,14 @@ export class JobRunner {
   }
 
   /**
+   * Log current GPU memory state (useful for troubleshooting OOM issues).
+   * Exposed for use in main/index.ts startup logging.
+   */
+  async logGPUMemoryState(context: string): Promise<void> {
+    await this.sharedSession.logGPUMemoryState(context);
+  }
+
+  /**
    * Check if an error message indicates an OOM (Out of Memory) error.
    * These are potentially recoverable by freeing memory and retrying.
    */
@@ -272,6 +280,9 @@ export class JobRunner {
 
     logger.info(`Attempting OOM recovery for job ${jobId} (attempt ${retryCount + 1}/${this.MAX_OOM_RETRIES}, waiting ${waitSec}s)...`);
     try {
+      // Log GPU memory state BEFORE cleanup
+      await this.sharedSession.logGPUMemoryState(`OOM recovery START (attempt ${retryCount + 1})`);
+
       // Unload all models and free GPU memory
       // Note: /free endpoint only sets flags - actual cleanup is async in ComfyUI's main loop
       await this.sharedSession.unloadModels();
@@ -286,6 +297,9 @@ export class JobRunner {
       // which can take time if the queue is empty. Use progressive waits to ensure cleanup.
       logger.info(`Waiting ${waitSec}s for ComfyUI to process memory cleanup...`);
       await new Promise(resolve => setTimeout(resolve, waitMs));
+
+      // Log GPU memory state AFTER cleanup
+      await this.sharedSession.logGPUMemoryState(`OOM recovery END (attempt ${retryCount + 1})`);
 
       logger.info(`OOM recovery complete for job ${jobId} - memory should be freed`);
       return true;
@@ -464,6 +478,9 @@ export class JobRunner {
         const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
         logger.info(`Warmup completed successfully in ${elapsed}s`);
 
+        // Log GPU memory state after warmup
+        await this.sharedSession.logGPUMemoryState('warmup complete');
+
         // Optionally unload models after warmup to prevent OOM when first real job arrives
         // On Blackwell GPUs (5090, RTX PRO 6000), the unload->reload cycle can cause
         // memory fragmentation leading to OOM. In those cases, keep models loaded.
@@ -475,6 +492,8 @@ export class JobRunner {
             // The /free endpoint only sets flags; actual cleanup happens in the main loop
             // On Blackwell GPUs, this transition is particularly sensitive
             await new Promise(resolve => setTimeout(resolve, 5000));
+            // Log GPU memory state after cleanup
+            await this.sharedSession.logGPUMemoryState('warmup cleanup complete');
             logger.info('Memory cleanup complete');
           } catch (error) {
             logger.warn('Failed to unload models after warmup', { error: (error as Error).message });
@@ -617,6 +636,9 @@ export class JobRunner {
       // Check if we need model init (workflow changed) - detect BEFORE creating ETA state
       const needsModelInit = this.currentlyLoadedWorkflow !== job.workflowId;
 
+      // Log GPU memory state at job start (helpful for troubleshooting OOM)
+      await this.sharedSession.logGPUMemoryState(`job ${job.jobID} start (workflow: ${job.workflowId}, needsModelInit: ${needsModelInit})`);
+
       // Create ETA state with proper cold start detection
       activeJob.etaState = createETAState(job.workflowId, job.jobID, job.clientParams, needsModelInit);
 
@@ -630,6 +652,9 @@ export class JobRunner {
         if (this.warmupJustCompletedWithUnload && this.warmupWorkflowId !== job.workflowId) {
           logger.info(`First job after warmup (${this.warmupWorkflowId}) switching to ${job.workflowId} - extra cleanup for Blackwell compatibility`);
 
+          // Log memory state before cleanup
+          await this.sharedSession.logGPUMemoryState('pre-warmup-transition cleanup');
+
           // Do an extra aggressive cleanup + extended wait
           // The warmup model was different, so GPU memory might be fragmented
           try {
@@ -638,6 +663,9 @@ export class JobRunner {
             // This is the critical transition that causes OOM on Blackwell GPUs
             logger.info('Waiting 10s for GPU memory to fully settle before loading new model...');
             await new Promise(resolve => setTimeout(resolve, 10000));
+
+            // Log memory state after cleanup
+            await this.sharedSession.logGPUMemoryState('post-warmup-transition cleanup (after 10s wait)');
           } catch (cleanupError) {
             logger.warn('Pre-model-switch cleanup failed', {
               error: (cleanupError as Error).message,

@@ -357,6 +357,84 @@ export class ComfySession {
   }
 
   /**
+   * GPU memory stats returned from ComfyUI /system_stats endpoint.
+   */
+  public static formatMemoryGB(bytes: number): string {
+    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)}GB`;
+  }
+
+  /**
+   * Fetch current GPU memory stats from ComfyUI.
+   * Useful for troubleshooting OOM issues.
+   */
+  async getGPUMemoryStats(): Promise<{
+    vramTotal: number;
+    vramFree: number;
+    vramUsed: number;
+    vramUsedPercent: number;
+    torchVramTotal: number;
+    torchVramFree: number;
+    deviceName: string;
+  } | null> {
+    try {
+      await this.connect();
+      const url = new URL(this.config.comfyUrl);
+      const statsUrl = `${url.origin}${url.pathname.replace(/\/$/, '')}/system_stats`;
+
+      const response = await fetch(statsUrl);
+      if (!response.ok) {
+        logger.warn(`Failed to get system stats: ${response.status}`);
+        return null;
+      }
+
+      const stats = await response.json() as {
+        devices: Array<{
+          name: string;
+          vram_total: number;
+          vram_free: number;
+          torch_vram_total: number;
+          torch_vram_free: number;
+        }>;
+      };
+
+      if (!stats.devices || stats.devices.length === 0) {
+        return null;
+      }
+
+      const device = stats.devices[0];
+      const vramUsed = device.vram_total - device.vram_free;
+      const vramUsedPercent = (vramUsed / device.vram_total) * 100;
+
+      return {
+        vramTotal: device.vram_total,
+        vramFree: device.vram_free,
+        vramUsed,
+        vramUsedPercent,
+        torchVramTotal: device.torch_vram_total,
+        torchVramFree: device.torch_vram_free,
+        deviceName: device.name,
+      };
+    } catch (error) {
+      logger.warn(`Failed to get GPU memory stats: ${(error as Error).message}`);
+      return null;
+    }
+  }
+
+  /**
+   * Log current GPU memory state (useful for troubleshooting).
+   */
+  async logGPUMemoryState(context: string): Promise<void> {
+    const stats = await this.getGPUMemoryStats();
+    if (stats) {
+      logger.info(`[GPU Memory @ ${context}] ${stats.deviceName}: ` +
+        `${ComfySession.formatMemoryGB(stats.vramUsed)}/${ComfySession.formatMemoryGB(stats.vramTotal)} used ` +
+        `(${stats.vramUsedPercent.toFixed(1)}%), ` +
+        `${ComfySession.formatMemoryGB(stats.vramFree)} free, ` +
+        `torch: ${ComfySession.formatMemoryGB(stats.torchVramFree)} free`);
+    }
+  }
+
+  /**
    * Unload all models and free memory on the ComfyUI server.
    * This is useful after warmup jobs to prevent OOM when the first real job arrives.
    * Calls the /free endpoint with unload_models and free_memory flags.

@@ -80,6 +80,22 @@ async function main() {
   const etaStoragePath = path.join(config.comfyRoot || process.cwd(), 'user', 'default', 'eta_benchmarks');
   await initializeETASystem(hardwareInfo.gpuBrand, etaStoragePath);
 
+  // Log CUDA/PyTorch environment variables for troubleshooting OOM issues
+  const cudaEnvVars = [
+    'PYTORCH_CUDA_ALLOC_CONF',
+    'CUDA_VISIBLE_DEVICES',
+    'CUDA_LAUNCH_BLOCKING',
+    'CUDA_MODULE_LOADING',
+    'TORCH_COMPILE',
+    'OMP_NUM_THREADS',
+  ];
+  const envLogParts = cudaEnvVars
+    .filter(key => process.env[key])
+    .map(key => `${key}=${process.env[key]}`);
+  if (envLogParts.length > 0) {
+    logger.info(`CUDA/PyTorch env: ${envLogParts.join(', ')}`);
+  }
+
   // Clean up any stale job asset directories from previous runs
   // Important for Docker containers that may have crashed without proper cleanup
   await JobAssetManager.cleanupStaleDirectories();
@@ -205,6 +221,13 @@ async function main() {
       configLoader.updateAvailableWorkflows(config.comfyRoot, false);
       return getReadyWorkflows();
     });
+
+    // Log GPU memory state at startup (helpful for troubleshooting OOM issues)
+    try {
+      await runner.logGPUMemoryState('startup (before warmup)');
+    } catch (err) {
+      logger.warn('Could not log GPU memory at startup', { error: (err as Error).message });
+    }
 
     // Optional delay before warmup to let CUDA contexts fully initialize
     // This is particularly helpful on Blackwell GPUs (5090, RTX PRO 6000) where
