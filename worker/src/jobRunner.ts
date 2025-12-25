@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { WorkerConfig } from './config.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-import { SogniJobPayload, JobTimings, JobResultPayload, isVideoWorkflow, isImageWorkflow, WorkflowId, AssetReference } from './types.js';
+import { SogniJobPayload, JobTimings, JobResultPayload, isVideoWorkflow, isImageWorkflow, isQwenImageEditWorkflow, WorkflowId, AssetReference } from './types.js';
 import { WorkflowTemplateManager } from './workflows/templateManager.js';
 import { buildWorkflowPrompt, AssetMap } from './workflows/builder.js';
 import { SogniClient, ensureCompleteTimings } from './sogni/client.js';
@@ -308,7 +308,7 @@ export class JobRunner {
 
     // Determine variant prefix based on workflow type
     // Qwen uses 'edit' variants, Flux.2 uses 'context' variants
-    const isEditWorkflow = workflowId === 'qwen_image_edit_plus_fp8' || workflowId === 'qwen_image_edit_plus_fp8_lightning';
+    const isEditWorkflow = isQwenImageEditWorkflow(workflowId);
 
     // Check for context/edit images (1, 2, or 3)
     if (clientParams.hasContextImage1 && clientParams.hasContextImage2 && clientParams.hasContextImage3) {
