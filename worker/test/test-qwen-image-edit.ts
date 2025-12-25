@@ -1,5 +1,5 @@
 /**
- * Test Qwen Image Edit 2509 - Image editing with natural language prompts
+ * Test Qwen Image Edit 2511 - Image editing with natural language prompts
  */
 
 import path from 'node:path';
@@ -17,7 +17,7 @@ const COMFY_ROOT = path.resolve(__dirname, '../..');
 
 // Configuration for Qwen Image Edit test
 const JOB_CONFIG = {
-  workflowId: 'qwen_image_edit_plus_fp8' as WorkflowId,
+  workflowId: 'qwen_image_edit_2511_fp8' as WorkflowId,
   templateVariant: 'edit',
   prompt: 'Replace the animal with a majestic red fox',
   steps: 20,
@@ -38,7 +38,7 @@ function formatTime(ms: number): string {
 
 async function runQwenImageEditTest() {
   console.log('='.repeat(60));
-  console.log('QWEN IMAGE EDIT 2509 - IMAGE EDITING TEST');
+  console.log(`QWEN IMAGE EDIT 2511 - IMAGE EDITING TEST`);
   console.log('='.repeat(60));
   console.log(`Steps: ${JOB_CONFIG.steps}, CFG: ${JOB_CONFIG.cfg}, Shift: ${JOB_CONFIG.shift}`);
   console.log(`Template: ${JOB_CONFIG.workflowId} (${JOB_CONFIG.templateVariant})`);

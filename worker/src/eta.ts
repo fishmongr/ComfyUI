@@ -115,10 +115,11 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'z_image_turbo_bf16': 1,
   // Flux.2 Dev FP8: High-quality 32B param model (32GB+ VRAM)
   'flux2_dev_fp8': 1,
-  // Qwen Image Edit Plus FP8: 20-step full quality (16GB+ VRAM)
-  'qwen_image_edit_plus_fp8': 1,
-  // Qwen Image Edit Plus FP8 Lightning: 4-step fast mode (16GB+ VRAM)
-  'qwen_image_edit_plus_fp8_lightning': 1,
+  // Qwen Image Edit 2511 FP8: 20-step full quality (24GB+ VRAM)
+  'qwen_image_edit_2511_fp8': 1,
+  'qwen_image_edit_2511_fp8_lightning': 1,
+  // Qwen Image Edit 2511 LightX2V: baked-in 4-step Lightning (24GB+ VRAM)
+  'qwen_image_edit_2511_lightx2v': 1,
 };
 
 /**
@@ -149,8 +150,11 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   // Image workflows
   'z_image_turbo_bf16': 4,  // Turbo model uses fewer steps
   'flux2_dev_fp8': 20,      // Full quality
-  'qwen_image_edit_plus_fp8': 20,  // Full quality
-  'qwen_image_edit_plus_fp8_lightning': 4,  // Lightning uses 4 steps
+  // Qwen Image Edit 2511
+  'qwen_image_edit_2511_fp8': 20,  // Full quality
+  'qwen_image_edit_2511_fp8_lightning': 4,  // Lightning uses 4 steps
+  // Qwen Image Edit 2511 LightX2V (baked-in Lightning)
+  'qwen_image_edit_2511_lightx2v': 4,  // Baked-in 4-step distillation
 };
 
 /**

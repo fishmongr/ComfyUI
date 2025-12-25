@@ -359,11 +359,11 @@
       }
     },
     {
-      "id": "qwen-image-edit-2509",
-      "workflowId": "qwen_image_edit_plus_fp8",
+      "id": "qwen-image-edit-2511",
+      "workflowId": "qwen_image_edit_2511_fp8",
       "variant": "edit",
       "isDefault": true,
-      "path": "qwen_image_edit_2509.json",
+      "path": "qwen_image_edit_2511.json",
       "version": "1.0.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
@@ -405,7 +405,7 @@
           "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Qwen Image Edit 2509 - AI-powered image editing with natural language prompts. Edit, transform, or replace elements in images.",
+        "description": "Qwen Image Edit 2511 - Improved AI-powered image editing with natural language prompts. Better quality than 2509.",
         "tips": [
           "Use 20 steps with CFG 2.5 for optimal quality (default)",
           "For faster 4-step generation, use the Lightning LoRA variant with CFG 1.0",
@@ -417,10 +417,10 @@
       }
     },
     {
-      "id": "qwen-image-edit-2509-2ref",
-      "workflowId": "qwen_image_edit_plus_fp8",
+      "id": "qwen-image-edit-2511-2ref",
+      "workflowId": "qwen_image_edit_2511_fp8",
       "variant": "edit-2ref",
-      "path": "qwen_image_edit_2509_2ref.json",
+      "path": "qwen_image_edit_2511.json",
       "version": "1.0.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
@@ -441,8 +441,7 @@
           "optional": true
         },
         "contextImage2": {
-          "node": "79",
-          "path": "inputs.image",
+          "dynamicInjection": true,
           "jobKey": ["contextImage2"],
           "optional": true
         }
@@ -468,7 +467,7 @@
           "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Qwen Image Edit 2509 - Multi-image editing with 2 context images. Combine or transform elements across images.",
+        "description": "Qwen Image Edit 2511 - Multi-image editing with 2 context images. Improved version.",
         "tips": [
           "Provide 2 context images for multi-image editing",
           "Describe how to combine or transform elements across images",
@@ -478,10 +477,10 @@
       }
     },
     {
-      "id": "qwen-image-edit-2509-3ref",
-      "workflowId": "qwen_image_edit_plus_fp8",
+      "id": "qwen-image-edit-2511-3ref",
+      "workflowId": "qwen_image_edit_2511_fp8",
       "variant": "edit-3ref",
-      "path": "qwen_image_edit_2509_3ref.json",
+      "path": "qwen_image_edit_2511.json",
       "version": "1.0.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
@@ -502,14 +501,12 @@
           "optional": true
         },
         "contextImage2": {
-          "node": "79",
-          "path": "inputs.image",
+          "dynamicInjection": true,
           "jobKey": ["contextImage2"],
           "optional": true
         },
         "contextImage3": {
-          "node": "80",
-          "path": "inputs.image",
+          "dynamicInjection": true,
           "jobKey": ["contextImage3"],
           "optional": true
         }
@@ -535,7 +532,7 @@
           "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Qwen Image Edit 2509 - Multi-image editing with 3 context images. Combine or transform elements across images.",
+        "description": "Qwen Image Edit 2511 - Multi-image editing with 3 context images. Improved version.",
         "tips": [
           "Provide 3 context images for multi-image editing",
           "Describe how to combine or transform elements across images",
@@ -545,11 +542,11 @@
       }
     },
     {
-      "id": "qwen-image-edit-2509-lightning",
-      "workflowId": "qwen_image_edit_plus_fp8_lightning",
+      "id": "qwen-image-edit-2511-lightning",
+      "workflowId": "qwen_image_edit_2511_fp8_lightning",
       "variant": "edit",
       "isDefault": true,
-      "path": "qwen_image_edit_2509_lightning.json",
+      "path": "qwen_image_edit_2511_lightning.json",
       "version": "1.0.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
@@ -591,7 +588,7 @@
           "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Qwen Image Edit 2509 Lightning - Fast 4-step image editing with LoRA acceleration.",
+        "description": "Qwen Image Edit 2511 Lightning - Fast 4-step image editing with LoRA acceleration. Improved version.",
         "tips": [
           "Uses 4 steps with CFG 1.0 for ~5x faster generation",
           "Slightly lower quality than full 20-step version",
@@ -601,10 +598,10 @@
       }
     },
     {
-      "id": "qwen-image-edit-2509-lightning-2ref",
-      "workflowId": "qwen_image_edit_plus_fp8_lightning",
+      "id": "qwen-image-edit-2511-lightning-2ref",
+      "workflowId": "qwen_image_edit_2511_fp8_lightning",
       "variant": "edit-2ref",
-      "path": "qwen_image_edit_2509_lightning_2ref.json",
+      "path": "qwen_image_edit_2511_lightning.json",
       "version": "1.0.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
@@ -625,8 +622,7 @@
           "optional": true
         },
         "contextImage2": {
-          "node": "79",
-          "path": "inputs.image",
+          "dynamicInjection": true,
           "jobKey": ["contextImage2"],
           "optional": true
         }
@@ -652,7 +648,7 @@
           "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Qwen Image Edit 2509 Lightning - Fast 4-step multi-image editing with 2 context images.",
+        "description": "Qwen Image Edit 2511 Lightning - Fast 4-step multi-image editing with 2 context images. Improved version.",
         "tips": [
           "Uses 4 steps with CFG 1.0 for ~5x faster generation",
           "Provide 2 context images for multi-image editing",
@@ -662,10 +658,10 @@
       }
     },
     {
-      "id": "qwen-image-edit-2509-lightning-3ref",
-      "workflowId": "qwen_image_edit_plus_fp8_lightning",
+      "id": "qwen-image-edit-2511-lightning-3ref",
+      "workflowId": "qwen_image_edit_2511_fp8_lightning",
       "variant": "edit-3ref",
-      "path": "qwen_image_edit_2509_lightning_3ref.json",
+      "path": "qwen_image_edit_2511_lightning.json",
       "version": "1.0.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
@@ -686,14 +682,12 @@
           "optional": true
         },
         "contextImage2": {
-          "node": "79",
-          "path": "inputs.image",
+          "dynamicInjection": true,
           "jobKey": ["contextImage2"],
           "optional": true
         },
         "contextImage3": {
-          "node": "80",
-          "path": "inputs.image",
+          "dynamicInjection": true,
           "jobKey": ["contextImage3"],
           "optional": true
         }
@@ -719,12 +713,192 @@
           "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Qwen Image Edit 2509 Lightning - Fast 4-step multi-image editing with 3 context images.",
+        "description": "Qwen Image Edit 2511 Lightning - Fast 4-step multi-image editing with 3 context images. Improved version.",
         "tips": [
           "Uses 4 steps with CFG 1.0 for ~5x faster generation",
           "Provide 3 context images for multi-image editing",
           "Best for rapid iteration and previews",
           "Supports both English and Chinese prompts"
+        ]
+      }
+    },
+    {
+      "id": "qwen-image-edit-2511-lightx2v",
+      "workflowId": "qwen_image_edit_2511_lightx2v",
+      "variant": "edit",
+      "isDefault": true,
+      "path": "qwen_image_edit_2511_lightx2v.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": { "node": "111", "path": "inputs.prompt" },
+        "seed": { "node": "3", "path": "inputs.seed" },
+        "steps": { "node": "3", "path": "inputs.steps" },
+        "cfg": { "node": "3", "path": "inputs.cfg" },
+        "sampler": { "node": "3", "path": "inputs.sampler_name" },
+        "scheduler": { "node": "3", "path": "inputs.scheduler" },
+        "shift": { "node": "66", "path": "inputs.shift" },
+        "cfgNormStrength": { "node": "75", "path": "inputs.strength" },
+        "filenamePrefix": { "node": "60", "path": "inputs.filename_prefix" }
+      },
+      "assets": {
+        "contextImage1": {
+          "node": "78",
+          "path": "inputs.image",
+          "jobKey": ["contextImage1", "sourceImage", "startingImage", "inputImage", "guideImage"],
+          "optional": true
+        }
+      },
+      "limits": {
+        "steps": { "min": 4, "max": 8, "step": 1, "default": 4 },
+        "cfg": { "min": 1.0, "max": 2.0, "step": 0.1, "default": 1.0 },
+        "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
+        "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
+      },
+      "allowedValues": {
+        "sampler": ["euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
+        "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 24,
+        "defaults": {
+          "steps": 4,
+          "cfg": 1.0,
+          "shift": 3.0,
+          "cfgNormStrength": 1.0,
+          "sampler": "euler",
+          "scheduler": "simple"
+        },
+        "description": "Qwen Image Edit 2511 LightX2V - Day-0 Lightning support with 4-step distillation baked in. No separate LoRA needed. Fastest inference option.",
+        "tips": [
+          "Uses LightX2V baked-in 4-step distillation - no LoRA loading required",
+          "Day-0 support from LightX2V team (December 2024)",
+          "Uses 4 steps with CFG 1.0 for fastest generation",
+          "Better model quality than separate LoRA approach",
+          "Supports both English and Chinese prompts"
+        ]
+      }
+    },
+    {
+      "id": "qwen-image-edit-2511-lightx2v-2ref",
+      "workflowId": "qwen_image_edit_2511_lightx2v",
+      "variant": "edit-2ref",
+      "path": "qwen_image_edit_2511_lightx2v.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": { "node": "111", "path": "inputs.prompt" },
+        "seed": { "node": "3", "path": "inputs.seed" },
+        "steps": { "node": "3", "path": "inputs.steps" },
+        "cfg": { "node": "3", "path": "inputs.cfg" },
+        "sampler": { "node": "3", "path": "inputs.sampler_name" },
+        "scheduler": { "node": "3", "path": "inputs.scheduler" },
+        "shift": { "node": "66", "path": "inputs.shift" },
+        "cfgNormStrength": { "node": "75", "path": "inputs.strength" },
+        "filenamePrefix": { "node": "60", "path": "inputs.filename_prefix" }
+      },
+      "assets": {
+        "contextImage1": {
+          "node": "78",
+          "path": "inputs.image",
+          "jobKey": ["contextImage1", "sourceImage"],
+          "optional": true
+        },
+        "contextImage2": {
+          "dynamicInjection": true,
+          "jobKey": ["contextImage2"],
+          "optional": true
+        }
+      },
+      "limits": {
+        "steps": { "min": 4, "max": 8, "step": 1, "default": 4 },
+        "cfg": { "min": 1.0, "max": 2.0, "step": 0.1, "default": 1.0 },
+        "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
+        "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
+      },
+      "allowedValues": {
+        "sampler": ["euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
+        "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 24,
+        "defaults": {
+          "steps": 4,
+          "cfg": 1.0,
+          "shift": 3.0,
+          "cfgNormStrength": 1.0,
+          "sampler": "euler",
+          "scheduler": "simple"
+        },
+        "description": "Qwen Image Edit 2511 LightX2V - Multi-image editing with 2 context images. Baked-in Lightning.",
+        "tips": [
+          "Uses LightX2V baked-in 4-step distillation",
+          "Provide 2 context images for multi-image editing",
+          "Fastest inference option for multi-reference editing"
+        ]
+      }
+    },
+    {
+      "id": "qwen-image-edit-2511-lightx2v-3ref",
+      "workflowId": "qwen_image_edit_2511_lightx2v",
+      "variant": "edit-3ref",
+      "path": "qwen_image_edit_2511_lightx2v.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": { "node": "111", "path": "inputs.prompt" },
+        "seed": { "node": "3", "path": "inputs.seed" },
+        "steps": { "node": "3", "path": "inputs.steps" },
+        "cfg": { "node": "3", "path": "inputs.cfg" },
+        "sampler": { "node": "3", "path": "inputs.sampler_name" },
+        "scheduler": { "node": "3", "path": "inputs.scheduler" },
+        "shift": { "node": "66", "path": "inputs.shift" },
+        "cfgNormStrength": { "node": "75", "path": "inputs.strength" },
+        "filenamePrefix": { "node": "60", "path": "inputs.filename_prefix" }
+      },
+      "assets": {
+        "contextImage1": {
+          "node": "78",
+          "path": "inputs.image",
+          "jobKey": ["contextImage1", "sourceImage"],
+          "optional": true
+        },
+        "contextImage2": {
+          "dynamicInjection": true,
+          "jobKey": ["contextImage2"],
+          "optional": true
+        },
+        "contextImage3": {
+          "dynamicInjection": true,
+          "jobKey": ["contextImage3"],
+          "optional": true
+        }
+      },
+      "limits": {
+        "steps": { "min": 4, "max": 8, "step": 1, "default": 4 },
+        "cfg": { "min": 1.0, "max": 2.0, "step": 0.1, "default": 1.0 },
+        "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
+        "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
+      },
+      "allowedValues": {
+        "sampler": ["euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
+        "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 24,
+        "defaults": {
+          "steps": 4,
+          "cfg": 1.0,
+          "shift": 3.0,
+          "cfgNormStrength": 1.0,
+          "sampler": "euler",
+          "scheduler": "simple"
+        },
+        "description": "Qwen Image Edit 2511 LightX2V - Multi-image editing with 3 context images. Baked-in Lightning.",
+        "tips": [
+          "Uses LightX2V baked-in 4-step distillation",
+          "Provide 3 context images for multi-image editing",
+          "Fastest inference option for multi-reference editing"
         ]
       }
     }

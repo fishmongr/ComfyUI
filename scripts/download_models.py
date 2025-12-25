@@ -6,7 +6,7 @@ This script downloads models for:
 - Wan 2.2 video workflows (T2V, I2V, S2V, Animate)
 - Z-Image Turbo (fast text-to-image, 16GB+ VRAM)
 - Flux.2 Dev (high-quality text/image-to-image, 32GB+ VRAM)
-- Qwen Image Edit 2509 (image editing, 16GB+ VRAM)
+- Qwen Image Edit 2511 (image editing, 24GB+ VRAM)
 
 Requires: huggingface_hub package and HF_TOKEN environment variable or login.
 
@@ -21,7 +21,8 @@ Usage:
     python scripts/download_models.py --workflow t2v
     python scripts/download_models.py --workflow z-image-turbo
     python scripts/download_models.py --workflow flux2-dev
-    python scripts/download_models.py --workflow qwen-image-edit
+    python scripts/download_models.py --workflow qwen-image-edit-2511
+    python scripts/download_models.py --workflow qwen-image-edit-2511-lightx2v
 
     # Download to custom directory
     python scripts/download_models.py --models-dir /path/to/models
@@ -328,17 +329,45 @@ MODELS = {
         },
     ],
 
-    # Qwen Image Edit 2509 models (image editing, 16GB+ VRAM)
-    "qwen-image-edit": [
+    # Qwen Image Edit 2511 models (image editing, 24GB+ VRAM)
+    "qwen-image-edit-2511": [
         {
-            "name": "Qwen Image Edit 2509 Diffusion Model (FP8)",
+            "name": "Qwen Image Edit 2511 Diffusion Model (FP8 Mixed)",
             "repo": "Comfy-Org/Qwen-Image-Edit_ComfyUI",
-            "filename": "split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
-            "local_path": "models/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
-            "size": "19 GB",
-            "size_bytes": 20430698424,
-            "sha256": "318568f61951ab9da21100c7b896e3c1da67f0d2efad6421545e022cfaa2b2b4"
+            "filename": "split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors",
+            "local_path": "models/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors",
+            "size": "20.5 GB",
+            "size_bytes": 22011121672,
+            "sha256": None  # TODO: Add SHA256 after download
         },
+        {
+            "name": "Qwen Image Edit 2511 Lightning 4-Step LoRA",
+            "repo": "lightx2v/Qwen-Image-Edit-2511-Lightning",
+            "filename": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
+            "local_path": "models/loras/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
+            "size": "810 MB",
+            "size_bytes": 849608296,
+            "sha256": None  # TODO: Add SHA256 after download
+        },
+    ],
+
+    # Qwen Image Edit 2511 LightX2V baked-in Lightning model (single file, no LoRA needed)
+    # Day-0 support from LightX2V - uploaded 12/24/2024
+    "qwen-image-edit-2511-lightx2v": [
+        {
+            "name": "Qwen Image Edit 2511 LightX2V Lightning ComfyUI (FP8 E4M3)",
+            "repo": "lightx2v/Qwen-Image-Edit-2511-Lightning",
+            "filename": "qwen_image_edit_2511_fp8_e4m3fn_scaled_lightning_comfyui.safetensors",
+            "local_path": "models/diffusion_models/qwen_image_edit_2511_fp8_e4m3fn_scaled_lightning_comfyui.safetensors",
+            "size": "20.4 GB",
+            "size_bytes": 21902434368,
+            "sha256": None,
+            "description": "All-in-one Lightning model with 4-step distillation baked in. No separate LoRA needed."
+        },
+    ],
+
+    # Shared Qwen Image Edit models (used by 2511 variants)
+    "qwen-image-edit-shared": [
         {
             "name": "Qwen Image Edit Text Encoder (Qwen 2.5 VL 7B FP8)",
             "repo": "Comfy-Org/Qwen-Image_ComfyUI",
@@ -357,15 +386,6 @@ MODELS = {
             "size_bytes": 253806246,
             "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
         },
-        {
-            "name": "Qwen Image Edit 2509 Lightning 4-Step LoRA",
-            "repo": "lightx2v/Qwen-Image-Lightning",
-            "filename": "Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
-            "local_path": "models/loras/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
-            "size": "810 MB",
-            "size_bytes": 849608296,
-            "sha256": "2a32ce938ec71db2b49a817b4844ae86995569518dea56ee0ddc209cbe8e1377"
-        },
     ],
 }
 
@@ -379,11 +399,16 @@ WORKFLOW_MODELS = {
     # Image workflows
     "z-image-turbo": ["z-image-turbo"],
     "flux2-dev": ["flux2-dev"],
-    "qwen-image-edit": ["qwen-image-edit"],
+    # Qwen Image Edit 2511
+    "qwen-image-edit": ["qwen-image-edit-shared", "qwen-image-edit-2511"],  # Alias for 2511
+    "qwen-image-edit-2511": ["qwen-image-edit-shared", "qwen-image-edit-2511"],
+    # LightX2V baked-in Lightning model (no LoRA needed, faster inference)
+    "qwen-image-edit-2511-lightx2v": ["qwen-image-edit-shared", "qwen-image-edit-2511-lightx2v"],
+    "qwen-image-edit-all": ["qwen-image-edit-shared", "qwen-image-edit-2511", "qwen-image-edit-2511-lightx2v"],
     # Aggregate workflows
     "all-video": ["shared", "t2v", "i2v", "s2v", "animate", "dwpose"],
-    "all-image": ["z-image-turbo", "flux2-dev", "qwen-image-edit"],
-    "all": ["shared", "t2v", "i2v", "s2v", "animate", "dwpose", "z-image-turbo", "flux2-dev", "qwen-image-edit"],
+    "all-image": ["z-image-turbo", "flux2-dev", "qwen-image-edit-shared", "qwen-image-edit-2511", "qwen-image-edit-2511-lightx2v"],
+    "all": ["shared", "t2v", "i2v", "s2v", "animate", "dwpose", "z-image-turbo", "flux2-dev", "qwen-image-edit-shared", "qwen-image-edit-2511", "qwen-image-edit-2511-lightx2v"],
 }
 
 # Workflows that should be auto-downloaded on all workers
@@ -468,16 +493,18 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-    python scripts/download_models.py                        # Download all models (VRAM-aware)
-    python scripts/download_models.py --workflow t2v         # T2V models only
+    python scripts/download_models.py                           # Download all models (VRAM-aware)
+    python scripts/download_models.py --workflow t2v            # T2V models only
     python scripts/download_models.py --workflow z-image-turbo  # Z-Image Turbo models
-    python scripts/download_models.py --workflow flux2-dev   # Flux.2 Dev (requires 32GB+ VRAM)
-    python scripts/download_models.py --workflow qwen-image-edit  # Qwen Image Edit 2509
-    python scripts/download_models.py --workflow all-video   # All video models
-    python scripts/download_models.py --workflow all-image   # All image models
-    python scripts/download_models.py --list                 # List all models
-    python scripts/download_models.py --check-vram           # Check VRAM and show compatible workflows
-    python scripts/download_models.py --ignore-vram          # Download regardless of VRAM
+    python scripts/download_models.py --workflow flux2-dev      # Flux.2 Dev (requires 32GB+ VRAM)
+    python scripts/download_models.py --workflow qwen-image-edit-2511  # Qwen Image Edit 2511
+    python scripts/download_models.py --workflow qwen-image-edit-2511-lightx2v  # LightX2V variant
+    python scripts/download_models.py --workflow qwen-image-edit-all   # All Qwen variants
+    python scripts/download_models.py --workflow all-video      # All video models
+    python scripts/download_models.py --workflow all-image      # All image models
+    python scripts/download_models.py --list                    # List all models
+    python scripts/download_models.py --check-vram              # Check VRAM and show compatible workflows
+    python scripts/download_models.py --ignore-vram             # Download regardless of VRAM
         """
     )
     parser.add_argument(

@@ -261,6 +261,23 @@ export function buildWorkflowPrompt(
   const defaultAssets = template.defaultAssets ?? {};
 
   Object.entries(template.descriptor.assets ?? {}).forEach(([assetKey, ref]) => {
+    // Skip assets marked for dynamic injection - they'll be handled by injection code
+    // This is used for Qwen multi-ref images where nodes are created at runtime
+    if ((ref as unknown as Record<string, unknown>).dynamicInjection) {
+      const lookupKeys = Array.isArray(ref.jobKey)
+        ? ref.jobKey
+        : ref.jobKey
+          ? [ref.jobKey]
+          : [assetKey];
+      // Still track as provided for validation purposes
+      lookupKeys.forEach((key) => {
+        if (assets[key]) {
+          providedAssetKeys.add(key);
+        }
+      });
+      return; // Skip node value setting - injection code will handle it
+    }
+
     const lookupKeys = Array.isArray(ref.jobKey)
       ? ref.jobKey
       : ref.jobKey
@@ -303,6 +320,25 @@ export function buildWorkflowPrompt(
       throw new Error(
         `Workflow ${template.descriptor.id} requires at least one of: ${validation.requireAtLeastOneOf.join(', ')}`
       );
+    }
+  }
+
+  // Inject additional context images for Qwen Image Edit workflows
+  // This allows using a single base template instead of separate 1ref/2ref/3ref files
+  if (isQwenImageEditWorkflowId(job.workflowId)) {
+    // Check for context image 2 (either via flag or direct asset)
+    if (assets.contextImage2) {
+      const injected = injectQwenContextImage(graph, 2, assets.contextImage2.path);
+      if (injected) {
+        console.log(`Injected context image 2 for Qwen workflow ${job.workflowId}`);
+      }
+    }
+    // Check for context image 3 (either via flag or direct asset)
+    if (assets.contextImage3) {
+      const injected = injectQwenContextImage(graph, 3, assets.contextImage3.path);
+      if (injected) {
+        console.log(`Injected context image 3 for Qwen workflow ${job.workflowId}`);
+      }
     }
   }
 
@@ -604,4 +640,83 @@ function injectTeaCacheNodes(
   }
 
   return injectedCount;
+}
+
+/**
+ * Inject additional context images into Qwen Image Edit workflows.
+ * 
+ * Qwen's TextEncodeQwenImageEditPlus node supports optional image2 and image3 inputs.
+ * This function dynamically adds the LoadImage and FluxKontextImageScale nodes
+ * when additional context images are provided, wiring them to the TextEncode nodes.
+ * 
+ * This allows us to use a single base template instead of separate 1ref/2ref/3ref files.
+ * 
+ * Node structure added for each image:
+ * - LoadImage (79 for image2, 80 for image3)
+ * - FluxKontextImageScale (391 for image2, 392 for image3)
+ * - Wire to TextEncode nodes 110 and 111
+ * 
+ * @param graph - The workflow graph to modify
+ * @param imageNum - Which image to inject (2 or 3)
+ * @param imagePath - Path to the image file
+ * @returns true if injection was successful
+ */
+export function injectQwenContextImage(
+  graph: Record<string, unknown>,
+  imageNum: 2 | 3,
+  imagePath: string,
+): boolean {
+  // Node IDs following the existing convention from hardcoded templates
+  const loadImageId = imageNum === 2 ? '79' : '80';
+  const scaleId = imageNum === 2 ? '391' : '392';
+  const inputKey = `image${imageNum}`;
+
+  // Find the TextEncode nodes (110 = negative, 111 = positive)
+  const textEncode110 = graph['110'] as Record<string, unknown> | undefined;
+  const textEncode111 = graph['111'] as Record<string, unknown> | undefined;
+
+  if (!textEncode110 || !textEncode111) {
+    console.warn(`Cannot inject context image ${imageNum}: TextEncode nodes 110/111 not found`);
+    return false;
+  }
+
+  // Verify these are TextEncodeQwenImageEditPlus nodes
+  if (textEncode110.class_type !== 'TextEncodeQwenImageEditPlus' ||
+      textEncode111.class_type !== 'TextEncodeQwenImageEditPlus') {
+    console.warn(`Cannot inject context image ${imageNum}: nodes 110/111 are not TextEncodeQwenImageEditPlus`);
+    return false;
+  }
+
+  // Inject LoadImage node
+  graph[loadImageId] = {
+    _meta: { title: `Load Context Image ${imageNum}` },
+    class_type: 'LoadImage',
+    inputs: {
+      image: imagePath,
+    },
+  };
+
+  // Inject FluxKontextImageScale node (scales image for Qwen processing)
+  graph[scaleId] = {
+    class_type: 'FluxKontextImageScale',
+    inputs: {
+      image: [loadImageId, 0],
+    },
+  };
+
+  // Wire the scaled image to both TextEncode nodes
+  const inputs110 = textEncode110.inputs as Record<string, unknown>;
+  const inputs111 = textEncode111.inputs as Record<string, unknown>;
+
+  inputs110[inputKey] = [scaleId, 0];
+  inputs111[inputKey] = [scaleId, 0];
+
+  return true;
+}
+
+/**
+ * Check if a workflow is a Qwen Image Edit workflow that supports dynamic context images.
+ */
+function isQwenImageEditWorkflowId(workflowId: string): boolean {
+  return workflowId.startsWith('qwen_image_edit_');
 }
