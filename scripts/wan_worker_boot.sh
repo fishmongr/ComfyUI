@@ -302,7 +302,14 @@ ensure_gpu() {
       # Higher GC threshold (0.8) triggers more aggressive garbage collection
       export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:256,garbage_collection_threshold:0.8,expandable_segments:False"
       ;;
-    blackwell_workstation|blackwell_datacenter|hopper)
+    blackwell_workstation|blackwell_datacenter)
+      # Blackwell workstation/datacenter (RTX PRO 6000, B100, B200) - plenty of VRAM
+      # NO expandable_segments - Blackwell has allocator issues with expandable_segments after OOM
+      # Larger split size is fine with 96GB+ VRAM
+      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:2048,garbage_collection_threshold:0.8,expandable_segments:False"
+      ;;
+    hopper)
+      # H100/H200 - Hopper architecture doesn't have the Blackwell expandable_segments issue
       export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:2048,expandable_segments:True"
       ;;
     ada_workstation)
