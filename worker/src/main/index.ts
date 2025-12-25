@@ -27,8 +27,10 @@ const WORKER_VERSION = packageJson.version;
 
 const VERBOSE_LOGGING = !process.env.DATA_DOG_API_KEY;
 const MODEL_SCAN_INTERVAL_MS = 10000; // How often secondary workers scan for new models
-// Run a test job before connecting to Sogni to prime ComfyUI (enabled by default, like automatic-query)
-const ENABLE_WARMUP = process.env.ENABLE_WARMUP !== '0';
+// Run a test job before connecting to Sogni to prime ComfyUI
+// DISABLED by default - warmup can cause OOM on Blackwell GPUs during warmup→first job transition
+// Set ENABLE_WARMUP=1 to enable if needed
+const ENABLE_WARMUP = process.env.ENABLE_WARMUP === '1';
 // Track if we've logged the default workflow selection (to avoid duplicate logs)
 let hasLoggedDefaultWorkflowSelection = false;
 // JobRunner instance (created in main(), used in event handlers and shutdown)
@@ -224,26 +226,16 @@ async function main() {
 
     // Log GPU memory state at startup (helpful for troubleshooting OOM issues)
     try {
-      await runner.logGPUMemoryState('startup (before warmup)');
+      await runner.logGPUMemoryState('startup');
     } catch (err) {
       logger.warn('Could not log GPU memory at startup', { error: (err as Error).message });
     }
 
-    // Optional delay before warmup to let CUDA contexts fully initialize
-    // This is particularly helpful on Blackwell GPUs (5090, RTX PRO 6000) where
-    // early model loading after ComfyUI startup can cause memory allocation issues
-    if (config.warmupDelayMs > 0) {
-      logger.info(`Waiting ${config.warmupDelayMs}ms before warmup to let CUDA contexts settle...`);
-      await new Promise(resolve => setTimeout(resolve, config.warmupDelayMs));
-      logger.info('Warmup delay complete, proceeding with warmup');
-    }
-
-    // Run warmup job to prime ComfyUI before connecting to Sogni
-    // This ensures the first real job doesn't have cold-start latency
+    // Warmup is DISABLED by default to avoid OOM on Blackwell GPUs
+    // Set ENABLE_WARMUP=1 to enable if needed for specific use cases
     //
-    // CRITICAL: On Blackwell GPUs (5090, RTX PRO 6000), warming up with a different model
-    // than the first real job causes OOM during the two-pass LightX2V inference. The CUDA
-    // memory allocator needs to be "primed" with the actual workflow's memory patterns.
+    // When enabled, warmup runs a test job before connecting to Sogni
+    // to prime ComfyUI and reduce cold-start latency for the first real job.
     //
     // Warmup preference order (prioritizes matching expected jobs over speed):
     // 1. WARMUP_WORKFLOW env var override (for testing specific workflows)
@@ -254,6 +246,12 @@ async function main() {
     // 6. z_image_turbo_bf16 (fast fallback when no heavy models needed)
     // 7. Any available workflow
     if (ENABLE_WARMUP && readyWorkflows.length > 0) {
+      // Optional delay before warmup to let CUDA contexts fully initialize
+      if (config.warmupDelayMs > 0) {
+        logger.info(`Waiting ${config.warmupDelayMs}ms before warmup to let CUDA contexts settle...`);
+        await new Promise(resolve => setTimeout(resolve, config.warmupDelayMs));
+        logger.info('Warmup delay complete, proceeding with warmup');
+      }
       let warmupWorkflow: WorkflowId;
 
       // 1. Allow forcing a specific warmup workflow for testing (highest priority)
@@ -295,6 +293,9 @@ async function main() {
         logger.error('Warmup failed - cannot continue without successful warmup');
         process.exit(4);
       }
+    } else {
+      // Warmup is disabled - log and proceed directly to Sogni connection
+      logger.info('Warmup disabled (ENABLE_WARMUP!=1) - connecting to Sogni without self-test');
     }
 
     // Helper function to select default warmup workflow when no explicit preference
