@@ -80,6 +80,16 @@ export interface WorkerConfig {
    * Default: true
    */
   attemptOOMRecovery: boolean;
+  /**
+   * Delay in milliseconds between ComfyUI readiness and starting warmup.
+   * This gives CUDA contexts time to fully initialize before loading models.
+   * Particularly helpful on Blackwell GPUs (5090, RTX PRO 6000) where early
+   * model loading can cause memory allocation issues.
+   *
+   * Default: 0 (no delay)
+   * Recommended for Blackwell: 5000-10000 (5-10 seconds)
+   */
+  warmupDelayMs: number;
 }
 
 const numeric = (value: string | undefined, fallback: number) => {
@@ -165,6 +175,9 @@ export function loadConfig(): WorkerConfig {
   // On OOM, tries to free memory and retry once before failing
   const attemptOOMRecovery = process.env.ATTEMPT_OOM_RECOVERY !== '0';
 
+  // Delay before warmup to let CUDA contexts initialize (default 0, recommended 5000+ for Blackwell)
+  const warmupDelayMs = numeric(process.env.WARMUP_DELAY_MS, 0);
+
   return {
     apiKey,
     nftTokenId,
@@ -194,6 +207,7 @@ export function loadConfig(): WorkerConfig {
     warmupWorkflow,
     unloadModelsAfterWarmup,
     attemptOOMRecovery,
+    warmupDelayMs,
   };
 }
 

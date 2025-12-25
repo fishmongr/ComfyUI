@@ -206,6 +206,15 @@ async function main() {
       return getReadyWorkflows();
     });
 
+    // Optional delay before warmup to let CUDA contexts fully initialize
+    // This is particularly helpful on Blackwell GPUs (5090, RTX PRO 6000) where
+    // early model loading after ComfyUI startup can cause memory allocation issues
+    if (config.warmupDelayMs > 0) {
+      logger.info(`Waiting ${config.warmupDelayMs}ms before warmup to let CUDA contexts settle...`);
+      await new Promise(resolve => setTimeout(resolve, config.warmupDelayMs));
+      logger.info('Warmup delay complete, proceeding with warmup');
+    }
+
     // Run warmup job to prime ComfyUI before connecting to Sogni
     // This ensures the first real job doesn't have cold-start latency
     //
