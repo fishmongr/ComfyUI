@@ -253,6 +253,32 @@ The boot script (`scripts/wan_worker_boot.sh`) creates symlinks:
 
 ## Troubleshooting
 
+### Rootless Docker UID/GID Mapping Errors
+
+If you encounter errors like:
+```
+failed to register layer: failed to Lchown ... invalid argument
+```
+
+This occurs when using rootless Docker with subordinate UID/GID ranges that are too small. Solutions:
+
+**Option 1: Use the Installer (Automatic)**
+The `worker-install.sh` script now automatically detects rootless Docker and offers to expand your subordinate ID ranges. Simply run:
+```bash
+./worker-install.sh
+```
+
+**Option 2: Manual Range Expansion**
+1. Stop Docker: `systemctl --user stop docker`
+2. Edit `/etc/subuid` and `/etc/subgid` (requires sudo)
+3. Increase the range to at least 1300000 (e.g., `username:100000:1200000`)
+4. Restart Docker: `systemctl --user start docker`
+
+**Option 3: Switch to Rootful Docker**
+Rootful Docker doesn't have these limitations. See installation instructions below.
+
+The latest Docker images (built after Dec 2024) have normalized file ownership to minimize these issues, but older cached layers may still trigger the error.
+
 ### RTX 5090 OOM Errors
 
 The RTX 5090 has known issues with `--highvram` due to pinned memory incompatibility with Blackwell architecture. The boot script automatically uses:

@@ -183,6 +183,12 @@ worker-debug.bat
 
 ### Common Issues
 
+**Rootless Docker UID/GID Errors**
+If you see errors like `failed to register layer: failed to Lchown ... invalid argument`:
+- The installer will automatically detect rootless Docker and offer to expand subordinate ID ranges
+- Follow the prompts to expand `/etc/subuid` and `/etc/subgid` ranges
+- Alternatively, switch to rootful Docker for easier setup (recommended)
+
 **Which Worker Should I Run?**
 - Choose **Comfy Worker** for the latest AI generation technology including Wan 2.2 video and modern image models
 - Choose **Flux Worker** for fast image generation with minimal setup
