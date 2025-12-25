@@ -162,13 +162,21 @@ RUN if ls /tmp/flash-wheels/flash*.whl 1>/dev/null 2>&1; then \
 # =============================================================================
 # LAYER OPTIMIZATION: Files are copied in order of change frequency
 # (least frequent first) to minimize layer invalidation on updates
+#
+# ROOTLESS DOCKER COMPATIBILITY:
+# All node_modules files are normalized to root:root ownership to prevent
+# UID/GID mapping errors in rootless Docker environments. npm packages can
+# contain files with arbitrary UIDs/GIDs from upstream tarballs which may
+# exceed rootless users' /etc/subuid and /etc/subgid ranges. We only change
+# ownership (chown), not permissions, to preserve executable bits for binaries.
 # =============================================================================
 
 # --- LAYER: Node.js dependencies (changes rarely) ---
 # Copy package files for npm ci
 # NOTE: package.json version is updated later before build to preserve cache
 COPY worker/package.json worker/package-lock.json ./worker/
-RUN cd worker && npm ci
+RUN cd worker && npm ci && \
+    chown -R root:root /opt/comfy/worker/node_modules
 
 # --- LAYER: ComfyUI core Python code (changes rarely) ---
 # Copy core ComfyUI files that rarely change
@@ -241,7 +249,9 @@ COPY worker/package.json ./worker/package.json
 RUN cd worker && npm run build
 
 # Remove dev dependencies after build to keep image small
-RUN cd worker && npm prune --omit=dev
+# Normalize ownership to root:root for rootless Docker compatibility
+RUN cd worker && npm prune --omit=dev && \
+    chown -R root:root /opt/comfy/worker/node_modules
 
 # Setup
 RUN chmod +x scripts/wan_worker_boot.sh && \

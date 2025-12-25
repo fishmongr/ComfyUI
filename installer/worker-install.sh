@@ -135,7 +135,7 @@ check_system_requirements() {
 }
 
 # ==============================================================================
-# Docker Check + GPU Passthrough Check
+# Docker Check + GPU Passthrough Check + Rootless Docker Detection
 # ==============================================================================
 check_docker() {
     log_info "Checking Docker installation..."
@@ -161,6 +161,13 @@ check_docker() {
                 exit 1
             fi
         fi
+    fi
+
+    # Detect rootless Docker
+    DOCKER_ROOTLESS=false
+    if docker info 2>/dev/null | grep -q "rootless"; then
+        DOCKER_ROOTLESS=true
+        log_info "Detected rootless Docker installation"
     fi
 
     log_info "Checking NVIDIA Container Toolkit configuration..."
@@ -277,6 +284,96 @@ check_docker() {
     log_error "Try restarting Docker, then verify:"
     log_error "  docker run --rm --gpus all $TEST_IMAGE nvidia-smi"
     exit 1
+}
+
+# ==============================================================================
+# Check and Expand Subordinate ID Ranges (Rootless Docker)
+# ==============================================================================
+check_and_expand_subuid_subgid() {
+    if [ "$DOCKER_ROOTLESS" != true ]; then
+        return 0
+    fi
+
+    log_info ""
+    log_info "Checking rootless Docker subordinate ID ranges..."
+
+    # Required minimum range to accommodate npm packages with high UIDs/GIDs
+    REQUIRED_RANGE=1300000
+
+    # Check subuid
+    if [ -f /etc/subuid ]; then
+        SUBUID_LINE=$(grep "^$USER:" /etc/subuid || true)
+        if [ -n "$SUBUID_LINE" ]; then
+            SUBUID_START=$(echo "$SUBUID_LINE" | cut -d: -f2)
+            SUBUID_COUNT=$(echo "$SUBUID_LINE" | cut -d: -f3)
+            SUBUID_MAX=$((SUBUID_START + SUBUID_COUNT))
+            log_info "Current subuid range: $SUBUID_START:$SUBUID_COUNT (max UID: $SUBUID_MAX)"
+
+            if [ "$SUBUID_MAX" -lt "$REQUIRED_RANGE" ]; then
+                log_warn "Subordinate UID range is too small for rootless Docker compatibility"
+                log_warn "Current range: $SUBUID_START:$SUBUID_COUNT"
+                log_warn "Required range: at least $REQUIRED_RANGE UIDs"
+                log_warn ""
+                log_warn "This is needed because npm packages can contain files with high UIDs"
+                log_warn "from upstream tarballs that exceed default rootless Docker ranges."
+                log_warn ""
+                read -p "Would you like to expand the range now? (requires sudo) (Y/N): " EXPAND_RANGE
+
+                if [[ "$EXPAND_RANGE" =~ ^[Yy]$ ]]; then
+                    log_info "Expanding subordinate UID range..."
+
+                    # Stop Docker before modifying ranges
+                    log_info "Stopping Docker to modify subordinate ranges..."
+                    systemctl --user stop docker 2>/dev/null || true
+                    sleep 2
+
+                    # Backup original files
+                    sudo cp /etc/subuid /etc/subuid.backup.$(date +%s) 2>/dev/null || true
+                    sudo cp /etc/subgid /etc/subgid.backup.$(date +%s) 2>/dev/null || true
+
+                    # Update subuid with larger range
+                    NEW_COUNT=$((REQUIRED_RANGE - SUBUID_START))
+                    sudo sed -i "s/^$USER:$SUBUID_START:$SUBUID_COUNT/$USER:$SUBUID_START:$NEW_COUNT/" /etc/subuid
+
+                    # Update subgid with larger range
+                    SUBGID_LINE=$(grep "^$USER:" /etc/subgid || true)
+                    if [ -n "$SUBGID_LINE" ]; then
+                        SUBGID_START=$(echo "$SUBGID_LINE" | cut -d: -f2)
+                        SUBGID_COUNT=$(echo "$SUBGID_LINE" | cut -d: -f3)
+                        sudo sed -i "s/^$USER:$SUBGID_START:$SUBGID_COUNT/$USER:$SUBGID_START:$NEW_COUNT/" /etc/subgid
+                    fi
+
+                    log_success "Subordinate ID ranges expanded"
+
+                    # Restart Docker
+                    log_info "Restarting Docker..."
+                    systemctl --user start docker 2>/dev/null || true
+                    sleep 3
+
+                    if ! docker info &>/dev/null; then
+                        log_error "Failed to restart Docker. Please restart it manually."
+                        exit 1
+                    fi
+
+                    log_success "Docker restarted successfully"
+                else
+                    log_warn ""
+                    log_warn "Skipping range expansion. The image pull may fail."
+                    log_warn "If you encounter UID/GID errors, you can:"
+                    log_warn "  1) Rerun this installer and choose to expand ranges"
+                    log_warn "  2) Manually edit /etc/subuid and /etc/subgid"
+                    log_warn "  3) Switch to rootful Docker (recommended for ease of use)"
+                    log_warn ""
+                    read -p "Continue anyway? (Y/N): " CONTINUE_ANYWAY
+                    if [[ ! "$CONTINUE_ANYWAY" =~ ^[Yy]$ ]]; then
+                        exit 1
+                    fi
+                fi
+            else
+                log_success "Subordinate ID ranges are sufficient for rootless Docker"
+            fi
+        fi
+    fi
 }
 
 # ==============================================================================
@@ -589,6 +686,7 @@ main() {
 
     check_system_requirements
     check_docker
+    check_and_expand_subuid_subgid
     select_worker_type
     check_driver_baseline_for_selected_worker
     configure_worker
