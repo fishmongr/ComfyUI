@@ -1125,6 +1125,7 @@ PINNING_ALLOWED_TYPES = set(["Parameter", "QuantizedTensor"])
 
 def pin_memory(tensor):
     global TOTAL_PINNED_MEMORY
+    global MAX_PINNED_MEMORY
     if MAX_PINNED_MEMORY <= 0:
         return False
 
@@ -1151,10 +1152,20 @@ def pin_memory(tensor):
     if ptr == 0:
         return False
 
-    if torch.cuda.cudart().cudaHostRegister(ptr, size, 1) == 0:
+    # Use flag 0 (cudaHostRegisterDefault) instead of 1 (cudaHostRegisterPortable)
+    # Flag 1 returns "CUDA error: invalid argument" on Blackwell GPUs (RTX 5090, etc.)
+    # See: https://github.com/Comfy-Org/ComfyUI-Manager/issues/2290
+    result = torch.cuda.cudart().cudaHostRegister(ptr, size, 0)
+    if result == 0:
         PINNED_MEMORY[ptr] = size
         TOTAL_PINNED_MEMORY += size
         return True
+
+    # If pinned memory registration fails (e.g., on unsupported architectures),
+    # disable pinned memory entirely to prevent repeated failures
+    if result != 0:
+        logging.warning(f"cudaHostRegister failed with error {result}, disabling pinned memory")
+        MAX_PINNED_MEMORY = -1
 
     return False
 
