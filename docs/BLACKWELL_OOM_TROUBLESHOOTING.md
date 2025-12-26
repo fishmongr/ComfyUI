@@ -285,7 +285,45 @@ When testing a new configuration:
 
 ---
 
+### v0.1.65: Use --highvram Mode ❌ REGRESSION
+**Theory:** ComfyUI is actively unloading the model, causing lowvram mode switch. Force it to keep models on GPU.
+
+**Changes:**
+- RTX 5090: `--normalvram` → `--highvram`
+
+**Result:** ❌ CRITICAL REGRESSION - Broke previously working 5090s!
+
+**Learning:**
+- `--highvram` forces full model on GPU with no flexibility
+- FP8 quantization needs temporary memory during model load/LoRA patching
+- Operations like `manual_stochastic_round_to_float8` and `QuantizedTensor.from_float` allocate temp buffers
+- With `--highvram`, no headroom exists for these temp allocations → immediate OOM
+- Error occurred during: `calc_mantissa`, `stochastic_rounding`, LoRA `calculate_weight`
+- Even machines that NEVER had OOM issues started failing
+
+**Reverted in v0.1.66**
+
+---
+
+### v0.1.66: Revert to --normalvram (CURRENT)
+**Theory:** v0.1.65's `--highvram` was too aggressive. Revert to v0.1.64 config that was working.
+
+**Changes:**
+- RTX 5090: `--highvram` → `--normalvram` (revert)
+- Keep all other v0.1.65 settings (reserve-vram 2, cuda-malloc, etc)
+
+**Result:** 🔄 TESTING IN PROGRESS
+
+**Rationale:**
+- v0.1.64 with `--normalvram` was working on most 5090s
+- `--normalvram` gives ComfyUI flexibility to manage VRAM dynamically
+- Allows temp headroom for FP8 quantization operations
+- Still uses fast cudaMallocAsync allocator
+- Minimal reserve (2GB) prevents premature lowvram switching
+
+---
+
 Last Updated: 2025-12-26
-Current Version: v0.1.65
-Status: Testing --highvram approach
+Current Version: v0.1.66
+Status: Reverted --highvram regression, testing --normalvram
 
