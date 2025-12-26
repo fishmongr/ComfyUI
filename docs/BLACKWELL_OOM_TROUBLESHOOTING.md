@@ -419,7 +419,36 @@ ERROR lora diffusion_model.blocks.16.self_attn.k.weight Allocation on device
 
 ---
 
+## v0.1.69: Remove Aggressive Post-Job Cleanup (Keep Models Hot)
+
+**Problem:** v0.1.68's aggressive post-job cleanup was unloading models after EVERY job, even when the next job used the same workflow. This caused:
+- Back-to-back jobs with same workflow: 130s+ (should be ~23s)
+- Models reloaded from scratch every time
+- Massive performance regression
+
+**Root Cause:** The aggressive cleanup was too aggressive - it unloaded models even when they should stay loaded for the next job.
+
+**Changes:**
+1. Removed aggressive post-job cleanup
+2. Keep models loaded after job completion
+3. Model switch logic (already exists) handles cleanup when switching workflows
+
+**Result:** 🔄 TESTING IN PROGRESS
+
+**Rationale:**
+- Model switch logic already handles cleanup when `needsModelInit === true` (different workflow)
+- When `needsModelInit === false` (same workflow), models should stay loaded
+- This allows back-to-back jobs to reuse loaded models for optimal performance
+
+**What this should achieve:**
+- ✅ No OOM (--normalvram proven safe)
+- ✅ Fast performance for back-to-back jobs (~23s)
+- ✅ Models stay hot-loaded for same workflow
+- ✅ Cleanup only when switching workflows
+
+---
+
 Last Updated: 2025-12-26
-Current Version: v0.1.68
-Status: Reverted to --normalvram, added aggressive post-job cleanup
+Current Version: v0.1.69
+Status: Removed aggressive post-job cleanup, keep models hot for back-to-back jobs
 

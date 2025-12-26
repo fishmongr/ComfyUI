@@ -808,19 +808,9 @@ export class JobRunner {
 
       logger.info(`Job ${job.jobID} completed`, { timings: result.timings });
 
-      // Aggressive memory cleanup after job completion to prevent lowvram mode on next job
-      // On RTX 5090 with --normalvram, ComfyUI can enter lowvram mode if memory isn't freed
-      // This cleanup ensures the next job starts with maximum available VRAM
-      try {
-        await this.sharedSession.unloadModels();
-        await new Promise(resolve => setTimeout(resolve, 2000)); // 2s wait for full cleanup
-        await this.logGPUMemoryState(`post-job cleanup (job ${job.jobID})`);
-      } catch (cleanupError) {
-        logger.warn('Post-job memory cleanup failed', {
-          jobID: job.jobID,
-          error: (cleanupError as Error).message,
-        });
-      }
+      // Note: We do NOT unload models after job completion to keep them hot for back-to-back jobs
+      // The model switch logic (in run method) handles cleanup when switching to a different workflow
+      // This allows same-workflow jobs to reuse loaded models for optimal performance (~23s vs 130s+)
     } catch (error) {
       if (!activeJob.cancelled && !activeJob.nsfwFailure) {
         const err = error as Error & { node_errors?: Record<string, unknown>; comfyError?: unknown };
