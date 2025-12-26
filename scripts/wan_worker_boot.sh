@@ -236,12 +236,13 @@ ensure_gpu() {
   # NOTE: Blackwell GPUs (SM 12.0) use PyTorch SDPA - SageAttention2 kernels only compiled for SM 8.6/8.9
   case "${gpu_class}" in
     blackwell_consumer)
-      # RTX 5090 - Use --normalvram with moderate reserve to prevent OOM during VAE encode/decode
-      # Use --cuda-malloc (cudaMallocAsync) - native allocator has !handles_.at(i) bugs with expandable_segments
-      # Increased reserve-vram to 4 (from 2) for additional headroom during VAE operations
+      # RTX 5090 - Use --lowvram for two-pass LightX2V workflows that need LoRA hot-swapping
+      # DISABLED --cuda-malloc: cudaMallocAsync IGNORES our PYTORCH_CUDA_ALLOC_CONF tuning!
+      # Native allocator supports max_split_size_mb, garbage_collection_threshold, etc.
+      # Increased reserve-vram to 6 (from 4) for LoRA patching headroom
       # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-      # --preview-method none: Disable preview generation to reduce memory usage and prevent OOM
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
+      # --preview-method none: Disable preview generation to reduce memory usage
+      COMFY_EXTRA_ARGS="--lowvram --reserve-vram 6 --disable-cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
       ;;
     blackwell_workstation)
       # RTX Pro 6000 (96GB) - can use --gpu-only

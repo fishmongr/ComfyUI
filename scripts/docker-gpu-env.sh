@@ -46,13 +46,12 @@ case "${GPU_TYPE}" in
   rtx5090|blackwell)
     cat << 'EOF'
 # RTX 5090 (Blackwell SM100) Optimizations
-# 32GB VRAM - IMPORTANT: --highvram causes OOM due to pinned memory issues!
-# Use --normalvram + --disable-pinned-memory for stability
+# 32GB VRAM - CRITICAL: Use --lowvram for LightX2V two-pass LoRA workflows
 
 # CUDA Memory Allocator - for 32GB VRAM
-# NO expandable_segments - causes allocator corruption (!handles_.at(i)) on Blackwell after OOM
-# Reduced split size (256MB) to reduce fragmentation
-# Higher GC threshold (0.8) triggers more aggressive garbage collection
+# NO expandable_segments - causes allocator corruption on Blackwell after OOM
+# IMPORTANT: These settings are IGNORED if using cudaMallocAsync (--cuda-malloc)
+# We use --disable-cuda-malloc to enable native allocator with these tunings
 PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:256,garbage_collection_threshold:0.8,expandable_segments:False
 
 # Disable torch.compile for now (may cause issues with new arch)
@@ -68,10 +67,12 @@ CUDA_LAUNCH_BLOCKING=0
 CUDA_MODULE_LOADING=LAZY
 
 # ComfyUI launch flags
-# CRITICAL: Use --normalvram NOT --highvram (causes OOM on Blackwell)
-# --disable-pinned-memory is required for Blackwell stability
+# --lowvram: Required for LightX2V two-pass LoRA hot-swapping to avoid OOM
+# --disable-cuda-malloc: Native allocator respects our PYTORCH_CUDA_ALLOC_CONF tuning
+# --reserve-vram 6: Extra headroom for LoRA patching during two-pass workflows
+# --disable-pinned-memory: Required for Blackwell stability
 # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-COMFY_EXTRA_ARGS=--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
+COMFY_EXTRA_ARGS=--lowvram --reserve-vram 6 --disable-cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 
 # Attention backend - PyTorch SDPA (SageAttention kernels not compiled for Blackwell)
 COMFY_ATTENTION=pytorch
