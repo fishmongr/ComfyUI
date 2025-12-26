@@ -323,7 +323,40 @@ When testing a new configuration:
 
 ---
 
+### v0.1.67: Use --gpu-only to Prevent Lowvram Mode (CURRENT)
+**Theory:** v0.1.66's `--normalvram` fixed OOM but allowed lowvram mode, causing 9x slowdown.
+
+**Changes:**
+- RTX 5090: `--normalvram` → `--gpu-only`
+- Keep all other settings (reserve-vram 2, cuda-malloc, etc)
+
+**Result:** 🔄 TESTING IN PROGRESS
+
+**Evidence from v0.1.66 logs:**
+```
+Fast (full GPU): 100%|██| 2/2 [00:01<00:00, 1.39it/s]  ← 0.72s/iter
+Slow (lowvram): 100%|██| 2/2 [00:12<00:00, 6.21s/it]  ← 6.21s/iter (9x slower!)
+
+lowvram patches: 75, 297, 320, 598, 621, 922
+```
+
+ComfyUI entered lowvram mode even with 10-11GB free because:
+1. Model is 13.6GB
+2. After phase 1, ComfyUI partially unloads 8GB of model
+3. Phase 2 needs full 13.6GB but only 5-10GB available
+4. Triggers lowvram mode = CPU offloading = hundreds of patches
+
+**Why `--gpu-only` might work where `--highvram` failed:**
+- `--gpu-only` is specifically designed for 32GB+ GPUs
+- Prevents any CPU offloading (no lowvram mode)
+- Less aggressive memory pressure than `--highvram`
+- RTX PRO 6000 (96GB) successfully uses `--gpu-only`
+
+**If v0.1.67 fails:** May need to profile FP8 quantization memory peaks to understand minimum headroom needed.
+
+---
+
 Last Updated: 2025-12-26
-Current Version: v0.1.66
-Status: Reverted --highvram regression, testing --normalvram
+Current Version: v0.1.67
+Status: Testing --gpu-only to eliminate lowvram mode slowdown
 
