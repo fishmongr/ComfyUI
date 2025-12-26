@@ -236,12 +236,13 @@ ensure_gpu() {
   # NOTE: Blackwell GPUs (SM 12.0) use PyTorch SDPA - SageAttention2 kernels only compiled for SM 8.6/8.9
   case "${gpu_class}" in
     blackwell_consumer)
-      # RTX 5090 - Minimize reserve-vram to prevent lowvram mode during LightX2V phase 2
-      # The OOM happens when ComfyUI switches to lowvram mode for phase 2 LoRA patching
-      # With --reserve-vram 2 (minimal), ComfyUI sees ~30GB free and stays in normalvram mode
+      # RTX 5090 - Use highvram to prevent model unloading during LightX2V phase 2
+      # The OOM happens when ComfyUI partially unloads the model for phase 2
+      # --highvram keeps models in GPU memory and prevents the lowvram mode switch
+      # Minimal reserve-vram so ComfyUI sees ~30GB available
       # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
       # --preview-method none: Disable preview generation to reduce memory usage
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
+      COMFY_EXTRA_ARGS="--highvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
       ;;
     blackwell_workstation)
       # RTX Pro 6000 (96GB) - can use --gpu-only

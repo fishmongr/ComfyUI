@@ -46,7 +46,7 @@ case "${GPU_TYPE}" in
   rtx5090|blackwell)
     cat << 'EOF'
 # RTX 5090 (Blackwell SM100) Optimizations
-# 32GB VRAM - Minimize reserve to prevent lowvram mode switch
+# 32GB VRAM - Use highvram to prevent model unloading
 
 # CUDA Memory Allocator - for 32GB VRAM
 # Note: cudaMallocAsync ignores these settings, but keep them for documentation
@@ -65,13 +65,11 @@ CUDA_LAUNCH_BLOCKING=0
 CUDA_MODULE_LOADING=LAZY
 
 # ComfyUI launch flags
-# --normalvram: Standard VRAM mode
-# --reserve-vram 2: Minimal reserve (down from 8) to prevent lowvram mode switch
-#   ComfyUI switches to lowvram when it thinks there's not enough VRAM
-#   By minimizing reserve, it sees ~30GB available and stays in normalvram
-# --cuda-malloc: Use cudaMallocAsync for best performance
+# --highvram: Keep models in GPU memory, prevent unloading/lowvram mode
+# --reserve-vram 2: Minimal reserve so ComfyUI sees ~30GB available
+# --cuda-malloc: Use cudaMallocAsync for best performance (23s)
 # --disable-pinned-memory: Required for Blackwell stability
-COMFY_EXTRA_ARGS=--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
+COMFY_EXTRA_ARGS=--highvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 
 # Attention backend - PyTorch SDPA
 COMFY_ATTENTION=pytorch
