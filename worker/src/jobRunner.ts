@@ -678,21 +678,14 @@ export class JobRunner {
           this.warmupJustCompletedWithUnload = false;
           this.warmupWorkflowId = null;
         }
-        // Proactively free memory before loading a new model (normal model switch)
-        // This helps prevent OOM on GPUs with tight memory
-        else if (this.currentlyLoadedWorkflow !== null) {
-          logger.info('Clearing memory before model switch...');
-          try {
-            await this.sharedSession.unloadModels();
-            // Brief pause to let CUDA fully release memory
-            await new Promise(resolve => setTimeout(resolve, 1000));
-          } catch (cleanupError) {
-            logger.warn('Memory cleanup before model switch failed', {
-              error: (cleanupError as Error).message,
-            });
-            // Continue anyway - the switch may still work
-          }
-        }
+        // NOTE: We do NOT unload models for normal workflow switches
+        // ComfyUI's load_models_gpu() automatically:
+        // - Reuses models already in current_loaded_models (marks them as currently_used)
+        // - Only loads NEW models that aren't already loaded
+        // - Automatically unloads unused models via free_memory() with keep_loaded parameter
+        // This means workflows that share models (e.g., i2v and i2v-speed-lora share VAE,
+        // Text Encoder, base UNET, CLIP Vision) will reuse those models automatically.
+        // We should only unload in special cases (OOM recovery, warmup transition).
 
         this.sogniSocket.initiatingModel(job.jobID, job.imageId);
         activeJob.modelInitStart = Date.now();

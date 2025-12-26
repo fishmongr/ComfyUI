@@ -419,36 +419,42 @@ ERROR lora diffusion_model.blocks.16.self_attn.k.weight Allocation on device
 
 ---
 
-## v0.1.69: Remove Aggressive Post-Job Cleanup (Keep Models Hot)
+## v0.1.69: Remove All Unnecessary Model Unloading (Let ComfyUI Handle It)
 
-**Problem:** v0.1.68's aggressive post-job cleanup was unloading models after EVERY job, even when the next job used the same workflow. This caused:
-- Back-to-back jobs with same workflow: 130s+ (should be ~23s)
-- Models reloaded from scratch every time
-- Massive performance regression
+**Problem:** v0.1.68 was unloading models in multiple places, causing massive performance regressions:
+- Post-job cleanup: Unloaded after EVERY job (130s+ instead of ~23s)
+- Model switch cleanup: Unloaded when switching workflows, even when workflows share 95% of models
+- Example: i2v and i2v-speed-lora share VAE, Text Encoder, base UNET, CLIP Vision - only LoRAs differ
+- We were fighting against ComfyUI's built-in intelligent model management
 
-**Root Cause:** The aggressive cleanup was too aggressive - it unloaded models even when they should stay loaded for the next job.
+**Root Cause:** We were manually calling `unloadModels()` when ComfyUI already handles model reuse automatically.
+
+**How ComfyUI Actually Works:**
+- `load_models_gpu()` checks `current_loaded_models` for already-loaded models
+- Reuses models that are already loaded (marks them as `currently_used = True`)
+- Only loads NEW models that aren't already in memory
+- Automatically unloads unused models via `free_memory()` with `keep_loaded` parameter
+- This means workflows sharing models (e.g., i2v/i2v-speed-lora) automatically reuse shared models
 
 **Changes:**
-1. Removed aggressive post-job cleanup
-2. Keep models loaded after job completion
-3. Model switch logic (already exists) handles cleanup when switching workflows
+1. Removed aggressive post-job cleanup (v0.1.69a)
+2. Removed model switch cleanup for normal workflow switches (v0.1.69b)
+3. Only unload in special cases:
+   - OOM recovery (already handled)
+   - Warmup transition (special case for Blackwell GPUs)
 
 **Result:** 🔄 TESTING IN PROGRESS
-
-**Rationale:**
-- Model switch logic already handles cleanup when `needsModelInit === true` (different workflow)
-- When `needsModelInit === false` (same workflow), models should stay loaded
-- This allows back-to-back jobs to reuse loaded models for optimal performance
 
 **What this should achieve:**
 - ✅ No OOM (--normalvram proven safe)
 - ✅ Fast performance for back-to-back jobs (~23s)
 - ✅ Models stay hot-loaded for same workflow
-- ✅ Cleanup only when switching workflows
+- ✅ Shared models automatically reused when switching workflows (ComfyUI handles it)
+- ✅ Only unload when actually needed (OOM recovery, warmup transition)
 
 ---
 
 Last Updated: 2025-12-26
 Current Version: v0.1.69
-Status: Removed aggressive post-job cleanup, keep models hot for back-to-back jobs
+Status: Removed all unnecessary model unloading, let ComfyUI's built-in model management handle reuse
 
