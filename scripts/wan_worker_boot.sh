@@ -240,12 +240,12 @@ ensure_gpu() {
       # --gpu-only caused OOM (no CPU offload during model load, v0.1.67)
       # --highvram caused OOM during FP8 quantization (v0.1.65)
       # --normalvram allows lowvram mode (9x slowdown) but is only mode that works
-      # Solution: aggressive between-job memory cleanup to prevent lowvram mode
+      # --reserve-vram 0: Remove reserve to maximize available VRAM and prevent lowvram patches
       # Use --cuda-malloc (cudaMallocAsync) for performance
       # --disable-pinned-memory is required for Blackwell stability
       # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
       # --preview-method none: Disable preview generation to reduce memory usage
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 0 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
       ;;
     blackwell_workstation)
       # RTX Pro 6000 (96GB) - can use --gpu-only

@@ -67,10 +67,10 @@ CUDA_MODULE_LOADING=0
 #ComfyUI launch flags
 # --normalvram: Only mode that works (--gpu-only/--highvram OOM during model load)
 # Worker does aggressive post-job cleanup to prevent lowvram mode
-# --reserve-vram 2: Minimal reserve so ComfyUI sees ~30GB available
+# --reserve-vram 0: Remove reserve to maximize available VRAM and prevent lowvram patches
 # --cuda-malloc: Use cudaMallocAsync for best performance (23s)
 # --disable-pinned-memory: Required for Blackwell stability
-COMFY_EXTRA_ARGS=--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 0 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 
 # Attention backend - PyTorch SDPA
 COMFY_ATTENTION=pytorch
