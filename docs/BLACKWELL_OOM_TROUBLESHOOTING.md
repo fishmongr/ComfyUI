@@ -450,11 +450,21 @@ ERROR lora diffusion_model.blocks.16.self_attn.k.weight Allocation on device
 - ✅ Fast performance for back-to-back jobs (~23s)
 - ✅ Models stay hot-loaded for same workflow
 - ✅ Shared models automatically reused when switching workflows (ComfyUI handles it)
-- ✅ Only unload when actually needed (OOM recovery, warmup transition)
+- ✅ Only unload when actually needed (OOM recovery only)
+
+---
+
+## v0.1.71: Remove Warmup Transition Unload
+
+**Change:** Removed the warmup transition unload logic that was doing extra cleanup + 10s wait when switching from warmup model to first real job.
+
+**Rationale:** ComfyUI's model management already handles this transition. The warmup model will be automatically unloaded if not needed, and new models will be loaded as required. No manual intervention needed.
+
+**Result:** 🔄 TESTING IN PROGRESS
 
 ---
 
 Last Updated: 2025-12-26
-Current Version: v0.1.69
-Status: Removed all unnecessary model unloading, let ComfyUI's built-in model management handle reuse
+Current Version: v0.1.71
+Status: Removed warmup transition unload, only OOM recovery unloads models now
 
