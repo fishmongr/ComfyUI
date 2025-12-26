@@ -814,7 +814,7 @@ export class JobRunner {
       try {
         await this.sharedSession.unloadModels();
         await new Promise(resolve => setTimeout(resolve, 2000)); // 2s wait for full cleanup
-        await this.logGPUMemoryState('post-job cleanup', job.jobID);
+        await this.logGPUMemoryState(`post-job cleanup (job ${job.jobID})`);
       } catch (cleanupError) {
         logger.warn('Post-job memory cleanup failed', {
           jobID: job.jobID,
