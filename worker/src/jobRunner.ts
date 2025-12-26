@@ -807,6 +807,20 @@ export class JobRunner {
       }
 
       logger.info(`Job ${job.jobID} completed`, { timings: result.timings });
+
+      // Aggressive memory cleanup after job completion to prevent lowvram mode on next job
+      // On RTX 5090 with --normalvram, ComfyUI can enter lowvram mode if memory isn't freed
+      // This cleanup ensures the next job starts with maximum available VRAM
+      try {
+        await this.sharedSession.unloadModels();
+        await new Promise(resolve => setTimeout(resolve, 2000)); // 2s wait for full cleanup
+        await this.logGPUMemoryState('post-job cleanup', job.jobID);
+      } catch (cleanupError) {
+        logger.warn('Post-job memory cleanup failed', {
+          jobID: job.jobID,
+          error: (cleanupError as Error).message,
+        });
+      }
     } catch (error) {
       if (!activeJob.cancelled && !activeJob.nsfwFailure) {
         const err = error as Error & { node_errors?: Record<string, unknown>; comfyError?: unknown };

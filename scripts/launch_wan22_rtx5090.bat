@@ -88,13 +88,12 @@ if %ERRORLEVEL% EQU 0 (
 echo.
 
 REM Launch ComfyUI with optimized flags for RTX 5090 (Blackwell)
-REM --gpu-only: Prevents lowvram mode which causes 9x slowdown
-REM --normalvram allowed lowvram patches (300-900) causing 34s vs 23s
-REM --highvram caused OOM during FP8 quantization
+REM --normalvram: Only mode that works (--gpu-only/--highvram OOM during model load)
+REM Worker does aggressive post-job cleanup to prevent lowvram mode
 REM --disable-pinned-memory: Required for Blackwell stability
 REM --reserve-vram 2: Reserve 2GB for OS/drivers
 python main.py ^
-  --gpu-only ^
+  --normalvram ^
   --reserve-vram 2 ^
   --cuda-malloc ^
   --disable-pinned-memory ^

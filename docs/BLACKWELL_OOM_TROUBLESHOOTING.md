@@ -356,7 +356,70 @@ ComfyUI entered lowvram mode even with 10-11GB free because:
 
 ---
 
+### v0.1.67: Use --gpu-only to Prevent Lowvram Mode ❌ OOM
+**Theory:** v0.1.66's `--normalvram` fixed OOM but allowed lowvram mode, causing 9x slowdown.
+
+**Changes:**
+- RTX 5090: `--normalvram` → `--gpu-only`
+
+**Result:** ❌ OOM (same as --highvram in v0.1.65!)
+
+**Evidence from logs:**
+```
+With --gpu-only:
+VAE load device: cuda:0, offload device: cuda:0  ← NO CPU OFFLOAD OPTION!
+
+With --normalvram:
+VAE load device: cuda:0, offload device: cpu      ← Can offload to CPU if needed
+
+ERROR lora diffusion_model.blocks.16.self_attn.k.weight Allocation on device
+```
+
+**Why `--gpu-only` failed:**
+- Sets offload device to GPU (not CPU)
+- During model loading, when LoRA patching needs temp memory, there's no CPU fallback
+- ComfyUI can't temporarily offload anything to free space
+- Result: OOM during LoRA `calculate_weight` (same error as `--highvram`)
+
+**Learning:**
+- **ALL aggressive VRAM modes OOM** on RTX 5090:
+  - `--highvram` → OOM during FP8 quantization (v0.1.65)
+  - `--gpu-only` → OOM during LoRA patching (v0.1.67)
+  - Both fail because they prevent CPU offloading during memory-intensive operations
+
+---
+
+### v0.1.68: Back to --normalvram with Aggressive Cleanup (CURRENT)
+**Theory:** `--normalvram` is the ONLY mode that doesn't OOM. Fix lowvram mode issue with aggressive post-job cleanup.
+
+**Changes:**
+- RTX 5090: `--gpu-only` → `--normalvram` (revert)
+- Added aggressive memory cleanup after every job:
+  - `unloadModels()` after job completion
+  - 2-second wait for full CUDA cleanup
+  - GPU memory logging to monitor effectiveness
+
+**Result:** 🔄 TESTING IN PROGRESS
+
+**Rationale:**
+- `--normalvram` is proven to NOT OOM (v0.1.66 succeeded, just slow)
+- Lowvram mode was triggered on **subsequent jobs**, not first job
+- Root cause: Insufficient memory freed between jobs
+- Solution: Force full cleanup after every job so next job starts fresh
+
+**What this should achieve:**
+- ✅ No OOM (--normalvram proven safe)
+- ✅ No lowvram mode (aggressive cleanup between jobs)
+- ✅ Fast performance (stays in full GPU mode)
+
+**If this fails:** The 32GB 5090 may genuinely need more VRAM for these models. May need to:
+1. Use smaller models (FP8 → INT8)
+2. Reduce batch size
+3. Switch to 48GB RTX 6000 Ada for LightX2V workflows
+
+---
+
 Last Updated: 2025-12-26
-Current Version: v0.1.67
-Status: Testing --gpu-only to eliminate lowvram mode slowdown
+Current Version: v0.1.68
+Status: Reverted to --normalvram, added aggressive post-job cleanup
 

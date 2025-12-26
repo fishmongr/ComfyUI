@@ -236,15 +236,16 @@ ensure_gpu() {
   # NOTE: Blackwell GPUs (SM 12.0) use PyTorch SDPA - SageAttention2 kernels only compiled for SM 8.6/8.9
   case "${gpu_class}" in
     blackwell_consumer)
-      # RTX 5090 - Use gpu-only to prevent lowvram mode (which causes 9x slowdown)
-      # --normalvram allowed lowvram mode with 300-900 patches (34s vs 23s)
+      # RTX 5090 - Use normalvram with aggressive memory cleanup
+      # --gpu-only caused OOM (no CPU offload during model load, v0.1.67)
       # --highvram caused OOM during FP8 quantization (v0.1.65)
-      # --gpu-only is designed for 32GB+ GPUs and prevents CPU offloading
+      # --normalvram allows lowvram mode (9x slowdown) but is only mode that works
+      # Solution: aggressive between-job memory cleanup to prevent lowvram mode
       # Use --cuda-malloc (cudaMallocAsync) for performance
       # --disable-pinned-memory is required for Blackwell stability
       # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
       # --preview-method none: Disable preview generation to reduce memory usage
-      COMFY_EXTRA_ARGS="--gpu-only --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
       ;;
     blackwell_workstation)
       # RTX Pro 6000 (96GB) - can use --gpu-only
