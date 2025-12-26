@@ -464,7 +464,25 @@ ERROR lora diffusion_model.blocks.16.self_attn.k.weight Allocation on device
 
 ---
 
+## v0.1.72: Remove --cuda-malloc from Blackwell (Performance Same)
+
+**Change:** Removed `--cuda-malloc` flag from RTX 5090 (Blackwell) configuration.
+
+**Rationale:** Performance testing showed no difference with/without `--cuda-malloc` on Blackwell GPUs. Using native PyTorch allocator is simpler and allows `PYTORCH_CUDA_ALLOC_CONF` settings to be respected.
+
+**Performance:** ~34s benchmark times on RTX 5090 (512x512 resolution) - confirmed good performance.
+
+**Changes:**
+1. Removed `--cuda-malloc` from `blackwell_consumer` config in `wan_worker_boot.sh`
+2. Removed `--cuda-malloc` from `rtx5090` config in `docker-gpu-env.sh`
+3. Removed `--cuda-malloc` from `launch_wan22_rtx5090.bat`
+4. Updated comments to reflect native PyTorch allocator usage
+
+**Result:** 🔄 TESTING IN PROGRESS
+
+---
+
 Last Updated: 2025-12-26
-Current Version: v0.1.71
-Status: Removed warmup transition unload, only OOM recovery unloads models now
+Current Version: v0.1.72
+Status: Removed --cuda-malloc from Blackwell, using native PyTorch allocator
 

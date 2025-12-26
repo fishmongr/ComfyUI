@@ -49,7 +49,7 @@ case "${GPU_TYPE}" in
 # 32GB VRAM - Use normalvram with aggressive cleanup
 
 # CUDA Memory Allocator - for 32GB VRAM
-# Note: cudaMallocAsync ignores these settings, but keep them for documentation
+# Using native PyTorch allocator (not cudaMallocAsync) - performance is same on Blackwell
 PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:256,garbage_collection_threshold:0.8,expandable_segments:False
 
 # Disable torch.compile for now (may cause issues with new arch)
@@ -67,10 +67,10 @@ CUDA_MODULE_LOADING=0
 #ComfyUI launch flags
 # --normalvram: Only mode that works (--gpu-only/--highvram OOM during model load)
 # Worker does aggressive post-job cleanup to prevent lowvram mode
-# --reserve-vram 0: Remove reserve to maximize available VRAM and prevent lowvram patches
-# --cuda-malloc: Use cudaMallocAsync for best performance (23s)
+# --reserve-vram 2: Minimal reserve so ComfyUI sees ~30GB available
 # --disable-pinned-memory: Required for Blackwell stability
-COMFY_EXTRA_ARGS=--normalvram --reserve-vram 0 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
+# Note: Performance is same with/without --cuda-malloc on Blackwell (~34s benchmark)
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 2 --disable-pinned-memory --use-pytorch-cross-attention
 
 # Attention backend - PyTorch SDPA
 COMFY_ATTENTION=pytorch

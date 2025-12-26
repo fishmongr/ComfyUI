@@ -91,11 +91,10 @@ REM Launch ComfyUI with optimized flags for RTX 5090 (Blackwell)
 REM --normalvram: Only mode that works (--gpu-only/--highvram OOM during model load)
 REM Worker does aggressive post-job cleanup to prevent lowvram mode
 REM --disable-pinned-memory: Required for Blackwell stability
-REM --reserve-vram 0: Remove reserve to maximize available VRAM and prevent lowvram patches
+REM --reserve-vram 2: Reserve 2GB for OS/drivers
 python main.py ^
   --normalvram ^
-  --reserve-vram 0 ^
-  --cuda-malloc ^
+  --reserve-vram 2 ^
   --disable-pinned-memory ^
   %SAGE_FLAG% ^
   --preview-method auto ^
