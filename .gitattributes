@@ -8,3 +8,13 @@ comfy_api_nodes/apis/__init__.py linguist-generated
 
 # Ensure shell scripts use LF line endings for Unix/Mac compatibility
 *.sh text eol=lf
+
+# Ensure consistent line endings for cross-platform development
+*.ts text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
