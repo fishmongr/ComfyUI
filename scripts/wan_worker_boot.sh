@@ -203,6 +203,11 @@ ensure_gpu() {
     *h100*|*h200*)
       gpu_class="hopper"
       ;;
+    *"rtx 6000"*|*"6000 ada"*)
+      # RTX 6000 Ada Generation - 48GB workstation GPU (Ada Lovelace, SM89)
+      # NOT the RTX PRO 6000 (Blackwell) - that's matched above by "pro 6000"
+      gpu_class="ada_workstation"
+      ;;
     *4090*)
       gpu_class="ada_high"
       ;;
@@ -231,12 +236,16 @@ ensure_gpu() {
   # NOTE: Blackwell GPUs (SM 12.0) use PyTorch SDPA - SageAttention2 kernels only compiled for SM 8.6/8.9
   case "${gpu_class}" in
     blackwell_consumer)
-      # RTX 5090 - Use --normalvram with moderate reserve to prevent OOM during VAE encode/decode
-      # Use --cuda-malloc (cudaMallocAsync) - native allocator has !handles_.at(i) bugs with expandable_segments
-      # Increased reserve-vram to 4 (from 2) for additional headroom during VAE operations
+      # RTX 5090 - Use normalvram with aggressive memory cleanup
+      # --gpu-only caused OOM (no CPU offload during model load, v0.1.67)
+      # --highvram caused OOM during FP8 quantization (v0.1.65)
+      # --normalvram allows lowvram mode (9x slowdown) but is only mode that works
+      # Solution: aggressive between-job memory cleanup to prevent lowvram mode
+      # --disable-pinned-memory is required for Blackwell stability
       # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-      # --preview-method none: Disable preview generation to reduce memory usage and prevent OOM
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
+      # --preview-method none: Disable preview generation to reduce memory usage
+      # Note: Performance is same with/without --cuda-malloc on Blackwell
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
       ;;
     blackwell_workstation)
       # RTX Pro 6000 (96GB) - can use --gpu-only
@@ -256,6 +265,11 @@ ensure_gpu() {
         COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --use-sage-attention"
         log "FlashAttention not available, using SageAttention for H100"
       fi
+      ;;
+    ada_workstation)
+      # RTX 6000 Ada Generation - 48GB workstation GPU
+      # Plenty of VRAM - use --gpu-only to keep everything on GPU
+      COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --use-sage-attention"
       ;;
     ada_high)
       # RTX 4090 - 24GB, needs careful management
@@ -282,18 +296,29 @@ ensure_gpu() {
 
   # MANDATORY auto-configuration of PYTORCH_CUDA_ALLOC_CONF
   # NOT user-overridable to ensure optimal memory management
-  # NOTE: RTX 5090 uses cudaMallocAsync (via --cuda-malloc flag) for stability
+  # NOTE: RTX 5090 uses native PyTorch allocator (not cudaMallocAsync) - performance is same
   # expandable_segments DISABLED for Blackwell - causes !handles_.at(i) errors after OOM
   case "${gpu_class}" in
     blackwell_consumer)
-      # cudaMallocAsync backend added by cuda_malloc.py when --cuda-malloc is used
+      # Using native PyTorch allocator (--cuda-malloc removed, performance is same)
       # NO expandable_segments - this was causing allocator corruption after OOM
       # Reduced split size to 256MB to reduce fragmentation and help prevent OOM
       # Higher GC threshold (0.8) triggers more aggressive garbage collection
       export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:256,garbage_collection_threshold:0.8,expandable_segments:False"
       ;;
-    blackwell_workstation|blackwell_datacenter|hopper)
+    blackwell_workstation|blackwell_datacenter)
+      # Blackwell workstation/datacenter (RTX PRO 6000, B100, B200) - plenty of VRAM
+      # NO expandable_segments - Blackwell has allocator issues with expandable_segments after OOM
+      # Larger split size is fine with 96GB+ VRAM
+      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:2048,garbage_collection_threshold:0.8,expandable_segments:False"
+      ;;
+    hopper)
+      # H100/H200 - Hopper architecture doesn't have the Blackwell expandable_segments issue
       export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:2048,expandable_segments:True"
+      ;;
+    ada_workstation)
+      # RTX 6000 Ada - 48GB, can use larger split sizes
+      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:1024,expandable_segments:True"
       ;;
     ada_high|ampere_consumer)
       export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:256,expandable_segments:True"

@@ -203,6 +203,11 @@ export class JobRunner {
   // Track currently loaded workflow to know when to send initiatingModel
   private currentlyLoadedWorkflow: WorkflowId | null = null;
 
+  // Track if we just completed warmup with a model unload
+  // This helps us do extra cleanup for the first job after warmup (especially on Blackwell GPUs)
+  private warmupJustCompletedWithUnload = false;
+  private warmupWorkflowId: WorkflowId | null = null;
+
   // Shared ComfySession for all jobs (warmup and real jobs)
   // Reusing the same session avoids creating/closing connections and may help with memory management
   private readonly sharedSession: ComfySession;
@@ -216,6 +221,14 @@ export class JobRunner {
     this.assetManager = new JobAssetManager(this.sogniAssets);
     // Create a single shared session for all jobs
     this.sharedSession = new ComfySession(this.config);
+  }
+
+  /**
+   * Log current GPU memory state (useful for troubleshooting OOM issues).
+   * Exposed for use in main/index.ts startup logging.
+   */
+  async logGPUMemoryState(context: string): Promise<void> {
+    await this.sharedSession.logGPUMemoryState(context);
   }
 
   /**
@@ -267,18 +280,26 @@ export class JobRunner {
 
     logger.info(`Attempting OOM recovery for job ${jobId} (attempt ${retryCount + 1}/${this.MAX_OOM_RETRIES}, waiting ${waitSec}s)...`);
     try {
+      // Log GPU memory state BEFORE cleanup
+      await this.sharedSession.logGPUMemoryState(`OOM recovery START (attempt ${retryCount + 1})`);
+
       // Unload all models and free GPU memory
       // Note: /free endpoint only sets flags - actual cleanup is async in ComfyUI's main loop
       await this.sharedSession.unloadModels();
 
-      // Reset workflow tracking so next job does a fresh model load
+      // Reset all workflow/warmup tracking so next retry does a fresh model load
       this.currentlyLoadedWorkflow = null;
+      this.warmupJustCompletedWithUnload = false;
+      this.warmupWorkflowId = null;
 
       // Wait for memory to be freed
       // The /free endpoint is async - flags are processed on next main loop iteration
       // which can take time if the queue is empty. Use progressive waits to ensure cleanup.
       logger.info(`Waiting ${waitSec}s for ComfyUI to process memory cleanup...`);
       await new Promise(resolve => setTimeout(resolve, waitMs));
+
+      // Log GPU memory state AFTER cleanup
+      await this.sharedSession.logGPUMemoryState(`OOM recovery END (attempt ${retryCount + 1})`);
 
       logger.info(`OOM recovery complete for job ${jobId} - memory should be freed`);
       return true;
@@ -457,6 +478,9 @@ export class JobRunner {
         const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
         logger.info(`Warmup completed successfully in ${elapsed}s`);
 
+        // Log GPU memory state after warmup
+        await this.sharedSession.logGPUMemoryState('warmup complete');
+
         // Optionally unload models after warmup to prevent OOM when first real job arrives
         // On Blackwell GPUs (5090, RTX PRO 6000), the unload->reload cycle can cause
         // memory fragmentation leading to OOM. In those cases, keep models loaded.
@@ -464,22 +488,33 @@ export class JobRunner {
           logger.info('Unloading models after warmup to free memory...');
           try {
             await this.sharedSession.unloadModels();
-            // Small delay to allow cleanup to complete before connecting to Sogni
-            // This ensures memory is fully freed before the first real job arrives
-            await new Promise(resolve => setTimeout(resolve, 2000));
+            // Extended delay for ComfyUI's async /free endpoint to process
+            // The /free endpoint only sets flags; actual cleanup happens in the main loop
+            // On Blackwell GPUs, this transition is particularly sensitive
+            await new Promise(resolve => setTimeout(resolve, 5000));
+            // Log GPU memory state after cleanup
+            await this.sharedSession.logGPUMemoryState('warmup cleanup complete');
             logger.info('Memory cleanup complete');
           } catch (error) {
             logger.warn('Failed to unload models after warmup', { error: (error as Error).message });
             // Continue anyway - the delay still helps
-            await new Promise(resolve => setTimeout(resolve, 2000));
+            await new Promise(resolve => setTimeout(resolve, 5000));
           }
+
+          // IMPORTANT: After unloading, we have no model loaded
+          // Set to null so the first job doesn't try to "switch from" a non-existent model
+          this.currentlyLoadedWorkflow = null;
+
+          // Track that we just completed warmup with unload - first job may need extra care
+          this.warmupJustCompletedWithUnload = true;
+          this.warmupWorkflowId = workflowId;
         } else {
           logger.info('Keeping warmup models loaded (UNLOAD_MODELS_AFTER_WARMUP=0)');
+          // Model is still loaded - track it for hot start detection
+          this.currentlyLoadedWorkflow = workflowId;
+          this.warmupJustCompletedWithUnload = false;
+          this.warmupWorkflowId = null;
         }
-
-        // Mark this workflow as loaded (for cold/hot start tracking)
-        // But DON'T record in benchmark data - warmup jobs are not representative
-        this.currentlyLoadedWorkflow = workflowId;
 
         return true;
       } catch (error) {
@@ -601,6 +636,9 @@ export class JobRunner {
       // Check if we need model init (workflow changed) - detect BEFORE creating ETA state
       const needsModelInit = this.currentlyLoadedWorkflow !== job.workflowId;
 
+      // Log GPU memory state at job start (helpful for troubleshooting OOM)
+      await this.sharedSession.logGPUMemoryState(`job ${job.jobID} start (workflow: ${job.workflowId}, needsModelInit: ${needsModelInit})`);
+
       // Create ETA state with proper cold start detection
       activeJob.etaState = createETAState(job.workflowId, job.jobID, job.clientParams, needsModelInit);
 
@@ -608,22 +646,21 @@ export class JobRunner {
         // Workflow is different - send initiatingModel, track model init time
         logger.info(`Switching workflow from ${this.currentlyLoadedWorkflow || '(none)'} to ${job.workflowId}`);
 
-        // Proactively free memory before loading a new model
-        // This helps prevent OOM on GPUs with tight memory (especially Blackwell/5090)
-        // The model switch is the most memory-intensive operation
-        if (this.currentlyLoadedWorkflow !== null) {
-          logger.info('Clearing memory before model switch...');
-          try {
-            await this.sharedSession.unloadModels();
-            // Brief pause to let CUDA fully release memory
-            await new Promise(resolve => setTimeout(resolve, 1000));
-          } catch (cleanupError) {
-            logger.warn('Memory cleanup before model switch failed', {
-              error: (cleanupError as Error).message,
-            });
-            // Continue anyway - the switch may still work
-          }
+        // Clear warmup flags if this is the first job after warmup
+        if (this.warmupJustCompletedWithUnload) {
+          this.warmupJustCompletedWithUnload = false;
+          this.warmupWorkflowId = null;
         }
+
+        // NOTE: We do NOT unload models for workflow switches
+        // ComfyUI's load_models_gpu() automatically:
+        // - Reuses models already in current_loaded_models (marks them as currently_used)
+        // - Only loads NEW models that aren't already loaded
+        // - Automatically unloads unused models via free_memory() with keep_loaded parameter
+        // This means workflows that share models (e.g., i2v and i2v-speed-lora share VAE,
+        // Text Encoder, base UNET, CLIP Vision) will reuse those models automatically.
+        // We should only unload in special cases (OOM recovery).
+
         this.sogniSocket.initiatingModel(job.jobID, job.imageId);
         activeJob.modelInitStart = Date.now();
         markModelLoadStart(activeJob.etaState);
@@ -633,6 +670,13 @@ export class JobRunner {
         this.sogniSocket.jobStarted(job.jobID, job.imageId);
         activeJob.sentJobStart = true;
         activeJob.inferenceStart = Date.now();
+
+        // Clear warmup flags - if first job is same model, no transition issue
+        if (this.warmupJustCompletedWithUnload) {
+          logger.info(`First job after warmup uses same model (${job.workflowId}) - no transition cleanup needed`);
+          this.warmupJustCompletedWithUnload = false;
+          this.warmupWorkflowId = null;
+        }
       }
 
       // Queue the prompt
@@ -730,6 +774,10 @@ export class JobRunner {
       }
 
       logger.info(`Job ${job.jobID} completed`, { timings: result.timings });
+
+      // Note: We do NOT unload models after job completion to keep them hot for back-to-back jobs
+      // The model switch logic (in run method) handles cleanup when switching to a different workflow
+      // This allows same-workflow jobs to reuse loaded models for optimal performance (~23s vs 130s+)
     } catch (error) {
       if (!activeJob.cancelled && !activeJob.nsfwFailure) {
         const err = error as Error & { node_errors?: Record<string, unknown>; comfyError?: unknown };

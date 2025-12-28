@@ -23,7 +23,8 @@ REM Disable ComfyUI Manager front-end and registry fetching (faster startup)
 set DISABLE_COMFYUI_MANAGER_FRONT=1
 
 REM Enable CUDA memory optimizations
-set PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:512,expandable_segments:True
+REM NO expandable_segments - causes allocator corruption on Blackwell after OOM
+set PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:256,garbage_collection_threshold:0.8,expandable_segments:False
 
 REM Disable PyTorch compile (adds VRAM overhead, causes model offloading at 81 frames)
 set TORCH_COMPILE=0
@@ -87,14 +88,13 @@ if %ERRORLEVEL% EQU 0 (
 echo.
 
 REM Launch ComfyUI with optimized flags for RTX 5090 (Blackwell)
-REM CRITICAL: Do NOT use --highvram on Blackwell - causes OOM due to pinned memory issues!
-REM --normalvram: Required for stability on Blackwell architecture
+REM --normalvram: Only mode that works (--gpu-only/--highvram OOM during model load)
+REM Worker does aggressive post-job cleanup to prevent lowvram mode
 REM --disable-pinned-memory: Required for Blackwell stability
-REM --reserve-vram 2: Reserve 2GB for activations
+REM --reserve-vram 2: Reserve 2GB for OS/drivers
 python main.py ^
   --normalvram ^
   --reserve-vram 2 ^
-  --cuda-malloc ^
   --disable-pinned-memory ^
   %SAGE_FLAG% ^
   --preview-method auto ^

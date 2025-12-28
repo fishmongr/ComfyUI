@@ -27,7 +27,7 @@
     "gpu_name": "NVIDIA GeForce RTX 5090"
   },
   "environment_variables": {
-    "PYTORCH_CUDA_ALLOC_CONF": "max_split_size_mb:512,expandable_segments:True",
+    "PYTORCH_CUDA_ALLOC_CONF": "max_split_size_mb:256,garbage_collection_threshold:0.8,expandable_segments:False",
     "CUDA_LAUNCH_BLOCKING": "0",
     "TORCH_COMPILE": "0",
     "TORCH_COMPILE_MODE": "reduce-overhead",

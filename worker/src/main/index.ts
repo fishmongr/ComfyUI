@@ -27,8 +27,10 @@ const WORKER_VERSION = packageJson.version;
 
 const VERBOSE_LOGGING = !process.env.DATA_DOG_API_KEY;
 const MODEL_SCAN_INTERVAL_MS = 10000; // How often secondary workers scan for new models
-// Run a test job before connecting to Sogni to prime ComfyUI (enabled by default, like automatic-query)
-const ENABLE_WARMUP = process.env.ENABLE_WARMUP !== '0';
+// Run a test job before connecting to Sogni to prime ComfyUI
+// DISABLED by default - warmup can cause OOM on Blackwell GPUs during warmup→first job transition
+// Set ENABLE_WARMUP=1 to enable if needed
+const ENABLE_WARMUP = process.env.ENABLE_WARMUP === '1';
 // Track if we've logged the default workflow selection (to avoid duplicate logs)
 let hasLoggedDefaultWorkflowSelection = false;
 // JobRunner instance (created in main(), used in event handlers and shutdown)
@@ -79,6 +81,22 @@ async function main() {
   const hardwareInfo = await getHardwareInfo();
   const etaStoragePath = path.join(config.comfyRoot || process.cwd(), 'user', 'default', 'eta_benchmarks');
   await initializeETASystem(hardwareInfo.gpuBrand, etaStoragePath);
+
+  // Log CUDA/PyTorch environment variables for troubleshooting OOM issues
+  const cudaEnvVars = [
+    'PYTORCH_CUDA_ALLOC_CONF',
+    'CUDA_VISIBLE_DEVICES',
+    'CUDA_LAUNCH_BLOCKING',
+    'CUDA_MODULE_LOADING',
+    'TORCH_COMPILE',
+    'OMP_NUM_THREADS',
+  ];
+  const envLogParts = cudaEnvVars
+    .filter(key => process.env[key])
+    .map(key => `${key}=${process.env[key]}`);
+  if (envLogParts.length > 0) {
+    logger.info(`CUDA/PyTorch env: ${envLogParts.join(', ')}`);
+  }
 
   // Clean up any stale job asset directories from previous runs
   // Important for Docker containers that may have crashed without proper cleanup
@@ -206,17 +224,34 @@ async function main() {
       return getReadyWorkflows();
     });
 
-    // Run warmup job to prime ComfyUI before connecting to Sogni
-    // This ensures the first real job doesn't have cold-start latency
-    // Warmup preference order:
+    // Log GPU memory state at startup (helpful for troubleshooting OOM issues)
+    try {
+      await runner.logGPUMemoryState('startup');
+    } catch (err) {
+      logger.warn('Could not log GPU memory at startup', { error: (err as Error).message });
+    }
+
+    // Warmup is DISABLED by default to avoid OOM on Blackwell GPUs
+    // Set ENABLE_WARMUP=1 to enable if needed for specific use cases
+    //
+    // When enabled, warmup runs a test job before connecting to Sogni
+    // to prime ComfyUI and reduce cold-start latency for the first real job.
+    //
+    // Warmup preference order (prioritizes matching expected jobs over speed):
     // 1. WARMUP_WORKFLOW env var override (for testing specific workflows)
-    // 2. z_image_turbo_bf16 (fastest, smallest model - good for quick warmup and OOM prevention)
-    // 3. Last completed workflow before restart (enables hot start)
-    // 4. DEFAULT_WORKFLOW_ID (user-configured preference)
-    // 5. First workflow in PREFERRED_WORKFLOW_IDS (if set)
-    // 6. wan_v2.2-14b-fp8_i2v_lightx2v (if available)
+    // 2. DEFAULT_WORKFLOW_ID (user-configured preference - MOST IMPORTANT for matching jobs)
+    // 3. First workflow in PREFERRED_WORKFLOW_IDS (if set)
+    // 4. Last completed workflow before restart (enables hot start)
+    // 5. wan_v2.2-14b-fp8_i2v_lightx2v (if available - common workflow)
+    // 6. z_image_turbo_bf16 (fast fallback when no heavy models needed)
     // 7. Any available workflow
     if (ENABLE_WARMUP && readyWorkflows.length > 0) {
+      // Optional delay before warmup to let CUDA contexts fully initialize
+      if (config.warmupDelayMs > 0) {
+        logger.info(`Waiting ${config.warmupDelayMs}ms before warmup to let CUDA contexts settle...`);
+        await new Promise(resolve => setTimeout(resolve, config.warmupDelayMs));
+        logger.info('Warmup delay complete, proceeding with warmup');
+      }
       let warmupWorkflow: WorkflowId;
 
       // 1. Allow forcing a specific warmup workflow for testing (highest priority)
@@ -225,22 +260,13 @@ async function main() {
         warmupWorkflow = forcedWarmup;
         logger.info(`Using forced warmup workflow from WARMUP_WORKFLOW env: ${warmupWorkflow}`);
       }
-      // 2. Prefer Z-Image Turbo for warmup (fastest, smallest model - reduces OOM risk)
-      else if (readyWorkflows.includes('z_image_turbo_bf16')) {
-        warmupWorkflow = 'z_image_turbo_bf16';
-        logger.info(`Using Z-Image Turbo for warmup (fastest, smallest model): ${warmupWorkflow}`);
-      }
-      // 3. Use last completed workflow from before restart (enables hot start)
-      else if (getLastCompletedWorkflow() && readyWorkflows.includes(getLastCompletedWorkflow() as WorkflowId)) {
-        warmupWorkflow = getLastCompletedWorkflow() as WorkflowId;
-        logger.info(`Using last completed workflow for warmup (hot start): ${warmupWorkflow}`);
-      }
-      // 4. Use DEFAULT_WORKFLOW_ID if configured and available
+      // 2. Use DEFAULT_WORKFLOW_ID if configured - this is the most important for Blackwell GPUs
+      // Warmup should match the expected primary workload to prime CUDA memory patterns correctly
       else if (configLoader.getDefaultWorkflowId() && readyWorkflows.includes(configLoader.getDefaultWorkflowId()!)) {
         warmupWorkflow = configLoader.getDefaultWorkflowId()!;
-        logger.info(`Using DEFAULT_WORKFLOW_ID for warmup: ${warmupWorkflow}`);
+        logger.info(`Using DEFAULT_WORKFLOW_ID for warmup (primes GPU for expected workload): ${warmupWorkflow}`);
       }
-      // 5. Use first workflow in PREFERRED_WORKFLOW_IDS if set
+      // 3. Use first workflow in PREFERRED_WORKFLOW_IDS if set
       else if (process.env.PREFERRED_WORKFLOW_IDS) {
         const preferredList = process.env.PREFERRED_WORKFLOW_IDS.split(',').map(id => id.trim()) as WorkflowId[];
         const firstAvailablePreferred = preferredList.find(id => readyWorkflows.includes(id));
@@ -248,33 +274,18 @@ async function main() {
           warmupWorkflow = firstAvailablePreferred;
           logger.info(`Using first available from PREFERRED_WORKFLOW_IDS for warmup: ${warmupWorkflow}`);
         } else {
-          // Fall through to default selection (wan_v2.2-14b-fp8_i2v_lightx2v or first available)
-          const defaultWorkflow: WorkflowId = 'wan_v2.2-14b-fp8_i2v_lightx2v';
-          if (readyWorkflows.includes(defaultWorkflow)) {
-            warmupWorkflow = defaultWorkflow;
-            logger.info(`Using default warmup workflow: ${warmupWorkflow}`);
-          } else {
-            warmupWorkflow = readyWorkflows[0];
-            logger.info(`Using first available workflow for warmup: ${warmupWorkflow}`);
-          }
+          // Fall through to defaults
+          warmupWorkflow = selectDefaultWarmupWorkflow(readyWorkflows);
         }
       }
-      // 6. Use wan_v2.2-14b-fp8_i2v_lightx2v if available
+      // 4. Use last completed workflow from before restart (enables hot start)
+      else if (getLastCompletedWorkflow() && readyWorkflows.includes(getLastCompletedWorkflow() as WorkflowId)) {
+        warmupWorkflow = getLastCompletedWorkflow() as WorkflowId;
+        logger.info(`Using last completed workflow for warmup (hot start): ${warmupWorkflow}`);
+      }
+      // 5-7. Fall through to default selection
       else {
-        const defaultWorkflow: WorkflowId = 'wan_v2.2-14b-fp8_i2v_lightx2v';
-        if (readyWorkflows.includes(defaultWorkflow)) {
-          warmupWorkflow = defaultWorkflow;
-          logger.info(`Using default warmup workflow: ${warmupWorkflow}`);
-        } else {
-          // 7. Fall back to any available workflow
-          if (readyWorkflows.length > 0) {
-            warmupWorkflow = readyWorkflows[0];
-            logger.info(`Using first available workflow for warmup: ${warmupWorkflow}`);
-          } else {
-            logger.error('No workflows available for warmup');
-            process.exit(3);
-          }
-        }
+        warmupWorkflow = selectDefaultWarmupWorkflow(readyWorkflows);
       }
 
       const warmupSuccess = await runner.runWarmup(warmupWorkflow);
@@ -282,6 +293,27 @@ async function main() {
         logger.error('Warmup failed - cannot continue without successful warmup');
         process.exit(4);
       }
+    } else {
+      // Warmup is disabled - log and proceed directly to Sogni connection
+      logger.info('Warmup disabled (ENABLE_WARMUP!=1) - connecting to Sogni without self-test');
+    }
+
+    // Helper function to select default warmup workflow when no explicit preference
+    function selectDefaultWarmupWorkflow(workflows: WorkflowId[]): WorkflowId {
+      // 5. Prefer 14B WAN model (common workflow, primes GPU for heavy workloads)
+      const wanWorkflow: WorkflowId = 'wan_v2.2-14b-fp8_i2v_lightx2v';
+      if (workflows.includes(wanWorkflow)) {
+        logger.info(`Using default warmup workflow (14B WAN): ${wanWorkflow}`);
+        return wanWorkflow;
+      }
+      // 6. Fall back to Z-Image Turbo (fast, lightweight)
+      if (workflows.includes('z_image_turbo_bf16')) {
+        logger.info(`Using Z-Image Turbo for warmup (lightweight fallback): z_image_turbo_bf16`);
+        return 'z_image_turbo_bf16';
+      }
+      // 7. Any available workflow
+      logger.info(`Using first available workflow for warmup: ${workflows[0]}`);
+      return workflows[0];
     }
 
     // Handle incoming job requests

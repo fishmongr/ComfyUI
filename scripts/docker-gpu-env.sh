@@ -46,11 +46,11 @@ case "${GPU_TYPE}" in
   rtx5090|blackwell)
     cat << 'EOF'
 # RTX 5090 (Blackwell SM100) Optimizations
-# 32GB VRAM - IMPORTANT: --highvram causes OOM due to pinned memory issues!
-# Use --normalvram + --disable-pinned-memory for stability
+# 32GB VRAM - Use normalvram with aggressive cleanup
 
-# CUDA Memory Allocator - generous for 32GB VRAM
-PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:1024,expandable_segments:True
+# CUDA Memory Allocator - for 32GB VRAM
+# Using native PyTorch allocator (not cudaMallocAsync) - performance is same on Blackwell
+PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:256,garbage_collection_threshold:0.8,expandable_segments:False
 
 # Disable torch.compile for now (may cause issues with new arch)
 TORCH_COMPILE=0
@@ -62,15 +62,17 @@ MKL_NUM_THREADS=16
 
 # CUDA optimizations
 CUDA_LAUNCH_BLOCKING=0
-CUDA_MODULE_LOADING=LAZY
+CUDA_MODULE_LOADING=0
 
-# ComfyUI launch flags
-# CRITICAL: Use --normalvram NOT --highvram (causes OOM on Blackwell)
-# --disable-pinned-memory is required for Blackwell stability
-# Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-COMFY_EXTRA_ARGS=--normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
+#ComfyUI launch flags
+# --normalvram: Only mode that works (--gpu-only/--highvram OOM during model load)
+# Worker does aggressive post-job cleanup to prevent lowvram mode
+# --reserve-vram 2: Minimal reserve so ComfyUI sees ~30GB available
+# --disable-pinned-memory: Required for Blackwell stability
+# Note: Performance is same with/without --cuda-malloc on Blackwell (~34s benchmark)
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 2 --disable-pinned-memory --use-pytorch-cross-attention
 
-# Attention backend - PyTorch SDPA (SageAttention kernels not compiled for Blackwell)
+# Attention backend - PyTorch SDPA
 COMFY_ATTENTION=pytorch
 
 # FP8 compute is natively supported on Blackwell
@@ -87,8 +89,9 @@ EOF
 # 96GB GDDR7 VRAM - Massive headroom, can run anything
 # Supports MIG: 4x24GB, 2x48GB, or 1x96GB instances
 
-# CUDA Memory Allocator - very generous for 96GB
-PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:2048,expandable_segments:True
+# CUDA Memory Allocator - generous for 96GB
+# NO expandable_segments - causes allocator corruption (!handles_.at(i)) on Blackwell after OOM
+PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:2048,garbage_collection_threshold:0.8,expandable_segments:False
 
 # Enable torch.compile - 96GB can handle the overhead
 TORCH_COMPILE=1
@@ -124,7 +127,8 @@ EOF
 # 180GB HBM3e VRAM - Datacenter GPU, massive capacity
 
 # CUDA Memory Allocator - maximum for 180GB
-PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:4096,expandable_segments:True
+# NO expandable_segments - causes allocator corruption on Blackwell after OOM
+PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:4096,garbage_collection_threshold:0.8,expandable_segments:False
 
 # Enable torch.compile - plenty of headroom
 TORCH_COMPILE=1
@@ -158,7 +162,8 @@ EOF
 # 192GB HBM3e VRAM - Flagship datacenter GPU
 
 # CUDA Memory Allocator - maximum for 192GB
-PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:4096,expandable_segments:True
+# NO expandable_segments - causes allocator corruption on Blackwell after OOM
+PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:4096,garbage_collection_threshold:0.8,expandable_segments:False
 
 # Enable torch.compile - plenty of headroom
 TORCH_COMPILE=1
