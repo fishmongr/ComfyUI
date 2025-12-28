@@ -118,8 +118,6 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   // Qwen Image Edit 2511 FP8: 20-step full quality (24GB+ VRAM)
   'qwen_image_edit_2511_fp8': 1,
   'qwen_image_edit_2511_fp8_lightning': 1,
-  // Qwen Image Edit 2511 LightX2V: baked-in 4-step Lightning (24GB+ VRAM)
-  'qwen_image_edit_2511_lightx2v': 1,
 };
 
 /**
@@ -152,9 +150,7 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'flux2_dev_fp8': 20,      // Full quality
   // Qwen Image Edit 2511
   'qwen_image_edit_2511_fp8': 20,  // Full quality
-  'qwen_image_edit_2511_fp8_lightning': 4,  // Lightning uses 4 steps
-  // Qwen Image Edit 2511 LightX2V (baked-in Lightning)
-  'qwen_image_edit_2511_lightx2v': 4,  // Baked-in 4-step distillation
+  'qwen_image_edit_2511_fp8_lightning': 4,  // Lightning LoRA uses 4 steps
 };
 
 /**

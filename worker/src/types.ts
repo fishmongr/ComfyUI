@@ -10,8 +10,7 @@
  * - z_image_turbo_bf16: Fast text-to-image (6B params, 16GB+ VRAM)
  * - flux2_dev_fp8: High-quality text/image-to-image (FP8 quantized, 24GB+ VRAM)
  * - qwen_image_edit_2511_fp8: Image editing with natural language (24GB+ VRAM)
- * - qwen_image_edit_2511_fp8_lightning: Fast 4-step image editing (24GB+ VRAM)
- * - qwen_image_edit_2511_lightx2v: Baked-in 4-step Lightning (24GB+ VRAM)
+ * - qwen_image_edit_2511_fp8_lightning: Fast 4-step image editing with LoRA (24GB+ VRAM)
  */
 export type WorkflowId =
   // Video: LightX2V (4-step LoRA distillation)
@@ -36,12 +35,9 @@ export type WorkflowId =
   | 'flux2_dev_fp8'
   // Image: Qwen Image Edit 2511 FP8 (24GB+ VRAM)
   // Image editing with natural language prompts
-  // Full version uses 20 steps, lightning uses 4-step LoRA
+  // Full version uses 20 steps, lightning uses 4-step LoRA for fast switching
   | 'qwen_image_edit_2511_fp8'
-  | 'qwen_image_edit_2511_fp8_lightning'
-  // Image: Qwen Image Edit 2511 LightX2V (24GB+ VRAM) - Day-0 baked-in Lightning
-  // Single model with 4-step distillation baked in - no separate LoRA needed
-  | 'qwen_image_edit_2511_lightx2v';
+  | 'qwen_image_edit_2511_fp8_lightning';
 
 export interface AssetReference {
   type: 'image' | 'video' | 'audio';
@@ -180,8 +176,7 @@ export function isImageWorkflow(workflowId: WorkflowId): boolean {
     workflowId === 'flux2_dev_fp8' ||
     // Qwen Image Edit 2511
     workflowId === 'qwen_image_edit_2511_fp8' ||
-    workflowId === 'qwen_image_edit_2511_fp8_lightning' ||
-    workflowId === 'qwen_image_edit_2511_lightx2v';
+    workflowId === 'qwen_image_edit_2511_fp8_lightning';
 }
 
 /**
@@ -190,6 +185,5 @@ export function isImageWorkflow(workflowId: WorkflowId): boolean {
  */
 export function isQwenImageEditWorkflow(workflowId: WorkflowId): boolean {
   return workflowId === 'qwen_image_edit_2511_fp8' ||
-    workflowId === 'qwen_image_edit_2511_fp8_lightning' ||
-    workflowId === 'qwen_image_edit_2511_lightx2v';
+    workflowId === 'qwen_image_edit_2511_fp8_lightning';
 }

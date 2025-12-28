@@ -59,8 +59,6 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   { pattern: /^flux2_dev_fp8$/i, minVramGB: 32, label: 'Flux.2 [dev] FP8' },
   // Qwen Image Edit 2511 - 24GB VRAM
   { pattern: /^qwen_image_edit_2511_fp8/i, minVramGB: 24, label: 'Qwen Image Edit 2511 FP8' },
-  // Qwen Image Edit 2511 LightX2V (baked-in Lightning) - 24GB VRAM
-  { pattern: /^qwen_image_edit_2511_lightx2v$/i, minVramGB: 24, label: 'Qwen Image Edit 2511 LightX2V' },
   { pattern: /^z_image_turbo_bf16$/i, minVramGB: 16, label: 'Z-Image Turbo BF16' },
 ];
 

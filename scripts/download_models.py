@@ -22,7 +22,6 @@ Usage:
     python scripts/download_models.py --workflow z-image-turbo
     python scripts/download_models.py --workflow flux2-dev
     python scripts/download_models.py --workflow qwen-image-edit-2511
-    python scripts/download_models.py --workflow qwen-image-edit-2511-lightx2v
 
     # Download to custom directory
     python scripts/download_models.py --models-dir /path/to/models
@@ -351,20 +350,8 @@ MODELS = {
         },
     ],
 
-    # Qwen Image Edit 2511 LightX2V baked-in Lightning model (single file, no LoRA needed)
-    # Day-0 support from LightX2V - uploaded 12/24/2024
-    "qwen-image-edit-2511-lightx2v": [
-        {
-            "name": "Qwen Image Edit 2511 LightX2V Lightning ComfyUI (FP8 E4M3)",
-            "repo": "lightx2v/Qwen-Image-Edit-2511-Lightning",
-            "filename": "qwen_image_edit_2511_fp8_e4m3fn_scaled_lightning_comfyui.safetensors",
-            "local_path": "models/diffusion_models/qwen_image_edit_2511_fp8_e4m3fn_scaled_lightning_comfyui.safetensors",
-            "size": "20.4 GB",
-            "size_bytes": 21902434368,
-            "sha256": None,
-            "description": "All-in-one Lightning model with 4-step distillation baked in. No separate LoRA needed."
-        },
-    ],
+    # Note: We use LoRA-based lightning instead of baked-in models for better switching efficiency
+    # This allows fast switching between standard and lightning quality on the same base model
 
     # Shared Qwen Image Edit models (used by 2511 variants)
     "qwen-image-edit-shared": [
@@ -402,13 +389,12 @@ WORKFLOW_MODELS = {
     # Qwen Image Edit 2511
     "qwen-image-edit": ["qwen-image-edit-shared", "qwen-image-edit-2511"],  # Alias for 2511
     "qwen-image-edit-2511": ["qwen-image-edit-shared", "qwen-image-edit-2511"],
-    # LightX2V baked-in Lightning model (no LoRA needed, faster inference)
-    "qwen-image-edit-2511-lightx2v": ["qwen-image-edit-shared", "qwen-image-edit-2511-lightx2v"],
-    "qwen-image-edit-all": ["qwen-image-edit-shared", "qwen-image-edit-2511", "qwen-image-edit-2511-lightx2v"],
+    # Note: No separate lightx2v variant - use lightning LoRA for fast switching
+    "qwen-image-edit-all": ["qwen-image-edit-shared", "qwen-image-edit-2511"],
     # Aggregate workflows
     "all-video": ["shared", "t2v", "i2v", "s2v", "animate", "dwpose"],
-    "all-image": ["z-image-turbo", "flux2-dev", "qwen-image-edit-shared", "qwen-image-edit-2511", "qwen-image-edit-2511-lightx2v"],
-    "all": ["shared", "t2v", "i2v", "s2v", "animate", "dwpose", "z-image-turbo", "flux2-dev", "qwen-image-edit-shared", "qwen-image-edit-2511", "qwen-image-edit-2511-lightx2v"],
+    "all-image": ["z-image-turbo", "flux2-dev", "qwen-image-edit-shared", "qwen-image-edit-2511"],
+    "all": ["shared", "t2v", "i2v", "s2v", "animate", "dwpose", "z-image-turbo", "flux2-dev", "qwen-image-edit-shared", "qwen-image-edit-2511"],
 }
 
 # Workflows that should be auto-downloaded on all workers
@@ -498,7 +484,6 @@ Examples:
     python scripts/download_models.py --workflow z-image-turbo  # Z-Image Turbo models
     python scripts/download_models.py --workflow flux2-dev      # Flux.2 Dev (requires 32GB+ VRAM)
     python scripts/download_models.py --workflow qwen-image-edit-2511  # Qwen Image Edit 2511
-    python scripts/download_models.py --workflow qwen-image-edit-2511-lightx2v  # LightX2V variant
     python scripts/download_models.py --workflow qwen-image-edit-all   # All Qwen variants
     python scripts/download_models.py --workflow all-video      # All video models
     python scripts/download_models.py --workflow all-image      # All image models
