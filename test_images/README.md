@@ -9,12 +9,12 @@ Located in `qwen_image_edit/`:
 | File | Workflow | Description |
 |------|----------|-------------|
 | `source_image.jpg` | N/A | Original input image (unicorn sloth) |
-| `2509_robot_transform.png` | qwen_image_edit_2509.json | Robot transformation with metallic pink fur |
-| `2509_lightning_winter.png` | qwen_image_edit_2509_lightning.json | 4-step winter scene with aurora borealis |
-| `2509_2ref_dancing.png` | qwen_image_edit_2509_2ref.json | 2-reference image combination - dancing |
-| `2509_watercolor_style.png` | qwen_image_edit_2509.json | Watercolor painting style transfer |
-| `2509_3ref_fusion.png` | qwen_image_edit_2509_3ref.json | 3-reference image fusion |
-| `2509_lightning_3ref.png` | qwen_image_edit_2509_lightning_3ref.json | 4-step 3-ref lightning fusion |
+| `2509_robot_transform.png` | qwen_image_edit_2511.json | Robot transformation with metallic pink fur |
+| `2509_lightning_winter.png` | qwen_image_edit_2511_lightning.json | 4-step winter scene with aurora borealis |
+| `2509_2ref_dancing.png` | qwen_image_edit_2511.json (edit-2ref) | 2-reference image combination - dancing |
+| `2509_watercolor_style.png` | qwen_image_edit_2511.json | Watercolor painting style transfer |
+| `2509_3ref_fusion.png` | qwen_image_edit_2511.json (edit-3ref) | 3-reference image fusion |
+| `2509_lightning_3ref.png` | qwen_image_edit_2511_lightning.json (edit-3ref) | 4-step 3-ref lightning fusion |
 
 ## Qwen Image Edit (2511)
 
@@ -29,15 +29,15 @@ The 2511 model provides improved consistency over 2509. Workflows available:
 ## Required Models for Qwen Image Edit
 
 ### 2509 Models
-- `diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors`
+- `diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors`
 - `text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors`
 - `vae/qwen_image_vae.safetensors`
 - `loras/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors` (for Lightning)
 
 ### 2511 Models
 - `diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors`
-- `text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors` (same as 2509)
-- `vae/qwen_image_vae.safetensors` (same as 2509)
+- `text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors` (shared with all Qwen models)
+- `vae/qwen_image_vae.safetensors` (shared with all Qwen models)
 - `loras/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors` (for Lightning)
 
 ## Other Workflow Folders

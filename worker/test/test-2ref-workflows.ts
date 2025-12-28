@@ -52,7 +52,7 @@ interface TestConfig {
 const TEST_CONFIGS: TestConfig[] = [
   {
     name: 'Qwen Image Edit (Full 25-step) - 2 Images',
-    workflowId: 'qwen_image_edit_plus_fp8',
+    workflowId: 'qwen_image_edit_2511_fp8',
     templateVariant: 'edit-2ref',
     prompt: 'Merge the pink sloth and woman with bow into one cohesive scene',
     steps: 25,
@@ -63,7 +63,7 @@ const TEST_CONFIGS: TestConfig[] = [
   },
   {
     name: 'Qwen Image Edit Lightning (4-step) - 2 Images',
-    workflowId: 'qwen_image_edit_plus_fp8_lightning',
+    workflowId: 'qwen_image_edit_2511_fp8_lightning',
     templateVariant: 'edit-2ref',
     prompt: 'Merge the pink sloth and woman with bow into one cohesive scene',
     steps: 4,

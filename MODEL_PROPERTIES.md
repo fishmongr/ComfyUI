@@ -402,7 +402,7 @@ This document provides a comprehensive list of all properties supported by each 
 
 ## Qwen Image Edit Plus FP8
 
-### `qwen_image_edit_plus_fp8` (Single Image Edit)
+### `qwen_image_edit_2511_fp8` (Single Image Edit)
 
 **Description**: AI-powered image editing with natural language prompts. Edit, transform, or replace elements in images. Uses variant `edit` for single image editing.
 
@@ -432,7 +432,7 @@ This document provides a comprehensive list of all properties supported by each 
 
 ---
 
-### `qwen_image_edit_plus_fp8` (Two Image Edit)
+### `qwen_image_edit_2511_fp8` (Two Image Edit)
 
 **Description**: Multi-image editing with 2 context images. Combine or transform elements across images. Uses variant `edit-2ref` for two image editing.
 
@@ -447,7 +447,7 @@ This document provides a comprehensive list of all properties supported by each 
 
 ---
 
-### `qwen_image_edit_plus_fp8` (Three Image Edit)
+### `qwen_image_edit_2511_fp8` (Three Image Edit)
 
 **Description**: Multi-image editing with 3 context images. Combine or transform elements across images. Uses variant `edit-3ref` for three image editing.
 
@@ -463,7 +463,7 @@ This document provides a comprehensive list of all properties supported by each 
 
 ---
 
-### `qwen_image_edit_plus_fp8_lightning` (Single Image Edit - Lightning)
+### `qwen_image_edit_2511_fp8_lightning` (Single Image Edit - Lightning)
 
 **Description**: Fast 4-step image editing with LoRA acceleration. Uses variant `edit` for single image editing.
 
@@ -493,7 +493,7 @@ This document provides a comprehensive list of all properties supported by each 
 
 ---
 
-### `qwen_image_edit_plus_fp8_lightning` (Two Image Edit - Lightning)
+### `qwen_image_edit_2511_fp8_lightning` (Two Image Edit - Lightning)
 
 **Description**: Fast 4-step multi-image editing with 2 context images. Uses variant `edit-2ref` for two image editing.
 
@@ -508,7 +508,7 @@ This document provides a comprehensive list of all properties supported by each 
 
 ---
 
-### `qwen_image_edit_plus_fp8_lightning` (Three Image Edit - Lightning)
+### `qwen_image_edit_2511_fp8_lightning` (Three Image Edit - Lightning)
 
 **Description**: Fast 4-step multi-image editing with 3 context images. Uses variant `edit-3ref` for three image editing.
 
