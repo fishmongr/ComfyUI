@@ -337,7 +337,7 @@ MODELS = {
             "local_path": "models/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors",
             "size": "20.5 GB",
             "size_bytes": 22011121672,
-            "sha256": None  # TODO: Add SHA256 after download
+            "sha256": "c9fdc158e46d3b61ef75f21ae866ca2fe808bf4a53643120d1c1e87c19280a4e"
         },
         {
             "name": "Qwen Image Edit 2511 Lightning 4-Step LoRA",
@@ -346,7 +346,7 @@ MODELS = {
             "local_path": "models/loras/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
             "size": "810 MB",
             "size_bytes": 849608296,
-            "sha256": None  # TODO: Add SHA256 after download
+            "sha256": "22226e8d05d354bb356627d428809f5afd7819399b077238a2b70a82883a904f"
         },
     ],
 
