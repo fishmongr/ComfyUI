@@ -35,3 +35,4 @@ installer/.env
 comfy-data/
 pip-packages/
 build/sageattention/
+comfy-output/
