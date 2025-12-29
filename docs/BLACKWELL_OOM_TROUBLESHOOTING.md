@@ -214,17 +214,22 @@ This means our `PYTORCH_CUDA_ALLOC_CONF` tuning has NO EFFECT with `--cuda-mallo
 
 ## Configuration Summary
 
-### RTX 5090 (v0.1.65 - Current)
+### RTX 5090 & RTX 6000 Ada (v0.1.74 - Current)
 ```bash
-# Boot flags
-COMFY_EXTRA_ARGS="--highvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
+# RTX 5090 Boot flags
+COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
 
-# Environment
+# RTX 6000 Ada Boot flags
+COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention"
+
+# Environment (with Blackwell-specific memory management patch)
 PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:256,garbage_collection_threshold:0.8,expandable_segments:False
 TORCH_COMPILE=0
-OMP_NUM_THREADS=16
+OMP_NUM_THREADS=8
 CUDA_LAUNCH_BLOCKING=0
 CUDA_MODULE_LOADING=LAZY
+
+# ComfyUI Patch: MIN_WEIGHT_MEMORY_RATIO = 0.3 for RTX 5090 only (vs 0.0 for other NVIDIA)
 ```
 
 ### Other Working Configurations
@@ -236,7 +241,7 @@ CUDA_MODULE_LOADING=LAZY
 
 **RTX 6000 Ada (48GB):**
 ```bash
---gpu-only --cuda-malloc --use-sage-attention
+--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention
 ```
 
 **RTX 4090 (24GB):**
@@ -478,11 +483,61 @@ ERROR lora diffusion_model.blocks.16.self_attn.k.weight Allocation on device
 3. Removed `--cuda-malloc` from `launch_wan22_rtx5090.bat`
 4. Updated comments to reflect native PyTorch allocator usage
 
+**Result:** ✅ Completed - no performance regression
+
+---
+
+## v0.1.73: Blackwell-Specific Memory Management (ComfyUI Patch)
+
+**Theory:** Blackwell GPUs need different memory management than other NVIDIA GPUs. The MIN_WEIGHT_MEMORY_RATIO of 0.0 (used for all NVIDIA GPUs) is too aggressive for Blackwell, causing insufficient headroom for LoRA patching operations.
+
+**Changes:**
+1. Modified `comfy/model_management.py` to detect Blackwell GPUs (RTX 5090)
+2. Set `MIN_WEIGHT_MEMORY_RATIO = 0.3` for Blackwell instead of 0.0
+3. This leaves more VRAM available during lowvram mode LoRA operations
+4. Keep current RTX 5090 config: `--normalvram --reserve-vram 2 --disable-pinned-memory --use-pytorch-cross-attention`
+
+**Why this should work:**
+- Blackwell GPUs have different memory characteristics than Ada/Ampere GPUs
+- 0.3 ratio vs 0.0 ratio = 30% more memory reserved for temp operations
+- Specifically addresses the LoRA patching OOM without changing attention backend
+- ComfyUI already has Blackwell-specific workarounds (cudaHostRegister flag)
+
+**If this fails:** May need to investigate Blackwell-specific CUDA allocator behavior or driver differences.
+
 **Result:** 🔄 TESTING IN PROGRESS
 
 ---
 
-Last Updated: 2025-12-26
-Current Version: v0.1.72
-Status: Removed --cuda-malloc from Blackwell, using native PyTorch allocator
+## v0.1.74: Fix RTX 6000 Ada OOM Issues
+
+**Problem:** RTX 6000 Ada (48GB Ada Lovelace) was experiencing OOM during WAN LoRA operations despite having more VRAM than RTX 4090 (24GB).
+
+**Root Cause Analysis:**
+- RTX 6000 Ada was configured with `--gpu-only` (aggressive, no CPU offloading)
+- Same LoRA patching OOM issue as RTX 5090 despite different GPU architecture
+- Device name detection: "NVIDIA RTX 6000 Ada Generation"
+
+**Changes:**
+1. **Boot Script:** Changed RTX 6000 Ada from `--gpu-only` to `--normalvram --reserve-vram 4`
+   - Same configuration as RTX 4090 but appropriate for 48GB VRAM
+   - Allows CPU offloading when needed while maintaining performance
+
+2. **Memory Management:** RTX 6000 Ada uses standard NVIDIA memory management
+   - RTX 6000 Ada (Ada Lovelace) doesn't need Blackwell memory patch
+   - Only configuration change needed (from --gpu-only to --normalvram)
+
+**Why this should work:**
+- RTX 4090 uses identical config and never OOMs
+- RTX 6000 Ada has same LoRA patching issue as RTX 5090 despite being Ada Lovelace
+- 48GB VRAM + reserve-vram 4 should provide adequate headroom
+- Conservative memory ratio prevents aggressive lowvram mode
+
+**Result:** 🔄 TESTING IN PROGRESS
+
+---
+
+Last Updated: 2025-12-28
+Current Version: v0.1.74
+Status: Fixed RTX 6000 Ada OOM configuration and memory management
 

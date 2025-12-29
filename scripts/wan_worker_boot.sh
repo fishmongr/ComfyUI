@@ -268,8 +268,10 @@ ensure_gpu() {
       ;;
     ada_workstation)
       # RTX 6000 Ada Generation - 48GB workstation GPU
-      # Plenty of VRAM - use --gpu-only to keep everything on GPU
-      COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --use-sage-attention"
+      # Was using --gpu-only but experienced OOM like RTX 5090
+      # Switch to --normalvram with reserve-vram 4 (same as RTX 4090)
+      # 48GB VRAM should handle this comfortably
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention"
       ;;
     ada_high)
       # RTX 4090 - 24GB, needs careful management
