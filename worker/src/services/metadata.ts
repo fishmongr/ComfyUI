@@ -71,6 +71,110 @@ export interface PngMetadata {
 }
 
 /**
+ * ComfyUI workflow node interface.
+ */
+interface ComfyUINode {
+  class_type: string;
+  inputs: Record<string, any>;
+}
+
+/**
+ * ComfyUI workflow interface.
+ */
+interface ComfyUIWorkflow {
+  [nodeId: string]: ComfyUINode;
+}
+
+/**
+ * Extract metadata from ComfyUI workflow JSON.
+ */
+function extractMetadataFromComfyUIWorkflow(workflow: ComfyUIWorkflow): PngMetadata | null {
+  try {
+    let prompt = '';
+    let steps: number | null = null;
+    let width: number | null = null;
+    let height: number | null = null;
+    let modelName: string | null = null;
+    let seed: number | null = null;
+
+    // Extract information from different node types
+    for (const [nodeId, node] of Object.entries(workflow)) {
+      const { class_type, inputs } = node;
+
+      switch (class_type) {
+        case 'KSampler':
+        case 'KSamplerAdvanced':
+          // Extract sampling parameters (direct values)
+          if (typeof inputs.steps === 'number') steps = inputs.steps;
+          if (typeof inputs.seed === 'number') seed = inputs.seed;
+          break;
+
+        case 'TextEncodeQwenImageEditPlus':
+        case 'CLIPTextEncode':
+        case 'CLIPTextEncodeFlux':
+          // Extract prompt text (direct values)
+          if (typeof inputs.text === 'string') {
+            prompt += inputs.text + ' ';
+          }
+          if (typeof inputs.prompt === 'string') {
+            prompt += inputs.prompt + ' ';
+          }
+          break;
+
+        case 'UNETLoader':
+        case 'CheckpointLoaderSimple':
+          // Extract model information (direct values)
+          if (typeof inputs.unet_name === 'string') {
+            modelName = inputs.unet_name;
+          }
+          if (typeof inputs.ckpt_name === 'string') {
+            modelName = inputs.ckpt_name;
+          }
+          break;
+
+        case 'EmptyLatentImage':
+          // Extract image dimensions (direct values)
+          if (typeof inputs.width === 'number') width = inputs.width;
+          if (typeof inputs.height === 'number') height = inputs.height;
+          break;
+
+        case 'SaveImage':
+          // Could potentially extract output settings here
+          break;
+      }
+    }
+
+    // Clean up prompt
+    prompt = prompt.trim();
+
+    // For ComfyUI, we may not always have dimensions in the workflow
+    // Use defaults or skip validation for size if not available
+    const defaultWidth = 512;
+    const defaultHeight = 512;
+
+    // Validate we have the required fields
+    if (!prompt || steps === null || seed === null) {
+      return null;
+    }
+
+    // Use defaults for missing dimensions
+    if (width === null) width = defaultWidth;
+    if (height === null) height = defaultHeight;
+
+    return {
+      Prompt: prompt,
+      Steps: steps,
+      Size: `${width}x${height}`,
+      ModelHash: modelName || 'unknown', // Use model name as hash placeholder
+      Seed: seed,
+    };
+  } catch (error) {
+    logger.error('Error extracting metadata from ComfyUI workflow:', { error: (error as Error).message });
+    return null;
+  }
+}
+
+/**
  * Extract metadata from PNG tEXt and iTXt chunks.
  * SD/Forge/ComfyUI embed generation parameters in these chunks.
  */
@@ -96,6 +200,21 @@ export function extractMetadataFromPng(base64Image: string): PngMetadata | null 
       })
       .filter(Boolean) as Array<{ keyword: string; text: string }>;
 
+    // First try ComfyUI workflow format (prompt chunk contains JSON)
+    const promptChunk = textChunks.find((tc) => tc.keyword === 'prompt');
+    if (promptChunk) {
+      try {
+        const workflow = JSON.parse(promptChunk.text) as ComfyUIWorkflow;
+        const metadata = extractMetadataFromComfyUIWorkflow(workflow);
+        if (metadata) {
+          return metadata;
+        }
+      } catch {
+        // Fall through to Automatic1111 format
+      }
+    }
+
+    // Fall back to Automatic1111 format (parameters chunk)
     const parametersChunk = textChunks.find((tc) => tc.keyword === 'parameters');
     if (!parametersChunk) {
       return null;

@@ -255,7 +255,7 @@ export async function loadNSFWModel(): Promise<boolean> {
   try {
     // Dynamic import to avoid loading tensorflow at startup
     const tf = await import('@tensorflow/tfjs-node');
-    const nsfw = await import('nsfwjs');
+    const nsfw = await import('nsfwjs-patched');
 
     tf.enableProdMode();
 
