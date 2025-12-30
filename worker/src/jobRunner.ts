@@ -1250,24 +1250,10 @@ export class JobRunner {
       const resource = this.detectResource(artifact.path);
 
       // Validate file size to detect corrupt/malformed artifacts
-      console.log(`[DEBUG] Processing artifact: ${artifact.filename}, size=${buffer.length} bytes (${(buffer.length / 1024).toFixed(1)}KB), resource=${resource}`);
-
       if (resource === 'image' && !validateImageSize(buffer)) {
         const sizeKB = (buffer.length / 1024).toFixed(1);
-        console.log(`[DEBUG] Image failed size validation: ${sizeKB}KB < ${MIN_VALID_IMAGE_SIZE} bytes`);
         logger.warn(`Corrupt image detected: file size too small (${sizeKB}KB)`);
         throw new Error('Corrupt image: file size too small');
-      }
-
-      // For images, try to get actual dimensions
-      if (resource === 'image') {
-        try {
-          const sharp = await import('sharp');
-          const metadata = await sharp.default(buffer).metadata();
-          console.log(`[DEBUG] Actual image dimensions: ${metadata.width}x${metadata.height}, format=${metadata.format}`);
-        } catch (error) {
-          console.log(`[DEBUG] Could not get image dimensions: ${error}`);
-        }
       }
 
       if (resource === 'media' && !validateVideoSize(buffer, job.clientParams.frames)) {
@@ -1291,10 +1277,6 @@ export class JobRunner {
         }
 
         // Validate metadata (disabled for video)
-        console.log(`[DEBUG] About to validate metadata for job ${job.jobID}`);
-        console.log(`[DEBUG] Expected metadata: Steps=${activeJob.steps}, Size=${job.clientParams.width}x${job.clientParams.height}, Seed=${activeJob.seed}`);
-        console.log(`[DEBUG] Base64 image length: ${base64.length} (approx ${(base64.length * 3/4 / 1024).toFixed(1)}KB decoded)`);
-
         const validation = validateMetadata(
           base64,
           {
@@ -1306,19 +1288,12 @@ export class JobRunner {
           job.workflowId,
         );
 
-        console.log(`[DEBUG] Validation result: ${validation.valid ? 'VALID' : 'INVALID'}`);
-        console.log(`[DEBUG] Validation details: ${JSON.stringify(validation.results, null, 2)}`);
-
         if (!validation.valid) {
           const failedChecks = Object.entries(validation.results)
             .filter(([_, r]) => !r.valid)
             .map(([k, r]) => `${k}: ${r.reason || `expected ${r.expected}, got ${r.found}`}`)
             .join(', ');
 
-          console.log(`[DEBUG] FAILED CHECKS: ${failedChecks}`);
-          console.log(`[DEBUG] Expected Size: "${job.clientParams.width}x${job.clientParams.height}"`);
-          console.log(`[DEBUG] Found Size: "${validation.results.Size?.found}"`);
-          console.log(`[DEBUG] Size validation: expected "${job.clientParams.width}x${job.clientParams.height}" === found "${validation.results.Size?.found}" = ${`${job.clientParams.width}x${job.clientParams.height}` === validation.results.Size?.found}`);
           logger.warn(`Malformed image detected: ${failedChecks}`);
           throw new Error('Malformed image');
         }

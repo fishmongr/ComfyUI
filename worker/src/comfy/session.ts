@@ -95,27 +95,11 @@ export class ComfySession {
     // This is especially important for RTX 5090s with large models
     const extraData = { preview_method: 'none' };
 
-    console.log(`[DEBUG] Queueing ComfyUI prompt to ${promptUrl}`);
-    console.log(`[DEBUG] Prompt keys: ${Object.keys(prompt).length}`);
-
-    // Log the actual workflow dimensions being sent
-    const workflowKeys = Object.keys(prompt);
-    for (const key of workflowKeys.slice(0, 5)) { // Log first 5 nodes to avoid spam
-      const node = prompt[key];
-      if (node && typeof node === 'object' && 'class_type' in node && 'inputs' in node) {
-        if (node.class_type === 'EmptySD3LatentImage') {
-          console.log(`[DEBUG] EmptySD3LatentImage node ${key} inputs: ${JSON.stringify(node.inputs)}`);
-        }
-      }
-    }
-
     const response = await fetch(promptUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt, client_id: this.clientId, extra_data: extraData }),
     });
-
-    console.log(`[DEBUG] ComfyUI response status: ${response.status} ${response.statusText}`);
 
     // Always try to parse response body for error details
     let data: {
@@ -126,10 +110,6 @@ export class ComfySession {
 
     try {
       data = await response.json() as typeof data;
-      console.log(`[DEBUG] ComfyUI success response: prompt_id=${data.prompt_id}`);
-      if (data.error) {
-        console.log(`[DEBUG] ComfyUI reported error: ${JSON.stringify(data.error)}`);
-      }
     } catch (jsonError) {
       // If JSON parsing fails, include response content in error
       let text: string;
@@ -138,7 +118,6 @@ export class ComfySession {
       } catch (textError) {
         text = `unable to read response body: ${textError}`;
       }
-      console.log(`[DEBUG] ComfyUI error response: ${text.substring(0, 1000)}`);
       throw new Error(`ComfyUI returned ${response.status} ${response.statusText} (non-JSON response): ${text.substring(0, 500)}`);
     }
 
@@ -235,23 +214,15 @@ export class ComfySession {
   }
 
   async collectArtifacts(promptId: string): Promise<ComfyArtifact[]> {
-    console.log(`[DEBUG] Collecting artifacts for prompt ${promptId}`);
     const response = await this.client.fetchApi(`/history/${promptId}`);
     if (!response.ok) {
       const text = await response.text();
-      console.log(`[DEBUG] History API error: ${text.substring(0, 500)}`);
       throw new Error(`ComfyUI API error (${response.status}): ${text.substring(0, 200)}`);
     }
     const history = await response.json();
-    console.log(`[DEBUG] History response keys: ${Object.keys(history).length}`);
     const record = history[promptId];
     if (!record) {
-      console.log(`[DEBUG] Available history keys: ${Object.keys(history).slice(0, 5)}`);
       throw new Error(`No Comfy history found for prompt ${promptId}`);
-    }
-    console.log(`[DEBUG] Job record status: ${record.status}`);
-    if (record.outputs) {
-      console.log(`[DEBUG] Job outputs keys: ${Object.keys(record.outputs)}`);
     }
     const artifacts: ComfyArtifact[] = [];
     const outputs = record.outputs || {};
