@@ -24,8 +24,8 @@
         "filenamePrefix": { "node": "9", "path": "inputs.filename_prefix" }
       },
       "limits": {
-        "width": { "min": 512, "max": 512, "step": 1, "default": 512 },
-        "height": { "min": 512, "max": 512, "step": 1, "default": 512 },
+        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 16, "step": 1, "default": 9 },
         "cfg": { "min": 1.0, "max": 3.0, "step": 0.1, "default": 1.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 }
@@ -38,15 +38,15 @@
         "type": "image",
         "minVramGB": 16,
         "defaults": {
-          "width": 512,
-          "height": 512,
+          "width": 1024,
+          "height": 1024,
           "steps": 9,
           "cfg": 1.0,
           "shift": 3.0,
           "sampler": "res_multistep",
           "scheduler": "simple"
         },
-        "description": "Z-Image Turbo - Fast text-to-image generation (~8 steps) at 512x512 resolution. Supports English & Chinese prompts.",
+        "description": "Z-Image Turbo - Fast text-to-image generation (~8 steps). Supports English & Chinese prompts.",
         "tips": [
           "Use 8-9 steps for optimal speed/quality balance",
           "CFG of 1.0 works best - higher values may cause artifacts",

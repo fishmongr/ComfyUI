@@ -21,10 +21,10 @@
     }
   },
   "41": {
-    "class_type": "EmptySD3LatentImage",
+    "class_type": "EmptyFlux2LatentImage",
     "inputs": {
-      "width": 512,
-      "height": 512,
+      "width": 1024,
+      "height": 1024,
       "batch_size": 1
     }
   },
