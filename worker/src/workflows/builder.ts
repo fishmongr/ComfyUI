@@ -66,16 +66,14 @@ export function buildWorkflowPrompt(
   const defaults = (template.descriptor.metadata?.defaults as Record<string, number | string>) || {};
   const limits = options.skipLimits ? {} : (template.descriptor.limits || {});
 
-  const width = clamp(
-    pickNumber(job, ['width', 'videoWidth', 'resolutionWidth']) ?? (defaults.width as number) ?? 640,
-    limits.width,
-  );
-  const height = clamp(
-    pickNumber(job, ['height', 'videoHeight', 'resolutionHeight']) ?? (defaults.height as number) ?? 640,
-    limits.height,
-  );
+  const rawWidth = job.clientParams.width ?? (defaults.width as number) ?? 640;
+  const rawHeight = job.clientParams.height ?? (defaults.height as number) ?? 640;
+
+  const width = clamp(rawWidth, limits.width);
+  const height = clamp(rawHeight, limits.height);
+
   const frames = clamp(
-    pickNumber(job, ['frames', 'length', 'frameCount']) ?? (defaults.frames as number) ?? 81,
+    job.clientParams.frames ?? (defaults.frames as number) ?? 81,
     limits.frames,
   );
   const shift = pickNumber(job, ['shift', 'samplingShift']) ?? (defaults.shift as number) ?? 8;
