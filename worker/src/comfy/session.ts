@@ -117,21 +117,6 @@ export class ComfySession {
 
     console.log(`[DEBUG] ComfyUI response status: ${response.status} ${response.statusText}`);
 
-    if (!response.ok) {
-      const text = await response.text();
-      console.log(`[DEBUG] ComfyUI error response: ${text.substring(0, 1000)}`);
-    } else {
-      try {
-        const data = await response.json() as any;
-        console.log(`[DEBUG] ComfyUI success response: prompt_id=${data.prompt_id}`);
-        if (data.error) {
-          console.log(`[DEBUG] ComfyUI reported error: ${JSON.stringify(data.error)}`);
-        }
-      } catch (e) {
-        console.log(`[DEBUG] Could not parse ComfyUI response JSON`);
-      }
-    }
-
     // Always try to parse response body for error details
     let data: {
       prompt_id?: string;
@@ -141,9 +126,19 @@ export class ComfySession {
 
     try {
       data = await response.json() as typeof data;
+      console.log(`[DEBUG] ComfyUI success response: prompt_id=${data.prompt_id}`);
+      if (data.error) {
+        console.log(`[DEBUG] ComfyUI reported error: ${JSON.stringify(data.error)}`);
+      }
     } catch (jsonError) {
       // If JSON parsing fails, include response content in error
-      const text = await response.text().catch(() => 'unable to read response');
+      let text: string;
+      try {
+        text = await response.text();
+      } catch (textError) {
+        text = `unable to read response body: ${textError}`;
+      }
+      console.log(`[DEBUG] ComfyUI error response: ${text.substring(0, 1000)}`);
       throw new Error(`ComfyUI returned ${response.status} ${response.statusText} (non-JSON response): ${text.substring(0, 500)}`);
     }
 
