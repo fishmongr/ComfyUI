@@ -133,6 +133,8 @@ function extractMetadataFromComfyUIWorkflow(workflow: ComfyUIWorkflow): PngMetad
           break;
 
         case 'EmptyLatentImage':
+        case 'EmptySD3LatentImage':
+        case 'EmptyFlux2LatentImage':
           // Extract image dimensions (direct values)
           if (typeof inputs.width === 'number') width = inputs.width;
           if (typeof inputs.height === 'number') height = inputs.height;
