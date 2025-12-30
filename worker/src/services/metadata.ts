@@ -180,8 +180,11 @@ function extractMetadataFromComfyUIWorkflow(workflow: ComfyUIWorkflow): PngMetad
  */
 export function extractMetadataFromPng(base64Image: string): PngMetadata | null {
   try {
+    console.log(`[DEBUG] extractMetadataFromPng: base64 length=${base64Image.length}`);
     const buffer = Buffer.from(base64Image, 'base64');
+    console.log(`[DEBUG] Decoded buffer size: ${buffer.length} bytes`);
     const chunks = extractChunks(buffer);
+    console.log(`[DEBUG] Found ${chunks.length} PNG chunks`);
 
     // Handle both tEXt and iTXt chunks
     // text will typically be in tEXt chunk ISO-8859-1 encoding
@@ -239,16 +242,19 @@ export function extractMetadataFromPng(base64Image: string): PngMetadata | null 
     const Seed = seedMatch ? Number(seedMatch[1]) : null;
 
     if (!Prompt || !Steps || !Size || !ModelHash || !Seed) {
+      console.log(`[DEBUG] Missing metadata fields: Prompt=${!!Prompt}, Steps=${!!Steps}, Size=${!!Size}, ModelHash=${!!ModelHash}, Seed=${!!Seed}`);
       return null;
     }
 
-    return {
+    const metadata = {
       Prompt,
       Steps,
       Size,
       ModelHash,
       Seed,
     };
+    console.log(`[DEBUG] Successfully extracted metadata: ${JSON.stringify(metadata)}`);
+    return metadata;
   } catch (error) {
     logger.error('Error extracting metadata from PNG:', { error: (error as Error).message });
     return null;
@@ -283,7 +289,7 @@ export interface MetadataValidationResult {
 
 // Minimum file size to be considered valid (corrupt files are usually smaller)
 // Images: 20KB minimum - a corrupt all-black PNG is typically < 5KB
-const MIN_VALID_IMAGE_SIZE = 20000;
+export const MIN_VALID_IMAGE_SIZE = 20000;
 const MIN_VALID_IMAGE_BASE64_SIZE = Math.ceil(MIN_VALID_IMAGE_SIZE * 1.37); // ~37% larger for base64
 
 // Videos: 30KB minimum normally, 10KB for very short videos (< 2 frames)
@@ -301,8 +307,11 @@ export function validateMetadata(
   expected: ExpectedMetadata,
   workflowId?: WorkflowId,
 ): MetadataValidationResult {
+  console.log(`[DEBUG] validateMetadata called with workflowId=${workflowId}, expected=${JSON.stringify(expected)}`);
+
   // Skip metadata validation for video workflows
   if (workflowId && isVideoWorkflow(workflowId)) {
+    console.log(`[DEBUG] Skipping metadata validation for video workflow`);
     return {
       valid: true,
       results: {
@@ -313,6 +322,7 @@ export function validateMetadata(
 
   // Check minimum file size
   const isValidFileSize = base64Image.length >= MIN_VALID_IMAGE_BASE64_SIZE;
+  console.log(`[DEBUG] File size check: ${base64Image.length} >= ${MIN_VALID_IMAGE_BASE64_SIZE} = ${isValidFileSize}`);
   if (!isValidFileSize) {
     return {
       valid: false,
@@ -373,6 +383,7 @@ export function validateMetadata(
 
   const allValid = Object.values(results).every((r) => r.valid);
 
+  console.log(`[DEBUG] Validation summary: overall=${allValid}, details=${JSON.stringify(results, null, 2)}`);
   return { valid: allValid, results };
 }
 

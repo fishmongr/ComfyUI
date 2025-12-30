@@ -95,11 +95,17 @@ export class ComfySession {
     // This is especially important for RTX 5090s with large models
     const extraData = { preview_method: 'none' };
 
+    console.log(`[DEBUG] Queueing ComfyUI prompt to ${promptUrl}`);
+    console.log(`[DEBUG] Prompt keys: ${Object.keys(prompt).length}`);
+    console.log(`[DEBUG] Prompt sample: ${JSON.stringify(Object.values(prompt).slice(0, 2), null, 2)}`);
+
     const response = await fetch(promptUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt, client_id: this.clientId, extra_data: extraData }),
     });
+
+    console.log(`[DEBUG] ComfyUI response status: ${response.status} ${response.statusText}`);
 
     // Always try to parse response body for error details
     let data: {

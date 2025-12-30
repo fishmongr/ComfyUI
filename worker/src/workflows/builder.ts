@@ -66,14 +66,30 @@ export function buildWorkflowPrompt(
   const defaults = (template.descriptor.metadata?.defaults as Record<string, number | string>) || {};
   const limits = options.skipLimits ? {} : (template.descriptor.limits || {});
 
-  const width = clamp(
-    job.clientParams.width ?? (defaults.width as number) ?? 640,
-    limits.width,
-  );
-  const height = clamp(
-    job.clientParams.height ?? (defaults.height as number) ?? 640,
-    limits.height,
-  );
+  // DEBUG: Log all input dimensions
+  console.log(`[DEBUG] buildWorkflowPrompt: jobID=${job.jobID}, workflowId=${job.workflowId}`);
+  console.log(`[DEBUG] Client params: width=${job.clientParams.width}, height=${job.clientParams.height}`);
+  console.log(`[DEBUG] Defaults: width=${defaults.width}, height=${defaults.height}`);
+  console.log(`[DEBUG] Limits: width=${JSON.stringify(limits.width)}, height=${JSON.stringify(limits.height)}`);
+
+  const rawWidth = job.clientParams.width ?? (defaults.width as number) ?? 640;
+  const rawHeight = job.clientParams.height ?? (defaults.height as number) ?? 640;
+
+  console.log(`[DEBUG] Raw dimensions before clamping: ${rawWidth}x${rawHeight}`);
+
+  const width = clamp(rawWidth, limits.width);
+  const height = clamp(rawHeight, limits.height);
+
+  console.log(`[DEBUG] Dimensions after clamping: ${width}x${height}`);
+
+  // Safely get default dimensions from template
+  const widthParam2 = template.descriptor.parameters?.width;
+  const heightParam2 = template.descriptor.parameters?.height;
+  const widthNodeId2 = Array.isArray(widthParam2) ? widthParam2[0]?.node : widthParam2?.node;
+  const heightNodeId2 = Array.isArray(heightParam2) ? heightParam2[0]?.node : heightParam2?.node;
+  const defaultWidth = widthNodeId2 && graph[widthNodeId2] ? (graph[widthNodeId2] as any).inputs?.width : 'unknown';
+  const defaultHeight = heightNodeId2 && graph[heightNodeId2] ? (graph[heightNodeId2] as any).inputs?.height : 'unknown';
+  console.log(`[DEBUG] Workflow template default dimensions: ${defaultWidth}x${defaultHeight}`);
   const frames = clamp(
     job.clientParams.frames ?? (defaults.frames as number) ?? 81,
     limits.frames,
@@ -121,10 +137,23 @@ export function buildWorkflowPrompt(
   const generationFps = shouldInterpolate ? NATIVE_FPS : requestedFps;
   const outputFps = requestedFps;
 
+  console.log(`[DEBUG] About to set workflow parameters: width=${width}, height=${height}, frames=${frames}, seed=${seed}`);
   setParam(graph, template.descriptor, 'positivePrompt', pickPrompt(job));
   setParam(graph, template.descriptor, 'negativePrompt', pickNegative(job, defaults));
   setParam(graph, template.descriptor, 'width', width);
   setParam(graph, template.descriptor, 'height', height);
+
+  // Verify parameters were set correctly
+  const widthParam3 = template.descriptor.parameters?.width;
+  const heightParam3 = template.descriptor.parameters?.height;
+  const widthNodeId3 = Array.isArray(widthParam3) ? widthParam3[0]?.node : widthParam3?.node;
+  const heightNodeId3 = Array.isArray(heightParam3) ? heightParam3[0]?.node : heightParam3?.node;
+  if (widthNodeId3 && graph[widthNodeId3]) {
+    console.log(`[DEBUG] Final workflow width node ${widthNodeId3}: ${JSON.stringify((graph[widthNodeId3] as any).inputs)}`);
+  }
+  if (heightNodeId3 && graph[heightNodeId3]) {
+    console.log(`[DEBUG] Final workflow height node ${heightNodeId3}: ${JSON.stringify((graph[heightNodeId3] as any).inputs)}`);
+  }
   setParam(graph, template.descriptor, 'frames', frames);
   setParam(graph, template.descriptor, 'seed', seed);
   setParam(graph, template.descriptor, 'shift', shift);
