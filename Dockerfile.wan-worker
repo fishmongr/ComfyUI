@@ -175,7 +175,8 @@ RUN if ls /tmp/flash-wheels/flash*.whl 1>/dev/null 2>&1; then \
 # Copy package files for npm ci
 # NOTE: package.json version is updated later before build to preserve cache
 COPY worker/package.json worker/package-lock.json ./worker/
-RUN cd worker && npm ci && \
+RUN cd worker && npm ci --include=optional --os=linux --cpu=x64 && \
+    npm rebuild sharp --platform=linux --arch=x64 && \
     chown -R root:root /opt/comfy/worker/node_modules
 
 # --- LAYER: ComfyUI core Python code (changes rarely) ---
