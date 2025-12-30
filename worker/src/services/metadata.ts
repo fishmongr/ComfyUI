@@ -381,6 +381,14 @@ export function validateMetadata(
     },
   };
 
+  console.log(`[DEBUG] Size validation details:`);
+  console.log(`[DEBUG] - Expected: "${expected.Size}" (type: ${typeof expected.Size})`);
+  console.log(`[DEBUG] - Found: "${metadata.Size}" (type: ${typeof metadata.Size})`);
+  console.log(`[DEBUG] - Strict equality check: ${expected.Size === metadata.Size}`);
+  console.log(`[DEBUG] - Trimmed check: "${expected.Size?.trim()}" === "${metadata.Size?.trim()}" = ${expected.Size?.trim() === metadata.Size?.trim()}`);
+  console.log(`[DEBUG] - Expected Size normalized: "${expected.Size?.replace(/\s+/g, '')}"`);
+  console.log(`[DEBUG] - Found Size normalized: "${metadata.Size?.replace(/\s+/g, '')}"`);
+
   const allValid = Object.values(results).every((r) => r.valid);
 
   console.log(`[DEBUG] Validation summary: overall=${allValid}, details=${JSON.stringify(results, null, 2)}`);

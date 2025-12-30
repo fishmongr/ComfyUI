@@ -1316,6 +1316,9 @@ export class JobRunner {
             .join(', ');
 
           console.log(`[DEBUG] FAILED CHECKS: ${failedChecks}`);
+          console.log(`[DEBUG] Expected Size: "${job.clientParams.width}x${job.clientParams.height}"`);
+          console.log(`[DEBUG] Found Size: "${validation.results.Size?.found}"`);
+          console.log(`[DEBUG] Size validation: expected "${job.clientParams.width}x${job.clientParams.height}" === found "${validation.results.Size?.found}" = ${`${job.clientParams.width}x${job.clientParams.height}` === validation.results.Size?.found}`);
           logger.warn(`Malformed image detected: ${failedChecks}`);
           throw new Error('Malformed image');
         }
