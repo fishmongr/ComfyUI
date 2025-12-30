@@ -1295,11 +1295,16 @@ export class JobRunner {
         console.log(`[DEBUG] Expected metadata: Steps=${activeJob.steps}, Size=${job.clientParams.width}x${job.clientParams.height}, Seed=${activeJob.seed}`);
         console.log(`[DEBUG] Base64 image length: ${base64.length} (approx ${(base64.length * 3/4 / 1024).toFixed(1)}KB decoded)`);
 
+        // For Z-Image Turbo, the model has fixed 512x512 output regardless of requested dimensions
+        const expectedSize = job.workflowId === 'z_image_turbo_bf16'
+          ? '512x512'
+          : `${job.clientParams.width}x${job.clientParams.height}`;
+
         const validation = validateMetadata(
           base64,
           {
             Steps: activeJob.steps,
-            Size: `${job.clientParams.width}x${job.clientParams.height}`,
+            Size: expectedSize,
             Seed: activeJob.seed,
             Prompt: job.clientParams.positivePrompt,
           },
