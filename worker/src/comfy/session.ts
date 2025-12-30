@@ -97,7 +97,17 @@ export class ComfySession {
 
     console.log(`[DEBUG] Queueing ComfyUI prompt to ${promptUrl}`);
     console.log(`[DEBUG] Prompt keys: ${Object.keys(prompt).length}`);
-    console.log(`[DEBUG] Prompt sample: ${JSON.stringify(Object.values(prompt).slice(0, 2), null, 2)}`);
+
+    // Log the actual workflow dimensions being sent
+    const workflowKeys = Object.keys(prompt);
+    for (const key of workflowKeys.slice(0, 5)) { // Log first 5 nodes to avoid spam
+      const node = prompt[key];
+      if (node && typeof node === 'object' && 'class_type' in node && 'inputs' in node) {
+        if (node.class_type === 'EmptySD3LatentImage') {
+          console.log(`[DEBUG] EmptySD3LatentImage node ${key} inputs: ${JSON.stringify(node.inputs)}`);
+        }
+      }
+    }
 
     const response = await fetch(promptUrl, {
       method: 'POST',
@@ -106,6 +116,21 @@ export class ComfySession {
     });
 
     console.log(`[DEBUG] ComfyUI response status: ${response.status} ${response.statusText}`);
+
+    if (!response.ok) {
+      const text = await response.text();
+      console.log(`[DEBUG] ComfyUI error response: ${text.substring(0, 1000)}`);
+    } else {
+      try {
+        const data = await response.json() as any;
+        console.log(`[DEBUG] ComfyUI success response: prompt_id=${data.prompt_id}`);
+        if (data.error) {
+          console.log(`[DEBUG] ComfyUI reported error: ${JSON.stringify(data.error)}`);
+        }
+      } catch (e) {
+        console.log(`[DEBUG] Could not parse ComfyUI response JSON`);
+      }
+    }
 
     // Always try to parse response body for error details
     let data: {
@@ -215,15 +240,23 @@ export class ComfySession {
   }
 
   async collectArtifacts(promptId: string): Promise<ComfyArtifact[]> {
+    console.log(`[DEBUG] Collecting artifacts for prompt ${promptId}`);
     const response = await this.client.fetchApi(`/history/${promptId}`);
     if (!response.ok) {
       const text = await response.text();
+      console.log(`[DEBUG] History API error: ${text.substring(0, 500)}`);
       throw new Error(`ComfyUI API error (${response.status}): ${text.substring(0, 200)}`);
     }
     const history = await response.json();
+    console.log(`[DEBUG] History response keys: ${Object.keys(history).length}`);
     const record = history[promptId];
     if (!record) {
+      console.log(`[DEBUG] Available history keys: ${Object.keys(history).slice(0, 5)}`);
       throw new Error(`No Comfy history found for prompt ${promptId}`);
+    }
+    console.log(`[DEBUG] Job record status: ${record.status}`);
+    if (record.outputs) {
+      console.log(`[DEBUG] Job outputs keys: ${Object.keys(record.outputs)}`);
     }
     const artifacts: ComfyArtifact[] = [];
     const outputs = record.outputs || {};
