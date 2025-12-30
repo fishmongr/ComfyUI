@@ -71,7 +71,6 @@ export interface PngMetadata {
 }
 
 /**
-<<<<<<< HEAD
  * ComfyUI workflow node interface.
  */
 interface ComfyUINode {
@@ -176,8 +175,6 @@ function extractMetadataFromComfyUIWorkflow(workflow: ComfyUIWorkflow): PngMetad
 }
 
 /**
-=======
->>>>>>> master
  * Extract metadata from PNG tEXt and iTXt chunks.
  * SD/Forge/ComfyUI embed generation parameters in these chunks.
  */
@@ -203,7 +200,6 @@ export function extractMetadataFromPng(base64Image: string): PngMetadata | null 
       })
       .filter(Boolean) as Array<{ keyword: string; text: string }>;
 
-<<<<<<< HEAD
     // First try ComfyUI workflow format (prompt chunk contains JSON)
     const promptChunk = textChunks.find((tc) => tc.keyword === 'prompt');
     if (promptChunk) {
@@ -219,8 +215,6 @@ export function extractMetadataFromPng(base64Image: string): PngMetadata | null 
     }
 
     // Fall back to Automatic1111 format (parameters chunk)
-=======
->>>>>>> master
     const parametersChunk = textChunks.find((tc) => tc.keyword === 'parameters');
     if (!parametersChunk) {
       return null;

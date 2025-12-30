@@ -110,9 +110,10 @@ export class ComfySession {
 
     try {
       data = await response.json() as typeof data;
-    } catch {
-      // If JSON parsing fails, throw with status info
-      throw new Error(`ComfyUI returned ${response.status} ${response.statusText} (non-JSON response)`);
+    } catch (jsonError) {
+      // If JSON parsing fails, include response content in error
+      const text = await response.text().catch(() => 'unable to read response');
+      throw new Error(`ComfyUI returned ${response.status} ${response.statusText} (non-JSON response): ${text.substring(0, 500)}`);
     }
 
     if (!response.ok || data.error) {
@@ -209,6 +210,10 @@ export class ComfySession {
 
   async collectArtifacts(promptId: string): Promise<ComfyArtifact[]> {
     const response = await this.client.fetchApi(`/history/${promptId}`);
+    if (!response.ok) {
+      const text = await response.text();
+      throw new Error(`ComfyUI API error (${response.status}): ${text.substring(0, 200)}`);
+    }
     const history = await response.json();
     const record = history[promptId];
     if (!record) {
@@ -383,11 +388,12 @@ export class ComfySession {
 
       const response = await fetch(statsUrl);
       if (!response.ok) {
-        logger.warn(`Failed to get system stats: ${response.status}`);
+        const text = await response.text().catch(() => 'unable to read response');
+        logger.warn(`Failed to get system stats: ${response.status} - ${text.substring(0, 200)}`);
         return null;
       }
 
-      const stats = await response.json() as {
+      let stats: {
         devices: Array<{
           name: string;
           vram_total: number;
@@ -396,6 +402,14 @@ export class ComfySession {
           torch_vram_free: number;
         }>;
       };
+
+      try {
+        stats = await response.json() as typeof stats;
+      } catch (jsonError) {
+        const text = await response.text().catch(() => 'unable to read response');
+        logger.warn(`Failed to parse system stats JSON: ${text.substring(0, 200)}`);
+        return null;
+      }
 
       if (!stats.devices || stats.devices.length === 0) {
         return null;
@@ -472,6 +486,10 @@ export class ComfySession {
   async fetchModelFolders(): Promise<string[]> {
     await this.connect();
     const response = await this.client.fetchApi('/models');
+    if (!response.ok) {
+      const text = await response.text();
+      throw new Error(`ComfyUI API error (${response.status}): ${text.substring(0, 200)}`);
+    }
     const folders: string[] = await response.json();
     return folders;
   }
@@ -483,7 +501,8 @@ export class ComfySession {
     await this.connect();
     const response = await this.client.fetchApi(`/models/${encodeURIComponent(folder)}`);
     if (!response.ok) {
-      logger.warn(`Failed to fetch models in folder ${folder}: ${response.status}`);
+      const text = await response.text();
+      logger.warn(`Failed to fetch models in folder ${folder}: ${response.status} - ${text.substring(0, 200)}`);
       return [];
     }
     const models: string[] = await response.json();
