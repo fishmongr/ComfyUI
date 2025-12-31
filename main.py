@@ -201,13 +201,16 @@ def cuda_malloc_warning():
 
 def prompt_worker(q, server_instance):
     current_time: float = 0.0
-    cache_type = execution.CacheType.CLASSIC
+    # Default to NONE (no caching) to ensure every job is fully re-executed
+    # This prevents anti-cheating bypass where identical jobs return cached results
+    # Use --cache-classic, --cache-lru, or --cache-ram to re-enable caching if needed
+    cache_type = execution.CacheType.NONE
     if args.cache_lru > 0:
         cache_type = execution.CacheType.LRU
     elif args.cache_ram > 0:
         cache_type = execution.CacheType.RAM_PRESSURE
-    elif args.cache_none:
-        cache_type = execution.CacheType.NONE
+    elif args.cache_classic:
+        cache_type = execution.CacheType.CLASSIC
 
     e = execution.PromptExecutor(server_instance, cache_type=cache_type, cache_args={ "lru" : args.cache_lru, "ram" : args.cache_ram } )
     last_gc_collect = 0
