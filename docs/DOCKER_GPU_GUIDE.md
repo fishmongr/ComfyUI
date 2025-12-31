@@ -60,9 +60,9 @@ The boot script (`scripts/wan_worker_boot.sh`) auto-detects GPU at container sta
 | Blackwell (SM 12.0) | PyTorch SDPA | SageAttention kernels not compiled for SM 12.0 |
 | Ada (SM 8.9) | SageAttention | Optimal performance |
 | Ampere (SM 8.0/8.6) | SageAttention | Optimal performance |
-| Hopper (SM 9.0) | FlashAttention* | Native support (~2x speedup) |
+| Hopper (SM 9.0) | FlashAttention | Built by default (~2x speedup) |
 
-*FlashAttention requires building with `--build-arg BUILD_FLASH_ATTN=1`. Without this, Hopper falls back to PyTorch SDPA.
+FlashAttention is now built by default since SageAttention doesn't support SM90 (Hopper). To skip FlashAttention for faster builds (if you don't have H100/H200), use `--build-arg BUILD_FLASH_ATTN=0`.
 
 ### Key Implementation Details
 
@@ -84,8 +84,8 @@ This is a known Blackwell architecture issue. The boot script uses `--normalvram
 **SageAttention CUDA errors on Blackwell:**
 Expected - kernels not compiled for SM 12.0. Boot script uses PyTorch SDPA instead.
 
-**H100/H200 "SM90 kernel not available" or "FlashAttention not available":**
-Expected with default build. For optimal Hopper performance, rebuild with `--build-arg BUILD_FLASH_ATTN=1`. Without FlashAttention, Hopper uses PyTorch SDPA (still functional).
+**H100/H200 "FlashAttention not available":**
+FlashAttention is built by default, so this shouldn't happen with a fresh build. If you see this warning, rebuild the image without `BUILD_FLASH_ATTN=0`. Without FlashAttention, Hopper falls back to PyTorch SDPA (functional but slower).
 
 **Container exits immediately:**
 ```bash
@@ -98,11 +98,12 @@ Usually: missing NVIDIA Container Toolkit or driver mismatch.
 ## Building (Developers Only)
 
 ```bash
-# Build universal image (Ada/Ampere use SageAttention, Hopper/Blackwell use PyTorch SDPA)
+# Build universal image (includes FlashAttention for Hopper, ~25 min build)
+# Ada/Ampere use SageAttention, Hopper uses FlashAttention, Blackwell uses PyTorch SDPA
 docker build -f Dockerfile.wan-worker -t sogni/comfy-worker:latest .
 
-# Build with FlashAttention for Hopper (H100/H200) - adds ~20-30 min build time
-docker build -f Dockerfile.wan-worker --build-arg BUILD_FLASH_ATTN=1 -t sogni/comfy-worker:hopper .
+# Build without FlashAttention (faster, no Hopper support)
+docker build -f Dockerfile.wan-worker --build-arg BUILD_FLASH_ATTN=0 -t sogni/comfy-worker:latest .
 
 # Push to registry
 docker push sogni/comfy-worker:latest
@@ -110,9 +111,9 @@ docker push sogni/comfy-worker:latest
 
 The single image works on all supported GPUs via runtime detection.
 
-### Why FlashAttention is Optional
+### Why FlashAttention is Built by Default
 
-- **Build time**: FlashAttention compilation adds 20-30+ minutes
-- **Target audience**: Only benefits Hopper GPUs (H100/H200)
-- **Fallback**: Without FlashAttention, Hopper uses PyTorch SDPA (functional, just slower)
-- **Other GPUs**: Ada/Ampere use SageAttention (already included in default build)
+- **Required for Hopper**: SageAttention doesn't support SM90 (Hopper architecture)
+- **Significant speedup**: FlashAttention provides ~2x attention speedup over PyTorch SDPA on H100/H200
+- **Universal image**: One image works optimally on all GPU architectures
+- **Opt-out available**: Use `BUILD_FLASH_ATTN=0` for faster builds if you don't have Hopper GPUs
