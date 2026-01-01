@@ -244,14 +244,13 @@ export function extractMetadataFromPng(base64Image: string): PngMetadata | null 
       return null;
     }
 
-    const metadata = {
+    return {
       Prompt,
       Steps,
       Size,
       ModelHash,
       Seed,
     };
-    return metadata;
   } catch (error) {
     logger.error('Error extracting metadata from PNG:', { error: (error as Error).message });
     return null;
