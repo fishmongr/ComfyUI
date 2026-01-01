@@ -121,9 +121,7 @@ RUN pip install --upgrade pip==24.0 packaging==24.2 setuptools wheel
 
 # DOWNLOAD PHASE - all to /wheels unless using local cache
 # (torch/torchvision from base image; torchaudio downloaded for nodes_audio.py)
-# Download xformers
-RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download xformers -d /wheels; else echo "Using /pip-packages for xformers"; fi
-
+# NOTE: xformers is NOT installed - we explicitly use SageAttention, FlashAttention, or PyTorch SDPA
 # Download requirements.txt deps (torch/torchvision from base image, torchaudio downloaded)
 RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download -r requirements.txt -d /wheels; else echo "Using /pip-packages for requirements.txt"; fi
 
@@ -135,9 +133,8 @@ RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download accelerate huggingface_
 
 # INSTALL PHASE - DO NOT install torch/torchvision (use base image)
 # torchaudio IS installed as it's not in base image but required by nodes_audio.py
-# Use --no-deps for xformers to prevent reinstalling torch (saves ~5GB)
 # Use --no-cache-dir to prevent pip from caching wheels (saves ~2GB)
-RUN pip install --no-cache-dir --no-deps --no-index --find-links=/pip-packages --find-links=/wheels xformers
+# NOTE: xformers is NOT installed - we use SageAttention/FlashAttention/PyTorch SDPA instead
 
 # Filter out torch/torchvision from requirements.txt to preserve base image's PyTorch 2.7.0
 # This prevents the unpinned torch in requirements.txt from upgrading to latest (2.9.x)
