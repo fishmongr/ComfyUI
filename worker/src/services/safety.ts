@@ -254,8 +254,8 @@ export async function loadNSFWModel(): Promise<boolean> {
 
   try {
     // Dynamic import to avoid loading tensorflow at startup
-    const tf = await import('@tensorflow/tfjs-node');
-    const nsfw = await import('nsfwjs');
+    const tf = await import('@tensorflow/tfjs');
+    const nsfw = await import('nsfwjs-patched');
 
     tf.enableProdMode();
 
@@ -303,7 +303,7 @@ export async function detectNSFW(
   }
 
   try {
-    const tf = await import('@tensorflow/tfjs-node');
+    const tf = await import('@tensorflow/tfjs');
 
     let imageBuffer: Buffer = Buffer.from(base64Image, 'base64');
 
@@ -321,8 +321,15 @@ export async function detectNSFW(
       }
     }
 
-    // Decode image to tensor
-    const imageTensor = await tf.node.decodeImage(imageBuffer, 3);
+    // Decode image to tensor using CPU TensorFlow
+    // First, decode the image buffer to raw pixels
+    const sharp = await import('sharp');
+    const { data, info } = await sharp.default(imageBuffer)
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+
+    // Create tensor from pixel data
+    const imageTensor = tf.tensor3d(new Uint8Array(data), [info.height, info.width, info.channels]);
 
     // Classify the image
     const model = nsfwModel as { classify: (tensor: unknown) => Promise<Array<{ className: string; probability: number }>> };

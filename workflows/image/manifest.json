@@ -24,8 +24,8 @@
         "filenamePrefix": { "node": "9", "path": "inputs.filename_prefix" }
       },
       "limits": {
-        "width": { "min": 512, "max": 2048, "step": 16, "default": 1024 },
-        "height": { "min": 512, "max": 2048, "step": 16, "default": 1024 },
+        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 16, "step": 1, "default": 9 },
         "cfg": { "min": 1.0, "max": 3.0, "step": 0.1, "default": 1.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 }
@@ -46,15 +46,6 @@
           "sampler": "res_multistep",
           "scheduler": "simple"
         },
-        "supportedAspectRatios": [
-          { "label": "1:1 Square", "width": 1024, "height": 1024 },
-          { "label": "4:3 Landscape", "width": 1024, "height": 768 },
-          { "label": "3:4 Portrait", "width": 768, "height": 1024 },
-          { "label": "16:9 Wide", "width": 1280, "height": 720 },
-          { "label": "9:16 Tall", "width": 720, "height": 1280 },
-          { "label": "3:2 Photo", "width": 1024, "height": 683 },
-          { "label": "2:3 Photo Portrait", "width": 683, "height": 1024 }
-        ],
         "description": "Z-Image Turbo - Fast text-to-image generation (~8 steps). Supports English & Chinese prompts.",
         "tips": [
           "Use 8-9 steps for optimal speed/quality balance",
@@ -143,8 +134,8 @@
         "filenamePrefix": { "node": "9", "path": "inputs.filename_prefix" }
       },
       "limits": {
-        "width": { "min": 512, "max": 2048, "step": 16, "default": 1248 },
-        "height": { "min": 512, "max": 2048, "step": 16, "default": 832 },
+        "width": { "min": 256, "max": 2048, "step": 16, "default": 1248 },
+        "height": { "min": 256, "max": 2048, "step": 16, "default": 832 },
         "steps": { "min": 15, "max": 50, "step": 1, "default": 25 },
         "guidance": { "min": 2.0, "max": 10.0, "step": 0.5, "default": 4.0 }
       },
@@ -197,8 +188,8 @@
         }
       },
       "limits": {
-        "width": { "min": 512, "max": 2048, "step": 16, "default": 1248 },
-        "height": { "min": 512, "max": 2048, "step": 16, "default": 832 },
+        "width": { "min": 256, "max": 2048, "step": 16, "default": 1248 },
+        "height": { "min": 256, "max": 2048, "step": 16, "default": 832 },
         "steps": { "min": 15, "max": 50, "step": 1, "default": 25 },
         "guidance": { "min": 2.0, "max": 10.0, "step": 0.5, "default": 4.0 }
       },
@@ -258,8 +249,8 @@
         }
       },
       "limits": {
-        "width": { "min": 512, "max": 2048, "step": 16, "default": 1248 },
-        "height": { "min": 512, "max": 2048, "step": 16, "default": 832 },
+        "width": { "min": 256, "max": 2048, "step": 16, "default": 1248 },
+        "height": { "min": 256, "max": 2048, "step": 16, "default": 832 },
         "steps": { "min": 15, "max": 50, "step": 1, "default": 25 },
         "guidance": { "min": 2.0, "max": 10.0, "step": 0.5, "default": 4.0 }
       },
@@ -331,8 +322,8 @@
         }
       },
       "limits": {
-        "width": { "min": 512, "max": 2048, "step": 16, "default": 1248 },
-        "height": { "min": 512, "max": 2048, "step": 16, "default": 832 },
+        "width": { "min": 256, "max": 2048, "step": 16, "default": 1248 },
+        "height": { "min": 256, "max": 2048, "step": 16, "default": 832 },
         "steps": { "min": 15, "max": 50, "step": 1, "default": 25 },
         "guidance": { "min": 2.0, "max": 10.0, "step": 0.5, "default": 4.0 }
       },

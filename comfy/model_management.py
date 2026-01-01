@@ -312,7 +312,18 @@ def amd_min_version(device=None, min_rdna_version=0):
 
 MIN_WEIGHT_MEMORY_RATIO = 0.4
 if is_nvidia():
-    MIN_WEIGHT_MEMORY_RATIO = 0.0
+    # Check if this is a Blackwell GPU (RTX 5090, etc.) which needs more conservative memory management
+    try:
+        device_name = torch.cuda.get_device_name(0)
+        if "5090" in device_name or "blackwell" in device_name.lower():
+            # Blackwell GPUs need more memory headroom for LoRA operations
+            # Use 0.3 instead of 0.0 to leave more VRAM available during patching
+            MIN_WEIGHT_MEMORY_RATIO = 0.3
+        else:
+            MIN_WEIGHT_MEMORY_RATIO = 0.0
+    except:
+        # Fallback to 0.0 if device detection fails
+        MIN_WEIGHT_MEMORY_RATIO = 0.0
 
 ENABLE_PYTORCH_ATTENTION = False
 if args.use_pytorch_cross_attention:

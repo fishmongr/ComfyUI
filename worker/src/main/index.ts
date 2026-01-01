@@ -220,7 +220,10 @@ async function main() {
 
     // Set callback to refresh workflows on reconnect (ensures we send correct count)
     sogniSocket.setRefreshWorkflowsCallback(() => {
-      configLoader.updateAvailableWorkflows(config.comfyRoot, false);
+      // Skip workflow refresh for remote mode - models are managed externally
+      if (!config.isRemoteComfy) {
+        configLoader.updateAvailableWorkflows(config.comfyRoot, false);
+      }
       return getReadyWorkflows();
     });
 
