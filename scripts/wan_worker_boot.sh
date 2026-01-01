@@ -226,9 +226,13 @@ ensure_gpu() {
 
   # Check if FlashAttention is available (for H100/Hopper)
   local has_flash_attn=false
-  if python -c "import flash_attn" 2>/dev/null; then
+  local flash_error
+  flash_error=$(python -c "import flash_attn" 2>&1)
+  if [ $? -eq 0 ]; then
     has_flash_attn=true
     log "FlashAttention available"
+  else
+    log "FlashAttention import failed: ${flash_error}"
   fi
 
   # MANDATORY auto-configuration of COMFY_EXTRA_ARGS based on GPU

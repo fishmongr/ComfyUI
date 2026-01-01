@@ -53,12 +53,14 @@ ENV MAX_JOBS=4
 # Build FlashAttention from source to ensure PyTorch ABI compatibility
 # CRITICAL: Must build from source against the exact PyTorch version in the base image
 # Using pre-built wheels from PyPI causes ABI mismatch errors (_ZNK3c106SymInt6sym_neERKS0_)
+# Add a cache-busting comment to force rebuild: BUILD_DATE=2025-01-01
 RUN mkdir -p /tmp/wheels && \
     if [ "$BUILD_FLASH_ATTN" = "1" ]; then \
         echo "Building FlashAttention from source for PyTorch 2.7.0 ABI compatibility..." && \
         git clone https://github.com/Dao-AILab/flash-attention.git /opt/flash-attention && \
         cd /opt/flash-attention && \
         python setup.py bdist_wheel -d /tmp/wheels && \
+        ls -lh /tmp/wheels/ && \
         echo "FlashAttention build successful" || \
         (echo "FlashAttention build failed - Hopper will fall back to PyTorch SDPA" && exit 0); \
     else \
