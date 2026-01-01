@@ -14,7 +14,7 @@ import { JobAssetManager } from './assets/manager.js';
 import { ComfySession, PreviewData } from './comfy/session.js';
 import { logger } from './logger.js';
 import { checkIfPromptIsNSFW, detectNSFW } from './services/safety.js';
-import { validateMetadata, validateVideoSize, validateImageSize } from './services/metadata.js';
+import { validateMetadata, validateVideoSize, validateImageSize, MIN_VALID_IMAGE_SIZE } from './services/metadata.js';
 import { convertImageFormat } from './services/imageConvert.js';
 import {
   ETAState,

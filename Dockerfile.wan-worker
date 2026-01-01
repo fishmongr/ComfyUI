@@ -4,8 +4,9 @@
 # Build: docker build -f Dockerfile.wan-worker -t sogni/comfy-worker:local .
 # Run:   docker-compose -f docker-compose.wan-worker.yml up
 #
-# Build with FlashAttention for Hopper (H100/H200):
-#   docker build -f Dockerfile.wan-worker --build-arg BUILD_FLASH_ATTN=1 -t sogni/comfy-worker:hopper .
+# FlashAttention is built by default for H100/H200 support (adds ~25 min build time)
+# To skip FlashAttention (faster build, no Hopper support):
+#   docker build -f Dockerfile.wan-worker --build-arg BUILD_FLASH_ATTN=0 -t sogni/comfy-worker:local .
 # ==============================================================================
 
 # =============================================================================
@@ -31,14 +32,16 @@ RUN git clone https://github.com/thu-ml/SageAttention.git /opt/SageAttention && 
     pip wheel . --no-build-isolation --no-deps -w /tmp/wheels
 
 # =============================================================================
-# STAGE 2: Build FlashAttention wheel for Hopper (SM90) - OPTIONAL
-# Only built when BUILD_FLASH_ATTN=1 to avoid slowing down non-Hopper builds
-# FlashAttention compilation takes 20-30+ minutes
+# STAGE 2: Build FlashAttention wheel for Hopper (SM90)
+# FlashAttention is required for H100/H200 GPUs (SageAttention doesn't support SM90)
+# Compilation takes 20-30+ minutes but is necessary for proper Hopper support
+# Set BUILD_FLASH_ATTN=0 to skip if you don't have Hopper GPUs
 # =============================================================================
 FROM pytorch/pytorch:2.7.0-cuda12.8-cudnn9-devel AS flash-build
 
-ARG BUILD_FLASH_ATTN=0
+ARG BUILD_FLASH_ATTN=1
 
+# Install build dependencies including git for cloning flash-attention
 RUN apt-get update && apt-get install -y git build-essential ninja-build && \
     pip install --upgrade pip setuptools wheel packaging ninja
 
@@ -47,13 +50,17 @@ RUN apt-get update && apt-get install -y git build-essential ninja-build && \
 ENV TORCH_CUDA_ARCH_LIST="9.0"
 ENV MAX_JOBS=4
 
-# Build FlashAttention only if BUILD_FLASH_ATTN=1
-# Creates empty /tmp/wheels if skipped or build fails (graceful fallback)
+# Build FlashAttention from source to ensure PyTorch ABI compatibility
+# CRITICAL: Must build from source against the exact PyTorch version in the base image
+# Using pre-built wheels from PyPI causes ABI mismatch errors (_ZNK3c106SymInt6sym_neERKS0_)
 RUN mkdir -p /tmp/wheels && \
     if [ "$BUILD_FLASH_ATTN" = "1" ]; then \
-        echo "Building FlashAttention for Hopper (SM90)..." && \
-        pip wheel flash-attn --no-build-isolation -w /tmp/wheels || \
-        echo "FlashAttention build failed - Hopper will fall back to PyTorch SDPA"; \
+        echo "Building FlashAttention from source for PyTorch 2.7.0 ABI compatibility..." && \
+        git clone https://github.com/Dao-AILab/flash-attention.git /opt/flash-attention && \
+        cd /opt/flash-attention && \
+        python setup.py bdist_wheel -d /tmp/wheels && \
+        echo "FlashAttention build successful" || \
+        (echo "FlashAttention build failed - Hopper will fall back to PyTorch SDPA" && exit 0); \
     else \
         echo "Skipping FlashAttention build (BUILD_FLASH_ATTN=0)"; \
     fi
@@ -146,9 +153,9 @@ RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels accel
 COPY --from=sage-build /tmp/wheels/sageattention-*.whl /tmp/
 RUN pip install /tmp/sageattention-*.whl && rm -f /tmp/sageattention-*.whl
 
-# Install FlashAttention wheel from builder stage (if built with BUILD_FLASH_ATTN=1)
-# FlashAttention is optimal for Hopper GPUs (H100/H200) - provides ~2x speedup over PyTorch SDPA
-# If no wheel exists (BUILD_FLASH_ATTN=0), Hopper will fall back to PyTorch SDPA at runtime
+# Install FlashAttention wheel from builder stage (built by default for Hopper support)
+# FlashAttention is REQUIRED for Hopper GPUs (H100/H200) - SageAttention doesn't support SM90
+# Provides ~2x speedup over PyTorch SDPA on Hopper architecture
 # Note: Copy entire directory to avoid COPY failure when no wheels exist
 COPY --from=flash-build /tmp/wheels/ /tmp/flash-wheels/
 RUN if ls /tmp/flash-wheels/flash*.whl 1>/dev/null 2>&1; then \
@@ -175,7 +182,8 @@ RUN if ls /tmp/flash-wheels/flash*.whl 1>/dev/null 2>&1; then \
 # Copy package files for npm ci
 # NOTE: package.json version is updated later before build to preserve cache
 COPY worker/package.json worker/package-lock.json ./worker/
-RUN cd worker && npm ci && \
+RUN cd worker && npm ci --include=optional --os=linux --cpu=x64 && \
+    npm rebuild sharp --platform=linux --arch=x64 && \
     chown -R root:root /opt/comfy/worker/node_modules
 
 # --- LAYER: ComfyUI core Python code (changes rarely) ---
@@ -223,6 +231,11 @@ RUN git clone https://github.com/kijai/ComfyUI-KJNodes.git custom_nodes/ComfyUI-
     cd custom_nodes/ComfyUI-KJNodes && \
     (pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
      pip install -r requirements.txt)
+
+# ComfyUI-TeaCache - for optional TeaCache acceleration on Wan 2.2 full (non-lightx2v) workflows
+# TeaCache provides ~2x speedup by caching intermediate computations
+# Dependencies (einops, diffusers) are already installed above
+RUN git clone https://github.com/welltop-cn/ComfyUI-TeaCache.git custom_nodes/ComfyUI-TeaCache
 
 # Copy local custom nodes
 COPY custom_nodes/*.py ./custom_nodes/
