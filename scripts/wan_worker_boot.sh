@@ -274,10 +274,9 @@ ensure_gpu() {
       ;;
     ada_workstation)
       # RTX 6000 Ada Generation - 48GB workstation GPU
-      # Was using --gpu-only but experienced OOM like RTX 5090
-      # Switch to --normalvram with reserve-vram 4 (same as RTX 4090)
-      # 48GB VRAM should handle this comfortably
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention"
+      # Despite 48GB VRAM, experiences OOM with --gpu-only and --normalvram
+      # Use more aggressive memory management: higher reserve, disable preview
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 6 --cuda-malloc --use-sage-attention --preview-method none"
       ;;
     ada_high)
       # RTX 4090 - 24GB, needs careful management
@@ -325,8 +324,8 @@ ensure_gpu() {
       export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:2048,expandable_segments:True"
       ;;
     ada_workstation)
-      # RTX 6000 Ada - 48GB, can use larger split sizes
-      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:1024,expandable_segments:True"
+      # RTX 6000 Ada - 48GB, but use smaller splits to reduce fragmentation (same as 4090)
+      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:256,expandable_segments:True"
       ;;
     ada_high|ampere_consumer)
       export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:256,expandable_segments:True"
