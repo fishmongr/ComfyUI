@@ -45,6 +45,9 @@
         "start_image": { "node": "80", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
         "end_image": { "node": "89", "path": "inputs.image", "jobKey": "referenceImageEnd", "optional": true }
       },
+      "validation": {
+        "requireAtLeastOneOf": ["referenceImage", "referenceImageEnd"]
+      },
       "limits": {
         "width": { "min": 480, "max": 1536, "step": 16 },
         "height": { "min": 480, "max": 1536, "step": 16 },
@@ -102,6 +105,9 @@
       "assets": {
         "start_image": { "node": "80", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
         "end_image": { "node": "89", "path": "inputs.image", "jobKey": "referenceImageEnd", "optional": true }
+      },
+      "validation": {
+        "requireAtLeastOneOf": ["referenceImage", "referenceImageEnd"]
       },
       "limits": {
         "width": { "min": 480, "max": 1536, "step": 16 },

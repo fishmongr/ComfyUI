@@ -96,16 +96,16 @@ case "${GPU_TYPE}" in
     TAG="b200"
     log_info "Building for Blackwell Datacenter (B200 192GB) - SM100"
     ;;
-  # Hopper
+  # Hopper (FlashAttention is built by default for these)
   hopper|h100|sm90)
     GPU_ARCH="sm90"
     TAG="hopper"
-    log_info "Building for Hopper (H100 80-94GB) - SM90"
+    log_info "Building for Hopper (H100 80-94GB) - SM90 with FlashAttention"
     ;;
   h200)
     GPU_ARCH="sm90"
     TAG="h200"
-    log_info "Building for Hopper (H200 141GB) - SM90"
+    log_info "Building for Hopper (H200 141GB) - SM90 with FlashAttention"
     ;;
   # Ada Lovelace
   ada|rtx4090|"rtx 4090"|sm89)

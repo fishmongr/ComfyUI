@@ -258,6 +258,14 @@ export function buildWorkflowPrompt(
   const providedAssetKeys = new Set<string>();
   const defaultAssets = template.defaultAssets ?? {};
 
+  // Check if this is a real job (not a test job) by seeing if any requireAtLeastOneOf assets are provided
+  // If any asset from that constraint group is present, we know it's a real job and should NOT use
+  // defaultAsset fallbacks for the other assets in that group
+  const validation = template.descriptor.validation;
+  const requireAtLeastOneOfKeys = validation?.requireAtLeastOneOf ?? [];
+  const hasAnyRequiredAsset = requireAtLeastOneOfKeys.length > 0 && 
+    requireAtLeastOneOfKeys.some((key) => assets[key]);
+
   Object.entries(template.descriptor.assets ?? {}).forEach(([assetKey, ref]) => {
     // Skip assets marked for dynamic injection - they'll be handled by injection code
     // This is used for Qwen multi-ref images where nodes are created at runtime
@@ -286,6 +294,11 @@ export function buildWorkflowPrompt(
       .map((key) => assets[key])
       .find((entry) => Boolean(entry));
 
+    // Check if this asset is part of a requireAtLeastOneOf constraint group
+    const isPartOfRequireAtLeastOneOf = lookupKeys.some((key) => 
+      requireAtLeastOneOfKeys.includes(key)
+    );
+
     if (asset) {
       // Track which job keys were provided
       lookupKeys.forEach((key) => {
@@ -295,11 +308,25 @@ export function buildWorkflowPrompt(
       });
       setNodeValue(graph, ref, asset.path);
     } else if (ref.defaultAsset && defaultAssets[ref.defaultAsset]) {
-      // Use default asset from manifest when no asset is provided
-      const defaultPath = defaultAssets[ref.defaultAsset];
-      setNodeValue(graph, ref, defaultPath);
-      // Track as provided so validation passes
-      lookupKeys.forEach((key) => providedAssetKeys.add(key));
+      // Only use defaultAsset fallback if:
+      // - This asset is NOT part of a requireAtLeastOneOf group, OR
+      // - This asset IS part of a requireAtLeastOneOf group but NONE of those assets are provided (test job)
+      const shouldUseDefault = !isPartOfRequireAtLeastOneOf || !hasAnyRequiredAsset;
+      
+      if (shouldUseDefault) {
+        // Use default asset from manifest (for test jobs only)
+        const defaultPath = defaultAssets[ref.defaultAsset];
+        setNodeValue(graph, ref, defaultPath);
+        // Track as provided so validation passes
+        lookupKeys.forEach((key) => providedAssetKeys.add(key));
+      } else {
+        // Real job with some assets provided - treat missing asset as truly optional
+        if (ref.optional) {
+          removeNodeAndReferences(graph, ref.node);
+        } else {
+          throw new Error(`Missing required asset '${assetKey}' for workflow ${template.descriptor.id}`);
+        }
+      }
     } else if (ref.optional) {
       // Remove optional asset node and any references to it
       removeNodeAndReferences(graph, ref.node);
@@ -308,15 +335,14 @@ export function buildWorkflowPrompt(
     }
   });
 
-  // Validate requireAtLeastOneOf constraint (skip if default assets were used)
-  const validation = template.descriptor.validation;
-  if (validation?.requireAtLeastOneOf && validation.requireAtLeastOneOf.length > 0) {
-    const hasAtLeastOne = validation.requireAtLeastOneOf.some(
+  // Validate requireAtLeastOneOf constraint
+  if (requireAtLeastOneOfKeys.length > 0) {
+    const hasAtLeastOne = requireAtLeastOneOfKeys.some(
       (key) => providedAssetKeys.has(key)
     );
     if (!hasAtLeastOne) {
       throw new Error(
-        `Workflow ${template.descriptor.id} requires at least one of: ${validation.requireAtLeastOneOf.join(', ')}`
+        `Workflow ${template.descriptor.id} requires at least one of: ${requireAtLeastOneOfKeys.join(', ')}`
       );
     }
   }

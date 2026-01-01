@@ -63,16 +63,19 @@ docker compose -f docker-compose.wan-worker.yml up
 
 For Flux or Stable Diffusion workers, use the images from Docker Hub or build from the respective repositories.
 
-### Building with FlashAttention for Hopper (H100/H200)
+### FlashAttention for Hopper (H100/H200)
 
-For optimal performance on Hopper GPUs, build with FlashAttention support:
+FlashAttention is built by default to ensure H100/H200 GPUs work optimally out of the box. This adds ~20-30 minutes to the build time but is required since SageAttention doesn't support SM90 (Hopper architecture).
 
 ```shell
-# Build with FlashAttention for Hopper (adds ~20-30 min build time)
-docker build -f Dockerfile.wan-worker --build-arg BUILD_FLASH_ATTN=1 -t sogni/comfy-worker:hopper .
+# Standard build (includes FlashAttention for Hopper support)
+docker build -f Dockerfile.wan-worker -t sogni/comfy-worker:local .
+
+# Skip FlashAttention if you don't have H100/H200 GPUs (faster build)
+docker build -f Dockerfile.wan-worker --build-arg BUILD_FLASH_ATTN=0 -t sogni/comfy-worker:local .
 ```
 
-FlashAttention provides ~2x attention speedup over PyTorch SDPA on H100/H200. Without this flag, Hopper GPUs will fall back to PyTorch SDPA at runtime (still functional, just slower).
+FlashAttention provides ~2x attention speedup over PyTorch SDPA on H100/H200.
 
 ### Testing with Custom Configuration
 
@@ -292,16 +295,15 @@ If you see errors like "no kernel image is available for execution on the device
 
 ### H100/H200 Using PyTorch SDPA Instead of FlashAttention
 
-If you see "FlashAttention not available, using PyTorch SDPA" on Hopper GPUs, the image was built without FlashAttention. For optimal H100/H200 performance, rebuild with:
+If you see "FlashAttention not available" warnings on Hopper GPUs, the image was built with `BUILD_FLASH_ATTN=0`. FlashAttention is now built by default to ensure H100/H200 support, since SageAttention doesn't support SM90 (Hopper).
+
+To fix, rebuild with the default settings (FlashAttention enabled):
 
 ```shell
-docker build -f Dockerfile.wan-worker --build-arg BUILD_FLASH_ATTN=1 -t sogni/comfy-worker:hopper .
+docker build -f Dockerfile.wan-worker -t sogni/comfy-worker:local .
 ```
 
-FlashAttention provides ~2x attention speedup on Hopper. The default build omits FlashAttention because:
-- Compilation adds 20-30+ minutes to build time
-- Only benefits Hopper GPUs (H100/H200)
-- Ada/Ampere GPUs use SageAttention (already included)
+FlashAttention provides ~2x attention speedup on Hopper.
 
 ### Docker GPU Not Detected
 
@@ -336,7 +338,7 @@ First run downloads ~50GB of models. To speed up subsequent deployments:
 
 - **tcmalloc**: The container uses tcmalloc (`LD_PRELOAD=libtcmalloc.so`) to prevent memory leaks during long-running video generation.
 - **SageAttention**: Built from source for GPU-specific optimizations (SM 8.0, 8.6, 8.9). Provides significant speedup for attention operations on Ada and Ampere GPUs. Blackwell GPUs use PyTorch SDPA instead.
-- **FlashAttention**: Optional build for Hopper GPUs (H100/H200). Build with `--build-arg BUILD_FLASH_ATTN=1` for ~2x attention speedup over PyTorch SDPA.
+- **FlashAttention**: Built by default for Hopper GPUs (H100/H200). Provides ~2x attention speedup over PyTorch SDPA. Required since SageAttention doesn't support SM90.
 - **Health Checks**: The health endpoint at `:8000/health` returns worker status including model availability and job queue state.
 
 ---

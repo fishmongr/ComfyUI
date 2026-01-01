@@ -226,9 +226,13 @@ ensure_gpu() {
 
   # Check if FlashAttention is available (for H100/Hopper)
   local has_flash_attn=false
-  if python -c "import flash_attn" 2>/dev/null; then
+  local flash_error
+  flash_error=$(python -c "import flash_attn" 2>&1)
+  if [ $? -eq 0 ]; then
     has_flash_attn=true
     log "FlashAttention available"
+  else
+    log "FlashAttention import failed: ${flash_error}"
   fi
 
   # MANDATORY auto-configuration of COMFY_EXTRA_ARGS based on GPU
@@ -258,12 +262,14 @@ ensure_gpu() {
       COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
       ;;
     hopper)
-      # H100/H200 - use FlashAttention if available, else SageAttention
+      # H100/H200 - FlashAttention is required (SageAttention doesn't support SM90)
       if [ "$has_flash_attn" = true ]; then
         COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --use-flash-attention"
       else
-        COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --use-sage-attention"
-        log "FlashAttention not available, using SageAttention for H100"
+        # SageAttention doesn't have SM90 kernels - must use PyTorch SDPA as fallback
+        COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --use-pytorch-cross-attention"
+        log "WARNING: FlashAttention not available! H100 will use PyTorch SDPA (slower)"
+        log "Rebuild image with BUILD_FLASH_ATTN=1 for optimal Hopper performance"
       fi
       ;;
     ada_workstation)
