@@ -75,7 +75,7 @@ FROM pytorch/pytorch:2.7.0-cuda12.8-cudnn9-runtime
 ARG DEBIAN_FRONTEND=noninteractive
 
 ENV PYTHONUNBUFFERED=1 \
-    PATH="/opt/comfy/.venv/bin:/usr/local/bin:${PATH}" \
+    PATH="/usr/local/bin:${PATH}" \
     CUDA_MODULE_LOADING=LAZY \
     OMP_NUM_THREADS=8 \
     MKL_NUM_THREADS=8 \
@@ -102,8 +102,8 @@ RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
     corepack enable && \
     rm -rf /var/lib/apt/lists/*
 
-# Create virtual environment
-RUN python3 -m venv /opt/comfy/.venv
+# NOTE: We use the base image's Python directly (no venv needed)
+# This saves space and avoids duplicate Python installations
 
 # Optional: use host-prepared wheels to avoid re-downloading (slow links)
 # Set USE_LOCAL_WHEELS=0 if pip-packages/ doesn't exist
@@ -136,24 +136,25 @@ RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download accelerate huggingface_
 # INSTALL PHASE - DO NOT install torch/torchvision (use base image)
 # torchaudio IS installed as it's not in base image but required by nodes_audio.py
 # Use --no-deps for xformers to prevent reinstalling torch (saves ~5GB)
-RUN pip install --no-deps --no-index --find-links=/pip-packages --find-links=/wheels xformers
+# Use --no-cache-dir to prevent pip from caching wheels (saves ~2GB)
+RUN pip install --no-cache-dir --no-deps --no-index --find-links=/pip-packages --find-links=/wheels xformers
 
 # Filter out torch/torchvision from requirements.txt to preserve base image's PyTorch 2.7.0
 # This prevents the unpinned torch in requirements.txt from upgrading to latest (2.9.x)
 # NOTE: torchsde is kept (separate package), only torch/torchvision are filtered
 # NOTE: torchaudio is NOT filtered - base image doesn't include it, but nodes_audio.py needs it
 RUN grep -vE '^torch$|^torchvision$' requirements.txt > requirements_no_torch.txt && \
-    pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_no_torch.txt && \
+    pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_no_torch.txt && \
     rm requirements_no_torch.txt
-RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_interpolation.txt
-RUN pip install --no-index --find-links=/pip-packages --find-links=/wheels accelerate huggingface_hub diffusers matplotlib hydra-core antlr4-python3-runtime omegaconf
+RUN pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_interpolation.txt
+RUN pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels accelerate huggingface_hub diffusers matplotlib hydra-core antlr4-python3-runtime omegaconf
 
 # Install pre-built SageAttention wheel from builder stage
 # SageAttention is used on Ada (RTX 4090) and Ampere (RTX 3090, A100) GPUs
 # Blackwell GPUs (RTX 5090, RTX Pro 6000) fall back to PyTorch SDPA (kernels not compiled for SM 12.0)
 # Provides 1.5-2x attention speedup on supported architectures
 COPY --from=sage-build /tmp/wheels/sageattention-*.whl /tmp/
-RUN pip install /tmp/sageattention-*.whl && rm -f /tmp/sageattention-*.whl
+RUN pip install --no-cache-dir /tmp/sageattention-*.whl && rm -f /tmp/sageattention-*.whl
 
 # Install FlashAttention wheel from builder stage (built by default for Hopper support)
 # FlashAttention is REQUIRED for Hopper GPUs (H100/H200) - SageAttention doesn't support SM90
@@ -162,7 +163,7 @@ RUN pip install /tmp/sageattention-*.whl && rm -f /tmp/sageattention-*.whl
 COPY --from=flash-build /tmp/wheels/ /tmp/flash-wheels/
 RUN if ls /tmp/flash-wheels/flash*.whl 1>/dev/null 2>&1; then \
         echo "Installing FlashAttention for Hopper support..." && \
-        pip install /tmp/flash-wheels/flash*.whl && rm -rf /tmp/flash-wheels; \
+        pip install --no-cache-dir /tmp/flash-wheels/flash*.whl && rm -rf /tmp/flash-wheels; \
     else \
         echo "No FlashAttention wheel - Hopper GPUs will use PyTorch SDPA" && \
         rm -rf /tmp/flash-wheels; \
@@ -208,36 +209,31 @@ COPY *.py ./
 # Clone and install custom nodes (baked into image)
 RUN mkdir -p custom_nodes
 
-# comfyui_controlnet_aux - for DWPose (Animate workflows)
-RUN git clone https://github.com/Fannovel16/comfyui_controlnet_aux.git custom_nodes/comfyui_controlnet_aux && \
-    cd custom_nodes/comfyui_controlnet_aux && \
+# Clone all custom nodes and install dependencies in a single layer to reduce size
+# Using --depth 1 for shallow clones (saves space, no git history needed)
+RUN git clone --depth 1 https://github.com/Fannovel16/comfyui_controlnet_aux.git custom_nodes/comfyui_controlnet_aux && \
+    git clone --depth 1 https://github.com/Fannovel16/ComfyUI-Frame-Interpolation.git custom_nodes/ComfyUI-Frame-Interpolation && \
+    git clone --depth 1 https://github.com/kijai/ComfyUI-segment-anything-2.git custom_nodes/ComfyUI-segment-anything-2 && \
+    git clone --depth 1 https://github.com/kijai/ComfyUI-KJNodes.git custom_nodes/ComfyUI-KJNodes && \
+    git clone --depth 1 https://github.com/welltop-cn/ComfyUI-TeaCache.git custom_nodes/ComfyUI-TeaCache && \
+    # Install dependencies for controlnet_aux
+    cd /opt/comfy/custom_nodes/comfyui_controlnet_aux && \
     (pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
-     pip install -r requirements.txt) && \
-    (pip install onnxruntime-gpu 2>/dev/null || pip install onnxruntime)
-
-# ComfyUI-Frame-Interpolation - for RIFE/FILM interpolation
-RUN git clone https://github.com/Fannovel16/ComfyUI-Frame-Interpolation.git custom_nodes/ComfyUI-Frame-Interpolation && \
-    cd custom_nodes/ComfyUI-Frame-Interpolation && \
+     pip install --no-cache-dir -r requirements.txt) && \
+    (pip install --no-cache-dir onnxruntime-gpu 2>/dev/null || pip install --no-cache-dir onnxruntime) && \
+    # Install dependencies for Frame-Interpolation
+    cd /opt/comfy/custom_nodes/ComfyUI-Frame-Interpolation && \
     if [ -f requirements.txt ]; then \
       pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
-      pip install -r requirements.txt; \
-    else \
-      echo "No requirements.txt found, skipping pip install"; \
-    fi
-
-# ComfyUI-segment-anything-2 - for SAM2 segmentation (Animate workflows with DownloadAndLoadSAM2Model)
-RUN git clone https://github.com/kijai/ComfyUI-segment-anything-2.git custom_nodes/ComfyUI-segment-anything-2
-
-# ComfyUI-KJNodes - for BlockifyMask, DrawMaskOnImage (Animate workflows)
-RUN git clone https://github.com/kijai/ComfyUI-KJNodes.git custom_nodes/ComfyUI-KJNodes && \
-    cd custom_nodes/ComfyUI-KJNodes && \
+      pip install --no-cache-dir -r requirements.txt; \
+    fi && \
+    # Install dependencies for KJNodes
+    cd /opt/comfy/custom_nodes/ComfyUI-KJNodes && \
     (pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
-     pip install -r requirements.txt)
-
-# ComfyUI-TeaCache - for optional TeaCache acceleration on Wan 2.2 full (non-lightx2v) workflows
-# TeaCache provides ~2x speedup by caching intermediate computations
-# Dependencies (einops, diffusers) are already installed above
-RUN git clone https://github.com/welltop-cn/ComfyUI-TeaCache.git custom_nodes/ComfyUI-TeaCache
+     pip install --no-cache-dir -r requirements.txt) && \
+    # Remove .git directories from custom nodes to save space
+    find /opt/comfy/custom_nodes -name ".git" -type d -exec rm -rf {} + 2>/dev/null || true && \
+    rm -rf /root/.cache/pip
 
 # Copy local custom nodes
 COPY custom_nodes/*.py ./custom_nodes/
@@ -278,8 +274,13 @@ RUN cp -a data/config/. /baked-data/config/ 2>/dev/null || true
 
 # Cleanup to reduce image size (after all pip installs are done)
 # NOTE: Keep gcc installed - SageAttention/Triton needs C compiler for JIT at runtime
-RUN rm -rf /wheels /pip-packages /root/.cache/pip && \
-    rm -rf /var/lib/apt/lists/*
+RUN rm -rf /wheels /pip-packages && \
+    rm -rf /root/.cache/pip /root/.cache/torch /root/.cache/huggingface && \
+    rm -rf /tmp/* && \
+    rm -rf /var/lib/apt/lists/* && \
+    find /opt/conda -name "*.pyc" -delete && \
+    find /opt/conda -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true && \
+    rm -rf /opt/conda/pkgs/*
 
 VOLUME /data
 VOLUME /data-models
