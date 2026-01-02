@@ -68,6 +68,16 @@ async function main() {
     }
   } else if (config.isPrimaryWorker) {
     logger.info('Primary worker - will download missing models');
+    // Log MAX_MODEL_FOLDER_SIZE_GB configuration (similar to automatic-query)
+    if (config.maxModelFolderSizeGB !== undefined) {
+      if (config.maxModelFolderSizeGB === 0) {
+        logger.info(`MAX_MODEL_FOLDER_SIZE_GB set to 0, downloads disabled`);
+      } else {
+        logger.info(`MAX_MODEL_FOLDER_SIZE_GB loaded from environment: ${config.maxModelFolderSizeGB}GB`);
+      }
+    } else {
+      logger.info('MAX_MODEL_FOLDER_SIZE_GB not set, model download space is not restricted');
+    }
   } else {
     logger.info('Secondary worker - will scan for models downloaded by primary');
   }
@@ -124,6 +134,7 @@ async function main() {
     tempDir: `${config.comfyRoot}/.tmp-downloads`,
     maxConcurrentDownloads: 1,
     maxRetries: 3,
+    maxModelFolderSizeGB: config.maxModelFolderSizeGB,
   });
 
   // Load local workflow templates

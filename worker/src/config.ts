@@ -90,6 +90,15 @@ export interface WorkerConfig {
    * Recommended for Blackwell: 5000-10000 (5-10 seconds)
    */
   warmupDelayMs: number;
+  /**
+   * Maximum size in GB for the models folder.
+   * When set to a positive number, model downloads will be blocked if the folder exceeds this size.
+   * Set to 0 to disable model downloads entirely.
+   * If not set (undefined), model downloads are unlimited (only checks 30GB free space).
+   *
+   * Default: undefined (unlimited, only checks free space)
+   */
+  maxModelFolderSizeGB: number | undefined;
 }
 
 const numeric = (value: string | undefined, fallback: number) => {
@@ -178,6 +187,15 @@ export function loadConfig(): WorkerConfig {
   // Delay before warmup to let CUDA contexts initialize (default 0, recommended 5000+ for Blackwell)
   const warmupDelayMs = numeric(process.env.WARMUP_DELAY_MS, 5000);
 
+  // Maximum model folder size in GB (default undefined = unlimited, only checks free space)
+  // Similar to automatic-query's implementation
+  // - undefined (not set) = unlimited downloads (only checks 30GB free space)
+  // - 0 = disable downloads entirely
+  // - positive number = enforce size limit
+  const maxModelFolderSizeGB = process.env.MAX_MODEL_FOLDER_SIZE_GB 
+    ? numeric(process.env.MAX_MODEL_FOLDER_SIZE_GB, 0)
+    : undefined;
+
   return {
     apiKey,
     nftTokenId,
@@ -208,6 +226,7 @@ export function loadConfig(): WorkerConfig {
     unloadModelsAfterWarmup,
     attemptOOMRecovery,
     warmupDelayMs,
+    maxModelFolderSizeGB,
   };
 }
 

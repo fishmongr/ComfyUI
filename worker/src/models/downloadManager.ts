@@ -5,6 +5,7 @@ import axios from 'axios';
 import { logger } from '../logger.js';
 import { ModelFileDescriptor } from '../workflows/configLoader.js';
 import { getHttpsAgent } from '../utils/httpClient.js';
+import { checkDownloadAllowed } from '../utils/disk.js';
 
 /**
  * Download result for a single file.
@@ -47,6 +48,7 @@ export class ModelDownloadManager {
   private readonly maxConcurrentDownloads: number;
   private readonly maxRetries: number;
   private readonly retryDelayMs: number;
+  private readonly maxModelFolderSizeGB: number | undefined;
 
   // Track active downloads to prevent duplicates
   private activeDownloads: Map<string, Promise<DownloadResult>> = new Map();
@@ -56,11 +58,13 @@ export class ModelDownloadManager {
     maxConcurrentDownloads?: number;
     maxRetries?: number;
     retryDelayMs?: number;
+    maxModelFolderSizeGB?: number;
   } = {}) {
     this.tempDir = options.tempDir || path.join(process.cwd(), '.tmp-downloads');
     this.maxConcurrentDownloads = options.maxConcurrentDownloads || 3;
     this.maxRetries = options.maxRetries || 2;
     this.retryDelayMs = options.retryDelayMs || 1000;
+    this.maxModelFolderSizeGB = options.maxModelFolderSizeGB;
 
     this.ensureTempDir();
   }
@@ -427,6 +431,16 @@ export class ModelDownloadManager {
       return true;
     }
 
+    // Check if downloads are allowed based on folder size and disk space
+    const modelsPath = path.join(comfyRoot, 'models');
+    const downloadCheck = await checkDownloadAllowed(modelsPath, this.maxModelFolderSizeGB);
+
+    if (!downloadCheck.allowed) {
+      logger.warn(`Model download blocked: ${downloadCheck.reason}`);
+      return false;
+    }
+
+    logger.info(`Download check passed: ${downloadCheck.reason}`);
     logger.info(`Downloading ${missingFiles.length} missing model(s)...`);
 
     const results = await this.downloadModels(comfyRoot, missingFiles, {
