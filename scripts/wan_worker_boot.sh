@@ -274,9 +274,9 @@ ensure_gpu() {
       ;;
     ada_workstation)
       # RTX 6000 Ada Generation - 48GB workstation GPU
-      # Despite 48GB VRAM, experiences OOM with --gpu-only and --normalvram
-      # Use more aggressive memory management: higher reserve, disable preview
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 6 --cuda-malloc --use-sage-attention --preview-method none"
+      # Remove --cuda-malloc to use native allocator where PYTORCH_CUDA_ALLOC_CONF works
+      # (cudaMallocAsync ignores max_split_size_mb and other memory tuning settings)
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --use-sage-attention"
       ;;
     ada_high)
       # RTX 4090 - 24GB, needs careful management
@@ -303,8 +303,14 @@ ensure_gpu() {
 
   # MANDATORY auto-configuration of PYTORCH_CUDA_ALLOC_CONF
   # NOT user-overridable to ensure optimal memory management
-  # NOTE: RTX 5090 uses native PyTorch allocator (not cudaMallocAsync) - performance is same
-  # expandable_segments DISABLED for Blackwell - causes !handles_.at(i) errors after OOM
+  #
+  # CRITICAL: These settings ONLY work when NOT using --cuda-malloc!
+  # cudaMallocAsync (enabled by --cuda-malloc) IGNORES: max_split_size_mb,
+  # garbage_collection_threshold, roundup_power2_divisions, expandable_segments
+  # If a GPU class uses --cuda-malloc, these settings have NO EFFECT.
+  #
+  # GPUs using native allocator (no --cuda-malloc): Blackwell, RTX 6000 Ada
+  # GPUs using cudaMallocAsync (--cuda-malloc): RTX 4090, RTX 4080, A100, etc.
   case "${gpu_class}" in
     blackwell_consumer)
       # Using native PyTorch allocator (--cuda-malloc removed, performance is same)
