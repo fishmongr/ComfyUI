@@ -277,6 +277,19 @@ export class SogniClient extends EventEmitter {
   }
 
   /**
+   * Notify Sogni whether this worker is ready to accept new jobs.
+   * Used during job cancellation to prevent new job assignments while
+   * ComfyUI is aborting the current job.
+   *
+   * @param ready - true if ready to accept jobs, false if busy/aborting
+   * @param reason - Optional reason for the state change (for logging)
+   */
+  readyToAcceptJobs(ready: boolean, reason?: string) {
+    logger.info(`Sending readyToAcceptJobs: ${ready}${reason ? ` (${reason})` : ''}`);
+    this.send('readyToAcceptJobs', { ready, reason: reason || '' });
+  }
+
+  /**
    * Upload a preview image during job execution.
    * @param step - Current step (0-indexed)
    * @param stepCount - Total number of steps

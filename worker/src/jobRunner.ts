@@ -82,6 +82,115 @@ interface TestJobDetectionResult {
   validationError: string | null;
 }
 
+// ============================================================
+// Image Workflow Test Job Detection
+// ============================================================
+
+/**
+ * Detect if an image workflow job is a test job based on missing required assets.
+ *
+ * For image workflows (Flux2 Dev, Z-Image Turbo i2i, Qwen Image Edit), test jobs
+ * are detected when the clientParams indicate an asset should be present
+ * (e.g., hasContextImage1=true) but no corresponding asset is in job.assets.
+ *
+ * This allows Sogni Socket to send test jobs with the flags set but no actual
+ * asset URLs, enabling warmup/validation without real user assets.
+ *
+ * @param job - The job payload from Sogni Socket
+ * @returns Detection result with isTestJob flag, substitute assets, or validation error
+ */
+function detectImageWorkflowTestJob(job: SogniJobPayload): TestJobDetectionResult {
+  const { workflowId, clientParams, assets } = job;
+  const providedAssets = assets || [];
+
+  // Build a set of provided asset jobFields for quick lookup
+  const presentAssets = new Set(
+    providedAssets
+      .map((asset: AssetReference) => asset.jobField)
+      .filter((field): field is string => !!field)
+  );
+
+  // Check for context images (used by Flux2 Dev context and Qwen Image Edit workflows)
+  const expectsContextImage1 = clientParams.hasContextImage1 === true;
+  const expectsContextImage2 = clientParams.hasContextImage2 === true;
+  const expectsContextImage3 = clientParams.hasContextImage3 === true;
+
+  // Check for starting image (used by Z-Image Turbo i2i)
+  const expectsStartingImage = clientParams.hasStartingImage === true;
+
+  // Check which expected assets are actually provided
+  // contextImage1 can come via 'contextImage1', 'sourceImage', 'startingImage', 'inputImage', or 'guideImage'
+  const hasContextImage1 = presentAssets.has('contextImage1') || presentAssets.has('sourceImage') ||
+    presentAssets.has('startingImage') || presentAssets.has('inputImage') || presentAssets.has('guideImage');
+  const hasContextImage2 = presentAssets.has('contextImage2');
+  const hasContextImage3 = presentAssets.has('contextImage3');
+
+  // startingImage can come via 'startingImage', 'guideImage', or 'referenceImage'
+  const hasStartingImage = presentAssets.has('startingImage') || presentAssets.has('guideImage') ||
+    presentAssets.has('referenceImage');
+
+  // Determine what's expected vs what's provided
+  const expectedAssets: string[] = [];
+  const missingAssets: string[] = [];
+
+  if (expectsContextImage1) {
+    expectedAssets.push('contextImage1');
+    if (!hasContextImage1) missingAssets.push('contextImage1');
+  }
+  if (expectsContextImage2) {
+    expectedAssets.push('contextImage2');
+    if (!hasContextImage2) missingAssets.push('contextImage2');
+  }
+  if (expectsContextImage3) {
+    expectedAssets.push('contextImage3');
+    if (!hasContextImage3) missingAssets.push('contextImage3');
+  }
+  if (expectsStartingImage) {
+    expectedAssets.push('startingImage');
+    if (!hasStartingImage) missingAssets.push('startingImage');
+  }
+
+  // No expected assets = not a test job candidate (text-to-image workflow)
+  if (expectedAssets.length === 0) {
+    return { isTestJob: false, substituteAssets: null, validationError: null };
+  }
+
+  // All expected assets provided = normal production job
+  if (missingAssets.length === 0) {
+    return { isTestJob: false, substituteAssets: null, validationError: null };
+  }
+
+  // ALL expected assets missing = test job
+  if (missingAssets.length === expectedAssets.length) {
+    const substituteAssets: AssetMap = {};
+    const placeholderPath = path.join(__dirname, '../test-assets/placeholder.jpg');
+
+    // Substitute all expected assets with placeholders
+    if (expectsContextImage1) {
+      substituteAssets.contextImage1 = { path: placeholderPath };
+    }
+    if (expectsContextImage2) {
+      substituteAssets.contextImage2 = { path: placeholderPath };
+    }
+    if (expectsContextImage3) {
+      substituteAssets.contextImage3 = { path: placeholderPath };
+    }
+    if (expectsStartingImage) {
+      substituteAssets.startingImage = { path: placeholderPath };
+    }
+
+    return { isTestJob: true, substituteAssets, validationError: null };
+  }
+
+  // SOME expected assets missing = invalid partial job
+  const providedExpected = expectedAssets.filter(a => !missingAssets.includes(a));
+  return {
+    isTestJob: false,
+    substituteAssets: null,
+    validationError: `${workflowId} workflow expects all of [${expectedAssets.join(', ')}] but only [${providedExpected.join(', ')}] provided. Missing: [${missingAssets.join(', ')}]`,
+  };
+}
+
 /**
  * Detect if a job is a test job based on missing required assets.
  *
@@ -92,14 +201,26 @@ interface TestJobDetectionResult {
  * Test jobs use baked-in placeholder assets to allow validation/warmup without
  * requiring actual user-uploaded assets.
  *
+ * Supports both video workflows (Wan 2.2) and image workflows (Flux2 Dev, Z-Image Turbo, Qwen).
+ *
  * @param job - The job payload from Sogni Socket
  * @returns Detection result with isTestJob flag, substitute assets, or validation error
  */
 function detectTestJob(job: SogniJobPayload): TestJobDetectionResult {
   const workflowType = getVideoWorkflowType(job.workflowId);
 
-  // Non-video workflows or t2v don't have required assets
-  if (!workflowType || workflowType === 't2v') {
+  // Handle image workflows (Flux2 Dev, Z-Image Turbo, Qwen Image Edit)
+  if (!workflowType) {
+    // Check if this is an image workflow that might need test job detection
+    if (isImageWorkflow(job.workflowId)) {
+      return detectImageWorkflowTestJob(job);
+    }
+    // Unknown workflow - not a test job
+    return { isTestJob: false, substituteAssets: null, validationError: null };
+  }
+
+  // Video workflows: t2v doesn't require assets
+  if (workflowType === 't2v') {
     return { isTestJob: false, substituteAssets: null, validationError: null };
   }
 
@@ -950,8 +1071,14 @@ export class JobRunner {
 
   /**
    * Cancel an active job.
+   * Implements proper cancellation flow:
+   * 1. Send readyToAcceptJobs:false to prevent new job assignments
+   * 2. Interrupt ComfyUI and wait for it to be ready
+   * 3. Send job result/completion notifications
+   * 4. Send readyToAcceptJobs:true when ComfyUI is ready
+   *
    * @param jobId - Job ID to cancel
-   * @param userCanceled - Whether this was a user-initiated cancellation
+   * @param userCanceled - Whether this was a user-initiated cancellation (artist cancelled)
    * @param skipNotifications - If true, don't send notifications to Sogni (e.g., when socket is disconnected)
    */
   async cancel(jobId: string, userCanceled = false, skipNotifications = false): Promise<void> {
@@ -960,16 +1087,28 @@ export class JobRunner {
       return;
     }
 
-    logger.info(`Cancelling job ${jobId}${skipNotifications ? ' (socket disconnected)' : ''}`);
+    logger.info(`Cancelling job ${jobId}${skipNotifications ? ' (socket disconnected)' : ''}${userCanceled ? ' (artist cancelled)' : ''}`);
     activeJob.cancelled = true;
 
     // Stop ETA logging
     stopETALogging(activeJob.etaState);
 
-    // Interrupt the ComfyUI session
-    await activeJob.session.interrupt();
+    // Step 1: Tell Sogni we're not ready for new jobs while aborting
+    // This prevents new job assignments during the abort process
+    if (!skipNotifications) {
+      this.sogniSocket.readyToAcceptJobs(false, `aborting job ${jobId}`);
+    }
 
-    // Send cancellation result (unless socket is disconnected)
+    // Step 2: Interrupt ComfyUI and wait for it to be fully ready
+    // This ensures the job is completely aborted before we accept new work
+    const interruptSuccess = await activeJob.session.interruptAndWaitForReady();
+
+    if (!interruptSuccess) {
+      logger.warn(`ComfyUI did not confirm interrupt completion for job ${jobId} within timeout`);
+      // Continue anyway - the job should still be cancelled even if we couldn't confirm
+    }
+
+    // Step 3: Send cancellation result (unless socket is disconnected)
     if (!skipNotifications) {
       const result: JobResultPayload = {
         jobID: jobId,
@@ -991,7 +1130,12 @@ export class JobRunner {
 
     // Clean up
     // Don't close session - it's shared and will be reused for other jobs
-      this.activeJobs.delete(jobId);
+    this.activeJobs.delete(jobId);
+
+    // Step 4: Tell Sogni we're ready for new jobs now that abort is complete
+    if (!skipNotifications) {
+      this.sogniSocket.readyToAcceptJobs(true, `abort complete for job ${jobId}`);
+    }
   }
 
   /**

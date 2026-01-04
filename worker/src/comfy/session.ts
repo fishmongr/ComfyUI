@@ -367,6 +367,130 @@ export class ComfySession {
   }
 
   /**
+   * Interrupt the current execution and wait for ComfyUI to be ready.
+   *
+   * ComfyUI's interrupt flow:
+   * 1. POST /interrupt - Signals ComfyUI to abort the current execution
+   * 2. ComfyUI sends 'execution_interrupted' WebSocket event when abort is complete
+   * 3. Alternatively, 'execution_error' or 'execution_success' may be sent if the job
+   *    was already finishing when the interrupt was received
+   *
+   * This method:
+   * - Sends the interrupt signal via POST /interrupt
+   * - Waits for 'execution_interrupted', 'execution_error', or 'execution_success' event
+   * - Falls back to polling the queue if no event is received (for robustness)
+   *
+   * @param timeoutMs - Maximum time to wait for interrupt completion (default 5 minutes)
+   * @returns true if ComfyUI is ready, false if timeout was reached
+   */
+  async interruptAndWaitForReady(timeoutMs = 300000): Promise<boolean> {
+    await this.connect();
+
+    return new Promise<boolean>((resolve) => {
+      let resolved = false;
+      let pollInterval: NodeJS.Timeout | null = null;
+      const unsubscribers: Array<() => void> = [];
+
+      const cleanup = () => {
+        if (pollInterval) {
+          clearInterval(pollInterval);
+          pollInterval = null;
+        }
+        unsubscribers.forEach(unsub => unsub());
+      };
+
+      const completeSuccess = (reason: string) => {
+        if (resolved) return;
+        resolved = true;
+        cleanup();
+        logger.info(`ComfyUI interrupt complete: ${reason}`);
+        resolve(true);
+      };
+
+      const completeTimeout = () => {
+        if (resolved) return;
+        resolved = true;
+        cleanup();
+        logger.warn(`Timeout waiting for ComfyUI interrupt completion after ${timeoutMs}ms`);
+        resolve(false);
+      };
+
+      // Listen for execution_interrupted event (the proper way to know interrupt completed)
+      const unsubInterrupted = this.client.on('execution_interrupted', () => {
+        completeSuccess('received execution_interrupted event');
+      });
+      unsubscribers.push(unsubInterrupted);
+
+      // Also listen for execution_error (job may have errored during interrupt)
+      const unsubError = this.client.on('execution_error', () => {
+        completeSuccess('received execution_error event');
+      });
+      unsubscribers.push(unsubError);
+
+      // Also listen for execution_success (job may have completed before interrupt took effect)
+      const unsubSuccess = this.client.on('execution_success', () => {
+        completeSuccess('received execution_success event');
+      });
+      unsubscribers.push(unsubSuccess);
+
+      // Set up timeout
+      const timeoutId = setTimeout(completeTimeout, timeoutMs);
+      unsubscribers.push(() => clearTimeout(timeoutId));
+
+      // Also poll queue as a fallback (in case WebSocket events are missed)
+      // This is less ideal but provides robustness
+      const pollQueueFallback = async () => {
+        if (resolved) return;
+        try {
+          const queueStatus = await this.getQueueStatus();
+          if (queueStatus.running === 0 && queueStatus.pending === 0) {
+            completeSuccess('queue is empty (fallback poll)');
+          }
+        } catch (error) {
+          logger.debug('Queue poll failed during interrupt wait', {
+            error: (error as Error).message,
+          });
+        }
+      };
+
+      // Start polling every 500ms as fallback
+      pollInterval = setInterval(pollQueueFallback, 500);
+
+      // Send the interrupt signal
+      this.client.interrupt().catch((error) => {
+        logger.warn('Failed to send interrupt signal', { error: (error as Error).message });
+        // Don't fail - the job might already be done
+      });
+    });
+  }
+
+  /**
+   * Get the current ComfyUI queue status.
+   * Returns the count of running and pending prompts.
+   */
+  async getQueueStatus(): Promise<{ running: number; pending: number }> {
+    await this.connect();
+
+    const url = new URL(this.config.comfyUrl);
+    const queueUrl = `${url.origin}${url.pathname.replace(/\/$/, '')}/queue`;
+
+    const response = await fetch(queueUrl);
+    if (!response.ok) {
+      throw new Error(`Failed to get queue status: ${response.status} ${response.statusText}`);
+    }
+
+    const data = await response.json() as {
+      queue_running: Array<unknown>;
+      queue_pending: Array<unknown>;
+    };
+
+    return {
+      running: data.queue_running?.length || 0,
+      pending: data.queue_pending?.length || 0,
+    };
+  }
+
+  /**
    * GPU memory stats returned from ComfyUI /system_stats endpoint.
    */
   public static formatMemoryGB(bytes: number): string {
