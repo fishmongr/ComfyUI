@@ -355,9 +355,11 @@
       "variant": "edit",
       "isDefault": true,
       "path": "qwen_image_edit_2511.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
+        "width": { "node": "100", "path": "inputs.width" },
+        "height": { "node": "100", "path": "inputs.height" },
         "seed": { "node": "3", "path": "inputs.seed" },
         "steps": { "node": "3", "path": "inputs.steps" },
         "cfg": { "node": "3", "path": "inputs.cfg" },
@@ -376,6 +378,8 @@
         }
       },
       "limits": {
+        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 50, "step": 1, "default": 20 },
         "cfg": { "min": 1.0, "max": 4.0, "step": 0.1, "default": 2.5 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
@@ -389,6 +393,8 @@
         "type": "image",
         "minVramGB": 16,
         "defaults": {
+          "width": 1024,
+          "height": 1024,
           "steps": 20,
           "cfg": 2.5,
           "shift": 3.0,
@@ -402,7 +408,7 @@
           "For faster 4-step generation, use the Lightning LoRA variant with CFG 1.0",
           "Describe the edit naturally: 'Replace the cat with a dalmatian'",
           "Works best when edits are clearly described",
-          "Input images are automatically scaled to ~1M pixels for optimal processing",
+          "Output is scaled to requested dimensions after generation",
           "Supports both English and Chinese prompts"
         ]
       }
@@ -412,9 +418,11 @@
       "workflowId": "qwen_image_edit_2511_fp8",
       "variant": "edit-2ref",
       "path": "qwen_image_edit_2511.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
+        "width": { "node": "100", "path": "inputs.width" },
+        "height": { "node": "100", "path": "inputs.height" },
         "seed": { "node": "3", "path": "inputs.seed" },
         "steps": { "node": "3", "path": "inputs.steps" },
         "cfg": { "node": "3", "path": "inputs.cfg" },
@@ -438,6 +446,8 @@
         }
       },
       "limits": {
+        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 50, "step": 1, "default": 20 },
         "cfg": { "min": 1.0, "max": 4.0, "step": 0.1, "default": 2.5 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
@@ -451,6 +461,8 @@
         "type": "image",
         "minVramGB": 16,
         "defaults": {
+          "width": 1024,
+          "height": 1024,
           "steps": 20,
           "cfg": 2.5,
           "shift": 3.0,
@@ -472,9 +484,11 @@
       "workflowId": "qwen_image_edit_2511_fp8",
       "variant": "edit-3ref",
       "path": "qwen_image_edit_2511.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
+        "width": { "node": "100", "path": "inputs.width" },
+        "height": { "node": "100", "path": "inputs.height" },
         "seed": { "node": "3", "path": "inputs.seed" },
         "steps": { "node": "3", "path": "inputs.steps" },
         "cfg": { "node": "3", "path": "inputs.cfg" },
@@ -503,6 +517,8 @@
         }
       },
       "limits": {
+        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 50, "step": 1, "default": 20 },
         "cfg": { "min": 1.0, "max": 4.0, "step": 0.1, "default": 2.5 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
@@ -516,6 +532,8 @@
         "type": "image",
         "minVramGB": 16,
         "defaults": {
+          "width": 1024,
+          "height": 1024,
           "steps": 20,
           "cfg": 2.5,
           "shift": 3.0,
@@ -538,9 +556,11 @@
       "variant": "edit",
       "isDefault": true,
       "path": "qwen_image_edit_2511_lightning.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
+        "width": { "node": "100", "path": "inputs.width" },
+        "height": { "node": "100", "path": "inputs.height" },
         "seed": { "node": "3", "path": "inputs.seed" },
         "steps": { "node": "3", "path": "inputs.steps" },
         "cfg": { "node": "3", "path": "inputs.cfg" },
@@ -559,6 +579,8 @@
         }
       },
       "limits": {
+        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 8, "step": 1, "default": 4 },
         "cfg": { "min": 1.0, "max": 2.0, "step": 0.1, "default": 1.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
@@ -572,6 +594,8 @@
         "type": "image",
         "minVramGB": 16,
         "defaults": {
+          "width": 1024,
+          "height": 1024,
           "steps": 4,
           "cfg": 1.0,
           "shift": 3.0,
@@ -593,9 +617,11 @@
       "workflowId": "qwen_image_edit_2511_fp8_lightning",
       "variant": "edit-2ref",
       "path": "qwen_image_edit_2511_lightning.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
+        "width": { "node": "100", "path": "inputs.width" },
+        "height": { "node": "100", "path": "inputs.height" },
         "seed": { "node": "3", "path": "inputs.seed" },
         "steps": { "node": "3", "path": "inputs.steps" },
         "cfg": { "node": "3", "path": "inputs.cfg" },
@@ -619,6 +645,8 @@
         }
       },
       "limits": {
+        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 8, "step": 1, "default": 4 },
         "cfg": { "min": 1.0, "max": 2.0, "step": 0.1, "default": 1.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
@@ -632,6 +660,8 @@
         "type": "image",
         "minVramGB": 16,
         "defaults": {
+          "width": 1024,
+          "height": 1024,
           "steps": 4,
           "cfg": 1.0,
           "shift": 3.0,
@@ -653,9 +683,11 @@
       "workflowId": "qwen_image_edit_2511_fp8_lightning",
       "variant": "edit-3ref",
       "path": "qwen_image_edit_2511_lightning.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
+        "width": { "node": "100", "path": "inputs.width" },
+        "height": { "node": "100", "path": "inputs.height" },
         "seed": { "node": "3", "path": "inputs.seed" },
         "steps": { "node": "3", "path": "inputs.steps" },
         "cfg": { "node": "3", "path": "inputs.cfg" },
@@ -684,6 +716,8 @@
         }
       },
       "limits": {
+        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 8, "step": 1, "default": 4 },
         "cfg": { "min": 1.0, "max": 2.0, "step": 0.1, "default": 1.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
@@ -697,6 +731,8 @@
         "type": "image",
         "minVramGB": 16,
         "defaults": {
+          "width": 1024,
+          "height": 1024,
           "steps": 4,
           "cfg": 1.0,
           "shift": 3.0,

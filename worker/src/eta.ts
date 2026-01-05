@@ -630,18 +630,21 @@ export function updateETAState(
       state.totalStepsCompleted = 0;
       state.stepsInPhase = 0;
       state.lastStepValue = 0;
-      state.lastStepTimestamp = 0;
+      // Set timestamp to now so first step can calculate duration
+      state.lastStepTimestamp = now;
       state.sampleCount = 0;
       state.currentPhase = 1;
     } else if (state.mainSamplerNode && node !== state.mainSamplerNode) {
       // Progress from a different node with smaller max - ignore it
-      // Return a "no-op" result with current state
+      // Return a "no-op" result using current state or initial estimate
       const stepsPerPhase = state.maxStepsInPhase || state.jobParams.steps;
       const totalExpectedSteps = state.totalPhases * stepsPerPhase;
       const overallCompleted = Math.max(0, (state.currentPhase - 1) * stepsPerPhase + state.stepsInPhase);
       const userTotalSteps = state.jobParams.steps;
+      // Use last calculated ETA, or fall back to initial estimate if we haven't calculated one yet
+      const etaToUse = state.lastProgressETASeconds > 0 ? state.lastProgressETASeconds : state.initialETASeconds;
       return {
-        etaSeconds: state.lastProgressETASeconds,
+        etaSeconds: etaToUse,
         currentPhase: state.currentPhase,
         totalPhases: state.totalPhases,
         overallProgress: totalExpectedSteps > 0
@@ -649,7 +652,7 @@ export function updateETAState(
           : 0,
         confidence: state.sampleCount >= 10 ? 'high' : state.sampleCount >= 3 ? 'medium' : 'low',
         avgStepDurationSec: state.ewmaStepDurationMs / 1000,
-        confidenceInterval: { min: state.lastProgressETASeconds, max: state.lastProgressETASeconds },
+        confidenceInterval: { min: etaToUse, max: etaToUse },
         breakdown: { inferenceSeconds: 0, postProcessingSeconds: 0, uploadSeconds: 0 },
         isFirstStep: false,
         translatedCurrentStep: Math.round((overallCompleted / Math.max(1, totalExpectedSteps)) * userTotalSteps),
