@@ -131,7 +131,16 @@ export class ComfySession extends EventEmitter {
 
     // Listen for connection error event
     this.client.on('connection_error', (error: unknown) => {
-      const errorMsg = error instanceof Error ? error.message : String(error);
+      let errorMsg: string;
+      if (error instanceof Error) {
+        errorMsg = error.message;
+      } else if (typeof error === 'object' && error !== null) {
+        // Handle object errors by extracting useful properties or stringifying
+        const errObj = error as Record<string, unknown>;
+        errorMsg = errObj.message as string || errObj.error as string || JSON.stringify(error);
+      } else {
+        errorMsg = String(error);
+      }
       logger.error('ComfyUI connection error', { error: errorMsg });
       this.connected = false;
       this.isHealthy = false;
