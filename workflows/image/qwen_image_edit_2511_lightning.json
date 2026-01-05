@@ -52,14 +52,9 @@
     }
   },
   "390": {
-    "_meta": { "title": "Scale Input to Target Generation Size" },
-    "class_type": "ImageScale",
+    "class_type": "FluxKontextImageScale",
     "inputs": {
-      "image": ["78", 0],
-      "upscale_method": "lanczos",
-      "width": 1024,
-      "height": 1024,
-      "crop": "center"
+      "image": ["78", 0]
     }
   },
   "88": {
@@ -109,11 +104,22 @@
       "vae": ["39", 0]
     }
   },
+  "100": {
+    "_meta": { "title": "Scale Output to Requested Size" },
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": ["8", 0],
+      "upscale_method": "lanczos",
+      "width": 1024,
+      "height": 1024,
+      "crop": "disabled"
+    }
+  },
   "60": {
     "class_type": "SaveImage",
     "inputs": {
       "filename_prefix": "qwen-image-edit-2511-lightning",
-      "images": ["8", 0]
+      "images": ["100", 0]
     }
   }
 }
