@@ -40,10 +40,22 @@
       "image": "placeholder.jpg"
     }
   },
+  "79": {
+    "_meta": { "title": "Pre-crop to Target Aspect Ratio" },
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": ["78", 0],
+      "upscale_method": "lanczos",
+      "width": 1024,
+      "height": 1024,
+      "crop": "center"
+    }
+  },
   "390": {
+    "_meta": { "title": "Scale to Optimal Generation Size" },
     "class_type": "FluxKontextImageScale",
     "inputs": {
-      "image": ["78", 0]
+      "image": ["79", 0]
     }
   },
   "88": {
@@ -80,8 +92,8 @@
       "latent_image": ["88", 0],
       "seed": 477315547380083,
       "steps": 20,
-      "cfg": 2.5,
-      "sampler_name": "euler",
+      "cfg": 3.0,
+      "sampler_name": "res_multistep",
       "scheduler": "simple",
       "denoise": 1
     }
@@ -94,7 +106,7 @@
     }
   },
   "100": {
-    "_meta": { "title": "Scale Output to Requested Size" },
+    "_meta": { "title": "Scale Output to Exact Requested Size" },
     "class_type": "ImageScale",
     "inputs": {
       "image": ["8", 0],
@@ -112,4 +124,3 @@
     }
   }
 }
-
