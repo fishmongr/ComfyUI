@@ -297,6 +297,12 @@ export interface ETAState {
   // Phase transition tracking
   /** Average phase transition overhead in ms (model switching time) */
   phaseTransitionOverheadMs?: number;
+
+  // Main sampler node tracking (for filtering out preprocessing nodes)
+  /** Node ID of the main KSampler (the one with the largest max steps) */
+  mainSamplerNode?: string;
+  /** Max steps from the main sampler node */
+  mainSamplerMaxSteps: number;
 }
 
 /**
@@ -388,6 +394,8 @@ export function createETAState(
     // Variance tracking
     stepDurationSumSquares: 0,
     stepDurationSum: 0,
+    // Main sampler node tracking
+    mainSamplerMaxSteps: 0,
   };
 }
 
@@ -498,6 +506,10 @@ export function getInitialETAEstimate(state: ETAState): {
  * Get translated progress from ETA state.
  * Maps internal phase-based progress to user-facing total steps.
  *
+ * For workflows where ComfyUI's internal step count differs from the user's
+ * requested steps (e.g., animate workflows), this scales the progress
+ * proportionally so users see "Step 3/6" instead of "Step 79/159".
+ *
  * @param state - Current ETA state
  * @returns Object with currentStep (1-indexed when started, 0 before first step) and totalSteps
  */
@@ -505,19 +517,26 @@ export function getTranslatedProgress(state: ETAState): {
   currentStep: number;
   totalSteps: number;
 } {
-  // Before any progress, we're at step 0
-  if (state.totalStepsCompleted === 0) {
+  // Before any progress data, use initial estimate
+  if (state.totalStepsCompleted === 0 || state.maxStepsInPhase === 0) {
     return {
       currentStep: 0,
       totalSteps: state.jobParams.steps,
     };
   }
 
-  // Calculate current step across all phases
-  // totalStepsCompleted tracks the cumulative steps
+  // Scale internal progress to user's requested step count.
+  // E.g., if ComfyUI runs 159 internal steps but user requested 6:
+  // internal 26/159 → user 1/6, internal 159/159 → user 6/6
+  const internalTotalSteps = state.totalPhases * state.maxStepsInPhase;
+  const userTotalSteps = state.jobParams.steps;
+  const scaledCurrentStep = Math.round(
+    (state.totalStepsCompleted / internalTotalSteps) * userTotalSteps
+  );
+
   return {
-    currentStep: state.totalStepsCompleted,
-    totalSteps: state.jobParams.steps,
+    currentStep: scaledCurrentStep,
+    totalSteps: userTotalSteps,
   };
 }
 
@@ -574,26 +593,70 @@ export interface ETAResult {
   /** Whether we're in the first step (typically slower) */
   isFirstStep: boolean;
 
-  // User-facing step translation (maps internal phase-based steps to user's requested total)
-  /** Current step from user's perspective (1-indexed, combines all phases) */
+  // User-facing step translation (scales internal ComfyUI steps to user's requested total)
+  /** Current step scaled to user's requested total (e.g., 79/159 internal → 3/6 user) */
   translatedCurrentStep: number;
-  /** Total steps from user's perspective (the value they requested) */
+  /** Total steps as requested by user (jobParams.steps) */
   translatedTotalSteps: number;
 }
 
 /**
  * Update ETA state with new progress and calculate ETA.
  *
+ * For workflows with multiple progress-reporting nodes (e.g., animate-replace
+ * with SAM2 + KSampler), we track the "main sampler" - the node with the
+ * largest max steps - and only update ETA from that node's progress.
+ *
  * @param state - Current ETA state (will be mutated)
- * @param progress - ComfyUI progress event { value: number, max: number }
- * @returns ETA calculation result
+ * @param progress - ComfyUI progress event { value: number, max: number, node?: string }
+ * @returns ETA calculation result, or null if progress was filtered out
  */
 export function updateETAState(
   state: ETAState,
-  progress: { value: number; max: number }
+  progress: { value: number; max: number; node?: string }
 ): ETAResult {
   const now = Date.now();
-  const { value, max } = progress;
+  const { value, max, node } = progress;
+
+  // Track the main sampler node - the one with the largest max steps.
+  // This filters out preprocessing nodes (SAM2, DWPose, etc.) which have
+  // smaller step counts than the main diffusion sampler.
+  if (node) {
+    if (max > state.mainSamplerMaxSteps) {
+      // New node with larger max - this is likely the main sampler
+      state.mainSamplerNode = node;
+      state.mainSamplerMaxSteps = max;
+      // Reset progress tracking for the new main sampler
+      state.totalStepsCompleted = 0;
+      state.stepsInPhase = 0;
+      state.lastStepValue = 0;
+      state.lastStepTimestamp = 0;
+      state.sampleCount = 0;
+      state.currentPhase = 1;
+    } else if (state.mainSamplerNode && node !== state.mainSamplerNode) {
+      // Progress from a different node with smaller max - ignore it
+      // Return a "no-op" result with current state
+      const stepsPerPhase = state.maxStepsInPhase || state.jobParams.steps;
+      const totalExpectedSteps = state.totalPhases * stepsPerPhase;
+      const overallCompleted = Math.max(0, (state.currentPhase - 1) * stepsPerPhase + state.stepsInPhase);
+      const userTotalSteps = state.jobParams.steps;
+      return {
+        etaSeconds: state.lastProgressETASeconds,
+        currentPhase: state.currentPhase,
+        totalPhases: state.totalPhases,
+        overallProgress: totalExpectedSteps > 0
+          ? Math.min(100, Math.round((overallCompleted / totalExpectedSteps) * 100))
+          : 0,
+        confidence: state.sampleCount >= 10 ? 'high' : state.sampleCount >= 3 ? 'medium' : 'low',
+        avgStepDurationSec: state.ewmaStepDurationMs / 1000,
+        confidenceInterval: { min: state.lastProgressETASeconds, max: state.lastProgressETASeconds },
+        breakdown: { inferenceSeconds: 0, postProcessingSeconds: 0, uploadSeconds: 0 },
+        isFirstStep: false,
+        translatedCurrentStep: Math.round((overallCompleted / Math.max(1, totalExpectedSteps)) * userTotalSteps),
+        translatedTotalSteps: userTotalSteps,
+      };
+    }
+  }
 
   // Mark that we've received actual progress data
   state.hasReceivedProgress = true;
@@ -803,10 +866,13 @@ export function updateETAState(
   state.lastProgressPhase = state.currentPhase;
 
   // Calculate user-facing step translation
-  // Maps internal phase-based progress to user's requested total steps
-  // e.g., for 4-step workflow with 2 phases: phase1 step 2/2 → user step 2/4
-  const translatedCurrentStep = overallCompleted;
-  const translatedTotalSteps = state.jobParams.steps;
+  // Scale internal ComfyUI progress to user's requested step count.
+  // E.g., animate workflow: 159 internal steps → 6 user steps
+  const userTotalSteps = state.jobParams.steps;
+  const translatedCurrentStep = Math.round(
+    (overallCompleted / totalExpectedSteps) * userTotalSteps
+  );
+  const translatedTotalSteps = userTotalSteps;
 
   return {
     etaSeconds: finalEtaSeconds,
@@ -1061,9 +1127,12 @@ function calculateCurrentETA(state: ETAState): ETAResult {
     };
   }
 
-  // Calculate user-facing step translation
-  const translatedCurrentStep = overallCompleted;
-  const translatedTotalSteps = state.jobParams.steps;
+  // Calculate user-facing step translation (scale internal progress to user's requested steps)
+  const userTotalSteps = state.jobParams.steps;
+  const translatedCurrentStep = Math.round(
+    (overallCompleted / totalExpectedSteps) * userTotalSteps
+  );
+  const translatedTotalSteps = userTotalSteps;
 
   return {
     etaSeconds: finalEtaSeconds,

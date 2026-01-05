@@ -14,7 +14,7 @@ export interface PreviewData {
 }
 
 export interface PromptHandlers {
-  onProgress?: (data: { value: number; max: number }) => void;
+  onProgress?: (data: { value: number; max: number; node: string }) => void;
   onPreview?: (data: PreviewData) => void;
   onStatus?: (status: string) => void;
   onError?: (error: Error) => void;
@@ -163,7 +163,7 @@ export class ComfySession {
         if (payload.prompt_id === promptId) {
           this.currentStep = payload.value;
           this.maxSteps = payload.max;
-          handlers.onProgress?.({ value: payload.value, max: payload.max });
+          handlers.onProgress?.({ value: payload.value, max: payload.max, node: payload.node });
         }
       });
       this.unsubscribers.push(unsub);

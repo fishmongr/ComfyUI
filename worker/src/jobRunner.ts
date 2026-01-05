@@ -93,6 +93,11 @@ interface TestJobDetectionResult {
  * are detected when the clientParams indicate an asset should be present
  * (e.g., hasContextImage1=true) but no corresponding asset is in job.assets.
  *
+ * For Flux.2 Dev and Qwen Image Edit workflows, contextImage1 is implicitly
+ * required even if hasContextImage1 isn't explicitly set. This enables test job
+ * detection for these workflows without requiring the flag to be passed.
+ * Set hasContextImage1=false explicitly to use text-to-image mode.
+ *
  * This allows Sogni Socket to send test jobs with the flags set but no actual
  * asset URLs, enabling warmup/validation without real user assets.
  *
@@ -111,7 +116,11 @@ function detectImageWorkflowTestJob(job: SogniJobPayload): TestJobDetectionResul
   );
 
   // Check for context images (used by Flux2 Dev context and Qwen Image Edit workflows)
-  const expectsContextImage1 = clientParams.hasContextImage1 === true;
+  // For Flux.2 Dev and Qwen Image Edit, contextImage1 is implicitly required
+  // unless explicitly disabled via hasContextImage1 === false (explicit t2i mode)
+  const isContextImageWorkflow = workflowId === 'flux2_dev_fp8' || isQwenImageEditWorkflow(workflowId);
+  const expectsContextImage1 = clientParams.hasContextImage1 === true ||
+    (isContextImageWorkflow && clientParams.hasContextImage1 !== false);
   const expectsContextImage2 = clientParams.hasContextImage2 === true;
   const expectsContextImage3 = clientParams.hasContextImage3 === true;
 
@@ -436,7 +445,9 @@ export class JobRunner {
    *
    * Context images (hasContextImage1/2/3) are used for:
    * - Flux.2 Dev: Style/content reference generation → 'context-1ref', 'context-2ref', 'context-3ref'
+   *   (Only selected when explicitly requested with hasContextImage1: true)
    * - Qwen Image Edit: Image editing → 'edit', 'edit-2ref', 'edit-3ref'
+   *   (Assumes context image by default unless hasContextImage1: false)
    *
    * Priority:
    * 1. If contextImage1+2+3 are provided → 'context-3ref' or 'edit-3ref'
@@ -452,20 +463,37 @@ export class JobRunner {
     // Qwen uses 'edit' variants, Flux.2 uses 'context' variants
     const isEditWorkflow = isQwenImageEditWorkflow(workflowId);
 
+    // Context image expectations differ by workflow type:
+    // - Flux.2 Dev: Only use context variant if explicitly requested (hasContextImage1 === true)
+    // - Qwen Image Edit: Assume context image by default unless explicitly disabled (hasContextImage1 !== false)
+    let expectsContextImage1: boolean;
+    if (isEditWorkflow) {
+      // Qwen: expects context image unless explicitly disabled
+      expectsContextImage1 = clientParams.hasContextImage1 !== false;
+    } else if (workflowId === 'flux2_dev_fp8') {
+      // Flux.2 Dev: only use context if explicitly true
+      expectsContextImage1 = clientParams.hasContextImage1 === true;
+    } else {
+      expectsContextImage1 = false;
+    }
+    
+    const expectsContextImage2 = clientParams.hasContextImage2 === true;
+    const expectsContextImage3 = clientParams.hasContextImage3 === true;
+
     // Check for context/edit images (1, 2, or 3)
-    if (clientParams.hasContextImage1 && clientParams.hasContextImage2 && clientParams.hasContextImage3) {
+    if (expectsContextImage1 && expectsContextImage2 && expectsContextImage3) {
       const variant = isEditWorkflow ? 'edit-3ref' : 'context-3ref';
       logger.info(`Auto-selecting ${variant} variant for job ${job.jobID} (3 context images)`);
       return variant;
     }
 
-    if (clientParams.hasContextImage1 && clientParams.hasContextImage2) {
+    if (expectsContextImage1 && expectsContextImage2) {
       const variant = isEditWorkflow ? 'edit-2ref' : 'context-2ref';
       logger.info(`Auto-selecting ${variant} variant for job ${job.jobID} (2 context images)`);
       return variant;
     }
 
-    if (clientParams.hasContextImage1) {
+    if (expectsContextImage1) {
       // For Qwen edit with 1 image, use 'edit' (not 'edit-1ref')
       // For Flux.2 context with 1 image, use 'context-1ref'
       const variant = isEditWorkflow ? 'edit' : 'context-1ref';
@@ -1237,11 +1265,12 @@ export class JobRunner {
 
     return new Promise<void>((resolve, reject) => {
       session.watchPrompt(promptId, {
-        onProgress: async (progress: { value: number; max: number }) => {
+        onProgress: async (progress: { value: number; max: number; node: string }) => {
           activeJob.lastStep = progress.value;
 
           // Calculate ETA IMMEDIATELY with every progress event for maximum accuracy
           // The velocity is measured here, but socket updates are throttled to 1-second intervals
+          // Pass node ID to filter out preprocessing nodes (SAM2, DWPose, etc.)
           if (activeJob.etaState) {
             const etaResult = updateETAState(activeJob.etaState, progress);
 

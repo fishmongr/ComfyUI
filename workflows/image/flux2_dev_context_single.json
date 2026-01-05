@@ -96,7 +96,8 @@
     "inputs": {
       "image": ["46", 0],
       "upscale_method": "lanczos",
-      "megapixels": 1
+      "megapixels": 1,
+      "resolution_steps": 1
     }
   },
   "46": {
