@@ -51,6 +51,17 @@
       "image": "placeholder.jpg"
     }
   },
+  "391": {
+    "_meta": { "title": "Scale Context to Target Size (~1MP)" },
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": ["78", 0],
+      "upscale_method": "lanczos",
+      "width": 1024,
+      "height": 1024,
+      "crop": "center"
+    }
+  },
   "5": {
     "_meta": { "title": "Output Resolution" },
     "class_type": "EmptyLatentImage",
@@ -65,7 +76,7 @@
     "inputs": {
       "clip": ["40", 1],
       "vae": ["39", 0],
-      "image1": ["78", 0],
+      "image1": ["391", 0],
       "prompt": ""
     }
   },
@@ -74,7 +85,7 @@
     "inputs": {
       "clip": ["40", 1],
       "vae": ["39", 0],
-      "image1": ["78", 0],
+      "image1": ["391", 0],
       "prompt": "Replace the cat with a dalmatian"
     }
   },
