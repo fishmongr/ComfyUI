@@ -186,8 +186,57 @@ RUN cd worker && npm ci --include=optional --os=linux --cpu=x64 && \
     npm rebuild sharp --platform=linux --arch=x64 && \
     chown -R root:root /opt/comfy/worker/node_modules
 
-# --- LAYER: ComfyUI core Python code (changes rarely) ---
-# Copy core ComfyUI files that rarely change
+# =============================================================================
+# CUSTOM NODES LAYERS (BEFORE Python code for better caching)
+# Split into separate layers so each can be cached independently (~1-2GB each)
+# Pinned to specific commits for reproducible builds
+# =============================================================================
+RUN mkdir -p custom_nodes
+
+# --- LAYER: controlnet_aux (~2-3GB with onnxruntime-gpu) ---
+ARG CONTROLNET_AUX_COMMIT=136f125
+RUN git clone --depth 100 https://github.com/Fannovel16/comfyui_controlnet_aux.git custom_nodes/comfyui_controlnet_aux && \
+    cd custom_nodes/comfyui_controlnet_aux && git checkout $CONTROLNET_AUX_COMMIT && \
+    rm -rf .git && \
+    (pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
+     pip install --no-cache-dir -r requirements.txt) && \
+    (pip install --no-cache-dir onnxruntime-gpu 2>/dev/null || pip install --no-cache-dir onnxruntime) && \
+    rm -rf /root/.cache/pip
+
+# --- LAYER: Frame-Interpolation (~1-2GB) ---
+ARG FRAME_INTERP_COMMIT=a969c01
+RUN git clone --depth 100 https://github.com/Fannovel16/ComfyUI-Frame-Interpolation.git custom_nodes/ComfyUI-Frame-Interpolation && \
+    cd custom_nodes/ComfyUI-Frame-Interpolation && git checkout $FRAME_INTERP_COMMIT && \
+    rm -rf .git && \
+    if [ -f requirements.txt ]; then \
+      pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
+      pip install --no-cache-dir -r requirements.txt; \
+    fi && \
+    rm -rf /root/.cache/pip
+
+# --- LAYER: segment-anything-2 (no pip deps, small) ---
+ARG SAM2_COMMIT=0c35fff
+RUN git clone --depth 100 https://github.com/kijai/ComfyUI-segment-anything-2.git custom_nodes/ComfyUI-segment-anything-2 && \
+    cd custom_nodes/ComfyUI-segment-anything-2 && git checkout $SAM2_COMMIT && \
+    rm -rf .git
+
+# --- LAYER: KJNodes (~500MB-1GB) ---
+ARG KJNODES_COMMIT=eaa9dbf
+RUN git clone --depth 100 https://github.com/kijai/ComfyUI-KJNodes.git custom_nodes/ComfyUI-KJNodes && \
+    cd custom_nodes/ComfyUI-KJNodes && git checkout $KJNODES_COMMIT && \
+    rm -rf .git && \
+    (pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
+     pip install --no-cache-dir -r requirements.txt) && \
+    rm -rf /root/.cache/pip
+
+# --- LAYER: TeaCache (no pip deps, small) ---
+ARG TEACACHE_COMMIT=91dff8e
+RUN git clone --depth 100 https://github.com/welltop-cn/ComfyUI-TeaCache.git custom_nodes/ComfyUI-TeaCache && \
+    cd custom_nodes/ComfyUI-TeaCache && git checkout $TEACACHE_COMMIT && \
+    rm -rf .git
+
+# --- LAYER: ComfyUI core Python code (changes more often) ---
+# Now AFTER custom nodes so code changes don't invalidate the heavy layers above
 COPY comfy/ ./comfy/
 COPY comfy_api/ ./comfy_api/
 COPY comfy_execution/ ./comfy_execution/
@@ -201,36 +250,6 @@ COPY middleware/ ./middleware/
 
 # Copy root-level Python files
 COPY *.py ./
-
-# --- LAYER: Custom nodes (changes rarely) ---
-# Clone and install custom nodes (baked into image)
-RUN mkdir -p custom_nodes
-
-# Clone all custom nodes and install dependencies in a single layer to reduce size
-# Using --depth 1 for shallow clones (saves space, no git history needed)
-RUN git clone --depth 1 https://github.com/Fannovel16/comfyui_controlnet_aux.git custom_nodes/comfyui_controlnet_aux && \
-    git clone --depth 1 https://github.com/Fannovel16/ComfyUI-Frame-Interpolation.git custom_nodes/ComfyUI-Frame-Interpolation && \
-    git clone --depth 1 https://github.com/kijai/ComfyUI-segment-anything-2.git custom_nodes/ComfyUI-segment-anything-2 && \
-    git clone --depth 1 https://github.com/kijai/ComfyUI-KJNodes.git custom_nodes/ComfyUI-KJNodes && \
-    git clone --depth 1 https://github.com/welltop-cn/ComfyUI-TeaCache.git custom_nodes/ComfyUI-TeaCache && \
-    # Install dependencies for controlnet_aux
-    cd /opt/comfy/custom_nodes/comfyui_controlnet_aux && \
-    (pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
-     pip install --no-cache-dir -r requirements.txt) && \
-    (pip install --no-cache-dir onnxruntime-gpu 2>/dev/null || pip install --no-cache-dir onnxruntime) && \
-    # Install dependencies for Frame-Interpolation
-    cd /opt/comfy/custom_nodes/ComfyUI-Frame-Interpolation && \
-    if [ -f requirements.txt ]; then \
-      pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
-      pip install --no-cache-dir -r requirements.txt; \
-    fi && \
-    # Install dependencies for KJNodes
-    cd /opt/comfy/custom_nodes/ComfyUI-KJNodes && \
-    (pip install --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
-     pip install --no-cache-dir -r requirements.txt) && \
-    # Remove .git directories from custom nodes to save space
-    find /opt/comfy/custom_nodes -name ".git" -type d -exec rm -rf {} + 2>/dev/null || true && \
-    rm -rf /root/.cache/pip
 
 # Copy local custom nodes
 COPY custom_nodes/*.py ./custom_nodes/
