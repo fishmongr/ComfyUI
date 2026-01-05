@@ -355,7 +355,7 @@
       "variant": "edit",
       "isDefault": true,
       "path": "qwen_image_edit_2511.json",
-      "version": "3.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
         "width": { "node": "100", "path": "inputs.width" },
@@ -374,19 +374,19 @@
           "node": "78",
           "path": "inputs.image",
           "jobKey": ["contextImage1", "sourceImage", "startingImage", "inputImage", "guideImage"],
-          "optional": false
+          "optional": true
         }
       },
       "limits": {
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
-        "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
-        "cfg": { "min": 1.0, "max": 8.0, "step": 0.1, "default": 2.5 },
+        "steps": { "min": 4, "max": 50, "step": 1, "default": 20 },
+        "cfg": { "min": 1.0, "max": 4.0, "step": 0.1, "default": 2.5 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
         "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
       },
       "allowedValues": {
-        "sampler": ["res_multistep", "euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
+        "sampler": ["euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
         "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
       },
       "metadata": {
@@ -396,17 +396,19 @@
           "width": 1024,
           "height": 1024,
           "steps": 20,
-          "cfg": 3.0,
+          "cfg": 2.5,
           "shift": 3.0,
           "cfgNormStrength": 1.0,
-          "sampler": "res_multistep",
+          "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Qwen Image Edit 2511 - AI-powered image editing with context image references.",
+        "description": "Qwen Image Edit 2511 - Improved AI-powered image editing with natural language prompts. Better quality than 2509.",
         "tips": [
-          "Use 20-50 steps with CFG 2.5 for optimal quality",
-          "For faster 4-step generation, use the Lightning variant with CFG 1.0",
-          "Describe edits naturally: 'Change the furniture to fur material'",
+          "Use 20 steps with CFG 2.5 for optimal quality (default)",
+          "For faster 4-step generation, use the Lightning LoRA variant with CFG 1.0",
+          "Describe the edit naturally: 'Replace the cat with a dalmatian'",
+          "Works best when edits are clearly described",
+          "Output is scaled to requested dimensions after generation",
           "Supports both English and Chinese prompts"
         ]
       }
@@ -416,7 +418,7 @@
       "workflowId": "qwen_image_edit_2511_fp8",
       "variant": "edit-2ref",
       "path": "qwen_image_edit_2511.json",
-      "version": "3.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
         "width": { "node": "100", "path": "inputs.width" },
@@ -435,11 +437,10 @@
           "node": "78",
           "path": "inputs.image",
           "jobKey": ["contextImage1", "sourceImage"],
-          "optional": false
+          "optional": true
         },
         "contextImage2": {
-          "node": "79",
-          "path": "inputs.image",
+          "dynamicInjection": true,
           "jobKey": ["contextImage2"],
           "optional": true
         }
@@ -447,13 +448,13 @@
       "limits": {
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
-        "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
-        "cfg": { "min": 1.0, "max": 8.0, "step": 0.1, "default": 2.5 },
+        "steps": { "min": 4, "max": 50, "step": 1, "default": 20 },
+        "cfg": { "min": 1.0, "max": 4.0, "step": 0.1, "default": 2.5 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
         "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
       },
       "allowedValues": {
-        "sampler": ["res_multistep", "euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
+        "sampler": ["euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
         "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
       },
       "metadata": {
@@ -463,16 +464,17 @@
           "width": 1024,
           "height": 1024,
           "steps": 20,
-          "cfg": 3.0,
+          "cfg": 2.5,
           "shift": 3.0,
           "cfgNormStrength": 1.0,
-          "sampler": "res_multistep",
+          "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Qwen Image Edit 2511 - Multi-image editing with 2 context images.",
+        "description": "Qwen Image Edit 2511 - Multi-image editing with 2 context images. Improved version.",
         "tips": [
           "Provide 2 context images for multi-image editing",
-          "Describe how to combine or transform elements: 'Change image 1 to have the texture from image 2'",
+          "Describe how to combine or transform elements across images",
+          "Use 20 steps with CFG 2.5 for optimal quality (default)",
           "Supports both English and Chinese prompts"
         ]
       }
@@ -482,7 +484,7 @@
       "workflowId": "qwen_image_edit_2511_fp8",
       "variant": "edit-3ref",
       "path": "qwen_image_edit_2511.json",
-      "version": "3.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
         "width": { "node": "100", "path": "inputs.width" },
@@ -501,17 +503,15 @@
           "node": "78",
           "path": "inputs.image",
           "jobKey": ["contextImage1", "sourceImage"],
-          "optional": false
+          "optional": true
         },
         "contextImage2": {
-          "node": "79",
-          "path": "inputs.image",
+          "dynamicInjection": true,
           "jobKey": ["contextImage2"],
           "optional": true
         },
         "contextImage3": {
-          "node": "80",
-          "path": "inputs.image",
+          "dynamicInjection": true,
           "jobKey": ["contextImage3"],
           "optional": true
         }
@@ -519,13 +519,13 @@
       "limits": {
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
-        "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
-        "cfg": { "min": 1.0, "max": 8.0, "step": 0.1, "default": 2.5 },
+        "steps": { "min": 4, "max": 50, "step": 1, "default": 20 },
+        "cfg": { "min": 1.0, "max": 4.0, "step": 0.1, "default": 2.5 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
         "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
       },
       "allowedValues": {
-        "sampler": ["res_multistep", "euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
+        "sampler": ["euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
         "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
       },
       "metadata": {
@@ -535,16 +535,17 @@
           "width": 1024,
           "height": 1024,
           "steps": 20,
-          "cfg": 3.0,
+          "cfg": 2.5,
           "shift": 3.0,
           "cfgNormStrength": 1.0,
-          "sampler": "res_multistep",
+          "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Qwen Image Edit 2511 - Multi-image editing with 3 context images.",
+        "description": "Qwen Image Edit 2511 - Multi-image editing with 3 context images. Improved version.",
         "tips": [
           "Provide 3 context images for multi-image editing",
           "Describe how to combine or transform elements across images",
+          "Use 20 steps with CFG 2.5 for optimal quality (default)",
           "Supports both English and Chinese prompts"
         ]
       }
@@ -555,7 +556,7 @@
       "variant": "edit",
       "isDefault": true,
       "path": "qwen_image_edit_2511_lightning.json",
-      "version": "3.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
         "width": { "node": "100", "path": "inputs.width" },
@@ -574,19 +575,19 @@
           "node": "78",
           "path": "inputs.image",
           "jobKey": ["contextImage1", "sourceImage", "startingImage", "inputImage", "guideImage"],
-          "optional": false
+          "optional": true
         }
       },
       "limits": {
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 8, "step": 1, "default": 4 },
-        "cfg": { "min": 0.7, "max": 1.6, "step": 0.1, "default": 1.0 },
+        "cfg": { "min": 1.0, "max": 2.0, "step": 0.1, "default": 1.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
         "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
       },
       "allowedValues": {
-        "sampler": ["res_multistep", "euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
+        "sampler": ["euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
         "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
       },
       "metadata": {
@@ -599,12 +600,13 @@
           "cfg": 1.0,
           "shift": 3.0,
           "cfgNormStrength": 1.0,
-          "sampler": "res_multistep",
+          "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Qwen Image Edit 2511 Lightning - Fast 4-step image editing with LoRA acceleration.",
+        "description": "Qwen Image Edit 2511 Lightning - Fast 4-step image editing with LoRA acceleration. Improved version.",
         "tips": [
           "Uses 4 steps with CFG 1.0 for ~5x faster generation",
+          "Slightly lower quality than full 20-step version",
           "Best for rapid iteration and previews",
           "Supports both English and Chinese prompts"
         ]
@@ -615,7 +617,7 @@
       "workflowId": "qwen_image_edit_2511_fp8_lightning",
       "variant": "edit-2ref",
       "path": "qwen_image_edit_2511_lightning.json",
-      "version": "3.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
         "width": { "node": "100", "path": "inputs.width" },
@@ -634,11 +636,10 @@
           "node": "78",
           "path": "inputs.image",
           "jobKey": ["contextImage1", "sourceImage"],
-          "optional": false
+          "optional": true
         },
         "contextImage2": {
-          "node": "79",
-          "path": "inputs.image",
+          "dynamicInjection": true,
           "jobKey": ["contextImage2"],
           "optional": true
         }
@@ -647,12 +648,12 @@
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 8, "step": 1, "default": 4 },
-        "cfg": { "min": 0.7, "max": 1.6, "step": 0.1, "default": 1.0 },
+        "cfg": { "min": 1.0, "max": 2.0, "step": 0.1, "default": 1.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
         "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
       },
       "allowedValues": {
-        "sampler": ["res_multistep", "euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
+        "sampler": ["euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
         "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
       },
       "metadata": {
@@ -665,10 +666,10 @@
           "cfg": 1.0,
           "shift": 3.0,
           "cfgNormStrength": 1.0,
-          "sampler": "res_multistep",
+          "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Qwen Image Edit 2511 Lightning - Fast 4-step multi-image editing with 2 context images.",
+        "description": "Qwen Image Edit 2511 Lightning - Fast 4-step multi-image editing with 2 context images. Improved version.",
         "tips": [
           "Uses 4 steps with CFG 1.0 for ~5x faster generation",
           "Provide 2 context images for multi-image editing",
@@ -682,7 +683,7 @@
       "workflowId": "qwen_image_edit_2511_fp8_lightning",
       "variant": "edit-3ref",
       "path": "qwen_image_edit_2511_lightning.json",
-      "version": "3.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
         "width": { "node": "100", "path": "inputs.width" },
@@ -701,17 +702,15 @@
           "node": "78",
           "path": "inputs.image",
           "jobKey": ["contextImage1", "sourceImage"],
-          "optional": false
+          "optional": true
         },
         "contextImage2": {
-          "node": "79",
-          "path": "inputs.image",
+          "dynamicInjection": true,
           "jobKey": ["contextImage2"],
           "optional": true
         },
         "contextImage3": {
-          "node": "80",
-          "path": "inputs.image",
+          "dynamicInjection": true,
           "jobKey": ["contextImage3"],
           "optional": true
         }
@@ -720,12 +719,12 @@
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 8, "step": 1, "default": 4 },
-        "cfg": { "min": 0.7, "max": 1.6, "step": 0.1, "default": 1.0 },
+        "cfg": { "min": 1.0, "max": 2.0, "step": 0.1, "default": 1.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
         "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
       },
       "allowedValues": {
-        "sampler": ["res_multistep", "euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
+        "sampler": ["euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
         "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
       },
       "metadata": {
@@ -738,10 +737,10 @@
           "cfg": 1.0,
           "shift": 3.0,
           "cfgNormStrength": 1.0,
-          "sampler": "res_multistep",
+          "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Qwen Image Edit 2511 Lightning - Fast 4-step multi-image editing with 3 context images.",
+        "description": "Qwen Image Edit 2511 Lightning - Fast 4-step multi-image editing with 3 context images. Improved version.",
         "tips": [
           "Uses 4 steps with CFG 1.0 for ~5x faster generation",
           "Provide 3 context images for multi-image editing",

@@ -46,49 +46,18 @@
     }
   },
   "78": {
-    "_meta": { "title": "Load Context Image 1" },
-    "class_type": "LoadImage",
-    "inputs": {
-      "image": "placeholder.jpg"
-    }
-  },
-  "79": {
-    "_meta": { "title": "Load Context Image 2" },
-    "class_type": "LoadImage",
-    "inputs": {
-      "image": "placeholder.jpg"
-    }
-  },
-  "80": {
-    "_meta": { "title": "Load Context Image 3" },
     "class_type": "LoadImage",
     "inputs": {
       "image": "placeholder.jpg"
     }
   },
   "390": {
-    "_meta": { "title": "Scale Context Image 1" },
     "class_type": "FluxKontextImageScale",
     "inputs": {
       "image": ["78", 0]
     }
   },
-  "391": {
-    "_meta": { "title": "Scale Context Image 2" },
-    "class_type": "FluxKontextImageScale",
-    "inputs": {
-      "image": ["79", 0]
-    }
-  },
-  "392": {
-    "_meta": { "title": "Scale Context Image 3" },
-    "class_type": "FluxKontextImageScale",
-    "inputs": {
-      "image": ["80", 0]
-    }
-  },
   "88": {
-    "_meta": { "title": "Encode Image 1 to Latent" },
     "class_type": "VAEEncode",
     "inputs": {
       "pixels": ["390", 0],
@@ -96,26 +65,20 @@
     }
   },
   "110": {
-    "_meta": { "title": "Negative Conditioning" },
     "class_type": "TextEncodeQwenImageEditPlus",
     "inputs": {
       "clip": ["40", 1],
       "vae": ["39", 0],
       "image1": ["390", 0],
-      "image2": ["391", 0],
-      "image3": ["392", 0],
       "prompt": ""
     }
   },
   "111": {
-    "_meta": { "title": "Positive Conditioning" },
     "class_type": "TextEncodeQwenImageEditPlus",
     "inputs": {
       "clip": ["40", 1],
       "vae": ["39", 0],
       "image1": ["390", 0],
-      "image2": ["391", 0],
-      "image3": ["392", 0],
       "prompt": "Replace the cat with a dalmatian"
     }
   },
@@ -160,3 +123,4 @@
     }
   }
 }
+
