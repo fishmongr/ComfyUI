@@ -109,6 +109,24 @@ function extractMetadataFromComfyUIWorkflow(workflow: ComfyUIWorkflow): PngMetad
           if (typeof inputs.seed === 'number') seed = inputs.seed;
           break;
 
+        // Flux.2 uses SamplerCustomAdvanced which doesn't have steps/seed directly
+        // Steps come from scheduler, seed comes from RandomNoise
+        case 'SamplerCustomAdvanced':
+          // This node references other nodes for its parameters
+          // We'll extract from the referenced nodes below
+          break;
+
+        // Flux.2 scheduler contains steps
+        case 'Flux2Scheduler':
+        case 'BasicScheduler':
+          if (typeof inputs.steps === 'number') steps = inputs.steps;
+          break;
+
+        // Flux.2 uses RandomNoise for seed
+        case 'RandomNoise':
+          if (typeof inputs.noise_seed === 'number') seed = inputs.noise_seed;
+          break;
+
         case 'TextEncodeQwenImageEditPlus':
         case 'CLIPTextEncode':
         case 'CLIPTextEncodeFlux':
