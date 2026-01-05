@@ -214,6 +214,10 @@ ensure_gpu() {
     *4080*)
       gpu_class="ada_mid"
       ;;
+    *a800*)
+      # A800 80GB - Ampere datacenter GPU (SM 8.0, similar to A100 but with reduced interconnect)
+      gpu_class="ampere_datacenter"
+      ;;
     *a100*)
       gpu_class="ampere_datacenter"
       ;;
@@ -287,7 +291,7 @@ ensure_gpu() {
       COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --use-sage-attention"
       ;;
     ampere_datacenter)
-      # A100 - datacenter
+      # A100/A800 - datacenter Ampere GPUs with large VRAM
       COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --use-sage-attention"
       ;;
     ampere_consumer)
