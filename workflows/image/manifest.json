@@ -383,8 +383,20 @@
         "contextImage1": {
           "node": "78",
           "path": "inputs.image",
-          "jobKey": ["contextImage1", "sourceImage", "startingImage", "inputImage", "guideImage"],
+          "jobKey": ["contextImage1"],
           "optional": false
+        },
+        "contextImage2": {
+          "node": "79",
+          "path": "inputs.image",
+          "jobKey": ["contextImage2"],
+          "optional": true
+        },
+        "contextImage3": {
+          "node": "80",
+          "path": "inputs.image",
+          "jobKey": ["contextImage3"],
+          "optional": true
         }
       },
       "limits": {
@@ -454,13 +466,19 @@
         "contextImage1": {
           "node": "78",
           "path": "inputs.image",
-          "jobKey": ["contextImage1", "sourceImage"],
+          "jobKey": ["contextImage1"],
           "optional": false
         },
         "contextImage2": {
           "node": "79",
           "path": "inputs.image",
           "jobKey": ["contextImage2"],
+          "optional": false
+        },
+        "contextImage3": {
+          "node": "80",
+          "path": "inputs.image",
+          "jobKey": ["contextImage3"],
           "optional": true
         }
       },
@@ -530,20 +548,20 @@
         "contextImage1": {
           "node": "78",
           "path": "inputs.image",
-          "jobKey": ["contextImage1", "sourceImage"],
+          "jobKey": ["contextImage1"],
           "optional": false
         },
         "contextImage2": {
           "node": "79",
           "path": "inputs.image",
           "jobKey": ["contextImage2"],
-          "optional": true
+          "optional": false
         },
         "contextImage3": {
           "node": "80",
           "path": "inputs.image",
           "jobKey": ["contextImage3"],
-          "optional": true
+          "optional": false
         }
       },
       "limits": {
@@ -613,8 +631,20 @@
         "contextImage1": {
           "node": "78",
           "path": "inputs.image",
-          "jobKey": ["contextImage1", "sourceImage", "startingImage", "inputImage", "guideImage"],
+          "jobKey": ["contextImage1"],
           "optional": false
+        },
+        "contextImage2": {
+          "node": "79",
+          "path": "inputs.image",
+          "jobKey": ["contextImage2"],
+          "optional": true
+        },
+        "contextImage3": {
+          "node": "80",
+          "path": "inputs.image",
+          "jobKey": ["contextImage3"],
+          "optional": true
         }
       },
       "limits": {
@@ -683,13 +713,19 @@
         "contextImage1": {
           "node": "78",
           "path": "inputs.image",
-          "jobKey": ["contextImage1", "sourceImage"],
+          "jobKey": ["contextImage1"],
           "optional": false
         },
         "contextImage2": {
           "node": "79",
           "path": "inputs.image",
           "jobKey": ["contextImage2"],
+          "optional": false
+        },
+        "contextImage3": {
+          "node": "80",
+          "path": "inputs.image",
+          "jobKey": ["contextImage3"],
           "optional": true
         }
       },
@@ -760,20 +796,20 @@
         "contextImage1": {
           "node": "78",
           "path": "inputs.image",
-          "jobKey": ["contextImage1", "sourceImage"],
+          "jobKey": ["contextImage1"],
           "optional": false
         },
         "contextImage2": {
           "node": "79",
           "path": "inputs.image",
           "jobKey": ["contextImage2"],
-          "optional": true
+          "optional": false
         },
         "contextImage3": {
           "node": "80",
           "path": "inputs.image",
           "jobKey": ["contextImage3"],
-          "optional": true
+          "optional": false
         }
       },
       "limits": {
