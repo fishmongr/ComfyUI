@@ -355,21 +355,11 @@
       "variant": "edit",
       "isDefault": true,
       "path": "qwen_image_edit_2511.json",
-      "version": "2.3.0",
+      "version": "3.0.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
-        "width": [
-          { "node": "391", "path": "inputs.width" },
-          { "node": "392", "path": "inputs.width" },
-          { "node": "393", "path": "inputs.width" },
-          { "node": "5", "path": "inputs.width" }
-        ],
-        "height": [
-          { "node": "391", "path": "inputs.height" },
-          { "node": "392", "path": "inputs.height" },
-          { "node": "393", "path": "inputs.height" },
-          { "node": "5", "path": "inputs.height" }
-        ],
+        "width": { "node": "5", "path": "inputs.width" },
+        "height": { "node": "5", "path": "inputs.height" },
         "seed": { "node": "3", "path": "inputs.seed" },
         "steps": { "node": "3", "path": "inputs.steps" },
         "cfg": { "node": "3", "path": "inputs.cfg" },
@@ -384,14 +374,14 @@
           "node": "78",
           "path": "inputs.image",
           "jobKey": ["contextImage1", "sourceImage", "startingImage", "inputImage", "guideImage"],
-          "optional": true
+          "optional": false
         }
       },
       "limits": {
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 50, "step": 1, "default": 20 },
-        "cfg": { "min": 1.0, "max": 4.0, "step": 0.1, "default": 2.5 },
+        "cfg": { "min": 1.0, "max": 8.0, "step": 0.1, "default": 2.5 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
         "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
       },
@@ -412,12 +402,11 @@
           "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Qwen Image Edit 2511 - AI-powered image generation with context image references.",
+        "description": "Qwen Image Edit 2511 - AI-powered image editing with context image references.",
         "tips": [
           "Use 20 steps with CFG 2.5 for optimal quality (default)",
-          "For faster 4-step generation, use the Lightning LoRA variant with CFG 1.0",
-          "Describe the generation naturally: 'A portrait in this style'",
-          "Context images are scaled to ~1MP and cropped to match output aspect ratio",
+          "For faster 4-step generation, use the Lightning variant with CFG 1.0",
+          "Describe edits naturally: 'Change the furniture to fur material'",
           "Supports both English and Chinese prompts"
         ]
       }
@@ -427,19 +416,11 @@
       "workflowId": "qwen_image_edit_2511_fp8",
       "variant": "edit-2ref",
       "path": "qwen_image_edit_2511.json",
-      "version": "2.3.0",
+      "version": "3.0.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
-        "width": [
-          { "node": "391", "path": "inputs.width" },
-          { "node": "392", "path": "inputs.width" },
-          { "node": "5", "path": "inputs.width" }
-        ],
-        "height": [
-          { "node": "391", "path": "inputs.height" },
-          { "node": "392", "path": "inputs.height" },
-          { "node": "5", "path": "inputs.height" }
-        ],
+        "width": { "node": "5", "path": "inputs.width" },
+        "height": { "node": "5", "path": "inputs.height" },
         "seed": { "node": "3", "path": "inputs.seed" },
         "steps": { "node": "3", "path": "inputs.steps" },
         "cfg": { "node": "3", "path": "inputs.cfg" },
@@ -454,7 +435,7 @@
           "node": "78",
           "path": "inputs.image",
           "jobKey": ["contextImage1", "sourceImage"],
-          "optional": true
+          "optional": false
         },
         "contextImage2": {
           "node": "79",
@@ -467,7 +448,7 @@
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 50, "step": 1, "default": 20 },
-        "cfg": { "min": 1.0, "max": 4.0, "step": 0.1, "default": 2.5 },
+        "cfg": { "min": 1.0, "max": 8.0, "step": 0.1, "default": 2.5 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
         "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
       },
@@ -488,11 +469,10 @@
           "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Qwen Image Edit 2511 - Multi-image editing with 2 context images. Improved version.",
+        "description": "Qwen Image Edit 2511 - Multi-image editing with 2 context images.",
         "tips": [
           "Provide 2 context images for multi-image editing",
-          "Describe how to combine or transform elements across images",
-          "Use 20 steps with CFG 2.5 for optimal quality (default)",
+          "Describe how to combine or transform elements: 'Change image 1 to have the texture from image 2'",
           "Supports both English and Chinese prompts"
         ]
       }
@@ -502,21 +482,11 @@
       "workflowId": "qwen_image_edit_2511_fp8",
       "variant": "edit-3ref",
       "path": "qwen_image_edit_2511.json",
-      "version": "2.3.0",
+      "version": "3.0.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
-        "width": [
-          { "node": "391", "path": "inputs.width" },
-          { "node": "392", "path": "inputs.width" },
-          { "node": "393", "path": "inputs.width" },
-          { "node": "5", "path": "inputs.width" }
-        ],
-        "height": [
-          { "node": "391", "path": "inputs.height" },
-          { "node": "392", "path": "inputs.height" },
-          { "node": "393", "path": "inputs.height" },
-          { "node": "5", "path": "inputs.height" }
-        ],
+        "width": { "node": "5", "path": "inputs.width" },
+        "height": { "node": "5", "path": "inputs.height" },
         "seed": { "node": "3", "path": "inputs.seed" },
         "steps": { "node": "3", "path": "inputs.steps" },
         "cfg": { "node": "3", "path": "inputs.cfg" },
@@ -531,7 +501,7 @@
           "node": "78",
           "path": "inputs.image",
           "jobKey": ["contextImage1", "sourceImage"],
-          "optional": true
+          "optional": false
         },
         "contextImage2": {
           "node": "79",
@@ -550,7 +520,7 @@
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 50, "step": 1, "default": 20 },
-        "cfg": { "min": 1.0, "max": 4.0, "step": 0.1, "default": 2.5 },
+        "cfg": { "min": 1.0, "max": 8.0, "step": 0.1, "default": 2.5 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
         "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
       },
@@ -571,11 +541,10 @@
           "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Qwen Image Edit 2511 - Multi-image editing with 3 context images. Improved version.",
+        "description": "Qwen Image Edit 2511 - Multi-image editing with 3 context images.",
         "tips": [
           "Provide 3 context images for multi-image editing",
           "Describe how to combine or transform elements across images",
-          "Use 20 steps with CFG 2.5 for optimal quality (default)",
           "Supports both English and Chinese prompts"
         ]
       }
@@ -586,21 +555,11 @@
       "variant": "edit",
       "isDefault": true,
       "path": "qwen_image_edit_2511_lightning.json",
-      "version": "2.3.0",
+      "version": "3.0.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
-        "width": [
-          { "node": "391", "path": "inputs.width" },
-          { "node": "392", "path": "inputs.width" },
-          { "node": "393", "path": "inputs.width" },
-          { "node": "5", "path": "inputs.width" }
-        ],
-        "height": [
-          { "node": "391", "path": "inputs.height" },
-          { "node": "392", "path": "inputs.height" },
-          { "node": "393", "path": "inputs.height" },
-          { "node": "5", "path": "inputs.height" }
-        ],
+        "width": { "node": "5", "path": "inputs.width" },
+        "height": { "node": "5", "path": "inputs.height" },
         "seed": { "node": "3", "path": "inputs.seed" },
         "steps": { "node": "3", "path": "inputs.steps" },
         "cfg": { "node": "3", "path": "inputs.cfg" },
@@ -615,7 +574,7 @@
           "node": "78",
           "path": "inputs.image",
           "jobKey": ["contextImage1", "sourceImage", "startingImage", "inputImage", "guideImage"],
-          "optional": true
+          "optional": false
         }
       },
       "limits": {
@@ -643,10 +602,9 @@
           "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Qwen Image Edit 2511 Lightning - Fast 4-step image editing with LoRA acceleration. Improved version.",
+        "description": "Qwen Image Edit 2511 Lightning - Fast 4-step image editing with LoRA acceleration.",
         "tips": [
           "Uses 4 steps with CFG 1.0 for ~5x faster generation",
-          "Slightly lower quality than full 20-step version",
           "Best for rapid iteration and previews",
           "Supports both English and Chinese prompts"
         ]
@@ -657,19 +615,11 @@
       "workflowId": "qwen_image_edit_2511_fp8_lightning",
       "variant": "edit-2ref",
       "path": "qwen_image_edit_2511_lightning.json",
-      "version": "2.3.0",
+      "version": "3.0.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
-        "width": [
-          { "node": "391", "path": "inputs.width" },
-          { "node": "392", "path": "inputs.width" },
-          { "node": "5", "path": "inputs.width" }
-        ],
-        "height": [
-          { "node": "391", "path": "inputs.height" },
-          { "node": "392", "path": "inputs.height" },
-          { "node": "5", "path": "inputs.height" }
-        ],
+        "width": { "node": "5", "path": "inputs.width" },
+        "height": { "node": "5", "path": "inputs.height" },
         "seed": { "node": "3", "path": "inputs.seed" },
         "steps": { "node": "3", "path": "inputs.steps" },
         "cfg": { "node": "3", "path": "inputs.cfg" },
@@ -684,7 +634,7 @@
           "node": "78",
           "path": "inputs.image",
           "jobKey": ["contextImage1", "sourceImage"],
-          "optional": true
+          "optional": false
         },
         "contextImage2": {
           "node": "79",
@@ -718,7 +668,7 @@
           "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Qwen Image Edit 2511 Lightning - Fast 4-step multi-image editing with 2 context images. Improved version.",
+        "description": "Qwen Image Edit 2511 Lightning - Fast 4-step multi-image editing with 2 context images.",
         "tips": [
           "Uses 4 steps with CFG 1.0 for ~5x faster generation",
           "Provide 2 context images for multi-image editing",
@@ -732,21 +682,11 @@
       "workflowId": "qwen_image_edit_2511_fp8_lightning",
       "variant": "edit-3ref",
       "path": "qwen_image_edit_2511_lightning.json",
-      "version": "2.3.0",
+      "version": "3.0.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
-        "width": [
-          { "node": "391", "path": "inputs.width" },
-          { "node": "392", "path": "inputs.width" },
-          { "node": "393", "path": "inputs.width" },
-          { "node": "5", "path": "inputs.width" }
-        ],
-        "height": [
-          { "node": "391", "path": "inputs.height" },
-          { "node": "392", "path": "inputs.height" },
-          { "node": "393", "path": "inputs.height" },
-          { "node": "5", "path": "inputs.height" }
-        ],
+        "width": { "node": "5", "path": "inputs.width" },
+        "height": { "node": "5", "path": "inputs.height" },
         "seed": { "node": "3", "path": "inputs.seed" },
         "steps": { "node": "3", "path": "inputs.steps" },
         "cfg": { "node": "3", "path": "inputs.cfg" },
@@ -761,7 +701,7 @@
           "node": "78",
           "path": "inputs.image",
           "jobKey": ["contextImage1", "sourceImage"],
-          "optional": true
+          "optional": false
         },
         "contextImage2": {
           "node": "79",
@@ -801,7 +741,7 @@
           "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Qwen Image Edit 2511 Lightning - Fast 4-step multi-image editing with 3 context images. Improved version.",
+        "description": "Qwen Image Edit 2511 Lightning - Fast 4-step multi-image editing with 3 context images.",
         "tips": [
           "Uses 4 steps with CFG 1.0 for ~5x faster generation",
           "Provide 3 context images for multi-image editing",
