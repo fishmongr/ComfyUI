@@ -35,16 +35,53 @@
     }
   },
   "78": {
+    "_meta": { "title": "Load Context Image 1" },
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "placeholder.jpg"
+    }
+  },
+  "79": {
+    "_meta": { "title": "Load Context Image 2" },
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "placeholder.jpg"
+    }
+  },
+  "80": {
+    "_meta": { "title": "Load Context Image 3" },
     "class_type": "LoadImage",
     "inputs": {
       "image": "placeholder.jpg"
     }
   },
   "391": {
-    "_meta": { "title": "Scale Context to Target Size (~1MP)" },
+    "_meta": { "title": "Scale Context Image 1 (~1MP)" },
     "class_type": "ImageScale",
     "inputs": {
       "image": ["78", 0],
+      "upscale_method": "lanczos",
+      "width": 1024,
+      "height": 1024,
+      "crop": "center"
+    }
+  },
+  "392": {
+    "_meta": { "title": "Scale Context Image 2 (~1MP)" },
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": ["79", 0],
+      "upscale_method": "lanczos",
+      "width": 1024,
+      "height": 1024,
+      "crop": "center"
+    }
+  },
+  "393": {
+    "_meta": { "title": "Scale Context Image 3 (~1MP)" },
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": ["80", 0],
       "upscale_method": "lanczos",
       "width": 1024,
       "height": 1024,
@@ -66,6 +103,8 @@
       "clip": ["38", 0],
       "vae": ["39", 0],
       "image1": ["391", 0],
+      "image2": ["392", 0],
+      "image3": ["393", 0],
       "prompt": ""
     }
   },
@@ -75,6 +114,8 @@
       "clip": ["38", 0],
       "vae": ["39", 0],
       "image1": ["391", 0],
+      "image2": ["392", 0],
+      "image3": ["393", 0],
       "prompt": "Replace the cat with a dalmatian"
     }
   },

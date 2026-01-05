@@ -355,15 +355,19 @@
       "variant": "edit",
       "isDefault": true,
       "path": "qwen_image_edit_2511.json",
-      "version": "2.2.0",
+      "version": "2.3.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
         "width": [
           { "node": "391", "path": "inputs.width" },
+          { "node": "392", "path": "inputs.width" },
+          { "node": "393", "path": "inputs.width" },
           { "node": "5", "path": "inputs.width" }
         ],
         "height": [
           { "node": "391", "path": "inputs.height" },
+          { "node": "392", "path": "inputs.height" },
+          { "node": "393", "path": "inputs.height" },
           { "node": "5", "path": "inputs.height" }
         ],
         "seed": { "node": "3", "path": "inputs.seed" },
@@ -423,15 +427,17 @@
       "workflowId": "qwen_image_edit_2511_fp8",
       "variant": "edit-2ref",
       "path": "qwen_image_edit_2511.json",
-      "version": "2.2.0",
+      "version": "2.3.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
         "width": [
           { "node": "391", "path": "inputs.width" },
+          { "node": "392", "path": "inputs.width" },
           { "node": "5", "path": "inputs.width" }
         ],
         "height": [
           { "node": "391", "path": "inputs.height" },
+          { "node": "392", "path": "inputs.height" },
           { "node": "5", "path": "inputs.height" }
         ],
         "seed": { "node": "3", "path": "inputs.seed" },
@@ -451,7 +457,8 @@
           "optional": true
         },
         "contextImage2": {
-          "dynamicInjection": true,
+          "node": "79",
+          "path": "inputs.image",
           "jobKey": ["contextImage2"],
           "optional": true
         }
@@ -495,15 +502,19 @@
       "workflowId": "qwen_image_edit_2511_fp8",
       "variant": "edit-3ref",
       "path": "qwen_image_edit_2511.json",
-      "version": "2.2.0",
+      "version": "2.3.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
         "width": [
           { "node": "391", "path": "inputs.width" },
+          { "node": "392", "path": "inputs.width" },
+          { "node": "393", "path": "inputs.width" },
           { "node": "5", "path": "inputs.width" }
         ],
         "height": [
           { "node": "391", "path": "inputs.height" },
+          { "node": "392", "path": "inputs.height" },
+          { "node": "393", "path": "inputs.height" },
           { "node": "5", "path": "inputs.height" }
         ],
         "seed": { "node": "3", "path": "inputs.seed" },
@@ -523,12 +534,14 @@
           "optional": true
         },
         "contextImage2": {
-          "dynamicInjection": true,
+          "node": "79",
+          "path": "inputs.image",
           "jobKey": ["contextImage2"],
           "optional": true
         },
         "contextImage3": {
-          "dynamicInjection": true,
+          "node": "80",
+          "path": "inputs.image",
           "jobKey": ["contextImage3"],
           "optional": true
         }
@@ -573,15 +586,19 @@
       "variant": "edit",
       "isDefault": true,
       "path": "qwen_image_edit_2511_lightning.json",
-      "version": "2.2.0",
+      "version": "2.3.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
         "width": [
           { "node": "391", "path": "inputs.width" },
+          { "node": "392", "path": "inputs.width" },
+          { "node": "393", "path": "inputs.width" },
           { "node": "5", "path": "inputs.width" }
         ],
         "height": [
           { "node": "391", "path": "inputs.height" },
+          { "node": "392", "path": "inputs.height" },
+          { "node": "393", "path": "inputs.height" },
           { "node": "5", "path": "inputs.height" }
         ],
         "seed": { "node": "3", "path": "inputs.seed" },
@@ -640,15 +657,17 @@
       "workflowId": "qwen_image_edit_2511_fp8_lightning",
       "variant": "edit-2ref",
       "path": "qwen_image_edit_2511_lightning.json",
-      "version": "2.2.0",
+      "version": "2.3.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
         "width": [
           { "node": "391", "path": "inputs.width" },
+          { "node": "392", "path": "inputs.width" },
           { "node": "5", "path": "inputs.width" }
         ],
         "height": [
           { "node": "391", "path": "inputs.height" },
+          { "node": "392", "path": "inputs.height" },
           { "node": "5", "path": "inputs.height" }
         ],
         "seed": { "node": "3", "path": "inputs.seed" },
@@ -668,7 +687,8 @@
           "optional": true
         },
         "contextImage2": {
-          "dynamicInjection": true,
+          "node": "79",
+          "path": "inputs.image",
           "jobKey": ["contextImage2"],
           "optional": true
         }
@@ -712,15 +732,19 @@
       "workflowId": "qwen_image_edit_2511_fp8_lightning",
       "variant": "edit-3ref",
       "path": "qwen_image_edit_2511_lightning.json",
-      "version": "2.2.0",
+      "version": "2.3.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
         "width": [
           { "node": "391", "path": "inputs.width" },
+          { "node": "392", "path": "inputs.width" },
+          { "node": "393", "path": "inputs.width" },
           { "node": "5", "path": "inputs.width" }
         ],
         "height": [
           { "node": "391", "path": "inputs.height" },
+          { "node": "392", "path": "inputs.height" },
+          { "node": "393", "path": "inputs.height" },
           { "node": "5", "path": "inputs.height" }
         ],
         "seed": { "node": "3", "path": "inputs.seed" },
@@ -740,12 +764,14 @@
           "optional": true
         },
         "contextImage2": {
-          "dynamicInjection": true,
+          "node": "79",
+          "path": "inputs.image",
           "jobKey": ["contextImage2"],
           "optional": true
         },
         "contextImage3": {
-          "dynamicInjection": true,
+          "node": "80",
+          "path": "inputs.image",
           "jobKey": ["contextImage3"],
           "optional": true
         }
