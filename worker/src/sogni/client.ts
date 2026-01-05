@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import WebSocket from 'ws';
 import { WorkerConfig } from '../config.js';
-import { logger } from '../logger.js';
+import { logger, logErrorAndExit } from '../logger.js';
 import { SogniJobPayload, WorkflowId, JobTimings, JobResultPayload } from '../types.js';
 import { HardwareInfo, getHardwareInfo, getNetworkGroup, isRunningInDocker } from '../hardware.js';
 import { httpClient } from '../utils/httpClient.js';
@@ -495,12 +495,10 @@ export class SogniClient extends EventEmitter {
       // Handle specific close codes
       if (code === 4021) {
         // Authentication error - exit with specific code
-        logger.error('Authentication failed (code 4021), exiting...');
-        process.exit(102);
+        logErrorAndExit('Authentication failed (code 4021), exiting...', 102).catch(() => process.exit(102));
       } else if (code >= 4000 && code !== 4019) {
         // Fatal error codes (except 4019) - don't reconnect
-        logger.error(`Fatal socket close code ${code}, not reconnecting`);
-        setTimeout(() => process.exit(2), 2000);
+        logErrorAndExit(`Fatal socket close code ${code}, not reconnecting`, 2).catch(() => process.exit(2));
       } else {
         // Normal close or recoverable error - reconnect
         this.scheduleReconnect();

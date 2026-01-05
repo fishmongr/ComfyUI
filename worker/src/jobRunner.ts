@@ -12,7 +12,7 @@ import { SogniClient, ensureCompleteTimings } from './sogni/client.js';
 import { SogniAssetClient } from './sogni/assets.js';
 import { JobAssetManager } from './assets/manager.js';
 import { ComfySession, PreviewData } from './comfy/session.js';
-import { logger } from './logger.js';
+import { logger, logErrorAndExit } from './logger.js';
 import { checkIfPromptIsNSFW, detectNSFW } from './services/safety.js';
 import { validateMetadata, validateVideoSize, validateImageSize, MIN_VALID_IMAGE_SIZE } from './services/metadata.js';
 import { convertImageFormat } from './services/imageConvert.js';
@@ -983,12 +983,7 @@ export class JobRunner {
             imgID: job.imageId,
           });
 
-          setTimeout(() => {
-            logger.error('Exiting process due to allocator corruption (container will restart)');
-            process.exit(1);
-          }, 1000);
-
-          return;
+          await logErrorAndExit('Exiting process due to allocator corruption (container will restart)', 1);
         }
 
         // OOM errors are potentially recoverable - try cleanup and retry with progressive waits
@@ -1047,12 +1042,7 @@ export class JobRunner {
             imgID: job.imageId,
           });
 
-          setTimeout(() => {
-            logger.error('Exiting process due to unrecoverable OOM (container will restart)');
-            process.exit(1);
-          }, 1000);
-
-          return;
+          await logErrorAndExit('Exiting process due to unrecoverable OOM (container will restart)', 1);
         }
 
         // Send error result with timings

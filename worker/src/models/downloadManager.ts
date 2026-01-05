@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import axios from 'axios';
-import { logger } from '../logger.js';
+import { logger, logErrorAndExit, gracefulExit } from '../logger.js';
 import { ModelFileDescriptor } from '../workflows/configLoader.js';
 import { getHttpsAgent } from '../utils/httpClient.js';
 import { checkDownloadAllowed } from '../utils/disk.js';
@@ -495,12 +495,12 @@ export const modelDownloadManager = new ModelDownloadManager();
 
 // Cleanup on process exit
 process.on('exit', () => modelDownloadManager.cleanup());
-process.on('SIGINT', () => {
+process.on('SIGINT', async () => {
   modelDownloadManager.cleanup();
-  process.exit(0);
+  await gracefulExit(0);
 });
-process.on('SIGTERM', () => {
+process.on('SIGTERM', async () => {
   modelDownloadManager.cleanup();
-  process.exit(0);
+  await gracefulExit(0);
 });
 

@@ -144,6 +144,21 @@ export class ComfySession extends EventEmitter {
       logger.error('ComfyUI connection error', { error: errorMsg });
       this.connected = false;
       this.isHealthy = false;
+
+      // Check if this is a fatal connection error that indicates a crash
+      const isFatalError = errorMsg.includes('ECONNREFUSED') ||
+                          errorMsg.includes('ECONNRESET') ||
+                          errorMsg.includes('EPIPE') ||
+                          errorMsg.includes('ETIMEDOUT') ||
+                          errorMsg.includes('socket hang up');
+
+      if (isFatalError) {
+        // Increment failure count and check if we should trigger crash detection
+        this.consecutiveHealthFailures++;
+        if (this.consecutiveHealthFailures >= this.maxConsecutiveFailures) {
+          this.triggerCrashDetection(`Connection error after ${this.consecutiveHealthFailures} attempts: ${errorMsg}`);
+        }
+      }
     });
   }
 
@@ -247,6 +262,7 @@ export class ComfySession extends EventEmitter {
       const isConnectionError = errMsg.includes('ECONNREFUSED') ||
                                 errMsg.includes('ECONNRESET') ||
                                 errMsg.includes('EPIPE') ||
+                                errMsg.includes('ETIMEDOUT') ||
                                 errMsg.includes('socket hang up') ||
                                 errMsg.includes('network');
 
@@ -289,6 +305,7 @@ export class ComfySession extends EventEmitter {
 
   /**
    * Trigger crash detection - emits crash event and stops health monitoring.
+   * Also closes the client to stop automatic reconnection attempts.
    */
   private triggerCrashDetection(reason: string): void {
     if (this.isCrashDetected) {
@@ -299,6 +316,14 @@ export class ComfySession extends EventEmitter {
     this.isHealthy = false;
     this.connected = false;
     this.stopHealthMonitoring();
+
+    // Close the client to stop automatic reconnection attempts
+    // This prevents infinite reconnection loops when ComfyUI is permanently down
+    try {
+      this.client.close();
+    } catch (error) {
+      logger.debug('Error closing client during crash detection', { error: (error as Error).message });
+    }
 
     logger.error(`ComfyUI crash detected: ${reason}`);
     this.emit('crashed', reason);

@@ -542,6 +542,28 @@ function parseArgs(): { config: TestConfig; workflowIds: string[] } {
   return { config, workflowIds };
 }
 
+/**
+ * Flushes stdout/stderr before exiting to ensure all console output is written.
+ */
+async function flushAndExit(code: number): Promise<never> {
+  await new Promise<void>((resolve) => {
+    if (!process.stdout.writableNeedDrain) {
+      resolve();
+      return;
+    }
+    const timeout = setTimeout(() => {
+      process.stdout.removeListener('drain', drainHandler);
+      resolve();
+    }, 2000);
+    const drainHandler = () => {
+      clearTimeout(timeout);
+      resolve();
+    };
+    process.stdout.once('drain', drainHandler);
+  });
+  process.exit(code);
+}
+
 async function main() {
   const { config, workflowIds } = parseArgs();
 
@@ -584,7 +606,7 @@ async function main() {
     if (testsToRun.length === 0) {
       console.error(`\nNo matching workflows found for: ${workflowIds.join(', ')}`);
       console.log('Available: ' + allTests.map(t => t.id).join(', '));
-      process.exit(1);
+      await flushAndExit(1);
     }
   }
 
@@ -690,10 +712,10 @@ async function main() {
   }
 
   session.close();
-  process.exit(failed > 0 ? 1 : 0);
+  await flushAndExit(failed > 0 ? 1 : 0);
 }
 
-main().catch((err) => {
+main().catch(async (err) => {
   console.error('Fatal error:', err);
-  process.exit(1);
+  await flushAndExit(1);
 });

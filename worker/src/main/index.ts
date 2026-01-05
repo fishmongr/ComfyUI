@@ -2,7 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { loadConfig } from '../config.js';
-import { logger, registerAdditionalEventMetadata } from '../logger.js';
+import { logger, registerAdditionalEventMetadata, logErrorAndExit, gracefulExit } from '../logger.js';
 import { WorkflowTemplateManager } from '../workflows/templateManager.js';
 import { WorkflowConfigLoader } from '../workflows/configLoader.js';
 import { ModelDownloadManager } from '../models/downloadManager.js';
@@ -216,7 +216,7 @@ async function main() {
   // Set up ComfyUI crash detection handlers
   const comfySession = runner.getComfySession();
 
-  comfySession.on('crashed', (reason: string) => {
+  comfySession.on('crashed', async (reason: string) => {
     logger.error(`ComfyUI crash detected: ${reason}`);
     logger.error('Initiating shutdown to allow container orchestrator to restart...');
 
@@ -225,10 +225,7 @@ async function main() {
 
     // Exit with error code to trigger container restart
     // Use a specific exit code (5) to indicate ComfyUI crash vs other errors
-    setTimeout(() => {
-      logger.error('Exiting process due to ComfyUI crash (exit code 5)');
-      process.exit(5);
-    }, 2000);
+    await logErrorAndExit('Exiting process due to ComfyUI crash (exit code 5)', 5);
   });
 
   comfySession.on('disconnected', (reason: string) => {
@@ -334,8 +331,7 @@ async function main() {
 
       const warmupSuccess = await runner.runWarmup(warmupWorkflow);
       if (!warmupSuccess) {
-        logger.error('Warmup failed - cannot continue without successful warmup');
-        process.exit(4);
+        await logErrorAndExit('Warmup failed - cannot continue without successful warmup', 4);
       }
     } else {
       // Warmup is disabled - log and proceed directly to Sogni connection
@@ -527,8 +523,7 @@ async function main() {
 
     if (readyWorkflows.length === 0) {
       logger.error('No workflows available on remote ComfyUI server. Exiting...');
-      logger.error('Ensure the remote ComfyUI server has the required models installed.');
-      process.exit(3);
+      await logErrorAndExit('Ensure the remote ComfyUI server has the required models installed.', 3);
     }
 
     logger.info(`Remote ComfyUI ready. Available workflows (${readyWorkflows.length}):\n  - ${readyWorkflows.join('\n  - ')}`);
@@ -629,8 +624,7 @@ async function main() {
           const finalAvailable = getReadyWorkflows();
 
           if (finalAvailable.length === 0) {
-            logger.error('No workflows available after download. Exiting...');
-            process.exit(3);
+            await logErrorAndExit('No workflows available after download. Exiting...', 3);
           }
 
           await connectAndSetupSogni();
@@ -650,8 +644,7 @@ async function main() {
       const readyWorkflows = getReadyWorkflows();
 
       if (readyWorkflows.length === 0) {
-        logger.error('No workflow templates available. Exiting...');
-        process.exit(3);
+        await logErrorAndExit('No workflow templates available. Exiting...', 3);
       }
 
       logger.info(`All models present. Ready workflows (${readyWorkflows.length}):\n  - ${readyWorkflows.join('\n  - ')}`);
@@ -692,8 +685,7 @@ async function main() {
 
     const readyWorkflows = getReadyWorkflows();
     if (readyWorkflows.length === 0) {
-      logger.error('No workflows available. Exiting...');
-      process.exit(3);
+      await logErrorAndExit('No workflows available. Exiting...', 3);
     }
 
     await connectAndSetupSogni();
@@ -709,8 +701,7 @@ async function main() {
     const readyWorkflows = getReadyWorkflows();
 
     if (readyWorkflows.length === 0) {
-      logger.error('No workflows available and automatic downloads disabled. Exiting...');
-      process.exit(3);
+      await logErrorAndExit('No workflows available and automatic downloads disabled. Exiting...', 3);
     }
 
     logger.info(`Ready workflows (${readyWorkflows.length}):\n  - ${readyWorkflows.join('\n  - ')}`);
@@ -731,10 +722,8 @@ async function gracefulShutdown(reason: string) {
   // Flush ETA benchmark data
   await shutdownETASystem();
 
-  // Allow time for cleanup
-  setTimeout(() => {
-    process.exit(0);
-  }, 1000);
+  // Flush logs, cleanup, and exit
+  await gracefulExit(0);
 }
 
 process.on('SIGINT', () => gracefulShutdown('SIGINT'));
@@ -749,7 +738,6 @@ process.on('unhandledRejection', (err: unknown) => {
   logger.error('Unhandled rejection', { error: error?.message || String(err) });
 });
 
-main().catch((error) => {
-  logger.error('Fatal worker error', { error: (error as Error).message });
-  process.exit(1);
+main().catch(async (error) => {
+  await logErrorAndExit('Fatal worker error', 1, { error: (error as Error).message });
 });
