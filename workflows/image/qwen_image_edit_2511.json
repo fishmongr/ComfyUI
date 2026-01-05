@@ -150,8 +150,8 @@
       "latent_image": ["88", 0],
       "seed": 477315547380083,
       "steps": 20,
-      "cfg": 2.5,
-      "sampler_name": "euler",
+      "cfg": 3.0,
+      "sampler_name": "res_multistep",
       "scheduler": "simple",
       "denoise": 1
     }
