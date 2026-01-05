@@ -55,8 +55,9 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   { pattern: /14b/i, minVramGB: 23, label: '14B' },
   { pattern: /6b/i, minVramGB: 16, label: '6B' },
   // Image models (workflow IDs use underscore format from Sogni API)
-  // Flux.2 Dev FP8 requires 32GB+ VRAM (RTX 5090 level)
-  { pattern: /^flux2_dev_fp8$/i, minVramGB: 32, label: 'Flux.2 [dev] FP8' },
+  // Flux.2 Dev FP8 requires 32GB+ VRAM in production (RTX 5090 level)
+  // In non-production environments, allow 24GB GPUs (RTX 4090) for testing
+  { pattern: /^flux2_dev_fp8$/i, minVramGB: process.env.SOGNI_ENV === 'production' ? 32 : 23, label: 'Flux.2 [dev] FP8' },
   // Qwen Image Edit 2511 - 24GB VRAM
   { pattern: /^qwen_image_edit_2511_fp8/i, minVramGB: 24, label: 'Qwen Image Edit 2511 FP8' },
   { pattern: /^z_image_turbo_bf16$/i, minVramGB: 16, label: 'Z-Image Turbo BF16' },
