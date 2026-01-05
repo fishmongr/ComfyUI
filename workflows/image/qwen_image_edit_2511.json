@@ -35,18 +35,82 @@
     }
   },
   "78": {
+    "_meta": { "title": "Load Context Image 1" },
     "class_type": "LoadImage",
     "inputs": {
       "image": "placeholder.jpg"
     }
   },
+  "79": {
+    "_meta": { "title": "Load Context Image 2" },
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "placeholder.jpg"
+    }
+  },
+  "80": {
+    "_meta": { "title": "Load Context Image 3" },
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "placeholder.jpg"
+    }
+  },
+  "381": {
+    "_meta": { "title": "Pre-crop Image 1 to Target Aspect" },
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": ["78", 0],
+      "upscale_method": "lanczos",
+      "width": 1024,
+      "height": 1024,
+      "crop": "center"
+    }
+  },
+  "382": {
+    "_meta": { "title": "Pre-crop Image 2 to Target Aspect" },
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": ["79", 0],
+      "upscale_method": "lanczos",
+      "width": 1024,
+      "height": 1024,
+      "crop": "center"
+    }
+  },
+  "383": {
+    "_meta": { "title": "Pre-crop Image 3 to Target Aspect" },
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": ["80", 0],
+      "upscale_method": "lanczos",
+      "width": 1024,
+      "height": 1024,
+      "crop": "center"
+    }
+  },
   "390": {
+    "_meta": { "title": "Scale Image 1 to Optimal Size" },
     "class_type": "FluxKontextImageScale",
     "inputs": {
-      "image": ["78", 0]
+      "image": ["381", 0]
+    }
+  },
+  "391": {
+    "_meta": { "title": "Scale Image 2 to Optimal Size" },
+    "class_type": "FluxKontextImageScale",
+    "inputs": {
+      "image": ["382", 0]
+    }
+  },
+  "392": {
+    "_meta": { "title": "Scale Image 3 to Optimal Size" },
+    "class_type": "FluxKontextImageScale",
+    "inputs": {
+      "image": ["383", 0]
     }
   },
   "88": {
+    "_meta": { "title": "Encode Image 1 to Latent" },
     "class_type": "VAEEncode",
     "inputs": {
       "pixels": ["390", 0],
@@ -54,20 +118,26 @@
     }
   },
   "110": {
+    "_meta": { "title": "Negative Conditioning" },
     "class_type": "TextEncodeQwenImageEditPlus",
     "inputs": {
       "clip": ["38", 0],
       "vae": ["39", 0],
       "image1": ["390", 0],
+      "image2": ["391", 0],
+      "image3": ["392", 0],
       "prompt": ""
     }
   },
   "111": {
+    "_meta": { "title": "Positive Conditioning" },
     "class_type": "TextEncodeQwenImageEditPlus",
     "inputs": {
       "clip": ["38", 0],
       "vae": ["39", 0],
       "image1": ["390", 0],
+      "image2": ["391", 0],
+      "image3": ["392", 0],
       "prompt": "Replace the cat with a dalmatian"
     }
   },
@@ -80,8 +150,8 @@
       "latent_image": ["88", 0],
       "seed": 477315547380083,
       "steps": 20,
-      "cfg": 3.0,
-      "sampler_name": "res_multistep",
+      "cfg": 2.5,
+      "sampler_name": "euler",
       "scheduler": "simple",
       "denoise": 1
     }
@@ -94,7 +164,7 @@
     }
   },
   "100": {
-    "_meta": { "title": "Scale Output to Requested Size" },
+    "_meta": { "title": "Scale Output to Exact Size" },
     "class_type": "ImageScale",
     "inputs": {
       "image": ["8", 0],

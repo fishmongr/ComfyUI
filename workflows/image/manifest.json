@@ -358,8 +358,18 @@
       "version": "3.0.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
-        "width": { "node": "100", "path": "inputs.width" },
-        "height": { "node": "100", "path": "inputs.height" },
+        "width": [
+          { "node": "381", "path": "inputs.width" },
+          { "node": "382", "path": "inputs.width" },
+          { "node": "383", "path": "inputs.width" },
+          { "node": "100", "path": "inputs.width" }
+        ],
+        "height": [
+          { "node": "381", "path": "inputs.height" },
+          { "node": "382", "path": "inputs.height" },
+          { "node": "383", "path": "inputs.height" },
+          { "node": "100", "path": "inputs.height" }
+        ],
         "seed": { "node": "3", "path": "inputs.seed" },
         "steps": { "node": "3", "path": "inputs.steps" },
         "cfg": { "node": "3", "path": "inputs.cfg" },
@@ -419,8 +429,18 @@
       "version": "3.0.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
-        "width": { "node": "100", "path": "inputs.width" },
-        "height": { "node": "100", "path": "inputs.height" },
+        "width": [
+          { "node": "381", "path": "inputs.width" },
+          { "node": "382", "path": "inputs.width" },
+          { "node": "383", "path": "inputs.width" },
+          { "node": "100", "path": "inputs.width" }
+        ],
+        "height": [
+          { "node": "381", "path": "inputs.height" },
+          { "node": "382", "path": "inputs.height" },
+          { "node": "383", "path": "inputs.height" },
+          { "node": "100", "path": "inputs.height" }
+        ],
         "seed": { "node": "3", "path": "inputs.seed" },
         "steps": { "node": "3", "path": "inputs.steps" },
         "cfg": { "node": "3", "path": "inputs.cfg" },
@@ -438,7 +458,8 @@
           "optional": false
         },
         "contextImage2": {
-          "dynamicInjection": true,
+          "node": "79",
+          "path": "inputs.image",
           "jobKey": ["contextImage2"],
           "optional": true
         }
@@ -484,8 +505,18 @@
       "version": "3.0.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
-        "width": { "node": "100", "path": "inputs.width" },
-        "height": { "node": "100", "path": "inputs.height" },
+        "width": [
+          { "node": "381", "path": "inputs.width" },
+          { "node": "382", "path": "inputs.width" },
+          { "node": "383", "path": "inputs.width" },
+          { "node": "100", "path": "inputs.width" }
+        ],
+        "height": [
+          { "node": "381", "path": "inputs.height" },
+          { "node": "382", "path": "inputs.height" },
+          { "node": "383", "path": "inputs.height" },
+          { "node": "100", "path": "inputs.height" }
+        ],
         "seed": { "node": "3", "path": "inputs.seed" },
         "steps": { "node": "3", "path": "inputs.steps" },
         "cfg": { "node": "3", "path": "inputs.cfg" },
@@ -503,12 +534,14 @@
           "optional": false
         },
         "contextImage2": {
-          "dynamicInjection": true,
+          "node": "79",
+          "path": "inputs.image",
           "jobKey": ["contextImage2"],
           "optional": true
         },
         "contextImage3": {
-          "dynamicInjection": true,
+          "node": "80",
+          "path": "inputs.image",
           "jobKey": ["contextImage3"],
           "optional": true
         }
@@ -555,8 +588,18 @@
       "version": "3.0.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
-        "width": { "node": "100", "path": "inputs.width" },
-        "height": { "node": "100", "path": "inputs.height" },
+        "width": [
+          { "node": "381", "path": "inputs.width" },
+          { "node": "382", "path": "inputs.width" },
+          { "node": "383", "path": "inputs.width" },
+          { "node": "100", "path": "inputs.width" }
+        ],
+        "height": [
+          { "node": "381", "path": "inputs.height" },
+          { "node": "382", "path": "inputs.height" },
+          { "node": "383", "path": "inputs.height" },
+          { "node": "100", "path": "inputs.height" }
+        ],
         "seed": { "node": "3", "path": "inputs.seed" },
         "steps": { "node": "3", "path": "inputs.steps" },
         "cfg": { "node": "3", "path": "inputs.cfg" },
@@ -615,8 +658,18 @@
       "version": "3.0.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
-        "width": { "node": "100", "path": "inputs.width" },
-        "height": { "node": "100", "path": "inputs.height" },
+        "width": [
+          { "node": "381", "path": "inputs.width" },
+          { "node": "382", "path": "inputs.width" },
+          { "node": "383", "path": "inputs.width" },
+          { "node": "100", "path": "inputs.width" }
+        ],
+        "height": [
+          { "node": "381", "path": "inputs.height" },
+          { "node": "382", "path": "inputs.height" },
+          { "node": "383", "path": "inputs.height" },
+          { "node": "100", "path": "inputs.height" }
+        ],
         "seed": { "node": "3", "path": "inputs.seed" },
         "steps": { "node": "3", "path": "inputs.steps" },
         "cfg": { "node": "3", "path": "inputs.cfg" },
@@ -634,7 +687,8 @@
           "optional": false
         },
         "contextImage2": {
-          "dynamicInjection": true,
+          "node": "79",
+          "path": "inputs.image",
           "jobKey": ["contextImage2"],
           "optional": true
         }
@@ -681,8 +735,18 @@
       "version": "3.0.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
-        "width": { "node": "100", "path": "inputs.width" },
-        "height": { "node": "100", "path": "inputs.height" },
+        "width": [
+          { "node": "381", "path": "inputs.width" },
+          { "node": "382", "path": "inputs.width" },
+          { "node": "383", "path": "inputs.width" },
+          { "node": "100", "path": "inputs.width" }
+        ],
+        "height": [
+          { "node": "381", "path": "inputs.height" },
+          { "node": "382", "path": "inputs.height" },
+          { "node": "383", "path": "inputs.height" },
+          { "node": "100", "path": "inputs.height" }
+        ],
         "seed": { "node": "3", "path": "inputs.seed" },
         "steps": { "node": "3", "path": "inputs.steps" },
         "cfg": { "node": "3", "path": "inputs.cfg" },
@@ -700,12 +764,14 @@
           "optional": false
         },
         "contextImage2": {
-          "dynamicInjection": true,
+          "node": "79",
+          "path": "inputs.image",
           "jobKey": ["contextImage2"],
           "optional": true
         },
         "contextImage3": {
-          "dynamicInjection": true,
+          "node": "80",
+          "path": "inputs.image",
           "jobKey": ["contextImage3"],
           "optional": true
         }
