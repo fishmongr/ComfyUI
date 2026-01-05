@@ -51,17 +51,13 @@
       "image": "placeholder.jpg"
     }
   },
-  "390": {
-    "class_type": "FluxKontextImageScale",
+  "5": {
+    "_meta": { "title": "Output Resolution" },
+    "class_type": "EmptyLatentImage",
     "inputs": {
-      "image": ["78", 0]
-    }
-  },
-  "88": {
-    "class_type": "VAEEncode",
-    "inputs": {
-      "pixels": ["390", 0],
-      "vae": ["39", 0]
+      "width": 1024,
+      "height": 1024,
+      "batch_size": 1
     }
   },
   "110": {
@@ -69,7 +65,7 @@
     "inputs": {
       "clip": ["40", 1],
       "vae": ["39", 0],
-      "image1": ["390", 0],
+      "image1": ["78", 0],
       "prompt": ""
     }
   },
@@ -78,7 +74,7 @@
     "inputs": {
       "clip": ["40", 1],
       "vae": ["39", 0],
-      "image1": ["390", 0],
+      "image1": ["78", 0],
       "prompt": "Replace the cat with a dalmatian"
     }
   },
@@ -88,7 +84,7 @@
       "model": ["75", 0],
       "positive": ["111", 0],
       "negative": ["110", 0],
-      "latent_image": ["88", 0],
+      "latent_image": ["5", 0],
       "seed": 477315547380083,
       "steps": 4,
       "cfg": 1.0,
@@ -104,23 +100,11 @@
       "vae": ["39", 0]
     }
   },
-  "100": {
-    "_meta": { "title": "Scale Output to Requested Size" },
-    "class_type": "ImageScale",
-    "inputs": {
-      "image": ["8", 0],
-      "upscale_method": "lanczos",
-      "width": 1024,
-      "height": 1024,
-      "crop": "disabled"
-    }
-  },
   "60": {
     "class_type": "SaveImage",
     "inputs": {
       "filename_prefix": "qwen-image-edit-2511-lightning",
-      "images": ["100", 0]
+      "images": ["8", 0]
     }
   }
 }
-
