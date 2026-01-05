@@ -140,6 +140,13 @@ function extractMetadataFromComfyUIWorkflow(workflow: ComfyUIWorkflow): PngMetad
           if (typeof inputs.height === 'number') height = inputs.height;
           break;
 
+        case 'ImageScale':
+          // Extract output dimensions from ImageScale node (used by Qwen workflows)
+          // ImageScale is the final output resizer, so its dimensions are the actual output size
+          if (typeof inputs.width === 'number') width = inputs.width;
+          if (typeof inputs.height === 'number') height = inputs.height;
+          break;
+
         case 'SaveImage':
           // Could potentially extract output settings here
           break;
