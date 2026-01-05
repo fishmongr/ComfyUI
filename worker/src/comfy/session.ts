@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { Client } from '@stable-canvas/comfyui-client';
 import WebSocket from 'ws';
 import fetch from 'node-fetch';
@@ -11,6 +12,22 @@ export interface PreviewData {
   mimeType: string;
   step: number;
   maxSteps: number;
+}
+
+/**
+ * Events emitted by ComfySession for health monitoring.
+ */
+export interface ComfySessionEvents {
+  /** Emitted when ComfyUI connection is established */
+  connected: () => void;
+  /** Emitted when ComfyUI connection is lost (WebSocket close) */
+  disconnected: (reason: string) => void;
+  /** Emitted when ComfyUI is detected as crashed (consecutive health check failures) */
+  crashed: (reason: string) => void;
+  /** Emitted when attempting to reconnect */
+  reconnecting: () => void;
+  /** Emitted when successfully reconnected */
+  reconnected: () => void;
 }
 
 export interface PromptHandlers {
@@ -42,7 +59,7 @@ export interface RemoteModelInfo {
   folders: Map<string, string[]>;
 }
 
-export class ComfySession {
+export class ComfySession extends EventEmitter {
   private readonly client: Client;
   private connected = false;
   private unsubscribers: Array<() => void> = [];
@@ -51,7 +68,20 @@ export class ComfySession {
   private currentStep = 0;
   private maxSteps = 0;
 
+  // Health monitoring
+  private healthCheckInterval: NodeJS.Timeout | null = null;
+  private consecutiveHealthFailures = 0;
+  private lastSuccessfulHealthCheck = 0;
+  private isHealthy = false;
+  private isCrashDetected = false;
+
+  // Configuration for health checks
+  private readonly healthCheckIntervalMs: number;
+  private readonly healthCheckTimeoutMs: number;
+  private readonly maxConsecutiveFailures: number;
+
   constructor(private readonly config: WorkerConfig, private readonly clientId = randomUUID()) {
+    super();
     const url = new URL(this.config.comfyUrl);
     this.client = new Client({
       api_host: url.host,
@@ -60,6 +90,51 @@ export class ComfySession {
       ssl: url.protocol === 'https:',
       WebSocket,
       fetch,
+    });
+
+    // Health check configuration (can be tuned via env vars)
+    this.healthCheckIntervalMs = Number(process.env.COMFY_HEALTH_CHECK_INTERVAL_MS) || 5000;
+    this.healthCheckTimeoutMs = Number(process.env.COMFY_HEALTH_CHECK_TIMEOUT_MS) || 3000;
+    this.maxConsecutiveFailures = Number(process.env.COMFY_MAX_HEALTH_FAILURES) || 3;
+
+    // Set up client event listeners for crash detection
+    this.setupClientEventListeners();
+  }
+
+  /**
+   * Set up event listeners on the comfyui-client for connection state changes.
+   */
+  private setupClientEventListeners(): void {
+    // Listen for WebSocket close event (connection lost)
+    this.client.on('close', () => {
+      logger.warn('ComfyUI WebSocket connection closed');
+      this.connected = false;
+      this.isHealthy = false;
+      this.emit('disconnected', 'WebSocket closed');
+    });
+
+    // Listen for reconnecting event
+    this.client.on('reconnecting', () => {
+      logger.info('ComfyUI client attempting to reconnect...');
+      this.emit('reconnecting');
+    });
+
+    // Listen for reconnected event
+    this.client.on('reconnected', () => {
+      logger.info('ComfyUI client reconnected successfully');
+      this.connected = true;
+      this.isHealthy = true;
+      this.consecutiveHealthFailures = 0;
+      this.lastSuccessfulHealthCheck = Date.now();
+      this.emit('reconnected');
+    });
+
+    // Listen for connection error event
+    this.client.on('connection_error', (error: unknown) => {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      logger.error('ComfyUI connection error', { error: errorMsg });
+      this.connected = false;
+      this.isHealthy = false;
     });
   }
 
@@ -74,6 +149,13 @@ export class ComfySession {
       try {
         await this.client.connect({ websocket: { enabled: true }, timeout_ms });
         this.connected = true;
+        this.isHealthy = true;
+        this.consecutiveHealthFailures = 0;
+        this.lastSuccessfulHealthCheck = Date.now();
+        this.emit('connected');
+
+        // Start health monitoring after successful connection
+        this.startHealthMonitoring();
         return;
       } catch (err) {
         lastError = err as Error;
@@ -81,6 +163,179 @@ export class ComfySession {
       }
     }
     throw lastError ?? new Error('WebSocket connection failed');
+  }
+
+  /**
+   * Start periodic health monitoring of ComfyUI.
+   * Checks HTTP API responsiveness to detect crashes even when WebSocket appears connected.
+   */
+  startHealthMonitoring(): void {
+    if (this.healthCheckInterval) {
+      return; // Already monitoring
+    }
+
+    logger.info(`Starting ComfyUI health monitoring (interval: ${this.healthCheckIntervalMs}ms, timeout: ${this.healthCheckTimeoutMs}ms, max failures: ${this.maxConsecutiveFailures})`);
+
+    this.healthCheckInterval = setInterval(async () => {
+      await this.performHealthCheck();
+    }, this.healthCheckIntervalMs);
+
+    // Perform initial health check
+    this.performHealthCheck().catch(() => {});
+  }
+
+  /**
+   * Stop health monitoring.
+   */
+  stopHealthMonitoring(): void {
+    if (this.healthCheckInterval) {
+      clearInterval(this.healthCheckInterval);
+      this.healthCheckInterval = null;
+    }
+  }
+
+  /**
+   * Perform a single health check against ComfyUI.
+   * Uses a lightweight HTTP request with timeout to verify responsiveness.
+   */
+  private async performHealthCheck(): Promise<boolean> {
+    if (this.isCrashDetected) {
+      // Already detected crash, don't keep checking
+      return false;
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), this.healthCheckTimeoutMs);
+
+    try {
+      const url = new URL(this.config.comfyUrl);
+      const queueUrl = `${url.origin}${url.pathname.replace(/\/$/, '')}/queue`;
+
+      const response = await fetch(queueUrl, {
+        signal: controller.signal as AbortSignal,
+      });
+
+      clearTimeout(timeoutId);
+
+      if (response.ok) {
+        // Health check succeeded
+        if (this.consecutiveHealthFailures > 0) {
+          logger.info(`ComfyUI health check recovered after ${this.consecutiveHealthFailures} failures`);
+        }
+        this.consecutiveHealthFailures = 0;
+        this.lastSuccessfulHealthCheck = Date.now();
+        this.isHealthy = true;
+        return true;
+      } else {
+        // Non-OK response - count as failure
+        return this.handleHealthCheckFailure(`HTTP ${response.status}: ${response.statusText}`);
+      }
+    } catch (error) {
+      clearTimeout(timeoutId);
+      const errMsg = error instanceof Error ? error.message : String(error);
+
+      // Determine if this is a connection error (likely crash) vs timeout
+      const isConnectionError = errMsg.includes('ECONNREFUSED') ||
+                                errMsg.includes('ECONNRESET') ||
+                                errMsg.includes('EPIPE') ||
+                                errMsg.includes('socket hang up') ||
+                                errMsg.includes('network');
+
+      return this.handleHealthCheckFailure(errMsg, isConnectionError);
+    }
+  }
+
+  /**
+   * Handle a health check failure.
+   * Tracks consecutive failures and triggers crash detection when threshold is exceeded.
+   */
+  private handleHealthCheckFailure(reason: string, isConnectionError = false): boolean {
+    this.consecutiveHealthFailures++;
+    this.isHealthy = false;
+
+    // Log with appropriate severity based on failure count
+    if (this.consecutiveHealthFailures === 1) {
+      logger.warn(`ComfyUI health check failed (1/${this.maxConsecutiveFailures}): ${reason}`);
+    } else if (this.consecutiveHealthFailures < this.maxConsecutiveFailures) {
+      logger.warn(`ComfyUI health check failed (${this.consecutiveHealthFailures}/${this.maxConsecutiveFailures}): ${reason}`);
+    }
+
+    // For connection errors (ECONNREFUSED, etc.), detect crash immediately
+    // These indicate ComfyUI process is definitely not running
+    if (isConnectionError && this.consecutiveHealthFailures >= 1) {
+      logger.error(`ComfyUI connection error detected - process likely crashed: ${reason}`);
+      this.triggerCrashDetection(`Connection error: ${reason}`);
+      return false;
+    }
+
+    // For other errors (timeouts, etc.), wait for consecutive failures
+    if (this.consecutiveHealthFailures >= this.maxConsecutiveFailures) {
+      logger.error(`ComfyUI appears to have crashed: ${this.consecutiveHealthFailures} consecutive health check failures`);
+      this.triggerCrashDetection(`${this.consecutiveHealthFailures} consecutive failures: ${reason}`);
+      return false;
+    }
+
+    return false;
+  }
+
+  /**
+   * Trigger crash detection - emits crash event and stops health monitoring.
+   */
+  private triggerCrashDetection(reason: string): void {
+    if (this.isCrashDetected) {
+      return; // Already triggered
+    }
+
+    this.isCrashDetected = true;
+    this.isHealthy = false;
+    this.connected = false;
+    this.stopHealthMonitoring();
+
+    logger.error(`ComfyUI crash detected: ${reason}`);
+    this.emit('crashed', reason);
+  }
+
+  /**
+   * Check if ComfyUI is currently healthy (connected and responsive).
+   */
+  isComfyHealthy(): boolean {
+    return this.isHealthy && this.connected && !this.isCrashDetected;
+  }
+
+  /**
+   * Check if a crash has been detected.
+   */
+  hasCrashBeenDetected(): boolean {
+    return this.isCrashDetected;
+  }
+
+  /**
+   * Get the time in milliseconds since the last successful health check.
+   */
+  getTimeSinceLastHealthCheck(): number {
+    if (this.lastSuccessfulHealthCheck === 0) {
+      return Infinity;
+    }
+    return Date.now() - this.lastSuccessfulHealthCheck;
+  }
+
+  /**
+   * Get current health status for monitoring.
+   */
+  getHealthStatus(): {
+    connected: boolean;
+    healthy: boolean;
+    crashDetected: boolean;
+    consecutiveFailures: number;
+    lastHealthCheckMs: number;
+  } {
+    return {
+      connected: this.connected,
+      healthy: this.isHealthy,
+      crashDetected: this.isCrashDetected,
+      consecutiveFailures: this.consecutiveHealthFailures,
+      lastHealthCheckMs: this.getTimeSinceLastHealthCheck(),
+    };
   }
 
   async queuePrompt(prompt: Record<string, unknown>) {
@@ -603,6 +858,7 @@ export class ComfySession {
   }
 
   close() {
+    this.stopHealthMonitoring();
     this.unsubscribers.forEach((fn) => fn());
     this.unsubscribers = [];
     this.client.close();

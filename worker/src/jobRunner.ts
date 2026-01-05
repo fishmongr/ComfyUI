@@ -1174,6 +1174,41 @@ export class JobRunner {
   }
 
   /**
+   * Get the shared ComfySession for health monitoring.
+   * Used to access crash detection events and health status.
+   */
+  getComfySession(): ComfySession {
+    return this.sharedSession;
+  }
+
+  /**
+   * Get ComfyUI health status for monitoring.
+   */
+  getComfyHealthStatus(): {
+    connected: boolean;
+    healthy: boolean;
+    crashDetected: boolean;
+    consecutiveFailures: number;
+    lastHealthCheckMs: number;
+  } {
+    return this.sharedSession.getHealthStatus();
+  }
+
+  /**
+   * Check if ComfyUI is currently healthy.
+   */
+  isComfyHealthy(): boolean {
+    return this.sharedSession.isComfyHealthy();
+  }
+
+  /**
+   * Check if a ComfyUI crash has been detected.
+   */
+  hasComfyCrashed(): boolean {
+    return this.sharedSession.hasCrashBeenDetected();
+  }
+
+  /**
    * Cancel all active jobs due to socket disconnect.
    * This interrupts ComfyUI without trying to send notifications.
    */

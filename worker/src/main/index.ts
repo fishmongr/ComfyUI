@@ -200,15 +200,45 @@ async function main() {
   runner = new JobRunner(config, templates, sogniSocket, sogniAssets);
   const queue = new JobQueue(config.maxConcurrentJobs);
 
-  // Start health check server
+  // Start health check server with both Sogni and ComfyUI status
   const getHealthStatus = (): HealthStatus => {
     const socketStatus = sogniSocket.getHealthStatus();
+    const comfyHealth = runner.getComfyHealthStatus();
     return {
       ...socketStatus,
+      comfyHealthy: comfyHealth.healthy,
+      comfyCrashed: comfyHealth.crashDetected,
       startupComplete,
     };
   };
   startHealthServer(getHealthStatus);
+
+  // Set up ComfyUI crash detection handlers
+  const comfySession = runner.getComfySession();
+
+  comfySession.on('crashed', (reason: string) => {
+    logger.error(`ComfyUI crash detected: ${reason}`);
+    logger.error('Initiating shutdown to allow container orchestrator to restart...');
+
+    // Cancel any active jobs without sending notifications (ComfyUI is dead)
+    runner.cancelAllDueToDisconnect().catch(() => {});
+
+    // Exit with error code to trigger container restart
+    // Use a specific exit code (5) to indicate ComfyUI crash vs other errors
+    setTimeout(() => {
+      logger.error('Exiting process due to ComfyUI crash (exit code 5)');
+      process.exit(5);
+    }, 2000);
+  });
+
+  comfySession.on('disconnected', (reason: string) => {
+    logger.warn(`ComfyUI WebSocket disconnected: ${reason}`);
+    // Don't exit immediately - the health monitor will detect if it's a real crash
+  });
+
+  comfySession.on('reconnected', () => {
+    logger.info('ComfyUI WebSocket reconnected');
+  });
 
   // Mark startup as complete now that config is loaded and health server is running
   // This allows the startup probe to pass during model downloads

@@ -99,6 +99,12 @@ export interface WorkerConfig {
    * Default: undefined (unlimited, only checks free space)
    */
   maxModelFolderSizeGB: number | undefined;
+
+  // Note: ComfyUI health monitoring is configured via environment variables:
+  // - COMFY_HEALTH_CHECK_INTERVAL_MS: Interval between health checks (default: 5000)
+  // - COMFY_HEALTH_CHECK_TIMEOUT_MS: Timeout for each health check (default: 3000)
+  // - COMFY_MAX_HEALTH_FAILURES: Consecutive failures before crash detection (default: 3)
+  //   For ECONNREFUSED errors, crash is detected immediately on first failure.
 }
 
 const numeric = (value: string | undefined, fallback: number) => {
