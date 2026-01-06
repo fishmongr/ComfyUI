@@ -162,7 +162,7 @@
       "seed": 477315547380083,
       "steps": 4,
       "cfg": 1.0,
-      "sampler_name": "res_multistep",
+      "sampler_name": "euler",
       "scheduler": "simple",
       "denoise": 1
     }

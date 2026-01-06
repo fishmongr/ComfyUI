@@ -47,7 +47,7 @@
       "negative": ["42", 0],
       "latent_image": ["48", 0],
       "seed": 410513707389275,
-      "steps": 9,
+      "steps": 4,
       "cfg": 1,
       "sampler_name": "res_multistep",
       "scheduler": "simple",

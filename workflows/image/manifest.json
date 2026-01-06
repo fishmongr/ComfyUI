@@ -10,7 +10,7 @@
       "variant": "t2i",
       "isDefault": true,
       "path": "z_image_turbo_t2i.json",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "parameters": {
         "positivePrompt": { "node": "45", "path": "inputs.text" },
         "width": { "node": "41", "path": "inputs.width" },
@@ -26,8 +26,8 @@
       "limits": {
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
-        "steps": { "min": 4, "max": 16, "step": 1, "default": 9 },
-        "cfg": { "min": 1.0, "max": 3.0, "step": 0.1, "default": 1.0 },
+        "steps": { "min": 4, "max": 10, "step": 1, "default": 4 },
+        "cfg": { "min": 0.6, "max": 1.6, "step": 0.1, "default": 1.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 }
       },
       "allowedValues": {
@@ -40,15 +40,15 @@
         "defaults": {
           "width": 1024,
           "height": 1024,
-          "steps": 9,
+          "steps": 4,
           "cfg": 1.0,
           "shift": 3.0,
           "sampler": "res_multistep",
           "scheduler": "simple"
         },
-        "description": "Z-Image Turbo - Fast text-to-image generation (~8 steps). Supports English & Chinese prompts.",
+        "description": "Z-Image Turbo - Fast text-to-image generation (~4 steps). Supports English & Chinese prompts.",
         "tips": [
-          "Use 8-9 steps for optimal speed/quality balance",
+          "Use 4 steps for optimal speed/quality balance",
           "CFG of 1.0 works best - higher values may cause artifacts",
           "res_multistep sampler is optimized for this model",
           "Supports both English and Chinese text prompts"
@@ -60,7 +60,7 @@
       "workflowId": "z_image_turbo_bf16",
       "variant": "i2i",
       "path": "z_image_turbo_i2i.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": { "node": "45", "path": "inputs.text" },
         "seed": { "node": "44", "path": "inputs.seed" },
@@ -82,8 +82,8 @@
         }
       },
       "limits": {
-        "steps": { "min": 4, "max": 16, "step": 1, "default": 9 },
-        "cfg": { "min": 1.0, "max": 3.0, "step": 0.1, "default": 1.0 },
+        "steps": { "min": 4, "max": 10, "step": 1, "default": 4 },
+        "cfg": { "min": 0.6, "max": 1.6, "step": 0.1, "default": 1.0 },
         "denoise": { "min": 0.1, "max": 1.0, "step": 0.05, "default": 0.7 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 }
       },
@@ -95,7 +95,7 @@
         "type": "image",
         "minVramGB": 16,
         "defaults": {
-          "steps": 9,
+          "steps": 4,
           "cfg": 1.0,
           "denoise": 0.7,
           "shift": 3.0,
@@ -117,7 +117,7 @@
       "variant": "t2i",
       "isDefault": true,
       "path": "flux2_dev_t2i.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": { "node": "6", "path": "inputs.text" },
         "width": [
@@ -136,8 +136,8 @@
       "limits": {
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1248 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 832 },
-        "steps": { "min": 15, "max": 50, "step": 1, "default": 25 },
-        "guidance": { "min": 2.0, "max": 10.0, "step": 0.5, "default": 4.0 }
+        "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
+        "guidance": { "min": 3.0, "max": 6.0, "step": 0.5, "default": 4.0 }
       },
       "metadata": {
         "type": "image",
@@ -145,16 +145,18 @@
         "defaults": {
           "width": 1248,
           "height": 832,
-          "steps": 25,
-          "guidance": 4
+          "steps": 20,
+          "guidance": 4,
+          "sampler": "euler"
         },
-        "description": "Flux.2 Dev - High-quality text-to-image generation. Best-in-class prompt adherence and image quality.",
+        "description": "Flux.2 Dev - High-quality text-to-image generation.",
         "tips": [
-          "Use 25-30 steps for optimal quality/speed balance",
-          "guidance 3.5-5.0 works best for most prompts",
-          "Higher guidance (6-8) for more literal prompt following",
+          "Use 20-30 steps for optimal quality/speed balance",
+          "guidance 3-6 works best for most prompts",
+          "Higher guidance (5-6) for more literal prompt following",
           "Flux excels at text rendering, complex scenes, and photorealism",
-          "Be descriptive in prompts - Flux understands natural language well"
+          "Be descriptive in prompts - Flux understands natural language well",
+          "Scheduler is not configurable - uses Flux2Scheduler internally"
         ]
       }
     },
@@ -163,7 +165,7 @@
       "workflowId": "flux2_dev_fp8",
       "variant": "context-1ref",
       "path": "flux2_dev_context_single.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": { "node": "6", "path": "inputs.text" },
         "width": [
@@ -190,8 +192,8 @@
       "limits": {
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1248 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 832 },
-        "steps": { "min": 15, "max": 50, "step": 1, "default": 25 },
-        "guidance": { "min": 2.0, "max": 10.0, "step": 0.5, "default": 4.0 }
+        "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
+        "guidance": { "min": 3.0, "max": 6.0, "step": 0.5, "default": 4.0 }
       },
       "metadata": {
         "type": "image",
@@ -199,15 +201,16 @@
         "defaults": {
           "width": 1248,
           "height": 832,
-          "steps": 25,
-          "guidance": 4
+          "steps": 20,
+          "guidance": 4,
+          "sampler": "euler"
         },
         "description": "Flux.2 Dev with context - Uses 1 reference image to guide generation",
         "tips": [
           "Reference image is scaled to optimal resolution",
           "Prompt should describe what you want, referencing the input image",
           "Works best with clear subject matter in reference image",
-          "Use 25-30 steps for best quality with context images",
+          "Use 20-30 steps for best quality with context images",
           "guidance 4-6 helps maintain reference image characteristics"
         ]
       }
@@ -217,7 +220,7 @@
       "workflowId": "flux2_dev_fp8",
       "variant": "context-2ref",
       "path": "flux2_dev_context.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": { "node": "6", "path": "inputs.text" },
         "width": [
@@ -251,8 +254,8 @@
       "limits": {
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1248 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 832 },
-        "steps": { "min": 15, "max": 50, "step": 1, "default": 25 },
-        "guidance": { "min": 2.0, "max": 10.0, "step": 0.5, "default": 4.0 }
+        "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
+        "guidance": { "min": 3.0, "max": 6.0, "step": 0.5, "default": 4.0 }
       },
       "allowedValues": {
         "contextMethod": ["offset", "index", "uxo/uno"]
@@ -263,8 +266,9 @@
         "defaults": {
           "width": 1248,
           "height": 832,
-          "steps": 25,
+          "steps": 20,
           "guidance": 4,
+          "sampler": "euler",
           "contextMethod": "offset"
         },
         "description": "Flux.2 Dev with context - Uses 2 reference images to guide generation",
@@ -272,7 +276,7 @@
           "Both reference images are scaled to optimal resolution",
           "contextMethod 'offset' works well for most use cases",
           "Use 'uxo/uno' method for style transfer between subjects",
-          "Use 25-30 steps for best quality with context images"
+          "Use 20-30 steps for best quality with context images"
         ]
       }
     },
@@ -281,7 +285,7 @@
       "workflowId": "flux2_dev_fp8",
       "variant": "context-3ref",
       "path": "flux2_dev_context_triple.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": { "node": "6", "path": "inputs.text" },
         "width": [
@@ -324,8 +328,8 @@
       "limits": {
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1248 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 832 },
-        "steps": { "min": 15, "max": 50, "step": 1, "default": 25 },
-        "guidance": { "min": 2.0, "max": 10.0, "step": 0.5, "default": 4.0 }
+        "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
+        "guidance": { "min": 3.0, "max": 6.0, "step": 0.5, "default": 4.0 }
       },
       "allowedValues": {
         "contextMethod": ["offset", "index", "uxo/uno"]
@@ -336,15 +340,16 @@
         "defaults": {
           "width": 1248,
           "height": 832,
-          "steps": 25,
+          "steps": 20,
           "guidance": 4,
+          "sampler": "euler",
           "contextMethod": "index"
         },
         "description": "Flux.2 Dev with context - Uses 3 reference images to guide generation. Uses 'index' method for multi-reference handling.",
         "tips": [
           "All three reference images are scaled to optimal resolution",
           "Uses 'index' method for multi-reference by default",
-          "Use 25-30 steps for best quality with context images",
+          "Use 20-30 steps for best quality with context images",
           "Works best with complementary reference images"
         ]
       }
@@ -355,7 +360,7 @@
       "variant": "edit",
       "isDefault": true,
       "path": "qwen_image_edit_2511_1ref.json",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
         "width": [
@@ -387,12 +392,12 @@
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
-        "cfg": { "min": 1.0, "max": 8.0, "step": 0.1, "default": 3.0 },
+        "cfg": { "min": 4.0, "max": 4.0, "step": 0.1, "default": 4.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
         "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
       },
       "allowedValues": {
-        "sampler": ["res_multistep", "euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
+        "sampler": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
         "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
       },
       "metadata": {
@@ -402,15 +407,15 @@
           "width": 1024,
           "height": 1024,
           "steps": 20,
-          "cfg": 3.0,
+          "cfg": 4.0,
           "shift": 3.0,
           "cfgNormStrength": 1.0,
-          "sampler": "res_multistep",
+          "sampler": "euler",
           "scheduler": "simple"
         },
         "description": "Qwen Image Edit 2511 - AI-powered image editing with context image references.",
         "tips": [
-          "Use 20-50 steps with CFG 2.5 for optimal quality",
+          "Use 20-50 steps with CFG 4 for optimal quality",
           "For faster 4-step generation, use the Lightning variant with CFG 1.0",
           "Describe edits naturally: 'Change the furniture to fur material'",
           "Supports both English and Chinese prompts"
@@ -422,7 +427,7 @@
       "workflowId": "qwen_image_edit_2511_fp8",
       "variant": "edit-2ref",
       "path": "qwen_image_edit_2511_2ref.json",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
         "width": [
@@ -462,12 +467,12 @@
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
-        "cfg": { "min": 1.0, "max": 8.0, "step": 0.1, "default": 3.0 },
+        "cfg": { "min": 4.0, "max": 4.0, "step": 0.1, "default": 4.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
         "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
       },
       "allowedValues": {
-        "sampler": ["res_multistep", "euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
+        "sampler": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
         "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
       },
       "metadata": {
@@ -477,10 +482,10 @@
           "width": 1024,
           "height": 1024,
           "steps": 20,
-          "cfg": 3.0,
+          "cfg": 4.0,
           "shift": 3.0,
           "cfgNormStrength": 1.0,
-          "sampler": "res_multistep",
+          "sampler": "euler",
           "scheduler": "simple"
         },
         "description": "Qwen Image Edit 2511 - Multi-image editing with 2 context images.",
@@ -496,7 +501,7 @@
       "workflowId": "qwen_image_edit_2511_fp8",
       "variant": "edit-3ref",
       "path": "qwen_image_edit_2511.json",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
         "width": [
@@ -544,12 +549,12 @@
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
-        "cfg": { "min": 1.0, "max": 8.0, "step": 0.1, "default": 3.0 },
+        "cfg": { "min": 4.0, "max": 4.0, "step": 0.1, "default": 4.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
         "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
       },
       "allowedValues": {
-        "sampler": ["res_multistep", "euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
+        "sampler": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
         "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
       },
       "metadata": {
@@ -559,10 +564,10 @@
           "width": 1024,
           "height": 1024,
           "steps": 20,
-          "cfg": 3.0,
+          "cfg": 4.0,
           "shift": 3.0,
           "cfgNormStrength": 1.0,
-          "sampler": "res_multistep",
+          "sampler": "euler",
           "scheduler": "simple"
         },
         "description": "Qwen Image Edit 2511 - Multi-image editing with 3 context images.",
@@ -579,7 +584,7 @@
       "variant": "edit",
       "isDefault": true,
       "path": "qwen_image_edit_2511_lightning_1ref.json",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
         "width": [
@@ -611,12 +616,12 @@
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 8, "step": 1, "default": 4 },
-        "cfg": { "min": 0.7, "max": 1.6, "step": 0.1, "default": 1.0 },
+        "cfg": { "min": 0.6, "max": 1.6, "step": 0.1, "default": 1.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
         "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
       },
       "allowedValues": {
-        "sampler": ["res_multistep", "euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
+        "sampler": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
         "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
       },
       "metadata": {
@@ -629,7 +634,7 @@
           "cfg": 1.0,
           "shift": 3.0,
           "cfgNormStrength": 1.0,
-          "sampler": "res_multistep",
+          "sampler": "euler",
           "scheduler": "simple"
         },
         "description": "Qwen Image Edit 2511 Lightning - Fast 4-step image editing with LoRA acceleration.",
@@ -645,7 +650,7 @@
       "workflowId": "qwen_image_edit_2511_fp8_lightning",
       "variant": "edit-2ref",
       "path": "qwen_image_edit_2511_lightning_2ref.json",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
         "width": [
@@ -685,12 +690,12 @@
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 8, "step": 1, "default": 4 },
-        "cfg": { "min": 0.7, "max": 1.6, "step": 0.1, "default": 1.0 },
+        "cfg": { "min": 0.6, "max": 1.6, "step": 0.1, "default": 1.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
         "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
       },
       "allowedValues": {
-        "sampler": ["res_multistep", "euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
+        "sampler": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
         "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
       },
       "metadata": {
@@ -703,7 +708,7 @@
           "cfg": 1.0,
           "shift": 3.0,
           "cfgNormStrength": 1.0,
-          "sampler": "res_multistep",
+          "sampler": "euler",
           "scheduler": "simple"
         },
         "description": "Qwen Image Edit 2511 Lightning - Fast 4-step multi-image editing with 2 context images.",
@@ -720,7 +725,7 @@
       "workflowId": "qwen_image_edit_2511_fp8_lightning",
       "variant": "edit-3ref",
       "path": "qwen_image_edit_2511_lightning.json",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "parameters": {
         "positivePrompt": { "node": "111", "path": "inputs.prompt" },
         "width": [
@@ -768,12 +773,12 @@
         "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 8, "step": 1, "default": 4 },
-        "cfg": { "min": 0.7, "max": 1.6, "step": 0.1, "default": 1.0 },
+        "cfg": { "min": 0.6, "max": 1.6, "step": 0.1, "default": 1.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
         "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
       },
       "allowedValues": {
-        "sampler": ["res_multistep", "euler", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
+        "sampler": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
         "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
       },
       "metadata": {
@@ -786,7 +791,7 @@
           "cfg": 1.0,
           "shift": 3.0,
           "cfgNormStrength": 1.0,
-          "sampler": "res_multistep",
+          "sampler": "euler",
           "scheduler": "simple"
         },
         "description": "Qwen Image Edit 2511 Lightning - Fast 4-step multi-image editing with 3 context images.",
