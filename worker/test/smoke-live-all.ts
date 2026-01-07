@@ -47,10 +47,9 @@ const WORKFLOW_CONFIGS: WorkflowConfig[] = [
   { id: 'wan_v2.2-14b-fp8_s2v_batch', assets: { audio: { path: TEST_AUDIO }, referenceImage: { path: TEST_IMAGE } }, skip: true, skipReason: 'batch workflow - too long for smoke test' },
 
   // Animate - needs referenceImage (character) and video (driving)
+  // NOTE: Only lightx2v versions exist, no official full quality versions
   { id: 'wan_v2.2-14b-fp8_animate-move_lightx2v', assets: { referenceImage: { path: TEST_IMAGE }, video: { path: TEST_VIDEO } } },
-  { id: 'wan_v2.2-14b-fp8_animate-move', assets: { referenceImage: { path: TEST_IMAGE }, video: { path: TEST_VIDEO } } },
   { id: 'wan_v2.2-14b-fp8_animate-replace_lightx2v', assets: { referenceImage: { path: TEST_IMAGE }, video: { path: TEST_VIDEO } } },
-  { id: 'wan_v2.2-14b-fp8_animate-replace', assets: { referenceImage: { path: TEST_IMAGE }, video: { path: TEST_VIDEO } } },
 ];
 
 async function checkComfyReady(): Promise<boolean> {

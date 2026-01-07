@@ -104,10 +104,8 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'wan_v2.2-14b-fp8_s2v_batch': 3,
   'wan_v2.2-14b-fp8_s2v_batch_lightx2v': 3,
 
-  // Animate workflows: 1 phase
-  'wan_v2.2-14b-fp8_animate-move': 1,
+  // Animate workflows: 1 phase (NOTE: only lightx2v versions exist, no official full quality)
   'wan_v2.2-14b-fp8_animate-move_lightx2v': 1,
-  'wan_v2.2-14b-fp8_animate-replace': 1,
   'wan_v2.2-14b-fp8_animate-replace_lightx2v': 1,
 
   // Image workflows: 1 phase (single diffusion pass)
@@ -142,8 +140,7 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'wan_v2.2-14b-fp8_i2v': 20,
   'wan_v2.2-14b-fp8_s2v': 20,
   'wan_v2.2-14b-fp8_s2v_batch': 20,
-  'wan_v2.2-14b-fp8_animate-move': 20,
-  'wan_v2.2-14b-fp8_animate-replace': 20,
+  // NOTE: animate-move and animate-replace only have lightx2v versions (4 steps above)
 
   // Image workflows
   'z_image_turbo_bf16': 4,  // Turbo model uses fewer steps

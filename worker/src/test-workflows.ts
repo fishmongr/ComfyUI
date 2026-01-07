@@ -110,6 +110,10 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
   // Use lightx2v or full workflow IDs based on config
   const suffix = config.lightning ? '-lightx2v' : '-full';
   const lightx2vSuffix = config.lightning ? '_lightx2v' : '';
+  
+  // NOTE: Animate workflows only have lightx2v versions, no official full quality versions exist
+  const animateSuffix = '-lightx2v';
+  const animateLightx2vSuffix = '_lightx2v';
 
   return [
     {
@@ -162,8 +166,8 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
       },
     },
     {
-      id: `wan22-animate-move${suffix}`,
-      workflowId: `wan_v2.2-14b-fp8_animate-move${lightx2vSuffix}` as WorkflowId,
+      id: `wan22-animate-move${animateSuffix}`,
+      workflowId: `wan_v2.2-14b-fp8_animate-move${animateLightx2vSuffix}` as WorkflowId,
       prompt: 'The subject performs the movements from the reference video with natural motion',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
@@ -172,8 +176,8 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
       },
     },
     {
-      id: `wan22-animate-replace${suffix}`,
-      workflowId: `wan_v2.2-14b-fp8_animate-replace${lightx2vSuffix}` as WorkflowId,
+      id: `wan22-animate-replace${animateSuffix}`,
+      workflowId: `wan_v2.2-14b-fp8_animate-replace${animateLightx2vSuffix}` as WorkflowId,
       prompt: 'The subject replaces the person in the video while maintaining their movements',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {

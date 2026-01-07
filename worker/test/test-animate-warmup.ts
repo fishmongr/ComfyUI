@@ -170,19 +170,20 @@ async function main() {
   const manager = await WorkflowTemplateManager.create('../workflows/wan2.2/manifest.json');
 
   // Determine which workflow to test
+  // NOTE: Animate workflows only have lightx2v versions, no official full quality versions exist
   let workflowId: WorkflowId;
   let workflowName: string;
 
+  if (FULL_QUALITY) {
+    console.warn('WARNING: Full quality animate workflows do not exist. Using lightx2v version instead.');
+  }
+
   if (WORKFLOW_TYPE === 'replace') {
-    workflowId = FULL_QUALITY
-      ? 'wan_v2.2-14b-fp8_animate-replace'
-      : 'wan_v2.2-14b-fp8_animate-replace_lightx2v';
-    workflowName = FULL_QUALITY ? 'Animate Replace (Full)' : 'Animate Replace (Lightning)';
+    workflowId = 'wan_v2.2-14b-fp8_animate-replace_lightx2v';
+    workflowName = 'Animate Replace (LightX2V)';
   } else {
-    workflowId = FULL_QUALITY
-      ? 'wan_v2.2-14b-fp8_animate-move'
-      : 'wan_v2.2-14b-fp8_animate-move_lightx2v';
-    workflowName = FULL_QUALITY ? 'Animate Move (Full)' : 'Animate Move (Lightning)';
+    workflowId = 'wan_v2.2-14b-fp8_animate-move_lightx2v';
+    workflowName = 'Animate Move (LightX2V)';
   }
 
   // Run in validate-only mode by default (set RUN_FULL=1 to do full generation)

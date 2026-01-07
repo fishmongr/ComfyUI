@@ -524,55 +524,6 @@
       }
     },
     {
-      "id": "wan22-animate-move-full",
-      "workflowId": "wan_v2.2-14b-fp8_animate-move",
-      "path": "animate_move_full.json",
-      "version": "2.2.0",
-      "parameters": {
-        "positivePrompt": { "node": "6", "path": "inputs.text" },
-        "negativePrompt": { "node": "7", "path": "inputs.text" },
-        "width": [
-          { "node": "100", "path": "inputs.width" },
-          { "node": "98", "path": "inputs.width" }
-        ],
-        "height": [
-          { "node": "100", "path": "inputs.height" },
-          { "node": "98", "path": "inputs.height" }
-        ],
-        "frames": { "node": "100", "path": "inputs.length" },
-        "fps": { "node": "109", "path": "inputs.fps" },
-        "seed": { "node": "57", "path": "inputs.noise_seed" },
-        "shift": { "node": "54", "path": "inputs.shift" },
-        "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" },
-        "steps": { "node": "57", "path": "inputs.steps" },
-        "cfg": { "node": "57", "path": "inputs.cfg" },
-        "sampler": { "node": "57", "path": "inputs.sampler_name" },
-        "scheduler": { "node": "57", "path": "inputs.scheduler" }
-      },
-      "assets": {
-        "character_image": { "node": "62", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
-        "driving_video": { "node": "90", "path": "inputs.file", "jobKey": "video", "optional": true, "defaultAsset": "video" }
-      },
-      "limits": {
-        "width": { "min": 480, "max": 1536, "step": 16 },
-        "height": { "min": 480, "max": 1536, "step": 16 },
-        "frames": { "min": 1, "max": 321 }
-      },
-      "metadata": {
-        "defaults": {
-          "width": 640,
-          "height": 640,
-          "frames": 49,
-          "fps": 16,
-          "shift": 8.0,
-          "steps": 20,
-          "cfg": 4.0,
-          "sampler": "euler",
-          "scheduler": "simple"
-        }
-      }
-    },
-    {
       "id": "wan22-animate-replace-lightning",
       "workflowId": "wan_v2.2-14b-fp8_animate-replace_lightx2v",
       "path": "animate_mix_default.json",
@@ -622,55 +573,5 @@
         }
       }
     },
-    {
-      "id": "wan22-animate-replace-full",
-      "workflowId": "wan_v2.2-14b-fp8_animate-replace",
-      "path": "animate_mix_full.json",
-      "version": "2.2.0",
-      "parameters": {
-        "positivePrompt": { "node": "6", "path": "inputs.text" },
-        "negativePrompt": { "node": "7", "path": "inputs.text" },
-        "width": [
-          { "node": "100", "path": "inputs.width" },
-          { "node": "98", "path": "inputs.width" }
-        ],
-        "height": [
-          { "node": "100", "path": "inputs.height" },
-          { "node": "98", "path": "inputs.height" }
-        ],
-        "frames": { "node": "100", "path": "inputs.length" },
-        "fps": { "node": "109", "path": "inputs.fps" },
-        "seed": { "node": "57", "path": "inputs.noise_seed" },
-        "shift": { "node": "54", "path": "inputs.shift" },
-        "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" },
-        "sam2Coordinates": { "node": "95", "path": "inputs.coordinates_positive" },
-        "steps": { "node": "57", "path": "inputs.steps" },
-        "cfg": { "node": "57", "path": "inputs.cfg" },
-        "sampler": { "node": "57", "path": "inputs.sampler_name" },
-        "scheduler": { "node": "57", "path": "inputs.scheduler" }
-      },
-      "assets": {
-        "character_image": { "node": "62", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
-        "source_video": { "node": "90", "path": "inputs.file", "jobKey": "video", "optional": true, "defaultAsset": "video" }
-      },
-      "limits": {
-        "width": { "min": 480, "max": 1536, "step": 16 },
-        "height": { "min": 480, "max": 1536, "step": 16 },
-        "frames": { "min": 1, "max": 321 }
-      },
-      "metadata": {
-        "defaults": {
-          "width": 640,
-          "height": 640,
-          "frames": 49,
-          "fps": 16,
-          "shift": 8.0,
-          "steps": 20,
-          "cfg": 4.0,
-          "sampler": "euler",
-          "scheduler": "simple"
-        }
-      }
-    }
   ]
 }

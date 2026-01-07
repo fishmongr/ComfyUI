@@ -235,36 +235,7 @@ This document provides a comprehensive list of all properties supported by each 
 
 *Note: Assets are optional but at least one is recommended for best results.
 
----
-
-#### `wan_v2.2-14b-fp8_animate-move` (Full - 20 steps)
-
-**Description**: High-quality character animation using full 20-step sampling. Makes a character perform movements from a reference video.
-
-**Properties**:
-
-| Property | Type | Required | Default | Min | Max | Step | Description |
-|----------|------|----------|---------|-----|-----|------|-------------|
-| `positivePrompt` | string | Yes | - | - | - | - | Text description of the animation |
-| `negativePrompt` | string | No | - | - | - | - | Text description of what to avoid |
-| `width` | integer | Yes | 640 | 480 | 1536 | 16 | Output video width in pixels |
-| `height` | integer | Yes | 640 | 480 | 1536 | 16 | Output video height in pixels |
-| `frames` | integer | Yes | 49 | 1 | 321 | 1 | Number of frames to generate |
-| `fps` | integer | No | 16 | - | - | - | Frames per second (typically 16) |
-| `seed` | integer | No | 0 | 0 | 2^48 | 1 | Random seed for reproducibility |
-| `steps` | integer | No | 20 | - | - | - | Number of denoising steps (fixed at 20 for full) |
-| `shift` | float | No | 8.0 | - | - | - | Motion shift parameter (controls motion intensity). Typical range: 1.0-8.0 |
-| `cfg` | float | No | 4.0 | - | - | - | Classifier-free guidance scale |
-| `filenamePrefix` | string | No | - | - | - | - | Prefix for output filename |
-
-**Assets**:
-
-| Asset | Job Key | Required | Description |
-|-------|---------|----------|-------------|
-| `character_image` | `referenceImage` | No* | Image of the character to animate. Optional but recommended. |
-| `driving_video` | `video` | No* | Video with movements to copy. Optional but recommended. |
-
-*Note: Assets are optional but at least one is recommended for best results.
+> **NOTE**: There is no official full quality (non-lightx2v) version of `wan_v2.2-14b-fp8_animate-move`. Only the lightx2v version exists.
 
 ---
 
@@ -300,37 +271,7 @@ This document provides a comprehensive list of all properties supported by each 
 
 *Note: Assets are optional but at least one is recommended for best results. `sam2Coordinates` should point to the character location in the source video (typically center of frame).
 
----
-
-#### `wan_v2.2-14b-fp8_animate-replace` (Full - 20 steps)
-
-**Description**: High-quality character replacement using full 20-step sampling. Replaces a character in a video while preserving scene lighting and color tone.
-
-**Properties**:
-
-| Property | Type | Required | Default | Min | Max | Step | Description |
-|----------|------|----------|---------|-----|-----|------|-------------|
-| `positivePrompt` | string | Yes | - | - | - | - | Text description of the replacement |
-| `negativePrompt` | string | No | - | - | - | - | Text description of what to avoid |
-| `width` | integer | Yes | 640 | 480 | 1536 | 16 | Output video width in pixels |
-| `height` | integer | Yes | 640 | 480 | 1536 | 16 | Output video height in pixels |
-| `frames` | integer | Yes | 49 | 1 | 321 | 1 | Number of frames to generate |
-| `fps` | integer | No | 16 | - | - | - | Frames per second (typically 16) |
-| `seed` | integer | No | 0 | 0 | 2^48 | 1 | Random seed for reproducibility |
-| `steps` | integer | No | 20 | - | - | - | Number of denoising steps (fixed at 20 for full) |
-| `shift` | float | No | 8.0 | - | - | - | Motion shift parameter (controls motion intensity). Typical range: 1.0-8.0 |
-| `cfg` | float | No | 4.0 | - | - | - | Classifier-free guidance scale |
-| `sam2Coordinates` | string | No | `[{"x": 416, "y": 608}]` | - | - | - | SAM2 click coordinates for character detection (JSON array of {x, y} objects). Typically center of frame: `[{"x": width/2, "y": height/2}]` |
-| `filenamePrefix` | string | No | - | - | - | - | Prefix for output filename |
-
-**Assets**:
-
-| Asset | Job Key | Required | Description |
-|-------|---------|----------|-------------|
-| `character_image` | `referenceImage` | No* | Image of the new character to insert. Optional but recommended. |
-| `source_video` | `video` | No* | Video containing character to replace. Optional but recommended. |
-
-*Note: Assets are optional but at least one is recommended for best results. `sam2Coordinates` should point to the character location in the source video (typically center of frame).
+> **NOTE**: There is no official full quality (non-lightx2v) version of `wan_v2.2-14b-fp8_animate-replace`. Only the lightx2v version exists.
 
 ---
 

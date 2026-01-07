@@ -46,7 +46,7 @@ The artist sends a project request with `sam2Coordinates` in `keyFrames[0]`:
 
 ### 2. **Sogni Socket Validation** (`controllers/jobsController.js`)
 
-**Location**: Lines 2384-2430 (inside `isModelType('animate-replace')` block)
+**Location**: Lines 2440-2487 (inside `isModelType('animate-replace')` block)
 
 **Validation Steps**:
 1. Checks if `sam2Coordinates` is provided
@@ -56,7 +56,12 @@ The artist sends a project request with `sam2Coordinates` in `keyFrames[0]`:
    - Array must contain at least one object
    - Each object must have numeric `x` and `y` properties
    - Coordinates must be >= 0
-4. Stores validated JSON string back to `kf.sam2Coordinates`
+4. **NEW: Normalized coordinate detection and conversion**:
+   - If all coordinates have values ≤ 1, treats them as normalized (0-1 range)
+   - Converts to absolute pixels: `x_pixels = x_normalized * width`, `y_pixels = y_normalized * height`
+5. **NEW: Auto-generate default if not provided**:
+   - If `sam2Coordinates` not provided, auto-generates center: `[{"x": width/2, "y": height/2}]`
+6. Stores validated/converted JSON string to `kf.sam2Coordinates`
 
 **Code**:
 ```javascript
@@ -125,7 +130,7 @@ The worker payload sent to Node Supervisor contains:
 ```javascript
 {
   jobID: "...",
-  workflowId: "wan_v2.2-14b-fp8_animate-replace",
+  workflowId: "wan_v2.2-14b-fp8_animate-replace_lightx2v",
   clientParams: {
     // ... other params
     sam2Coordinates: '[{"x": 416, "y": 608}]',  // JSON string
@@ -213,15 +218,34 @@ for (const [key, ref] of Object.entries(template.descriptor.parameters ?? {})) {
 
 ## Default Behavior
 
-### If Not Provided
-- **Sogni Socket**: No default set (parameter is optional)
-- **Node Supervisor**: Uses manifest default if available
-- **Manifest Default**: `[{"x": 416, "y": 608}]` (center of typical frame)
-- **Best Practice**: Calculate from width/height: `[{"x": width/2, "y": height/2}]`
+### Automatic Coordinate Handling (Sogni Socket)
 
-### Recommended Default Calculation
+**As of the latest update**, Sogni Socket automatically handles SAM2 coordinates:
+
+1. **Normalized Coordinates (0-1 range)**: If all coordinates have values ≤ 1, they are treated as normalized and automatically converted to absolute pixels
+   - Example: `[{"x": 0.5, "y": 0.5}]` with 640×480 frame → `[{"x": 320, "y": 240}]`
+   - This allows clients to send resolution-agnostic coordinates
+
+2. **Absolute Coordinates**: If any coordinate has values > 1, all coordinates are treated as absolute pixel values and passed through unchanged
+   - Example: `[{"x": 320, "y": 240}]` → `[{"x": 320, "y": 240}]` (unchanged)
+
+3. **Auto-Generated Default**: If no `sam2Coordinates` are provided, Sogni Socket automatically generates center coordinates
+   - Calculated as: `[{"x": Math.floor(width/2), "y": Math.floor(height/2)}]`
+   - This ensures SAM2 always targets the center of the frame by default
+
+### Client Implementation
+
+Clients can now send coordinates in either format:
+
 ```javascript
-const defaultSam2Coordinates = `[{"x": ${Math.floor(width / 2)}, "y": ${Math.floor(height / 2)}}]`;
+// Normalized (recommended for resolution-agnostic targeting)
+sam2Coordinates: '[{"x": 0.5, "y": 0.5}]'  // Always targets center
+
+// Absolute pixels (for precise control)
+sam2Coordinates: '[{"x": 320, "y": 240}]'  // Exact pixel location
+
+// Omit entirely (uses auto-generated center)
+sam2Coordinates: undefined  // Auto-generates center coordinates
 ```
 
 ---
@@ -230,9 +254,9 @@ const defaultSam2Coordinates = `[{"x": ${Math.floor(width / 2)}, "y": ${Math.flo
 
 | Step | Location | Action |
 |------|----------|--------|
-| **1. Artist Request** | Client SDK | Sends `sam2Coordinates` as JSON string in `keyFrames[0]` |
-| **2. Sogni Socket Validation** | `jobsController.js:2384-2430` | Validates JSON format, structure, and coordinate values |
-| **3. Worker Payload** | `comfyWorkerPayload.js:189-192` | Adds to `clientParams` |
+| **1. Artist Request** | Client SDK | Sends `sam2Coordinates` as JSON string in `keyFrames[0]` (normalized or absolute) |
+| **2. Sogni Socket Validation** | `jobsController.js:2440-2487` | Validates JSON format, structure, coordinate values. **Converts normalized (0-1) to absolute pixels. Auto-generates center if not provided.** |
+| **3. Worker Payload** | `comfyWorkerPayload.js:189-192` | Adds to `clientParams` (now always in absolute pixel coordinates) |
 | **4. Worker Socket** | WebSocket | Sends payload to Node Supervisor |
 | **5. Node Supervisor** | `builder.ts:208-224` | Reads from `clientParams` and applies to workflow |
 | **6. ComfyUI Workflow** | Node 95 | SAM2 uses coordinates to segment character |
@@ -242,7 +266,7 @@ const defaultSam2Coordinates = `[{"x": ${Math.floor(width / 2)}, "y": ${Math.flo
 ## Code References
 
 ### Sogni Socket
-- **Validation**: `controllers/jobsController.js:2384-2430`
+- **Validation & Conversion**: `controllers/jobsController.js:2440-2487`
 - **Payload Building**: `helpers/comfyWorkerPayload.js:189-192`
 
 ### Node Supervisor
@@ -266,4 +290,11 @@ const defaultSam2Coordinates = `[{"x": ${Math.floor(width / 2)}, "y": ${Math.flo
 4. **Frame Reference**: Coordinates should reference the source video frame dimensions, not the output video dimensions (though they're often the same).
 
 5. **Character Detection**: SAM2 uses these coordinates to identify and segment the character that will be replaced. The segmentation mask is then used throughout the video generation process.
+
+6. **Normalized vs Absolute**: Sogni Socket intelligently detects whether coordinates are normalized (0-1 range) or absolute (pixel values). Clients can use either format:
+   - **Normalized** (recommended): `[{"x": 0.5, "y": 0.5}]` - works for any resolution
+   - **Absolute**: `[{"x": 320, "y": 240}]` - precise pixel targeting
+   - If all coordinates are ≤ 1, they're treated as normalized and converted to pixels
+
+7. **Auto-Generated Defaults**: If no coordinates are provided, Sogni Socket automatically generates center coordinates based on the frame dimensions. This eliminates the need for clients to calculate or provide coordinates in most cases.
 

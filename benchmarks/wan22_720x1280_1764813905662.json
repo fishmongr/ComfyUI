@@ -63,44 +63,12 @@
         "queueSubmit": 9,
         "total": 900028
       }
-    },
-    {
-      "id": "wan22-animate-move-full",
-      "workflowId": "wan_v2.2-14b-fp8_animate-move",
-      "success": false,
-      "duration": 900027,
-      "frames": 81,
-      "fps": 16,
-      "resolution": "720x1280",
-      "error": "Generation timed out after 15m 0.0s",
-      "timings": {
-        "templateLoad": 9,
-        "promptBuild": 0,
-        "queueSubmit": 6,
-        "total": 900027
-      }
-    },
-    {
-      "id": "wan22-animate-replace-full",
-      "workflowId": "wan_v2.2-14b-fp8_animate-replace",
-      "success": false,
-      "duration": 900018,
-      "frames": 81,
-      "fps": 16,
-      "resolution": "720x1280",
-      "error": "Generation timed out after 15m 0.0s",
-      "timings": {
-        "templateLoad": 8,
-        "promptBuild": 1,
-        "queueSubmit": 6,
-        "total": 900018
-      }
     }
   ],
   "summary": {
     "passed": 0,
-    "failed": 5,
+    "failed": 3,
     "avgFps": null,
-    "totalDuration": 4500131
+    "totalDuration": 2700083
   }
 }
