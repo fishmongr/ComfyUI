@@ -337,7 +337,8 @@
   "109": {
     "inputs": {
       "fps": 16,
-      "images": ["114", 0]
+      "images": ["114", 0],
+      "audio": ["91", 1]
     },
     "class_type": "CreateVideo"
   }
