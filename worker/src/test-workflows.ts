@@ -170,7 +170,6 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
       extraParams: {
         audioStart: config.audioStart,
         audioDuration: config.audioDuration ?? config.frames / config.fps,
-        ...(config.cfg !== null && { cfg: config.cfg }),
       },
     },
     {

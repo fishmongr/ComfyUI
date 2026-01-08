@@ -235,6 +235,18 @@ export function buildWorkflowPrompt(
     }
   }
 
+  // Handle videoStart parameter for animate workflows
+  // Converts videoStart (seconds) to videoFrameOffset (frames) using fps
+  // This is similar to how audioStart works for S2V workflows
+  const isAnimateWorkflow = job.workflowId.includes('_animate');
+  if (isAnimateWorkflow && job.clientParams.videoStart !== undefined) {
+    const videoStartSeconds = job.clientParams.videoStart as number;
+    const videoFps = (job.clientParams.fps as number) ?? (defaults.fps as number) ?? 16;
+    const videoFrameOffset = Math.round(videoStartSeconds * videoFps);
+    setParam(graph, template.descriptor, 'videoFrameOffset', videoFrameOffset);
+    console.log(`Animate workflow: videoStart=${videoStartSeconds}s → videoFrameOffset=${videoFrameOffset} frames (at ${videoFps}fps)`);
+  }
+
   // Handle S2V workflows with dynamic batching
   // The S2V model is optimized for 77-frame batches. For longer videos, we inject
   // WanSoundImageToVideoExtend nodes dynamically to generate additional batches.
@@ -265,6 +277,7 @@ export function buildWorkflowPrompt(
     'steps', // Handled above
     'hasStartingImage', 'siImageBackgroundColor', // Asset metadata, not workflow params
     'teacacheThreshold', // Handled above (via clientParams or teaCache property)
+    'videoStart', // Handled above (converted to videoFrameOffset)
   ]);
   for (const [key, ref] of Object.entries(template.descriptor.parameters ?? {})) {
     if (handledParams.has(key)) continue;

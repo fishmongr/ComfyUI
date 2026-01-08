@@ -80,6 +80,10 @@ export interface WorkflowParameters {
   contextMethod?: 'offset' | 'index' | 'uxo/uno'; // Multi-reference blending method
   contextSizing?: string; // Optional sizing mode for context images
   contextReduce?: boolean; // Whether to reduce context image size
+  // Audio/video start parameters (in seconds)
+  audioStart?: number; // Start time in audio file (seconds)
+  audioDuration?: number; // Duration of audio to use (seconds)
+  videoStart?: number; // Start time in video file (seconds) - converted to frames in builder
   [key: string]: unknown;
 }
 
