@@ -124,13 +124,19 @@
     "inputs": {
       "file": "driving_video.mp4"
     },
-    "class_type": "LoadVideo"
+    "class_type": "LoadVideo",
+    "_meta": {
+      "title": "Load Driving Video (with Audio)"
+    }
   },
   "91": {
     "inputs": {
       "video": ["90", 0]
     },
-    "class_type": "GetVideoComponents"
+    "class_type": "GetVideoComponents",
+    "_meta": {
+      "title": "Extract Images and Audio from Video"
+    }
   },
   "98": {
     "inputs": {
@@ -190,7 +196,10 @@
       "images": ["114", 0],
       "audio": ["91", 1]
     },
-    "class_type": "CreateVideo"
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Create Video with Audio from Source"
+    }
   },
   "114": {
     "inputs": {

@@ -163,7 +163,10 @@
     "inputs": {
       "file": "forest-elf_832x1216_112f_7.0s_4step_nosage_20251125_040448_00001_film_32fps_hq.mp4"
     },
-    "class_type": "LoadVideo"
+    "class_type": "LoadVideo",
+    "_meta": {
+      "title": "Load Source Video (with Audio)"
+    }
   },
   "91": {
     "inputs": {
@@ -172,7 +175,10 @@
         0
       ]
     },
-    "class_type": "GetVideoComponents"
+    "class_type": "GetVideoComponents",
+    "_meta": {
+      "title": "Extract Images and Audio from Video"
+    }
   },
   "98": {
     "inputs": {
@@ -340,6 +346,9 @@
       "images": ["114", 0],
       "audio": ["91", 1]
     },
-    "class_type": "CreateVideo"
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Create Video with Audio from Source"
+    }
   }
 }
