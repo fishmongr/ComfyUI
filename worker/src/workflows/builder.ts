@@ -848,6 +848,13 @@ export function injectS2VExtendBatches(
     return { batchCount, injected: false };
   }
 
+  // CRITICAL: Reset the base WanSoundImageToVideo node's length to 77 frames
+  // The workflow was already set to total frames (e.g., 121), but each batch
+  // should only generate 77 frames. Without this, the audio conditioning
+  // tensor shapes will mismatch and cause einops errors.
+  const firstS2VInputs = firstS2VNode.node.inputs as Record<string, unknown>;
+  firstS2VInputs.length = S2V_BATCH_FRAMES;
+
   // Generate unique node IDs starting from a high number to avoid conflicts
   const existingIds = Object.keys(graph).map(id => parseInt(id, 10)).filter(n => !isNaN(n));
   let nextNodeId = Math.max(...existingIds, 0) + 200;
