@@ -17,14 +17,12 @@ export type WorkflowId =
   | 'wan_v2.2-14b-fp8_t2v_lightx2v'
   | 'wan_v2.2-14b-fp8_i2v_lightx2v'
   | 'wan_v2.2-14b-fp8_s2v_lightx2v'
-  | 'wan_v2.2-14b-fp8_s2v_batch_lightx2v'
   | 'wan_v2.2-14b-fp8_animate-move_lightx2v'
   | 'wan_v2.2-14b-fp8_animate-replace_lightx2v'
   // Video: Full (20-step, no LoRA) - Note: animate-move and animate-replace only have lightx2v versions
   | 'wan_v2.2-14b-fp8_t2v'
   | 'wan_v2.2-14b-fp8_i2v'
   | 'wan_v2.2-14b-fp8_s2v'
-  | 'wan_v2.2-14b-fp8_s2v_batch'
   // Image: Z-Image Turbo BF16 (16GB+ VRAM)
   // Uses templateVariant='i2i' for image-to-image, default is t2i
   | 'z_image_turbo_bf16'

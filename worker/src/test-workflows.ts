@@ -63,6 +63,7 @@ interface TestConfig {
   height: number;
   steps: number;
   shift: number;
+  cfg: number | null; // null = use workflow default
   interpolate: 'film' | 'rife' | 'none';
   crf: number;
   audioStart: number;
@@ -70,6 +71,7 @@ interface TestConfig {
   timeout: number | null; // null = auto
   lightning: boolean; // Use 4-step LoRA (default: true)
   seed: number | null; // null = random per workflow
+  image: string | null; // Custom reference image filename
 }
 
 const DEFAULT_CONFIG: TestConfig = {
@@ -79,6 +81,7 @@ const DEFAULT_CONFIG: TestConfig = {
   height: 480,
   steps: 4,          // Use distilled 4-step model
   shift: 8.0,
+  cfg: null,         // Use workflow default (1.0 for lightx2v, 6.0 for full)
   interpolate: 'none',
   crf: 18,           // Excellent quality
   audioStart: 0,
@@ -86,12 +89,13 @@ const DEFAULT_CONFIG: TestConfig = {
   timeout: null,     // Auto based on frame count
   lightning: true,   // Use 4-step LoRA by default
   seed: null,        // null = random per workflow
+  image: null,       // Use TEST_ASSETS.image by default
 };
 
 // Test assets from /input folder
 const TEST_ASSETS = {
   image: 'sogni-photobooth-my-polar-bear-baby-raw.jpg',
-  audio: 'boy-you-should-know.m4a',
+  audio: 'test-s2v-audio.m4a', // User's test audio file
   // Use single-person video for animate workflows (lil_yachty.mp4 has multiple people)
   video: 'boy-you-should-know_832x1216_160f_10.0s_with_ref_s2v_20251126_112759_00001_.mp4',
 };
@@ -115,6 +119,9 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
   const animateSuffix = '-lightx2v';
   const animateLightx2vSuffix = '_lightx2v';
 
+  // Use custom image if specified, otherwise use default
+  const imageFile = config.image ?? TEST_ASSETS.image;
+
   return [
     {
       id: `wan22-t2v${suffix}`,
@@ -129,7 +136,7 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
       prompt: 'The subject slowly turns their head and smiles warmly at the camera, gentle movement',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
-        referenceImage: { path: TEST_ASSETS.image },
+        referenceImage: { path: imageFile },
       },
     },
     {
@@ -138,7 +145,7 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
       prompt: 'A scene that gradually leads up to this final moment, building anticipation',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
-        endImage: { path: TEST_ASSETS.image },
+        endImage: { path: imageFile },
       },
     },
     {
@@ -147,22 +154,23 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
       prompt: 'A smooth transition between the start and end frames with natural motion',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
-        referenceImage: { path: TEST_ASSETS.image },
-        endImage: { path: TEST_ASSETS.image },
+        referenceImage: { path: imageFile },
+        endImage: { path: imageFile },
       },
     },
     {
       id: `wan22-s2v${suffix}`,
       workflowId: `wan_v2.2-14b-fp8_s2v${lightx2vSuffix}` as WorkflowId,
-      prompt: 'A person dancing energetically to music, dynamic movement, studio lighting',
+      prompt: 'Subject moving gently to the rhythm, subtle movements, stable composition',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
         audio: { path: TEST_ASSETS.audio },
-        referenceImage: { path: TEST_ASSETS.image },
+        referenceImage: { path: imageFile },
       },
       extraParams: {
         audioStart: config.audioStart,
         audioDuration: config.audioDuration ?? config.frames / config.fps,
+        ...(config.cfg !== null && { cfg: config.cfg }),
       },
     },
     {
@@ -171,7 +179,7 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
       prompt: 'The subject performs the movements from the reference video with natural motion',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
-        characterImage: { path: TEST_ASSETS.image },
+        characterImage: { path: imageFile },
         drivingVideo: { path: TEST_ASSETS.video },
       },
     },
@@ -181,7 +189,7 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
       prompt: 'The subject replaces the person in the video while maintaining their movements',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
-        characterImage: { path: TEST_ASSETS.image },
+        characterImage: { path: imageFile },
         sourceVideo: { path: TEST_ASSETS.video },
       },
       // SAM2 click coordinates - center of frame for character detection
@@ -533,6 +541,14 @@ function parseArgs(): { config: TestConfig; workflowIds: string[] } {
         break;
       case '--steps':
         config.steps = parseInt(nextArg, 10);
+        i++;
+        break;
+      case '--cfg':
+        config.cfg = parseFloat(nextArg);
+        i++;
+        break;
+      case '--image':
+        config.image = nextArg;
         i++;
         break;
       default:

@@ -96,13 +96,10 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'wan_v2.2-14b-fp8_i2v': 2,
   'wan_v2.2-14b-fp8_i2v_lightx2v': 2,
 
-  // S2V single: 1 phase
+  // S2V: Base is 1 phase for 77 frames, dynamic batching adds phases for longer videos
+  // calculateWorkflowPhases() handles the dynamic phase count
   'wan_v2.2-14b-fp8_s2v': 1,
   'wan_v2.2-14b-fp8_s2v_lightx2v': 1,
-
-  // S2V batch: base is 3 phases, but depends on requested frames
-  'wan_v2.2-14b-fp8_s2v_batch': 3,
-  'wan_v2.2-14b-fp8_s2v_batch_lightx2v': 3,
 
   // Animate workflows: 1 phase (NOTE: only lightx2v versions exist, no official full quality)
   'wan_v2.2-14b-fp8_animate-move_lightx2v': 1,
@@ -131,7 +128,6 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'wan_v2.2-14b-fp8_t2v_lightx2v': 4,
   'wan_v2.2-14b-fp8_i2v_lightx2v': 4,
   'wan_v2.2-14b-fp8_s2v_lightx2v': 4,
-  'wan_v2.2-14b-fp8_s2v_batch_lightx2v': 4,
   'wan_v2.2-14b-fp8_animate-move_lightx2v': 4,
   'wan_v2.2-14b-fp8_animate-replace_lightx2v': 4,
 
@@ -139,7 +135,6 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'wan_v2.2-14b-fp8_t2v': 20,
   'wan_v2.2-14b-fp8_i2v': 20,
   'wan_v2.2-14b-fp8_s2v': 20,
-  'wan_v2.2-14b-fp8_s2v_batch': 20,
   // NOTE: animate-move and animate-replace only have lightx2v versions (4 steps above)
 
   // Image workflows
@@ -167,21 +162,22 @@ const S2V_BATCH_FRAMES_PER_SEGMENT = 77;
 /**
  * Calculate expected phases for a workflow based on job parameters.
  *
- * For batch workflows (s2v_batch), the number of phases depends on the
- * requested frame count:
- * - 77 frames → 1 phase
- * - 154 frames → 2 phases
- * - 231 frames → 3 phases
+ * For S2V workflows, the number of phases depends on the requested frame count:
+ * - 1-77 frames → 1 phase
+ * - 78-154 frames → 2 phases (1 base + 1 extend)
+ * - 155-231 frames → 3 phases (1 base + 2 extend)
  * - etc.
+ *
+ * S2V workflows use dynamic batching via WanSoundImageToVideoExtend nodes.
  */
 export function calculateWorkflowPhases(
   workflowId: WorkflowId,
   params?: Partial<WorkflowParameters>
 ): number {
-  // Check if this is a batch workflow
-  const isBatchWorkflow = workflowId.includes('_s2v_batch');
+  // Check if this is an S2V workflow (supports dynamic batching)
+  const isS2VWorkflow = workflowId.includes('_s2v');
 
-  if (isBatchWorkflow && params?.frames) {
+  if (isS2VWorkflow && params?.frames) {
     // Calculate phases based on requested frames
     // Each batch handles ~77 frames
     const phases = Math.ceil(params.frames / S2V_BATCH_FRAMES_PER_SEGMENT);

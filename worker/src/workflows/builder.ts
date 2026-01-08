@@ -235,6 +235,26 @@ export function buildWorkflowPrompt(
     }
   }
 
+  // Handle S2V workflows with dynamic batching
+  // The S2V model is optimized for 77-frame batches. For longer videos, we inject
+  // WanSoundImageToVideoExtend nodes dynamically to generate additional batches.
+  const isS2V = isS2VWorkflowId(job.workflowId);
+  if (isS2V && frames > S2V_BATCH_FRAMES) {
+    // Get sampler config from job params or defaults
+    const samplerConfig = {
+      seed: seed,
+      steps: steps ?? (isLightx2vWorkflow ? 4 : 20),
+      cfg: (job.clientParams.cfg as number) ?? (defaults.cfg as number) ?? (isLightx2vWorkflow ? 1.0 : 6.0),
+      sampler_name: (job.clientParams.sampler as string) ?? (defaults.sampler as string) ?? 'uni_pc',
+      scheduler: (job.clientParams.scheduler as string) ?? (defaults.scheduler as string) ?? 'simple',
+    };
+
+    const { batchCount, injected } = injectS2VExtendBatches(graph, frames, samplerConfig);
+    if (injected) {
+      console.log(`S2V workflow ${job.workflowId}: injected ${batchCount - 1} extend batches for ${frames} frames`);
+    }
+  }
+
   // Apply any additional parameters from manifest that are in clientParams
   // Note: lightning is handled at template selection time, not here
   const handledParams = new Set([
@@ -743,4 +763,261 @@ export function injectQwenContextImage(
  */
 function isQwenImageEditWorkflowId(workflowId: string): boolean {
   return workflowId.startsWith('qwen_image_edit_');
+}
+
+/**
+ * S2V batch configuration constants.
+ * The Wan 2.2 S2V model is optimized for 77-frame chunks.
+ */
+const S2V_BATCH_FRAMES = 77;
+
+/**
+ * Check if a workflow is an S2V workflow that supports dynamic batching.
+ */
+function isS2VWorkflowId(workflowId: string): boolean {
+  return workflowId.includes('_s2v');
+}
+
+/**
+ * Dynamically inject S2V extend batches into the workflow graph when frames > 77.
+ *
+ * The S2V model is optimized for 77-frame batches. For longer videos, we dynamically
+ * inject WanSoundImageToVideoExtend nodes to generate additional batches, then
+ * concatenate all latents together and trim to the exact requested frame count.
+ *
+ * Structure:
+ * - Base: WanSoundImageToVideo (77 frames) → KSampler → latent
+ * - For each extend batch:
+ *   - WanSoundImageToVideoExtend (77 frames) → KSampler → LatentConcat
+ * - Overbake fix: LatentCut + LatentConcat (duplicate first frame)
+ * - VAEDecode → ImageFromBatch (trim to exact frames)
+ *
+ * @param graph - The workflow graph to modify
+ * @param requestedFrames - Total number of frames requested
+ * @param samplerConfig - Configuration for the KSampler nodes (seed, steps, cfg, etc.)
+ * @returns Object containing the number of batches and whether injection was performed
+ */
+export function injectS2VExtendBatches(
+  graph: Record<string, unknown>,
+  requestedFrames: number,
+  samplerConfig: {
+    seed: number;
+    steps: number;
+    cfg: number;
+    sampler_name: string;
+    scheduler: string;
+  },
+): { batchCount: number; injected: boolean } {
+  // Only inject if frames > 77
+  const batchCount = Math.ceil(requestedFrames / S2V_BATCH_FRAMES);
+  if (batchCount <= 1) {
+    return { batchCount: 1, injected: false };
+  }
+
+  // Find key nodes in the base workflow
+  const firstS2VNode = findNodeByClassType(graph, 'WanSoundImageToVideo');
+  const firstKSamplerNodeId = findKSamplerForS2V(graph, firstS2VNode?.id);
+  const vaeLoaderNodeId = findNodeIdByClassType(graph, 'VAELoader');
+  const audioEncoderEncodeNodeId = findNodeIdByClassType(graph, 'AudioEncoderEncode');
+  const loadImageNodeId = findNodeIdByClassType(graph, 'LoadImage');
+  const modelSamplingNodeId = findNodeIdByClassType(graph, 'ModelSamplingSD3');
+  const positivePromptNodeId = findNodeIdByClassType(graph, 'CLIPTextEncode', 'Positive');
+  const negativePromptNodeId = findNodeIdByClassType(graph, 'CLIPTextEncode', 'Negative');
+  const vaeDecodeNodeId = findNodeIdByClassType(graph, 'VAEDecode');
+  const imageFromBatchNodeId = findNodeIdByClassType(graph, 'ImageFromBatch');
+  const createVideoNodeId = findNodeIdByClassType(graph, 'CreateVideo');
+
+  // Validate required nodes exist
+  if (!firstS2VNode || !firstKSamplerNodeId || !vaeLoaderNodeId ||
+      !audioEncoderEncodeNodeId || !loadImageNodeId || !modelSamplingNodeId ||
+      !vaeDecodeNodeId) {
+    console.warn('S2V extend injection: Missing required base nodes');
+    return { batchCount, injected: false };
+  }
+
+  // Generate unique node IDs starting from a high number to avoid conflicts
+  const existingIds = Object.keys(graph).map(id => parseInt(id, 10)).filter(n => !isNaN(n));
+  let nextNodeId = Math.max(...existingIds, 0) + 200;
+
+  // Track the current "cumulative latent" - starts with first batch's KSampler output
+  let prevKSamplerNodeId = firstKSamplerNodeId;
+  let prevLatentConcatNodeId: string | null = null;
+
+  // Inject extend batches
+  for (let batchNum = 2; batchNum <= batchCount; batchNum++) {
+    // The video_latent input for extend nodes:
+    // - Batch 2: Takes from first batch's KSampler
+    // - Batch 3+: Takes from previous LatentConcat (cumulative latent)
+    const videoLatentSource = prevLatentConcatNodeId ?? prevKSamplerNodeId;
+
+    // Create WanSoundImageToVideoExtend node
+    const extendNodeId = String(nextNodeId++);
+    graph[extendNodeId] = {
+      inputs: {
+        positive: positivePromptNodeId ? [positivePromptNodeId, 0] : [firstS2VNode.id, 0],
+        negative: negativePromptNodeId ? [negativePromptNodeId, 0] : [firstS2VNode.id, 1],
+        vae: [vaeLoaderNodeId, 0],
+        video_latent: [videoLatentSource, 0],
+        audio_encoder_output: [audioEncoderEncodeNodeId, 0],
+        ref_image: [loadImageNodeId, 0],
+        length: S2V_BATCH_FRAMES,
+      },
+      class_type: 'WanSoundImageToVideoExtend',
+      _meta: {
+        title: `S2V Extend (Batch ${batchNum})`,
+      },
+    };
+
+    // Create KSampler for this batch
+    const kSamplerNodeId = String(nextNodeId++);
+    graph[kSamplerNodeId] = {
+      inputs: {
+        seed: samplerConfig.seed + batchNum - 1, // Slightly different seed for each batch
+        steps: samplerConfig.steps,
+        cfg: samplerConfig.cfg,
+        sampler_name: samplerConfig.sampler_name,
+        scheduler: samplerConfig.scheduler,
+        denoise: 1.0,
+        model: [modelSamplingNodeId, 0],
+        positive: [extendNodeId, 0],
+        negative: [extendNodeId, 1],
+        latent_image: [extendNodeId, 2],
+      },
+      class_type: 'KSampler',
+      _meta: {
+        title: `KSampler (Batch ${batchNum})`,
+      },
+    };
+
+    // Create LatentConcat to merge this batch with previous batches
+    const latentConcatNodeId = String(nextNodeId++);
+    graph[latentConcatNodeId] = {
+      inputs: {
+        samples1: [prevLatentConcatNodeId ?? prevKSamplerNodeId, 0],
+        samples2: [kSamplerNodeId, 0],
+        dim: 't',
+      },
+      class_type: 'LatentConcat',
+      _meta: {
+        title: batchNum === batchCount ? 'Concat All Batches' : `Concat Batch 1-${batchNum}`,
+      },
+    };
+
+    // Update tracking for next iteration
+    prevKSamplerNodeId = kSamplerNodeId;
+    prevLatentConcatNodeId = latentConcatNodeId;
+  }
+
+  // Now add the overbake fix nodes: LatentCut + LatentConcat
+  const finalLatentNodeId = prevLatentConcatNodeId!;
+
+  // LatentCut - extracts first frame from final latent
+  const latentCutNodeId = String(nextNodeId++);
+  graph[latentCutNodeId] = {
+    inputs: {
+      samples: [finalLatentNodeId, 0],
+      dim: 't',
+      index: 0,
+      amount: 1,
+    },
+    class_type: 'LatentCut',
+    _meta: {
+      title: 'Cut First Frame (Fix Overbake)',
+    },
+  };
+
+  // LatentConcat - prepends extracted frame (duplicates first frame)
+  const overbakeFixConcatNodeId = String(nextNodeId++);
+  graph[overbakeFixConcatNodeId] = {
+    inputs: {
+      samples1: [latentCutNodeId, 0],
+      samples2: [finalLatentNodeId, 0],
+      dim: 't',
+    },
+    class_type: 'LatentConcat',
+    _meta: {
+      title: 'Duplicate First Frame (Overbake Fix)',
+    },
+  };
+
+  // Update VAEDecode to take from the overbake-fixed latent
+  if (vaeDecodeNodeId) {
+    const vaeDecodeNode = graph[vaeDecodeNodeId] as Record<string, unknown>;
+    const inputs = vaeDecodeNode.inputs as Record<string, unknown>;
+    inputs.samples = [overbakeFixConcatNodeId, 0];
+  }
+
+  // Update ImageFromBatch to trim to exact requested frames
+  // The overbake fix adds 1 frame, then we skip first 3 frames due to VAE artifacts
+  // So we need to calculate the correct batch_index and length
+  if (imageFromBatchNodeId) {
+    const imageFromBatchNode = graph[imageFromBatchNodeId] as Record<string, unknown>;
+    const inputs = imageFromBatchNode.inputs as Record<string, unknown>;
+    // Skip first 3 frames (overbake artifact), then take exactly requestedFrames
+    inputs.batch_index = 3;
+    inputs.length = requestedFrames;
+  }
+
+  console.log(`S2V extend injection: ${batchCount} batches for ${requestedFrames} frames`);
+  return { batchCount, injected: true };
+}
+
+/**
+ * Find a node by class type, optionally filtering by title substring.
+ */
+function findNodeByClassType(
+  graph: Record<string, unknown>,
+  classType: string,
+  titleContains?: string,
+): { id: string; node: Record<string, unknown> } | null {
+  for (const [id, node] of Object.entries(graph)) {
+    if (!node || typeof node !== 'object') continue;
+    const nodeObj = node as Record<string, unknown>;
+    if (nodeObj.class_type !== classType) continue;
+    if (titleContains) {
+      const meta = nodeObj._meta as Record<string, unknown> | undefined;
+      const title = meta?.title as string | undefined;
+      if (!title || !title.includes(titleContains)) continue;
+    }
+    return { id, node: nodeObj };
+  }
+  return null;
+}
+
+/**
+ * Find a node ID by class type, optionally filtering by title substring.
+ */
+function findNodeIdByClassType(
+  graph: Record<string, unknown>,
+  classType: string,
+  titleContains?: string,
+): string | null {
+  const result = findNodeByClassType(graph, classType, titleContains);
+  return result?.id ?? null;
+}
+
+/**
+ * Find the KSampler node that takes input from the S2V node.
+ */
+function findKSamplerForS2V(
+  graph: Record<string, unknown>,
+  s2vNodeId: string | undefined,
+): string | null {
+  if (!s2vNodeId) return null;
+
+  for (const [id, node] of Object.entries(graph)) {
+    if (!node || typeof node !== 'object') continue;
+    const nodeObj = node as Record<string, unknown>;
+    if (nodeObj.class_type !== 'KSampler') continue;
+
+    const inputs = nodeObj.inputs as Record<string, unknown> | undefined;
+    if (!inputs) continue;
+
+    // Check if this KSampler takes latent_image from the S2V node
+    const latentInput = inputs.latent_image;
+    if (Array.isArray(latentInput) && latentInput[0] === s2vNodeId) {
+      return id;
+    }
+  }
+  return null;
 }
