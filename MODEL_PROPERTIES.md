@@ -369,7 +369,7 @@ This document provides a comprehensive list of all properties supported by each 
 
 | Asset | Job Key | Required | Description |
 |-------|---------|----------|-------------|
-| `contextImage1` | `["contextImage1", "sourceImage", "startingImage", "inputImage", "guideImage"]` | Yes | Source image to edit |
+| `contextImage1` | `contextImage1` | Yes | Source image to edit |
 
 ---
 
@@ -383,8 +383,8 @@ This document provides a comprehensive list of all properties supported by each 
 
 | Asset | Job Key | Required | Description |
 |-------|---------|----------|-------------|
-| `contextImage1` | `["contextImage1", "sourceImage"]` | Yes | First source image |
-| `contextImage2` | `["contextImage2"]` | Yes | Second source image |
+| `contextImage1` | `contextImage1` | Yes | First source image |
+| `contextImage2` | `contextImage2` | Yes | Second source image |
 
 ---
 
@@ -398,9 +398,9 @@ This document provides a comprehensive list of all properties supported by each 
 
 | Asset | Job Key | Required | Description |
 |-------|---------|----------|-------------|
-| `contextImage1` | `["contextImage1", "sourceImage"]` | Yes | First source image |
-| `contextImage2` | `["contextImage2"]` | Yes | Second source image |
-| `contextImage3` | `["contextImage3"]` | Yes | Third source image |
+| `contextImage1` | `contextImage1` | Yes | First source image |
+| `contextImage2` | `contextImage2` | Yes | Second source image |
+| `contextImage3` | `contextImage3` | Yes | Third source image |
 
 ---
 
@@ -430,7 +430,7 @@ This document provides a comprehensive list of all properties supported by each 
 
 | Asset | Job Key | Required | Description |
 |-------|---------|----------|-------------|
-| `contextImage1` | `["contextImage1", "sourceImage", "startingImage", "inputImage", "guideImage"]` | Yes | Source image to edit |
+| `contextImage1` | `contextImage1` | Yes | Source image to edit |
 
 ---
 
@@ -444,8 +444,8 @@ This document provides a comprehensive list of all properties supported by each 
 
 | Asset | Job Key | Required | Description |
 |-------|---------|----------|-------------|
-| `contextImage1` | `["contextImage1", "sourceImage"]` | Yes | First source image |
-| `contextImage2` | `["contextImage2"]` | Yes | Second source image |
+| `contextImage1` | `contextImage1` | Yes | First source image |
+| `contextImage2` | `contextImage2` | Yes | Second source image |
 
 ---
 
@@ -459,9 +459,9 @@ This document provides a comprehensive list of all properties supported by each 
 
 | Asset | Job Key | Required | Description |
 |-------|---------|----------|-------------|
-| `contextImage1` | `["contextImage1", "sourceImage"]` | Yes | First source image |
-| `contextImage2` | `["contextImage2"]` | Yes | Second source image |
-| `contextImage3` | `["contextImage3"]` | Yes | Third source image |
+| `contextImage1` | `contextImage1` | Yes | First source image |
+| `contextImage2` | `contextImage2` | Yes | Second source image |
+| `contextImage3` | `contextImage3` | Yes | Third source image |
 
 ---
 
@@ -503,7 +503,7 @@ This document provides a comprehensive list of all properties supported by each 
 
 | Asset | Job Key | Required | Description |
 |-------|---------|----------|-------------|
-| `contextImage1` | `["contextImage1"]` | Yes | Reference image to guide generation |
+| `contextImage1` | `contextImage1` | Yes | Reference image to guide generation |
 
 ---
 
@@ -531,8 +531,8 @@ This document provides a comprehensive list of all properties supported by each 
 
 | Asset | Job Key | Required | Description |
 |-------|---------|----------|-------------|
-| `contextImage1` | `["contextImage1"]` | Yes | First reference image |
-| `contextImage2` | `["contextImage2"]` | Yes | Second reference image |
+| `contextImage1` | `contextImage1` | Yes | First reference image |
+| `contextImage2` | `contextImage2` | Yes | Second reference image |
 
 **Notes**:
 - `contextMethod` "offset" works well for most use cases
@@ -564,13 +564,36 @@ This document provides a comprehensive list of all properties supported by each 
 
 | Asset | Job Key | Required | Description |
 |-------|---------|----------|-------------|
-| `contextImage1` | `["contextImage1"]` | Yes | First reference image |
-| `contextImage2` | `["contextImage2"]` | Yes | Second reference image |
+| `contextImage1` | `contextImage1` | Yes | First reference image |
+| `contextImage2` | `contextImage2` | Yes | Second reference image |
 | `contextImage3` | `["contextImage3"]` | Yes | Third reference image |
 
 **Notes**:
 - Uses "index" method for multi-reference by default
 - Works best with complementary reference images
+
+---
+
+### `flux2_dev_fp8` (Context 4/5/6 Reference)
+
+**Description**: Flux.2 Dev with 4, 5, or 6 reference images to guide generation. Uses variants `context-4ref`, `context-5ref`, `context-6ref`.
+
+**Properties**: Same as Triple Reference above.
+
+**Assets**:
+
+| Asset | Job Key | Required | Description |
+|-------|---------|----------|-------------|
+| `contextImage1` | `contextImage1` | Yes | First reference image |
+| `contextImage2` | `contextImage2` | Yes | Second reference image |
+| `contextImage3` | `contextImage3` | Yes | Third reference image |
+| `contextImage4` | `contextImage4` | Yes (4ref+) | Fourth reference image |
+| `contextImage5` | `contextImage5` | Yes (5ref+) | Fifth reference image |
+| `contextImage6` | `contextImage6` | Yes (6ref) | Sixth reference image |
+
+**Notes**:
+- Uses "index" method for multi-reference by default
+- Additional context images are dynamically injected
 
 ---
 

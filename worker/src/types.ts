@@ -69,14 +69,15 @@ export interface WorkflowParameters {
   lightning?: boolean; // Use 4-step LoRA for faster generation (default: true)
   // Image-to-image parameters (matching automatic-query)
   strength?: number; // Denoising strength for img2img (0.0-1.0, default 1.0 = full regeneration)
-  denoisingStrength?: number; // Alias for strength
-  // Guide image parameters
+  // Guide image parameters (startingImage)
   hasStartingImage?: boolean; // Whether a starting image is provided for img2img
-  siImageBackgroundColor?: string; // Background color for transparent starting images
   // Context/reference image parameters (for Flux.2 Dev and Qwen Image Edit)
   hasContextImage1?: boolean; // Whether first context image is provided
   hasContextImage2?: boolean; // Whether second context image is provided
   hasContextImage3?: boolean; // Whether third context image is provided
+  hasContextImage4?: boolean; // Whether fourth context image is provided
+  hasContextImage5?: boolean; // Whether fifth context image is provided
+  hasContextImage6?: boolean; // Whether sixth context image is provided
   contextMethod?: 'offset' | 'index' | 'uxo/uno'; // Multi-reference blending method
   contextSizing?: string; // Optional sizing mode for context images
   contextReduce?: boolean; // Whether to reduce context image size

@@ -119,24 +119,29 @@ function detectImageWorkflowTestJob(job: SogniJobPayload): TestJobDetectionResul
   // For Flux.2 Dev and Qwen Image Edit, contextImage1 is implicitly required
   // unless explicitly disabled via hasContextImage1 === false (explicit t2i mode)
   const isContextImageWorkflow = workflowId === 'flux2_dev_fp8' || isQwenImageEditWorkflow(workflowId);
+  const isQwenWorkflow = isQwenImageEditWorkflow(workflowId);
   const expectsContextImage1 = clientParams.hasContextImage1 === true ||
     (isContextImageWorkflow && clientParams.hasContextImage1 !== false);
   const expectsContextImage2 = clientParams.hasContextImage2 === true;
   const expectsContextImage3 = clientParams.hasContextImage3 === true;
+  // Context images 4-6 are only supported for Flux.2 Dev (not Qwen Image Edit which maxes at 3)
+  const expectsContextImage4 = !isQwenWorkflow && clientParams.hasContextImage4 === true;
+  const expectsContextImage5 = !isQwenWorkflow && clientParams.hasContextImage5 === true;
+  const expectsContextImage6 = !isQwenWorkflow && clientParams.hasContextImage6 === true;
 
   // Check for starting image (used by Z-Image Turbo i2i)
   const expectsStartingImage = clientParams.hasStartingImage === true;
 
   // Check which expected assets are actually provided
-  // contextImage1 can come via 'contextImage1', 'sourceImage', 'startingImage', 'inputImage', or 'guideImage'
-  const hasContextImage1 = presentAssets.has('contextImage1') || presentAssets.has('sourceImage') ||
-    presentAssets.has('startingImage') || presentAssets.has('inputImage') || presentAssets.has('guideImage');
+  const hasContextImage1 = presentAssets.has('contextImage1');
   const hasContextImage2 = presentAssets.has('contextImage2');
   const hasContextImage3 = presentAssets.has('contextImage3');
+  const hasContextImage4 = presentAssets.has('contextImage4');
+  const hasContextImage5 = presentAssets.has('contextImage5');
+  const hasContextImage6 = presentAssets.has('contextImage6');
 
-  // startingImage can come via 'startingImage', 'guideImage', or 'referenceImage'
-  const hasStartingImage = presentAssets.has('startingImage') || presentAssets.has('guideImage') ||
-    presentAssets.has('referenceImage');
+  // startingImage can only come via 'startingImage' (Sogni platform standard)
+  const hasStartingImage = presentAssets.has('startingImage');
 
   // Determine what's expected vs what's provided
   const expectedAssets: string[] = [];
@@ -153,6 +158,18 @@ function detectImageWorkflowTestJob(job: SogniJobPayload): TestJobDetectionResul
   if (expectsContextImage3) {
     expectedAssets.push('contextImage3');
     if (!hasContextImage3) missingAssets.push('contextImage3');
+  }
+  if (expectsContextImage4) {
+    expectedAssets.push('contextImage4');
+    if (!hasContextImage4) missingAssets.push('contextImage4');
+  }
+  if (expectsContextImage5) {
+    expectedAssets.push('contextImage5');
+    if (!hasContextImage5) missingAssets.push('contextImage5');
+  }
+  if (expectsContextImage6) {
+    expectedAssets.push('contextImage6');
+    if (!hasContextImage6) missingAssets.push('contextImage6');
   }
   if (expectsStartingImage) {
     expectedAssets.push('startingImage');
@@ -183,6 +200,15 @@ function detectImageWorkflowTestJob(job: SogniJobPayload): TestJobDetectionResul
     }
     if (expectsContextImage3) {
       substituteAssets.contextImage3 = { path: placeholderPath };
+    }
+    if (expectsContextImage4) {
+      substituteAssets.contextImage4 = { path: placeholderPath };
+    }
+    if (expectsContextImage5) {
+      substituteAssets.contextImage5 = { path: placeholderPath };
+    }
+    if (expectsContextImage6) {
+      substituteAssets.contextImage6 = { path: placeholderPath };
     }
     if (expectsStartingImage) {
       substituteAssets.startingImage = { path: placeholderPath };
@@ -461,6 +487,11 @@ export class JobRunner {
   private autoSelectTemplateVariant(job: SogniJobPayload): string | undefined {
     const { clientParams, workflowId } = job;
 
+    // Build a set of provided asset jobFields for quick lookup
+    const presentAssets = new Set(
+      (job.assets || []).map((a) => a.jobField || a.type)
+    );
+
     // Determine variant prefix based on workflow type
     // Qwen uses 'edit' variants, Flux.2 uses 'context' variants
     const isEditWorkflow = isQwenImageEditWorkflow(workflowId);
@@ -478,11 +509,41 @@ export class JobRunner {
     } else {
       expectsContextImage1 = false;
     }
-    
+
     const expectsContextImage2 = clientParams.hasContextImage2 === true;
     const expectsContextImage3 = clientParams.hasContextImage3 === true;
+    // Context images 4-6 are only supported for Flux.2 Dev (not Qwen Image Edit)
+    const expectsContextImage4 = !isEditWorkflow && clientParams.hasContextImage4 === true;
+    const expectsContextImage5 = !isEditWorkflow && clientParams.hasContextImage5 === true;
+    const expectsContextImage6 = !isEditWorkflow && clientParams.hasContextImage6 === true;
 
-    // Check for context/edit images (1, 2, or 3)
+    // Check for context/edit images (1-6 for Flux.2, 1-3 for Qwen)
+    // Count how many context images are expected
+    const contextImageCount = [
+      expectsContextImage1,
+      expectsContextImage2,
+      expectsContextImage3,
+      expectsContextImage4,
+      expectsContextImage5,
+      expectsContextImage6
+    ].filter(Boolean).length;
+
+    // 4-6 ref variants are only available for Flux.2 Dev (not Qwen Image Edit)
+    if (!isEditWorkflow && contextImageCount >= 6 && expectsContextImage1 && expectsContextImage2 && expectsContextImage3 && expectsContextImage4 && expectsContextImage5 && expectsContextImage6) {
+      logger.info(`Auto-selecting context-6ref variant for job ${job.jobID} (6 context images)`);
+      return 'context-6ref';
+    }
+
+    if (!isEditWorkflow && contextImageCount >= 5 && expectsContextImage1 && expectsContextImage2 && expectsContextImage3 && expectsContextImage4 && expectsContextImage5) {
+      logger.info(`Auto-selecting context-5ref variant for job ${job.jobID} (5 context images)`);
+      return 'context-5ref';
+    }
+
+    if (!isEditWorkflow && contextImageCount >= 4 && expectsContextImage1 && expectsContextImage2 && expectsContextImage3 && expectsContextImage4) {
+      logger.info(`Auto-selecting context-4ref variant for job ${job.jobID} (4 context images)`);
+      return 'context-4ref';
+    }
+
     if (expectsContextImage1 && expectsContextImage2 && expectsContextImage3) {
       const variant = isEditWorkflow ? 'edit-3ref' : 'context-3ref';
       logger.info(`Auto-selecting ${variant} variant for job ${job.jobID} (3 context images)`);
@@ -504,7 +565,8 @@ export class JobRunner {
     }
 
     // Check for img2img starting image
-    if (clientParams.hasStartingImage) {
+    // For Z-Image Turbo i2i and other img2img workflows
+    if (clientParams.hasStartingImage || presentAssets.has('startingImage')) {
       logger.info(`Auto-selecting i2i variant for job ${job.jobID} (starting image)`);
       return 'i2i';
     }

@@ -130,12 +130,11 @@ export function buildWorkflowPrompt(
   setParam(graph, template.descriptor, 'fps', generationFps);
   setParam(graph, template.descriptor, 'filenamePrefix', buildFilename(job, template.descriptor.id, width, height, frames, outputFps, seed));
 
-  // Handle strength/denoisingStrength for img2img workflows
-  // Accepts either 'strength' or 'denoisingStrength' from clientParams
-  const strength = job.clientParams.strength ?? job.clientParams.denoisingStrength;
+  // Handle strength for img2img workflows
+  const strength = job.clientParams.strength;
+  
   if (strength !== undefined) {
     setParam(graph, template.descriptor, 'strength', strength);
-    setParam(graph, template.descriptor, 'denoisingStrength', strength);
   }
 
   // Handle steps parameter with special logic for 2-pass workflows (i2v and t2v)
@@ -273,9 +272,9 @@ export function buildWorkflowPrompt(
     'positivePrompt', 'negativePrompt', 'width', 'height', 'frames',
     'seed', 'shift', 'fps', 'filenamePrefix', 'prompt', 'text', 'lightning',
     'interpolation', // Handled separately
-    'strength', 'denoisingStrength', // Handled above
+    'strength', // Handled above (img2img)
     'steps', // Handled above
-    'hasStartingImage', 'siImageBackgroundColor', // Asset metadata, not workflow params
+    'hasStartingImage', // Asset metadata, not workflow params
     'teacacheThreshold', // Handled above (via clientParams or teaCache property)
     'videoStart', // Handled above (converted to videoFrameOffset)
   ]);
@@ -382,19 +381,16 @@ export function buildWorkflowPrompt(
 
   // Inject additional context images for Qwen Image Edit workflows
   // This allows using a single base template instead of separate 1ref/2ref/3ref files
+  // Note: Qwen Image Edit only supports up to 3 context images (1 base + 2 injected)
   if (isQwenImageEditWorkflowId(job.workflowId)) {
-    // Check for context image 2 (either via flag or direct asset)
-    if (assets.contextImage2) {
-      const injected = injectQwenContextImage(graph, 2, assets.contextImage2.path);
-      if (injected) {
-        console.log(`Injected context image 2 for Qwen workflow ${job.workflowId}`);
-      }
-    }
-    // Check for context image 3 (either via flag or direct asset)
-    if (assets.contextImage3) {
-      const injected = injectQwenContextImage(graph, 3, assets.contextImage3.path);
-      if (injected) {
-        console.log(`Injected context image 3 for Qwen workflow ${job.workflowId}`);
+    // Check for context images 2-3 (either via flag or direct asset)
+    for (let i = 2; i <= 3; i++) {
+      const assetKey = `contextImage${i}` as keyof typeof assets;
+      if (assets[assetKey]) {
+        const injected = injectQwenContextImage(graph, i as 2 | 3, assets[assetKey].path);
+        if (injected) {
+          console.log(`Injected context image ${i} for Qwen workflow ${job.workflowId}`);
+        }
       }
     }
   }
@@ -701,18 +697,19 @@ function injectTeaCacheNodes(
 
 /**
  * Inject additional context images into Qwen Image Edit workflows.
- * 
+ *
  * Qwen's TextEncodeQwenImageEditPlus node supports optional image2 and image3 inputs.
  * This function dynamically adds the LoadImage and FluxKontextImageScale nodes
  * when additional context images are provided, wiring them to the TextEncode nodes.
- * 
+ *
  * This allows us to use a single base template instead of separate 1ref/2ref/3ref files.
- * 
+ * Note: Qwen Image Edit only supports up to 3 context images total.
+ *
  * Node structure added for each image:
  * - LoadImage (79 for image2, 80 for image3)
  * - FluxKontextImageScale (391 for image2, 392 for image3)
  * - Wire to TextEncode nodes 110 and 111
- * 
+ *
  * @param graph - The workflow graph to modify
  * @param imageNum - Which image to inject (2 or 3)
  * @param imagePath - Path to the image file
@@ -724,8 +721,12 @@ export function injectQwenContextImage(
   imagePath: string,
 ): boolean {
   // Node IDs following the existing convention from hardcoded templates
-  const loadImageId = imageNum === 2 ? '79' : '80';
-  const scaleId = imageNum === 2 ? '391' : '392';
+  // image2 -> loadImage 79, scale 391
+  // image3 -> loadImage 80, scale 392
+  const loadImageIdMap: Record<number, string> = { 2: '79', 3: '80' };
+  const scaleIdMap: Record<number, string> = { 2: '391', 3: '392' };
+  const loadImageId = loadImageIdMap[imageNum];
+  const scaleId = scaleIdMap[imageNum];
   const inputKey = `image${imageNum}`;
 
   // Find the TextEncode nodes (110 = negative, 111 = positive)

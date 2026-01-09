@@ -135,22 +135,22 @@ export class JobAssetManager {
    * - image: Static images (PNG, JPG, WebP)
    * - media: Video and audio files
    *
-   * Also maps automatic-query style asset types:
+   * Also maps standard Sogni asset types:
    * - startingImage: Guide image for img2img workflows
-   * - cnImage: ControlNet guidance image
    * - contextImage1/2/3: Context images for Flux.2 and Qwen Image Edit
+   * - cnImage: ControlNet guidance image
    */
   private mapResource(type: string): AssetResource {
     switch (type) {
       case 'image':
-      case 'startingImage': // img2img guide image
-      case 'sourceImage': // Legacy alias for contextImage1 (Qwen Image Edit)
-      case 'inputImage': // Input image alias
-      case 'guideImage': // Guide image alias
-      case 'cnImage': // ControlNet image
+      case 'startingImage': // img2img guide image (Sogni platform standard)
       case 'contextImage1': // Context image 1 (edit source or reference)
       case 'contextImage2': // Context image 2
       case 'contextImage3': // Context image 3
+      case 'contextImage4': // Context image 4
+      case 'contextImage5': // Context image 5
+      case 'contextImage6': // Context image 6
+      case 'cnImage': // ControlNet image
         return 'image';
 
       case 'video':
