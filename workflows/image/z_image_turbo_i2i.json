@@ -90,7 +90,7 @@
       "upscale_method": "lanczos",
       "width": 1024,
       "height": 1024,
-      "crop": "disabled"
+      "crop": "center"
     }
   }
 }

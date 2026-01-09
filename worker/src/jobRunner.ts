@@ -481,7 +481,7 @@ export class JobRunner {
    * 1. If contextImage1+2+3 are provided → 'context-3ref' or 'edit-3ref'
    * 2. If contextImage1+2 are provided → 'context-2ref' or 'edit-2ref'
    * 3. If only contextImage1 is provided → 'context-1ref' or 'edit'
-   * 4. If startingImage/guideImage is provided → 'i2i'
+   * 4. If startingImage is provided AND workflow is z_image_turbo_bf16 → 'i2i'
    * 5. Otherwise → undefined (use default t2i)
    */
   private autoSelectTemplateVariant(job: SogniJobPayload): string | undefined {
@@ -565,8 +565,8 @@ export class JobRunner {
     }
 
     // Check for img2img starting image
-    // For Z-Image Turbo i2i and other img2img workflows
-    if (clientParams.hasStartingImage || presentAssets.has('startingImage')) {
+    // Only Z-Image Turbo has an i2i variant - other workflows use context images
+    if ((clientParams.hasStartingImage || presentAssets.has('startingImage')) && workflowId === 'z_image_turbo_bf16') {
       logger.info(`Auto-selecting i2i variant for job ${job.jobID} (starting image)`);
       return 'i2i';
     }
