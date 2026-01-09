@@ -62,7 +62,11 @@ async def sleep_with_interrupt(
 
 def mimetype_to_extension(mime_type: str) -> str:
     """Converts a MIME type to a file extension."""
-    return mime_type.split("/")[-1].lower()
+    ext = mime_type.split("/")[-1].lower()
+    # Normalize 'jpeg' to 'jpg' for consistency
+    if ext == "jpeg":
+        return "jpg"
+    return ext
 
 
 def get_fs_object_size(path_or_object: str | BytesIO) -> int:
