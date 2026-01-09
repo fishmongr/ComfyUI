@@ -18,6 +18,7 @@ export interface SignedUrlRequest {
   imageId?: string; // For image resource
   id?: string; // For media resource
   type?: string;
+  contentType?: string; // MIME type for upload (e.g., 'image/jpeg', 'image/png')
 }
 
 interface SignedUrlResponse {
@@ -113,6 +114,7 @@ export class SogniAssetClient {
             imageId: payload.imageId,
             id: payload.id,
             type: payload.artifactType,
+            contentType: payload.contentType,
           },
           'upload',
         );
@@ -187,6 +189,11 @@ export class SogniAssetClient {
       data.imageId = req.imageId;
     } else {
       data.id = req.id;
+    }
+
+    // Include contentType if provided (for upload operations)
+    if (req.contentType) {
+      data.contentType = req.contentType;
     }
 
     const config: AxiosRequestConfig = {
