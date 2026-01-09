@@ -78,9 +78,19 @@
   "48": {
     "class_type": "VAEEncode",
     "inputs": {
-      "pixels": ["41", 0],
+      "pixels": ["49", 0],
       "vae": ["40", 0]
+    }
+  },
+  "49": {
+    "_meta": { "title": "Scale Input Image to Target Size" },
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": ["41", 0],
+      "upscale_method": "lanczos",
+      "width": 1024,
+      "height": 1024,
+      "crop": "disabled"
     }
   }
 }
-

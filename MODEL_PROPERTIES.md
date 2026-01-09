@@ -313,9 +313,11 @@ This document provides a comprehensive list of all properties supported by each 
 | Property | Type | Required | Default | Min | Max | Step | Description |
 |----------|------|----------|---------|-----|-----|------|-------------|
 | `positivePrompt` | string | Yes | - | - | - | - | Text description of what to generate |
+| `width` | integer | No | 1024 | 256 | 2048 | 16 | Output image width in pixels |
+| `height` | integer | No | 1024 | 256 | 2048 | 16 | Output image height in pixels |
 | `seed` | integer | No | 0 | 0 | 2^48 | 1 | Random seed for reproducibility |
-| `steps` | integer | No | 9 | 4 | 16 | 1 | Number of denoising steps |
-| `cfg` | float | No | 1.0 | 1.0 | 3.0 | 0.1 | Classifier-free guidance scale |
+| `steps` | integer | No | 4 | 4 | 10 | 1 | Number of denoising steps |
+| `cfg` | float | No | 1.0 | 0.6 | 1.6 | 0.1 | Classifier-free guidance scale |
 | `sampler` | string | No | `res_multistep` | - | - | - | Sampler algorithm (see allowed values below) |
 | `scheduler` | string | No | `simple` | - | - | - | Scheduler algorithm (see allowed values below) |
 | `denoise` | float | No | 0.7 | 0.1 | 1.0 | 0.05 | Denoising strength (0.0-1.0). Lower values preserve more of original image |
@@ -332,6 +334,10 @@ This document provides a comprehensive list of all properties supported by each 
 | Asset | Job Key | Required | Description |
 |-------|---------|----------|-------------|
 | `startingImage` | `["startingImage", "guideImage", "referenceImage"]` | Yes | Input image to transform |
+
+**Notes**:
+- Input image is automatically scaled to the requested width/height before processing
+- Use width/height to control output resolution regardless of input image size
 
 **Denoise Guidelines**:
 - `0.3-0.5`: Subtle changes, preserve most of original

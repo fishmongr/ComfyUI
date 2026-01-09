@@ -60,9 +60,11 @@
       "workflowId": "z_image_turbo_bf16",
       "variant": "i2i",
       "path": "z_image_turbo_i2i.json",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "parameters": {
         "positivePrompt": { "node": "45", "path": "inputs.text" },
+        "width": { "node": "49", "path": "inputs.width" },
+        "height": { "node": "49", "path": "inputs.height" },
         "seed": { "node": "44", "path": "inputs.seed" },
         "steps": { "node": "44", "path": "inputs.steps" },
         "cfg": { "node": "44", "path": "inputs.cfg" },
@@ -81,6 +83,8 @@
         }
       },
       "limits": {
+        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 10, "step": 1, "default": 4 },
         "cfg": { "min": 0.6, "max": 1.6, "step": 0.1, "default": 1.0 },
         "denoise": { "min": 0.1, "max": 1.0, "step": 0.05, "default": 0.7 },
@@ -94,6 +98,8 @@
         "type": "image",
         "minVramGB": 16,
         "defaults": {
+          "width": 1024,
+          "height": 1024,
           "steps": 4,
           "cfg": 1.0,
           "denoise": 0.7,
