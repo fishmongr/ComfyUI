@@ -45,6 +45,19 @@ export interface WorkerConfig {
   historyPollIntervalMs: number;
   artifactUploadTimeoutMs: number;
   downloadTimeoutMs: number;
+  /**
+   * Enable preview streaming for progress thumbnails.
+   * Set via COMFY_ENABLE_PREVIEWS=1 or WAN_ENABLE_PREVIEWS=1.
+   *
+   * Behavior:
+   * - Image workflows: Previews are enabled automatically when job.previews > 0
+   *   (this flag is not required for image workflows)
+   * - Video workflows: Previews are only enabled when this flag is true
+   *   (opt-in due to memory overhead concerns on large models)
+   *
+   * Note: Uses 'latent2rgb' preview method which is lightweight (simple matrix
+   * transform, not a full VAE decode), so memory overhead is minimal.
+   */
   enablePreviewStreaming: boolean;
   disableAutomaticDownloads: boolean;
   /** True when connecting to a remote ComfyUI instance (non-localhost) */

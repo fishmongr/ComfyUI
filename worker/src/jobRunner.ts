@@ -322,6 +322,8 @@ interface ActiveJob {
   lastProcessedPreviewStep: number;
   pendingPreviewUpload?: Promise<boolean>;
   nsfwPreviewsDetected: boolean;
+  // Preview notification tracking (for hasImage flag in jobProgress)
+  previewUploadedPendingNotification: boolean;
   // ETA tracking
   etaState: ETAState | null;
 }
@@ -706,6 +708,7 @@ export class JobRunner {
       requestedPreviewSteps: [],
       lastProcessedPreviewStep: 0,
       nsfwPreviewsDetected: false,
+      previewUploadedPendingNotification: false,
       // ETA tracking - will be created below after cold start detection
       etaState: null, // Created after we know if this is a cold start
     };
@@ -829,7 +832,17 @@ export class JobRunner {
       }
 
       // Queue the prompt
-      activeJob.promptId = await activeJob.session.queuePrompt(prompt);
+      // Enable preview streaming (progress thumbnails) based on workflow type:
+      // - Image workflows: Enable when previews are requested (previewCount > 0)
+      // - Video workflows: Enable only when explicitly opted-in via COMFY_ENABLE_PREVIEWS=1
+      //   (due to memory overhead concerns on high-VRAM models like Wan 2.2 14B)
+      //
+      // Note: latent2rgb is a lightweight preview method (simple matrix transform, not full decode)
+      // so the memory overhead is minimal, but we keep video opt-in out of caution.
+      const enablePreviews =
+        (isImageWorkflow(job.workflowId) && activeJob.previewCount > 0) ||
+        (isVideoWorkflow(job.workflowId) && this.config.enablePreviewStreaming);
+      activeJob.promptId = await activeJob.session.queuePrompt(prompt, { enablePreviews });
 
       // If we were doing model init, calculate that time now and start inference
       if (activeJob.modelInitStart) {
@@ -1288,6 +1301,13 @@ export class JobRunner {
     let lastLoggedPercent = -10; // Start at -10 so first update logs
     let lastReportedPreviewCount = 0; // Track how many previews we've reported
 
+    // Enable preview listening based on workflow type (must match queuePrompt logic):
+    // - Image workflows: Enable when previews are requested (previewCount > 0)
+    // - Video workflows: Enable when explicitly opted-in via COMFY_ENABLE_PREVIEWS=1
+    const enablePreviews =
+      (isImageWorkflow(job.workflowId) && activeJob.previewCount > 0) ||
+      (isVideoWorkflow(job.workflowId) && this.config.enablePreviewStreaming);
+
     return new Promise<void>((resolve, reject) => {
       session.watchPrompt(promptId, {
         onProgress: async (progress: { value: number; max: number; node: string }) => {
@@ -1296,11 +1316,17 @@ export class JobRunner {
           // Calculate ETA IMMEDIATELY with every progress event for maximum accuracy
           // The velocity is measured here, but socket updates are throttled to 1-second intervals
           // Pass node ID to filter out preprocessing nodes (SAM2, DWPose, etc.)
+
+          // Check if we have a preview that was uploaded and needs to be notified
+          // This tells Sogni Socket that a new preview image is available for this progress step
+          const hasImageToNotify = activeJob.previewUploadedPendingNotification && !activeJob.nsfwFailure;
+
           if (activeJob.etaState) {
             const etaResult = updateETAState(activeJob.etaState, progress);
 
             // Send translated progress to server
             // Maps internal phase-based steps (e.g., 2/2 in phase 2) to user-facing total (e.g., 4/4)
+            // hasImage is true when a preview was successfully uploaded and needs notification
             this.sogniSocket.jobProgress(
               job.jobID,
               job.imageId,
@@ -1308,7 +1334,7 @@ export class JobRunner {
                 value: etaResult.translatedCurrentStep,
                 max: etaResult.translatedTotalSteps,
               },
-              false, // hasImage - will be updated if preview is uploaded
+              hasImageToNotify,
               etaResult.etaSeconds,
               etaResult.confidenceInterval
             );
@@ -1320,7 +1346,7 @@ export class JobRunner {
                 ? ` [phase ${etaResult.currentPhase}/${etaResult.totalPhases}]`
                 : '';
               logger.info(
-                `Job ${job.jobID} progress: ${etaResult.overallProgress}% (${progress.value}/${progress.max})${phaseInfo} ETA: ${formatETA(etaResult.etaSeconds)} [step ${etaResult.translatedCurrentStep}/${etaResult.translatedTotalSteps}]`
+                `Job ${job.jobID} progress: ${etaResult.overallProgress}% (${progress.value}/${progress.max})${phaseInfo} ETA: ${formatETA(etaResult.etaSeconds)} [step ${etaResult.translatedCurrentStep}/${etaResult.translatedTotalSteps}]${hasImageToNotify ? ' [preview]' : ''}`
               );
               lastLoggedPercent = percent;
             }
@@ -1333,13 +1359,18 @@ export class JobRunner {
                 value: progress.value,
                 max: progress.max,
               },
-              false,
+              hasImageToNotify,
               0,
               { min: 0, max: 0 }
             );
           }
 
-          // Check if we have a new preview since last progress update
+          // Reset the preview notification flag after sending progress with hasImage
+          if (hasImageToNotify) {
+            activeJob.previewUploadedPendingNotification = false;
+          }
+
+          // Track preview steps for reporting
           // For video jobs: check if we've uploaded any new previews
           // For image jobs: check if we're at an allowed preview step
           const hasNewPreview = isVideo
@@ -1413,7 +1444,13 @@ export class JobRunner {
           });
 
           try {
-            await activeJob.pendingPreviewUpload;
+            const uploadSuccess = await activeJob.pendingPreviewUpload;
+            // Mark that we have a preview ready to notify on the next progress event
+            // This will set hasImage=true in the jobProgress message
+            if (uploadSuccess) {
+              activeJob.previewUploadedPendingNotification = true;
+              logger.debug(`Preview uploaded for job ${job.jobID} at step ${currentStep}`);
+            }
           } finally {
             delete activeJob.pendingPreviewUpload;
           }
@@ -1429,7 +1466,7 @@ export class JobRunner {
         onSuccess: () => {
           resolve();
         },
-      });
+      }, { enablePreviews });
     });
   }
 

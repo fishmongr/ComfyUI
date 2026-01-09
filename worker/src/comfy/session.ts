@@ -372,7 +372,16 @@ export class ComfySession extends EventEmitter {
     };
   }
 
-  async queuePrompt(prompt: Record<string, unknown>) {
+  /**
+   * Queue a prompt for execution.
+   *
+   * @param prompt - The workflow prompt to execute
+   * @param options - Optional settings for the prompt execution
+   * @param options.enablePreviews - If true, enables latent preview streaming via WebSocket.
+   *                                  Use for image workflows where progress thumbnails are needed.
+   *                                  For video workflows, keep false to reduce memory usage.
+   */
+  async queuePrompt(prompt: Record<string, unknown>, options?: { enablePreviews?: boolean }) {
     await this.connect();
 
     // Use native fetch to capture full error response body
@@ -380,9 +389,12 @@ export class ComfySession extends EventEmitter {
     const url = new URL(this.config.comfyUrl);
     const promptUrl = `${url.origin}${url.pathname.replace(/\/$/, '')}/prompt`;
 
-    // Set preview_method to "none" to reduce memory usage and prevent OOM
+    // Set preview_method based on workflow requirements:
+    // - 'latent2rgb': Fast preview generation for image workflows (enables progress thumbnails)
+    // - 'none': Disable previews for video workflows to reduce memory usage
     // This is especially important for RTX 5090s with large models
-    const extraData = { preview_method: 'none' };
+    const previewMethod = options?.enablePreviews ? 'latent2rgb' : 'none';
+    const extraData = { preview_method: previewMethod };
 
     const response = await fetch(promptUrl, {
       method: 'POST',
@@ -442,7 +454,17 @@ export class ComfySession extends EventEmitter {
     return data.prompt_id;
   }
 
-  watchPrompt(promptId: string, handlers: PromptHandlers) {
+  /**
+   * Watch a prompt for progress and preview events.
+   *
+   * @param promptId - The prompt ID to watch
+   * @param handlers - Callbacks for progress, preview, error, and success events
+   * @param options - Optional settings
+   * @param options.enablePreviews - If true, enables preview image listening via WebSocket.
+   *                                  Overrides the enablePreviewStreaming config for this prompt.
+   *                                  Use for image workflows where progress thumbnails are needed.
+   */
+  watchPrompt(promptId: string, handlers: PromptHandlers, options?: { enablePreviews?: boolean }) {
     // Reset step tracking for new prompt
     this.currentStep = 0;
     this.maxSteps = 0;
@@ -459,7 +481,11 @@ export class ComfySession extends EventEmitter {
     }
 
     // Handle preview images from ComfyUI WebSocket
-    if (handlers.onPreview && this.config.enablePreviewStreaming) {
+    // Enable if: handler provided AND (config enabled OR options.enablePreviews)
+    const shouldListenForPreviews = handlers.onPreview &&
+      (this.config.enablePreviewStreaming || options?.enablePreviews);
+
+    if (shouldListenForPreviews) {
       const unsub = this.client.on('image_data', (data: { image: ArrayBuffer; mime: string }) => {
         try {
           const buffer = Buffer.from(data.image);
