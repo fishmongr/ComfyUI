@@ -657,6 +657,56 @@ class ImageScaleToMaxDimension:
         s = s.movedim(1, -1)
         return (s,)
 
+
+class ResampleFramesToFPS:
+    """
+    Resamples video frames from source_fps to target_fps.
+    Essential for Animate Move/Replace workflows where the source video
+    may be at a different fps (e.g., 30fps) than the target output (16fps).
+    Without resampling, motion appears slower due to frame index mismatch.
+    """
+    @classmethod
+    def INPUT_TYPES(s):
+        return {
+            "required": {
+                "images": ("IMAGE",),
+                "source_fps": ("FLOAT", {"default": 30.0, "min": 1.0, "max": 120.0, "step": 0.001}),
+                "target_fps": ("FLOAT", {"default": 16.0, "min": 1.0, "max": 120.0, "step": 0.001}),
+            }
+        }
+
+    RETURN_TYPES = ("IMAGE",)
+    FUNCTION = "resample"
+    CATEGORY = "image/video"
+
+    def resample(self, images, source_fps, target_fps):
+        num_source_frames = images.shape[0]
+
+        # If fps values are the same (within tolerance), return original frames
+        if abs(source_fps - target_fps) < 0.001:
+            return (images,)
+
+        # Calculate total duration in seconds
+        duration = num_source_frames / source_fps
+
+        # Calculate number of output frames
+        num_target_frames = max(1, int(round(duration * target_fps)))
+
+        # Calculate which source frame corresponds to each target frame
+        source_indices = []
+        for i in range(num_target_frames):
+            target_time = i / target_fps
+            source_frame_idx = int(round(target_time * source_fps))
+            source_frame_idx = min(source_frame_idx, num_source_frames - 1)
+            source_indices.append(source_frame_idx)
+
+        # Select frames using index_select for proper tensor handling
+        indices_tensor = torch.tensor(source_indices, dtype=torch.long, device=images.device)
+        resampled = images.index_select(0, indices_tensor)
+
+        return (resampled,)
+
+
 NODE_CLASS_MAPPINGS = {
     "ImageCrop": ImageCrop,
     "RepeatImageBatch": RepeatImageBatch,
@@ -671,4 +721,5 @@ NODE_CLASS_MAPPINGS = {
     "ImageRotate": ImageRotate,
     "ImageFlip": ImageFlip,
     "ImageScaleToMaxDimension": ImageScaleToMaxDimension,
+    "ResampleFramesToFPS": ResampleFramesToFPS,
 }

@@ -1,5 +1,4 @@
 from __future__ import annotations
-
 import os
 import av
 import torch
@@ -10,7 +9,6 @@ from typing_extensions import override
 from fractions import Fraction
 from comfy_api.latest import ComfyExtension, io, ui, Input, InputImpl, Types
 from comfy.cli_args import args
-
 class SaveWEBM(io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -28,23 +26,18 @@ class SaveWEBM(io.ComfyNode):
             hidden=[io.Hidden.prompt, io.Hidden.extra_pnginfo],
             is_output_node=True,
         )
-
     @classmethod
     def execute(cls, images, codec, fps, filename_prefix, crf) -> io.NodeOutput:
         full_output_folder, filename, counter, subfolder, filename_prefix = folder_paths.get_save_image_path(
             filename_prefix, folder_paths.get_output_directory(), images[0].shape[1], images[0].shape[0]
         )
-
         file = f"{filename}_{counter:05}_.webm"
         container = av.open(os.path.join(full_output_folder, file), mode="w")
-
         if cls.hidden.prompt is not None:
             container.metadata["prompt"] = json.dumps(cls.hidden.prompt)
-
         if cls.hidden.extra_pnginfo is not None:
             for x in cls.hidden.extra_pnginfo:
                 container.metadata[x] = json.dumps(cls.hidden.extra_pnginfo[x])
-
         codec_map = {"vp9": "libvpx-vp9", "av1": "libsvtav1"}
         stream = container.add_stream(codec_map[codec], rate=Fraction(round(fps * 1000), 1000))
         stream.width = images.shape[-2]
@@ -54,16 +47,13 @@ class SaveWEBM(io.ComfyNode):
         stream.options = {'crf': str(crf)}
         if codec == "av1":
             stream.options["preset"] = "6"
-
         for frame in images:
             frame = av.VideoFrame.from_ndarray(torch.clamp(frame[..., :3] * 255, min=0, max=255).to(device=torch.device("cpu"), dtype=torch.uint8).numpy(), format="rgb24")
             for packet in stream.encode(frame):
                 container.mux(packet)
         container.mux(stream.encode())
         container.close()
-
         return io.NodeOutput(ui=ui.PreviewVideo([ui.SavedResult(file, subfolder, io.FolderType.output)]))
-
 class SaveVideo(io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -81,7 +71,6 @@ class SaveVideo(io.ComfyNode):
             hidden=[io.Hidden.prompt, io.Hidden.extra_pnginfo],
             is_output_node=True,
         )
-
     @classmethod
     def execute(cls, video: Input.Video, filename_prefix, format: str, codec) -> io.NodeOutput:
         width, height = video.get_dimensions()
@@ -107,10 +96,7 @@ class SaveVideo(io.ComfyNode):
             codec=codec,
             metadata=saved_metadata
         )
-
         return io.NodeOutput(ui=ui.PreviewVideo([ui.SavedResult(file, subfolder, io.FolderType.output)]))
-
-
 class CreateVideo(io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -128,13 +114,11 @@ class CreateVideo(io.ComfyNode):
                 io.Video.Output(),
             ],
         )
-
     @classmethod
     def execute(cls, images: Input.Image, fps: float, audio: Optional[Input.Audio] = None) -> io.NodeOutput:
         return io.NodeOutput(
             InputImpl.VideoFromComponents(Types.VideoComponents(images=images, audio=audio, frame_rate=Fraction(fps)))
         )
-
 class GetVideoComponents(io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -152,13 +136,10 @@ class GetVideoComponents(io.ComfyNode):
                 io.Float.Output(display_name="fps"),
             ],
         )
-
     @classmethod
     def execute(cls, video: Input.Video) -> io.NodeOutput:
         components = video.get_components()
         return io.NodeOutput(components.images, components.audio, float(components.frame_rate))
-
-
 class LoadVideo(io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -176,12 +157,10 @@ class LoadVideo(io.ComfyNode):
                 io.Video.Output(),
             ],
         )
-
     @classmethod
     def execute(cls, file) -> io.NodeOutput:
         video_path = folder_paths.get_annotated_filepath(file)
         return io.NodeOutput(InputImpl.VideoFromFile(video_path))
-
     @classmethod
     def fingerprint_inputs(s, file):
         video_path = folder_paths.get_annotated_filepath(file)
@@ -189,78 +168,11 @@ class LoadVideo(io.ComfyNode):
         # Instead of hashing the file, we can just use the modification time to avoid
         # rehashing large files.
         return mod_time
-
     @classmethod
     def validate_inputs(s, file):
         if not folder_paths.exists_annotated_filepath(file):
             return "Invalid video file: {}".format(file)
-
         return True
-
-
-class ResampleFramesToFPS(io.ComfyNode):
-    """
-    Resamples video frames from source_fps to target_fps.
-    
-    This is essential for workflows like Animate Move where the source video
-    may be at a different fps (e.g., 30fps) than the target output fps (16fps).
-    Without resampling, frame N in the source maps directly to frame N in output,
-    causing temporal misalignment (e.g., 30fps→16fps makes motion appear ~2x slower).
-    
-    With resampling, frame indices are recalculated so temporal positions match:
-    - Source frame at time T maps to output frame at time T
-    - This ensures motion timing is preserved regardless of fps difference
-    """
-    @classmethod
-    def define_schema(cls):
-        return io.Schema(
-            node_id="ResampleFramesToFPS",
-            display_name="Resample Frames to FPS",
-            category="image/video",
-            description="Resamples video frames from source fps to target fps. Essential for matching motion timing when source and output videos have different frame rates.",
-            inputs=[
-                io.Image.Input("images", tooltip="The source video frames to resample."),
-                io.Float.Input("source_fps", default=30.0, min=1.0, max=120.0, step=0.001, tooltip="The fps of the source video frames."),
-                io.Float.Input("target_fps", default=16.0, min=1.0, max=120.0, step=0.001, tooltip="The target fps to resample to."),
-            ],
-            outputs=[
-                io.Image.Output(display_name="images", tooltip="Resampled frames at target fps."),
-            ],
-        )
-
-    @classmethod
-    def execute(cls, images: Input.Image, source_fps: float, target_fps: float) -> io.NodeOutput:
-        num_source_frames = images.shape[0]
-        
-        # If fps values are the same, return original frames
-        if abs(source_fps - target_fps) < 0.001:
-            return io.NodeOutput(images)
-        
-        # Calculate total duration in seconds
-        duration = num_source_frames / source_fps
-        
-        # Calculate number of output frames
-        num_target_frames = int(round(duration * target_fps))
-        
-        # Ensure at least 1 frame
-        num_target_frames = max(1, num_target_frames)
-        
-        # Calculate which source frame corresponds to each target frame
-        # For target frame i (at time i/target_fps), find source frame at same time
-        source_indices = []
-        for i in range(num_target_frames):
-            target_time = i / target_fps
-            source_frame_idx = int(round(target_time * source_fps))
-            # Clamp to valid range
-            source_frame_idx = min(source_frame_idx, num_source_frames - 1)
-            source_indices.append(source_frame_idx)
-        
-        # Select frames
-        resampled = images[source_indices]
-        
-        return io.NodeOutput(resampled)
-
-
 class VideoExtension(ComfyExtension):
     @override
     async def get_node_list(self) -> list[type[io.ComfyNode]]:
@@ -270,7 +182,6 @@ class VideoExtension(ComfyExtension):
             CreateVideo,
             GetVideoComponents,
             LoadVideo,
-            ResampleFramesToFPS,
         ]
 
 async def comfy_entrypoint() -> VideoExtension:
