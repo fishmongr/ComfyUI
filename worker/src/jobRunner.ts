@@ -766,7 +766,9 @@ export class JobRunner {
       seed: 0, // Placeholder, will be set after buildWorkflowPrompt
       steps: 0, // Placeholder, will be set after buildWorkflowPrompt
       // Preview tracking
-      previewCount: job.previews ?? 0,
+      // Default to 5 previews for image workflows if not specified (matches automatic-query behavior)
+      // Video workflows default to 0 unless explicitly requested via config
+      previewCount: job.previews ?? (isImageWorkflow(job.workflowId) ? 5 : 0),
       requestedPreviewSteps: [],
       lastProcessedPreviewStep: 0,
       nsfwPreviewsDetected: false,
@@ -904,6 +906,10 @@ export class JobRunner {
       const enablePreviews =
         (isImageWorkflow(job.workflowId) && activeJob.previewCount > 0) ||
         (isVideoWorkflow(job.workflowId) && this.config.enablePreviewStreaming);
+
+      // Log preview configuration for debugging
+      logger.info(`Job ${job.jobID} preview config: enablePreviews=${enablePreviews}, previewCount=${activeJob.previewCount}, workflow=${job.workflowId}, isImage=${isImageWorkflow(job.workflowId)}`);
+
       activeJob.promptId = await activeJob.session.queuePrompt(prompt, { enablePreviews });
 
       // If we were doing model init, calculate that time now and start inference
@@ -1455,6 +1461,8 @@ export class JobRunner {
 
         // Handle preview images from ComfyUI
         onPreview: async (previewData: PreviewData) => {
+          logger.debug(`Job ${job.jobID} received preview at step ${previewData.step}/${previewData.maxSteps}, size=${previewData.buffer.length} bytes`);
+
           // Skip if job is done/cancelled
           if (activeJob.cancelled || activeJob.nsfwFailure) {
             return;

@@ -50,8 +50,8 @@ export interface WorkerConfig {
    * Set via COMFY_ENABLE_PREVIEWS=1 or WAN_ENABLE_PREVIEWS=1.
    *
    * Behavior:
-   * - Image workflows: Previews are enabled automatically when job.previews > 0
-   *   (this flag is not required for image workflows)
+   * - Image workflows: Previews are enabled by default (5 previews if job.previews not set).
+   *   Set job.previews to 0 to disable for a specific job.
    * - Video workflows: Previews are only enabled when this flag is true
    *   (opt-in due to memory overhead concerns on large models)
    *
