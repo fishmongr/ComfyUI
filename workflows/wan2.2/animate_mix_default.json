@@ -180,10 +180,21 @@
       "title": "Extract Images and Audio from Video"
     }
   },
+  "115": {
+    "inputs": {
+      "images": ["91", 0],
+      "source_fps": ["91", 2],
+      "target_fps": 16
+    },
+    "class_type": "ResampleFramesToFPS",
+    "_meta": {
+      "title": "Resample Source Video to 16fps (Fix Motion Timing)"
+    }
+  },
   "98": {
     "inputs": {
       "image": [
-        "91",
+        "115",
         0
       ],
       "upscale_method": "nearest-exact",

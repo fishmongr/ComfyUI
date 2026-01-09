@@ -198,6 +198,69 @@ class LoadVideo(io.ComfyNode):
         return True
 
 
+class ResampleFramesToFPS(io.ComfyNode):
+    """
+    Resamples video frames from source_fps to target_fps.
+    
+    This is essential for workflows like Animate Move where the source video
+    may be at a different fps (e.g., 30fps) than the target output fps (16fps).
+    Without resampling, frame N in the source maps directly to frame N in output,
+    causing temporal misalignment (e.g., 30fps→16fps makes motion appear ~2x slower).
+    
+    With resampling, frame indices are recalculated so temporal positions match:
+    - Source frame at time T maps to output frame at time T
+    - This ensures motion timing is preserved regardless of fps difference
+    """
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="ResampleFramesToFPS",
+            display_name="Resample Frames to FPS",
+            category="image/video",
+            description="Resamples video frames from source fps to target fps. Essential for matching motion timing when source and output videos have different frame rates.",
+            inputs=[
+                io.Image.Input("images", tooltip="The source video frames to resample."),
+                io.Float.Input("source_fps", default=30.0, min=1.0, max=120.0, step=0.001, tooltip="The fps of the source video frames."),
+                io.Float.Input("target_fps", default=16.0, min=1.0, max=120.0, step=0.001, tooltip="The target fps to resample to."),
+            ],
+            outputs=[
+                io.Image.Output(display_name="images", tooltip="Resampled frames at target fps."),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, images: Input.Image, source_fps: float, target_fps: float) -> io.NodeOutput:
+        num_source_frames = images.shape[0]
+        
+        # If fps values are the same, return original frames
+        if abs(source_fps - target_fps) < 0.001:
+            return io.NodeOutput(images)
+        
+        # Calculate total duration in seconds
+        duration = num_source_frames / source_fps
+        
+        # Calculate number of output frames
+        num_target_frames = int(round(duration * target_fps))
+        
+        # Ensure at least 1 frame
+        num_target_frames = max(1, num_target_frames)
+        
+        # Calculate which source frame corresponds to each target frame
+        # For target frame i (at time i/target_fps), find source frame at same time
+        source_indices = []
+        for i in range(num_target_frames):
+            target_time = i / target_fps
+            source_frame_idx = int(round(target_time * source_fps))
+            # Clamp to valid range
+            source_frame_idx = min(source_frame_idx, num_source_frames - 1)
+            source_indices.append(source_frame_idx)
+        
+        # Select frames
+        resampled = images[source_indices]
+        
+        return io.NodeOutput(resampled)
+
+
 class VideoExtension(ComfyExtension):
     @override
     async def get_node_list(self) -> list[type[io.ComfyNode]]:
@@ -207,6 +270,7 @@ class VideoExtension(ComfyExtension):
             CreateVideo,
             GetVideoComponents,
             LoadVideo,
+            ResampleFramesToFPS,
         ]
 
 async def comfy_entrypoint() -> VideoExtension:
