@@ -235,21 +235,51 @@ export function buildWorkflowPrompt(
   }
 
   // Handle videoStart parameter for animate workflows
-  // Converts videoStart (seconds) to videoFrameOffset (frames) using fps
-  // This is similar to how audioStart works for S2V workflows
+  // Converts videoStart (seconds) to videoFrameOffset (frames)
+  // IMPORTANT: Always use 16fps (BASE_FPS) for the driving video offset calculation,
+  // NOT the output fps. The driving video is resampled to 16fps in the workflow,
+  // and the output fps (e.g., 32fps) is only for post-generation frame interpolation.
   const isAnimateWorkflow = job.workflowId.includes('_animate');
   if (isAnimateWorkflow && job.clientParams.videoStart !== undefined) {
     const videoStartSeconds = job.clientParams.videoStart as number;
-    const videoFps = (job.clientParams.fps as number) ?? (defaults.fps as number) ?? 16;
-    const videoFrameOffset = Math.round(videoStartSeconds * videoFps);
+    const BASE_VIDEO_FPS = 16; // Driving video is always resampled to 16fps in animate workflows
+    const videoFrameOffset = Math.round(videoStartSeconds * BASE_VIDEO_FPS);
     setParam(graph, template.descriptor, 'videoFrameOffset', videoFrameOffset);
-    console.log(`Animate workflow: videoStart=${videoStartSeconds}s → videoFrameOffset=${videoFrameOffset} frames (at ${videoFps}fps)`);
+
+    // Also set audio trimming to match the video segment
+    // audioStart = videoStart, audioDuration = videoDuration (in seconds)
+    setParam(graph, template.descriptor, 'audioStart', videoStartSeconds);
+    const videoDurationSeconds = job.clientParams.videoDuration as number;
+    if (videoDurationSeconds !== undefined) {
+      setParam(graph, template.descriptor, 'audioDuration', videoDurationSeconds);
+    }
+
+    console.log(`Animate workflow: videoStart=${videoStartSeconds}s → videoFrameOffset=${videoFrameOffset} frames (at ${BASE_VIDEO_FPS}fps base), audio trimmed to match`);
+  }
+
+  // Handle S2V workflows - audio trimming and dynamic batching
+  const isS2V = isS2VWorkflowId(job.workflowId);
+  if (isS2V) {
+    // Auto-compute audioDuration based on video length (frames/fps) if not explicitly provided
+    // S2V workflow skips first 3 frames (ImageFromBatch batch_index=3), so actual output = frames - 3
+    const outputFrames = frames - 3;
+    const videoFps = (job.clientParams.fps as number) ?? (defaults.fps as number) ?? 16;
+    const videoDurationSeconds = outputFrames / videoFps;
+
+    // Use client-provided audioDuration if set, otherwise match video duration
+    const audioDuration = (job.clientParams.audioDuration as number) ?? videoDurationSeconds;
+    setParam(graph, template.descriptor, 'audioDuration', audioDuration);
+
+    // Use client-provided audioStart if set, otherwise default to 0
+    const audioStart = (job.clientParams.audioStart as number) ?? 0;
+    setParam(graph, template.descriptor, 'audioStart', audioStart);
+
+    console.log(`S2V workflow: audioDuration=${audioDuration}s (video: ${outputFrames} frames at ${videoFps}fps = ${videoDurationSeconds.toFixed(2)}s), audioStart=${audioStart}s`);
   }
 
   // Handle S2V workflows with dynamic batching
   // The S2V model is optimized for 77-frame batches. For longer videos, we inject
   // WanSoundImageToVideoExtend nodes dynamically to generate additional batches.
-  const isS2V = isS2VWorkflowId(job.workflowId);
   if (isS2V && frames > S2V_BATCH_FRAMES) {
     // Get sampler config from job params or defaults
     const samplerConfig = {

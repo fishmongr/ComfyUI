@@ -205,11 +205,22 @@
     "inputs": {
       "fps": 16,
       "images": ["114", 0],
-      "audio": ["91", 1]
+      "audio": ["116", 0]
     },
     "class_type": "CreateVideo",
     "_meta": {
       "title": "Create Video with Audio from Source"
+    }
+  },
+  "116": {
+    "inputs": {
+      "audio": ["91", 1],
+      "start_index": 0.0,
+      "duration": 5.0
+    },
+    "class_type": "TrimAudioDuration",
+    "_meta": {
+      "title": "Trim Audio to Match Video Segment"
     }
   },
   "114": {
