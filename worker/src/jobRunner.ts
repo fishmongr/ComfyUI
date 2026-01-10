@@ -908,7 +908,7 @@ export class JobRunner {
         (isVideoWorkflow(job.workflowId) && this.config.enablePreviewStreaming);
 
       // Log preview configuration for debugging
-      logger.info(`Job ${job.jobID} preview config: enablePreviews=${enablePreviews}, previewCount=${activeJob.previewCount}, workflow=${job.workflowId}, isImage=${isImageWorkflow(job.workflowId)}`);
+      logger.info(`Job ${job.jobID} preview config: enablePreviews=${enablePreviews}, previewCount=${activeJob.previewCount}, job.previews=${job.previews}, workflow=${job.workflowId}, isImage=${isImageWorkflow(job.workflowId)}`);
 
       activeJob.promptId = await activeJob.session.queuePrompt(prompt, { enablePreviews });
 

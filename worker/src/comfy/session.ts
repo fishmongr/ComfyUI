@@ -180,12 +180,22 @@ export class ComfySession extends EventEmitter {
 
         // Debug: Log all image_data events from the client library
         this.client.on('image_data', (data: { image: ArrayBuffer; mime: string }) => {
-          logger.debug(`[DEBUG] Received image_data event: mime=${data.mime}, size=${data.image.byteLength} bytes`);
+          logger.info(`[PREVIEW-DEBUG] Received image_data event: mime=${data.mime}, size=${data.image.byteLength} bytes`);
         });
 
         // Debug: Log all b_preview events (use type assertion for undocumented event)
         (this.client as unknown as { on: (event: string, cb: (data: unknown) => void) => void }).on('b_preview', (data: unknown) => {
-          logger.debug(`[DEBUG] Received b_preview event: ${typeof data}`);
+          logger.info(`[PREVIEW-DEBUG] Received b_preview event: ${typeof data}`);
+        });
+
+        // Debug: Log raw message events to see if binary data is received at all
+        (this.client as unknown as { on: (event: string, cb: (data: unknown) => void) => void }).on('message', (msg: unknown) => {
+          const msgData = (msg as { data?: unknown })?.data;
+          const isBinary = msgData instanceof ArrayBuffer || Buffer.isBuffer(msgData);
+          if (isBinary) {
+            const size = msgData instanceof ArrayBuffer ? msgData.byteLength : (msgData as Buffer).length;
+            logger.info(`[PREVIEW-DEBUG] Received binary WebSocket message: ${size} bytes`);
+          }
         });
 
         // Start health monitoring after successful connection
@@ -407,7 +417,7 @@ export class ComfySession extends EventEmitter {
     const extraData = { preview_method: previewMethod };
 
     // Debug: Log the preview_method being sent to ComfyUI
-    logger.debug(`[DEBUG] queuePrompt: enablePreviews=${options?.enablePreviews}, preview_method=${previewMethod}`);
+    logger.info(`[PREVIEW-DEBUG] queuePrompt: enablePreviews=${options?.enablePreviews}, preview_method=${previewMethod}`);
 
     const response = await fetch(promptUrl, {
       method: 'POST',
@@ -499,12 +509,12 @@ export class ComfySession extends EventEmitter {
       (this.config.enablePreviewStreaming || options?.enablePreviews);
 
     // Debug: Log preview listener configuration
-    logger.debug(`[DEBUG] watchPrompt preview config: hasOnPreview=${!!handlers.onPreview}, configEnabled=${this.config.enablePreviewStreaming}, optionsEnabled=${options?.enablePreviews}, shouldListen=${shouldListenForPreviews}`);
+    logger.info(`[PREVIEW-DEBUG] watchPrompt: hasOnPreview=${!!handlers.onPreview}, configEnabled=${this.config.enablePreviewStreaming}, optionsEnabled=${options?.enablePreviews}, shouldListen=${shouldListenForPreviews}`);
 
     if (shouldListenForPreviews) {
-      logger.info(`[DEBUG] Setting up image_data listener for prompt ${promptId}`);
+      logger.info(`[PREVIEW-DEBUG] Setting up image_data listener for prompt ${promptId}`);
       const unsub = this.client.on('image_data', (data: { image: ArrayBuffer; mime: string }) => {
-        logger.debug(`[DEBUG] image_data handler called for prompt ${promptId}: size=${data.image.byteLength}, step=${this.currentStep}`);
+        logger.info(`[PREVIEW-DEBUG] image_data handler called for prompt ${promptId}: size=${data.image.byteLength}, step=${this.currentStep}`);
         try {
           const buffer = Buffer.from(data.image);
           handlers.onPreview?.({
@@ -519,7 +529,7 @@ export class ComfySession extends EventEmitter {
       });
       this.unsubscribers.push(unsub);
     } else {
-      logger.debug(`[DEBUG] NOT setting up image_data listener for prompt ${promptId}`);
+      logger.info(`[PREVIEW-DEBUG] NOT setting up image_data listener for prompt ${promptId}`);
     }
 
     if (handlers.onStatus) {
