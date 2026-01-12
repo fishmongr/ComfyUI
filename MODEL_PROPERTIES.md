@@ -286,8 +286,8 @@ This document provides a comprehensive list of all properties supported by each 
 | Property | Type | Required | Default | Min | Max | Step | Description |
 |----------|------|----------|---------|-----|-----|------|-------------|
 | `positivePrompt` | string | Yes | - | - | - | - | Text description of what to generate |
-| `width` | integer | Yes | 1024 | 512 | 2048 | 16 | Output image width in pixels |
-| `height` | integer | Yes | 1024 | 512 | 2048 | 16 | Output image height in pixels |
+| `width` | integer | Yes | 1024 | 512 | 2560 | 16 | Output image width in pixels |
+| `height` | integer | Yes | 1024 | 512 | 2560 | 16 | Output image height in pixels |
 | `seed` | integer | No | 0 | 0 | 2^48 | 1 | Random seed for reproducibility |
 | `steps` | integer | No | 9 | 4 | 16 | 1 | Number of denoising steps |
 | `cfg` | float | No | 1.0 | 1.0 | 3.0 | 0.1 | Classifier-free guidance scale |
@@ -313,8 +313,8 @@ This document provides a comprehensive list of all properties supported by each 
 | Property | Type | Required | Default | Min | Max | Step | Description |
 |----------|------|----------|---------|-----|-----|------|-------------|
 | `positivePrompt` | string | Yes | - | - | - | - | Text description of what to generate |
-| `width` | integer | No | 1024 | 256 | 2048 | 16 | Output image width in pixels |
-| `height` | integer | No | 1024 | 256 | 2048 | 16 | Output image height in pixels |
+| `width` | integer | No | 1024 | 256 | 2560 | 16 | Output image width in pixels |
+| `height` | integer | No | 1024 | 256 | 2560 | 16 | Output image height in pixels |
 | `seed` | integer | No | 0 | 0 | 2^48 | 1 | Random seed for reproducibility |
 | `steps` | integer | No | 4 | 4 | 10 | 1 | Number of denoising steps |
 | `cfg` | float | No | 1.0 | 0.6 | 1.6 | 0.1 | Classifier-free guidance scale |
@@ -482,8 +482,8 @@ This document provides a comprehensive list of all properties supported by each 
 | Property | Type | Required | Default | Min | Max | Step | Description |
 |----------|------|----------|---------|-----|-----|------|-------------|
 | `positivePrompt` | string | Yes | - | - | - | - | Text description of what to generate |
-| `width` | integer | Yes | 1248 | 512 | 2048 | 16 | Output image width in pixels |
-| `height` | integer | Yes | 832 | 512 | 2048 | 16 | Output image height in pixels |
+| `width` | integer | Yes | 1248 | 512 | 2560 | 16 | Output image width in pixels |
+| `height` | integer | Yes | 832 | 512 | 2560 | 16 | Output image height in pixels |
 | `seed` | integer | No | 0 | 0 | 2^48 | 1 | Random seed for reproducibility |
 | `steps` | integer | No | 25 | 15 | 50 | 1 | Number of denoising steps |
 | `guidance` | float | No | 4.0 | 2.0 | 10.0 | 0.5 | Guidance scale (Flux uses "guidance" instead of "cfg") |
@@ -522,8 +522,8 @@ This document provides a comprehensive list of all properties supported by each 
 | Property | Type | Required | Default | Min | Max | Step | Description |
 |----------|------|----------|---------|-----|-----|------|-------------|
 | `positivePrompt` | string | Yes | - | - | - | - | Text description of what to generate |
-| `width` | integer | Yes | 1248 | 512 | 2048 | 16 | Output image width in pixels |
-| `height` | integer | Yes | 832 | 512 | 2048 | 16 | Output image height in pixels |
+| `width` | integer | Yes | 1248 | 512 | 2560 | 16 | Output image width in pixels |
+| `height` | integer | Yes | 832 | 512 | 2560 | 16 | Output image height in pixels |
 | `seed` | integer | No | 0 | 0 | 2^48 | 1 | Random seed for reproducibility |
 | `steps` | integer | No | 25 | 15 | 50 | 1 | Number of denoising steps |
 | `guidance` | float | No | 4.0 | 2.0 | 10.0 | 0.5 | Guidance scale (Flux uses "guidance" instead of "cfg") |
@@ -555,8 +555,8 @@ This document provides a comprehensive list of all properties supported by each 
 | Property | Type | Required | Default | Min | Max | Step | Description |
 |----------|------|----------|---------|-----|-----|------|-------------|
 | `positivePrompt` | string | Yes | - | - | - | - | Text description of what to generate |
-| `width` | integer | Yes | 1248 | 512 | 2048 | 16 | Output image width in pixels |
-| `height` | integer | Yes | 832 | 512 | 2048 | 16 | Output image height in pixels |
+| `width` | integer | Yes | 1248 | 512 | 2560 | 16 | Output image width in pixels |
+| `height` | integer | Yes | 832 | 512 | 2560 | 16 | Output image height in pixels |
 | `seed` | integer | No | 0 | 0 | 2^48 | 1 | Random seed for reproducibility |
 | `steps` | integer | No | 25 | 15 | 50 | 1 | Number of denoising steps |
 | `guidance` | float | No | 4.0 | 2.0 | 10.0 | 0.5 | Guidance scale (Flux uses "guidance" instead of "cfg") |

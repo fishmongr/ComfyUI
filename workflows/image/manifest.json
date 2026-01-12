@@ -24,8 +24,8 @@
         "filenamePrefix": { "node": "9", "path": "inputs.filename_prefix" }
       },
       "limits": {
-        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
-        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "width": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 10, "step": 1, "default": 4 },
         "cfg": { "min": 0.6, "max": 1.6, "step": 0.1, "default": 1.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 }
@@ -83,8 +83,8 @@
         }
       },
       "limits": {
-        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
-        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "width": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 10, "step": 1, "default": 4 },
         "cfg": { "min": 0.6, "max": 1.6, "step": 0.1, "default": 1.0 },
         "denoise": { "min": 0.1, "max": 1.0, "step": 0.05, "default": 0.7 },
@@ -139,8 +139,8 @@
         "filenamePrefix": { "node": "9", "path": "inputs.filename_prefix" }
       },
       "limits": {
-        "width": { "min": 256, "max": 2048, "step": 16, "default": 1248 },
-        "height": { "min": 256, "max": 2048, "step": 16, "default": 832 },
+        "width": { "min": 256, "max": 2560, "step": 16, "default": 1248 },
+        "height": { "min": 256, "max": 2560, "step": 16, "default": 832 },
         "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
         "guidance": { "min": 3.0, "max": 6.0, "step": 0.5, "default": 4.0 }
       },
@@ -195,8 +195,8 @@
         }
       },
       "limits": {
-        "width": { "min": 256, "max": 2048, "step": 16, "default": 1248 },
-        "height": { "min": 256, "max": 2048, "step": 16, "default": 832 },
+        "width": { "min": 256, "max": 2560, "step": 16, "default": 1248 },
+        "height": { "min": 256, "max": 2560, "step": 16, "default": 832 },
         "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
         "guidance": { "min": 3.0, "max": 6.0, "step": 0.5, "default": 4.0 }
       },
@@ -257,8 +257,8 @@
         }
       },
       "limits": {
-        "width": { "min": 256, "max": 2048, "step": 16, "default": 1248 },
-        "height": { "min": 256, "max": 2048, "step": 16, "default": 832 },
+        "width": { "min": 256, "max": 2560, "step": 16, "default": 1248 },
+        "height": { "min": 256, "max": 2560, "step": 16, "default": 832 },
         "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
         "guidance": { "min": 3.0, "max": 6.0, "step": 0.5, "default": 4.0 }
       },
@@ -331,8 +331,8 @@
         }
       },
       "limits": {
-        "width": { "min": 256, "max": 2048, "step": 16, "default": 1248 },
-        "height": { "min": 256, "max": 2048, "step": 16, "default": 832 },
+        "width": { "min": 256, "max": 2560, "step": 16, "default": 1248 },
+        "height": { "min": 256, "max": 2560, "step": 16, "default": 832 },
         "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
         "guidance": { "min": 3.0, "max": 6.0, "step": 0.5, "default": 4.0 }
       },
@@ -412,8 +412,8 @@
         }
       },
       "limits": {
-        "width": { "min": 256, "max": 2048, "step": 16, "default": 1248 },
-        "height": { "min": 256, "max": 2048, "step": 16, "default": 832 },
+        "width": { "min": 256, "max": 2560, "step": 16, "default": 1248 },
+        "height": { "min": 256, "max": 2560, "step": 16, "default": 832 },
         "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
         "guidance": { "min": 3.0, "max": 6.0, "step": 0.5, "default": 4.0 }
       },
@@ -499,8 +499,8 @@
         }
       },
       "limits": {
-        "width": { "min": 256, "max": 2048, "step": 16, "default": 1248 },
-        "height": { "min": 256, "max": 2048, "step": 16, "default": 832 },
+        "width": { "min": 256, "max": 2560, "step": 16, "default": 1248 },
+        "height": { "min": 256, "max": 2560, "step": 16, "default": 832 },
         "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
         "guidance": { "min": 3.0, "max": 6.0, "step": 0.5, "default": 4.0 }
       },
@@ -593,8 +593,8 @@
         }
       },
       "limits": {
-        "width": { "min": 256, "max": 2048, "step": 16, "default": 1248 },
-        "height": { "min": 256, "max": 2048, "step": 16, "default": 832 },
+        "width": { "min": 256, "max": 2560, "step": 16, "default": 1248 },
+        "height": { "min": 256, "max": 2560, "step": 16, "default": 832 },
         "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
         "guidance": { "min": 3.0, "max": 6.0, "step": 0.5, "default": 4.0 }
       },
@@ -655,8 +655,8 @@
         }
       },
       "limits": {
-        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
-        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "width": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
         "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
         "cfg": { "min": 4.0, "max": 4.0, "step": 0.1, "default": 4.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
@@ -730,8 +730,8 @@
         }
       },
       "limits": {
-        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
-        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "width": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
         "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
         "cfg": { "min": 4.0, "max": 4.0, "step": 0.1, "default": 4.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
@@ -812,8 +812,8 @@
         }
       },
       "limits": {
-        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
-        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "width": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
         "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
         "cfg": { "min": 4.0, "max": 4.0, "step": 0.1, "default": 4.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
@@ -879,8 +879,8 @@
         }
       },
       "limits": {
-        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
-        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "width": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 8, "step": 1, "default": 4 },
         "cfg": { "min": 0.6, "max": 1.6, "step": 0.1, "default": 1.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
@@ -953,8 +953,8 @@
         }
       },
       "limits": {
-        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
-        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "width": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 8, "step": 1, "default": 4 },
         "cfg": { "min": 0.6, "max": 1.6, "step": 0.1, "default": 1.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
@@ -1036,8 +1036,8 @@
         }
       },
       "limits": {
-        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
-        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "width": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
         "steps": { "min": 4, "max": 8, "step": 1, "default": 4 },
         "cfg": { "min": 0.6, "max": 1.6, "step": 0.1, "default": 1.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
