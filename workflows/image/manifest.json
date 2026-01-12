@@ -1068,6 +1068,198 @@
           "Supports both English and Chinese prompts"
         ]
       }
+    },
+    {
+      "id": "flux1-schnell-t2i",
+      "workflowId": "flux1-schnell-fp8",
+      "variant": "t2i",
+      "isDefault": true,
+      "path": "flux1_schnell_t2i.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": { "node": "6", "path": "inputs.text" },
+        "width": { "node": "27", "path": "inputs.width" },
+        "height": { "node": "27", "path": "inputs.height" },
+        "seed": { "node": "31", "path": "inputs.seed" },
+        "steps": { "node": "31", "path": "inputs.steps" },
+        "cfg": { "node": "31", "path": "inputs.cfg" },
+        "sampler": { "node": "31", "path": "inputs.sampler_name" },
+        "scheduler": { "node": "31", "path": "inputs.scheduler" },
+        "filenamePrefix": { "node": "9", "path": "inputs.filename_prefix" }
+      },
+      "limits": {
+        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "steps": { "min": 1, "max": 5, "step": 1, "default": 4 },
+        "cfg": { "min": 0.1, "max": 1.0, "step": 0.1, "default": 1.0 }
+      },
+      "allowedValues": {
+        "sampler": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_sde"],
+        "scheduler": ["simple", "karras", "normal", "sgm_uniform", "beta", "ddim_uniform", "kl_optimal"]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 16,
+        "defaults": {
+          "width": 1024,
+          "height": 1024,
+          "steps": 4,
+          "cfg": 1.0,
+          "sampler": "euler",
+          "scheduler": "simple"
+        },
+        "description": "FLUX.1 [schnell] - Extremely fast 4-step text-to-image generation.",
+        "tips": [
+          "Optimized for speed - 4 steps produces great results",
+          "CFG of 1.0 works best for this model",
+          "Use simple scheduler for optimal performance",
+          "Great for rapid iteration and previews"
+        ]
+      }
+    },
+    {
+      "id": "chroma-flash-t2i",
+      "workflowId": "chroma-v.46-flash_fp8",
+      "variant": "t2i",
+      "isDefault": true,
+      "path": "flux1_chroma_flash_t2i.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": { "node": "6", "path": "inputs.text" },
+        "width": { "node": "27", "path": "inputs.width" },
+        "height": { "node": "27", "path": "inputs.height" },
+        "seed": { "node": "31", "path": "inputs.seed" },
+        "steps": { "node": "31", "path": "inputs.steps" },
+        "cfg": { "node": "31", "path": "inputs.cfg" },
+        "sampler": { "node": "31", "path": "inputs.sampler_name" },
+        "scheduler": { "node": "31", "path": "inputs.scheduler" },
+        "filenamePrefix": { "node": "9", "path": "inputs.filename_prefix" }
+      },
+      "limits": {
+        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "steps": { "min": 10, "max": 20, "step": 1, "default": 10 },
+        "cfg": { "min": 1.0, "max": 2.5, "step": 0.1, "default": 1.0 }
+      },
+      "allowedValues": {
+        "sampler": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_sde"],
+        "scheduler": ["simple", "karras", "normal", "sgm_uniform", "beta", "ddim_uniform", "kl_optimal"]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 16,
+        "defaults": {
+          "width": 1024,
+          "height": 1024,
+          "steps": 10,
+          "cfg": 1.0,
+          "sampler": "euler",
+          "scheduler": "simple"
+        },
+        "description": "Chroma v.46 [flash] - Fast high-quality text-to-image with 10 steps.",
+        "tips": [
+          "Use 10 steps for optimal speed/quality balance",
+          "CFG 1.0-1.5 produces best results",
+          "Excellent for vibrant, stylized images",
+          "Supports diverse artistic styles"
+        ]
+      }
+    },
+    {
+      "id": "chroma-detail-t2i",
+      "workflowId": "chroma-v48-detail-svd_fp8",
+      "variant": "t2i",
+      "isDefault": true,
+      "path": "flux1_chroma_detail_t2i.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": { "node": "6", "path": "inputs.text" },
+        "width": { "node": "27", "path": "inputs.width" },
+        "height": { "node": "27", "path": "inputs.height" },
+        "seed": { "node": "31", "path": "inputs.seed" },
+        "steps": { "node": "31", "path": "inputs.steps" },
+        "cfg": { "node": "31", "path": "inputs.cfg" },
+        "sampler": { "node": "31", "path": "inputs.sampler_name" },
+        "scheduler": { "node": "31", "path": "inputs.scheduler" },
+        "filenamePrefix": { "node": "9", "path": "inputs.filename_prefix" }
+      },
+      "limits": {
+        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "steps": { "min": 20, "max": 40, "step": 1, "default": 20 },
+        "cfg": { "min": 3.0, "max": 8.0, "step": 0.1, "default": 5.0 }
+      },
+      "allowedValues": {
+        "sampler": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_sde"],
+        "scheduler": ["simple", "karras", "normal", "sgm_uniform", "beta", "ddim_uniform", "kl_optimal"]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 16,
+        "defaults": {
+          "width": 1024,
+          "height": 1024,
+          "steps": 20,
+          "cfg": 5.0,
+          "sampler": "euler",
+          "scheduler": "simple"
+        },
+        "description": "Chroma v.48 [detail] - High-detail text-to-image with SVD enhancement.",
+        "tips": [
+          "Use 20-40 steps for maximum detail",
+          "Higher CFG (5-8) for more detailed outputs",
+          "Excellent for complex scenes and fine details",
+          "Best for high-quality final renders"
+        ]
+      }
+    },
+    {
+      "id": "flux1-krea-dev-t2i",
+      "workflowId": "flux1-krea-dev_fp8_scaled",
+      "variant": "t2i",
+      "isDefault": true,
+      "path": "flux1_krea_dev_t2i.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": { "node": "6", "path": "inputs.text" },
+        "width": { "node": "27", "path": "inputs.width" },
+        "height": { "node": "27", "path": "inputs.height" },
+        "seed": { "node": "31", "path": "inputs.seed" },
+        "steps": { "node": "31", "path": "inputs.steps" },
+        "cfg": { "node": "31", "path": "inputs.cfg" },
+        "sampler": { "node": "31", "path": "inputs.sampler_name" },
+        "scheduler": { "node": "31", "path": "inputs.scheduler" },
+        "filenamePrefix": { "node": "9", "path": "inputs.filename_prefix" }
+      },
+      "limits": {
+        "width": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "height": { "min": 256, "max": 2048, "step": 16, "default": 1024 },
+        "steps": { "min": 12, "max": 40, "step": 1, "default": 20 },
+        "cfg": { "min": 1.0, "max": 5.0, "step": 0.1, "default": 3.5 }
+      },
+      "allowedValues": {
+        "sampler": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_sde"],
+        "scheduler": ["simple", "karras", "normal", "sgm_uniform", "beta", "ddim_uniform", "kl_optimal"]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 16,
+        "defaults": {
+          "width": 1024,
+          "height": 1024,
+          "steps": 20,
+          "cfg": 3.5,
+          "sampler": "euler",
+          "scheduler": "simple"
+        },
+        "description": "FLUX.1 Krea [dev] - Premium high-quality text-to-image generation.",
+        "tips": [
+          "Use 20-30 steps for optimal quality",
+          "CFG 3-4 works best for most prompts",
+          "Excellent prompt following and photorealism",
+          "Supports diverse styles from photorealistic to artistic"
+        ]
+      }
     }
   ]
 }

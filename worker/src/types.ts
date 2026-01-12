@@ -11,6 +11,12 @@
  * - flux2_dev_fp8: High-quality text/image-to-image (FP8 quantized, 24GB+ VRAM)
  * - qwen_image_edit_2511_fp8: Image editing with natural language (24GB+ VRAM)
  * - qwen_image_edit_2511_fp8_lightning: Fast 4-step image editing with LoRA (24GB+ VRAM)
+ *
+ * FLUX.1 Image Workflows (migrated from Forge worker):
+ * - flux1-schnell-fp8: Fast 4-step text-to-image (16GB+ VRAM)
+ * - chroma-v.46-flash_fp8: Fast 10-step high-quality text-to-image (16GB+ VRAM)
+ * - chroma-v48-detail-svd_fp8: High-detail 20-step text-to-image (16GB+ VRAM)
+ * - flux1-krea-dev_fp8_scaled: Premium high-quality text-to-image (16GB+ VRAM)
  */
 export type WorkflowId =
   // Video: LightX2V (4-step LoRA distillation)
@@ -33,7 +39,13 @@ export type WorkflowId =
   // Image editing with natural language prompts
   // Full version uses 20 steps, lightning uses 4-step LoRA for fast switching
   | 'qwen_image_edit_2511_fp8'
-  | 'qwen_image_edit_2511_fp8_lightning';
+  | 'qwen_image_edit_2511_fp8_lightning'
+  // Image: FLUX.1 models (migrated from Forge worker, 16GB+ VRAM)
+  // Fast text-to-image models based on FLUX.1 architecture
+  | 'flux1-schnell-fp8'
+  | 'chroma-v.46-flash_fp8'
+  | 'chroma-v48-detail-svd_fp8'
+  | 'flux1-krea-dev_fp8_scaled';
 
 export interface AssetReference {
   type: 'image' | 'video' | 'audio';
@@ -177,7 +189,12 @@ export function isImageWorkflow(workflowId: WorkflowId): boolean {
     workflowId === 'flux2_dev_fp8' ||
     // Qwen Image Edit 2511
     workflowId === 'qwen_image_edit_2511_fp8' ||
-    workflowId === 'qwen_image_edit_2511_fp8_lightning';
+    workflowId === 'qwen_image_edit_2511_fp8_lightning' ||
+    // FLUX.1 models (migrated from Forge worker)
+    workflowId === 'flux1-schnell-fp8' ||
+    workflowId === 'chroma-v.46-flash_fp8' ||
+    workflowId === 'chroma-v48-detail-svd_fp8' ||
+    workflowId === 'flux1-krea-dev_fp8_scaled';
 }
 
 /**

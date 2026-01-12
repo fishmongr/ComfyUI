@@ -247,14 +247,20 @@ export function buildWorkflowPrompt(
     setParam(graph, template.descriptor, 'videoFrameOffset', videoFrameOffset);
 
     // Also set audio trimming to match the video segment
-    // audioStart = videoStart, audioDuration = videoDuration (in seconds)
-    setParam(graph, template.descriptor, 'audioStart', videoStartSeconds);
+    // IMPORTANT: The animate workflow skips 1 video frame (ImageFromBatch batch_index=1)
+    // to remove the "overbaked first frame". We must offset the audio start by the same
+    // amount to keep audio in sync with video.
+    const ANIMATE_SKIPPED_FRAMES = 1;
+    const audioStartOffset = ANIMATE_SKIPPED_FRAMES / BASE_VIDEO_FPS; // 1/16 = 0.0625 seconds
+    const audioStart = videoStartSeconds + audioStartOffset;
+    setParam(graph, template.descriptor, 'audioStart', audioStart);
+    
     const videoDurationSeconds = job.clientParams.videoDuration as number;
     if (videoDurationSeconds !== undefined) {
       setParam(graph, template.descriptor, 'audioDuration', videoDurationSeconds);
     }
 
-    console.log(`Animate workflow: videoStart=${videoStartSeconds}s → videoFrameOffset=${videoFrameOffset} frames (at ${BASE_VIDEO_FPS}fps base), audio trimmed to match`);
+    console.log(`Animate workflow: videoStart=${videoStartSeconds}s → videoFrameOffset=${videoFrameOffset} frames (at ${BASE_VIDEO_FPS}fps base), audioStart=${audioStart.toFixed(4)}s (offset by ${audioStartOffset}s for ${ANIMATE_SKIPPED_FRAMES} skipped frame)`);
   }
 
   // Handle S2V workflows - audio trimming and dynamic batching

@@ -992,6 +992,11 @@ export class JobRunner {
       this.sogniSocket.jobResult(result);
       this.sogniSocket.jobCompleted(job.jobID);
 
+      // Signal that worker is ready for the next job
+      // This is critical for job matching - without this signal, the server may not
+      // assign new jobs to this worker even though it's idle
+      this.sogniSocket.readyToAcceptJobs(true, `job ${job.jobID} completed`);
+
       // Record last completed workflow for warmup selection after restart
       recordLastCompletedWorkflow(job.workflowId);
 
@@ -1145,6 +1150,11 @@ export class JobRunner {
           isFromWorker: true,
           imgID: job.imageId,
         });
+
+        // Signal that worker is ready for the next job despite the error
+        // This is critical for job matching - without this signal, the server may not
+        // assign new jobs to this worker even though it's idle
+        this.sogniSocket.readyToAcceptJobs(true, `job ${job.jobID} failed`);
       }
       // Don't re-throw - error has been fully handled (logged + sent to Sogni)
     } finally {
@@ -1334,6 +1344,11 @@ export class JobRunner {
         imgID: imageId,
       });
       this.sogniSocket.jobCompleted(jobID);
+
+      // Signal that worker is ready for the next job
+      // This is critical for job matching - without this signal, the server may not
+      // assign new jobs to this worker even though it's idle
+      this.sogniSocket.readyToAcceptJobs(true, `job ${jobID} NSFW filtered`);
     }, 1000);
   }
 

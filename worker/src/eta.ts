@@ -113,6 +113,12 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   // Qwen Image Edit 2511 FP8: 20-step full quality (24GB+ VRAM)
   'qwen_image_edit_2511_fp8': 1,
   'qwen_image_edit_2511_fp8_lightning': 1,
+
+  // FLUX.1 models (migrated from Forge worker): 1 phase each
+  'flux1-schnell-fp8': 1,
+  'chroma-v.46-flash_fp8': 1,
+  'chroma-v48-detail-svd_fp8': 1,
+  'flux1-krea-dev_fp8_scaled': 1,
 };
 
 /**
@@ -143,6 +149,12 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   // Qwen Image Edit 2511
   'qwen_image_edit_2511_fp8': 20,  // Full quality
   'qwen_image_edit_2511_fp8_lightning': 4,  // Lightning LoRA uses 4 steps
+
+  // FLUX.1 models (migrated from Forge worker)
+  'flux1-schnell-fp8': 4,           // Fast 4-step model
+  'chroma-v.46-flash_fp8': 10,      // Fast 10-step model
+  'chroma-v48-detail-svd_fp8': 20,  // High-detail 20-step model
+  'flux1-krea-dev_fp8_scaled': 20,  // Premium 20-step model
 };
 
 /**

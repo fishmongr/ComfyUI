@@ -561,6 +561,12 @@ export class SogniClient extends EventEmitter {
         // Send worker info after authentication (includes full workerModels list)
         this.sendWorkerInfo();
 
+        // Explicitly signal that this worker is ready to accept jobs
+        // This is critical for job matching - the server uses this signal to determine
+        // which workers are available for new jobs. Without this, workers may appear
+        // idle but never get matched with jobs.
+        this.readyToAcceptJobs(true, 'authenticated');
+
         this.initialConnectionMade = true;
         this.emit('authenticated');
         break;
