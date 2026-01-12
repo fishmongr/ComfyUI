@@ -388,6 +388,22 @@ async function main() {
         logger.info(`Job request received: ${job.jobID} (${workflowId})`);
       }
 
+      // CRITICAL: Send immediate acknowledgment to Sogni Socket BEFORE queuing.
+      // This resets the 60-second timeout clock on the server while we set up the job.
+      // Without this, jobs could timeout during asset download or queue wait time.
+      const currentlyLoadedWorkflow = runner.getCurrentlyLoadedWorkflow();
+      const needsModelInit = currentlyLoadedWorkflow !== workflowId;
+
+      if (needsModelInit) {
+        // Workflow is different - send initiatingModel immediately
+        logger.info(`Job ${job.jobID}: Sending immediate initiatingModel (switching from ${currentlyLoadedWorkflow || '(none)'} to ${workflowId})`);
+        sogniSocket.initiatingModel(job.jobID, job.imageId);
+      } else {
+        // Same workflow - send jobStarted immediately
+        logger.info(`Job ${job.jobID}: Sending immediate jobStarted (same workflow: ${workflowId})`);
+        sogniSocket.jobStarted(job.jobID, job.imageId);
+      }
+
       queue.enqueue(async () => {
         try {
           // Check if workflow models are available

@@ -858,8 +858,14 @@ export class JobRunner {
       // Create ETA state with proper cold start detection
       activeJob.etaState = createETAState(job.workflowId, job.jobID, job.clientParams, needsModelInit);
 
+      // NOTE: initiatingModel / jobStarted events are sent IMMEDIATELY by main/index.ts
+      // when the job is received, BEFORE queuing. This ensures Sogni Socket gets an
+      // acknowledgment within the 60-second timeout window.
+      //
+      // Here we just track timing and update state - events were already sent.
+
       if (needsModelInit) {
-        // Workflow is different - send initiatingModel, track model init time
+        // Workflow is different - track model init time
         logger.info(`Switching workflow from ${this.currentlyLoadedWorkflow || '(none)'} to ${job.workflowId}`);
 
         // Clear warmup flags if this is the first job after warmup
@@ -877,13 +883,13 @@ export class JobRunner {
         // Text Encoder, base UNET, CLIP Vision) will reuse those models automatically.
         // We should only unload in special cases (OOM recovery).
 
-        this.sogniSocket.initiatingModel(job.jobID, job.imageId);
+        // initiatingModel event already sent by main/index.ts
         activeJob.modelInitStart = Date.now();
         markModelLoadStart(activeJob.etaState);
         this.currentlyLoadedWorkflow = job.workflowId;
       } else {
-        // Same workflow - send jobStarted immediately, start inference timing
-        this.sogniSocket.jobStarted(job.jobID, job.imageId);
+        // Same workflow - start inference timing
+        // jobStarted event already sent by main/index.ts
         activeJob.sentJobStart = true;
         activeJob.inferenceStart = Date.now();
 
@@ -1287,6 +1293,15 @@ export class JobRunner {
    */
   hasComfyCrashed(): boolean {
     return this.sharedSession.hasCrashBeenDetected();
+  }
+
+  /**
+   * Get the currently loaded workflow ID.
+   * Used by main/index.ts to determine whether to send initiatingModel or jobStarted
+   * immediately when a job is received.
+   */
+  getCurrentlyLoadedWorkflow(): WorkflowId | null {
+    return this.currentlyLoadedWorkflow;
   }
 
   /**
