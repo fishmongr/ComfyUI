@@ -234,33 +234,39 @@ export function buildWorkflowPrompt(
     }
   }
 
-  // Handle videoStart parameter for animate workflows
-  // Converts videoStart (seconds) to videoFrameOffset (frames)
+  // Handle animate workflows - video trimming and audio duration
   // IMPORTANT: Always use 16fps (BASE_FPS) for the driving video offset calculation,
   // NOT the output fps. The driving video is resampled to 16fps in the workflow,
   // and the output fps (e.g., 32fps) is only for post-generation frame interpolation.
   const isAnimateWorkflow = job.workflowId.includes('_animate');
-  if (isAnimateWorkflow && job.clientParams.videoStart !== undefined) {
-    const videoStartSeconds = job.clientParams.videoStart as number;
+  if (isAnimateWorkflow) {
     const BASE_VIDEO_FPS = 16; // Driving video is always resampled to 16fps in animate workflows
-    const videoFrameOffset = Math.round(videoStartSeconds * BASE_VIDEO_FPS);
-    setParam(graph, template.descriptor, 'videoFrameOffset', videoFrameOffset);
+    const ANIMATE_SKIPPED_FRAMES = 1; // ImageFromBatch batch_index=1 skips 1 frame
 
-    // Also set audio trimming to match the video segment
-    // IMPORTANT: The animate workflow skips 1 video frame (ImageFromBatch batch_index=1)
-    // to remove the "overbaked first frame". We must offset the audio start by the same
-    // amount to keep audio in sync with video.
-    const ANIMATE_SKIPPED_FRAMES = 1;
-    const audioStartOffset = ANIMATE_SKIPPED_FRAMES / BASE_VIDEO_FPS; // 1/16 = 0.0625 seconds
-    const audioStart = videoStartSeconds + audioStartOffset;
-    setParam(graph, template.descriptor, 'audioStart', audioStart);
-    
-    const videoDurationSeconds = job.clientParams.videoDuration as number;
-    if (videoDurationSeconds !== undefined) {
-      setParam(graph, template.descriptor, 'audioDuration', videoDurationSeconds);
+    // Handle videoStart if provided - converts seconds to frame offset
+    if (job.clientParams.videoStart !== undefined) {
+      const videoStartSeconds = job.clientParams.videoStart as number;
+      const videoFrameOffset = Math.round(videoStartSeconds * BASE_VIDEO_FPS);
+      setParam(graph, template.descriptor, 'videoFrameOffset', videoFrameOffset);
+
+      // Set audio start to match video offset
+      // Must offset by skipped frames to keep audio in sync with video
+      const audioStartOffset = ANIMATE_SKIPPED_FRAMES / BASE_VIDEO_FPS; // 1/16 = 0.0625 seconds
+      const audioStart = videoStartSeconds + audioStartOffset;
+      setParam(graph, template.descriptor, 'audioStart', audioStart);
+
+      console.log(`Animate workflow: videoStart=${videoStartSeconds}s → videoFrameOffset=${videoFrameOffset} frames (at ${BASE_VIDEO_FPS}fps base), audioStart=${audioStart.toFixed(4)}s (offset by ${audioStartOffset}s for ${ANIMATE_SKIPPED_FRAMES} skipped frame)`);
     }
 
-    console.log(`Animate workflow: videoStart=${videoStartSeconds}s → videoFrameOffset=${videoFrameOffset} frames (at ${BASE_VIDEO_FPS}fps base), audioStart=${audioStart.toFixed(4)}s (offset by ${audioStartOffset}s for ${ANIMATE_SKIPPED_FRAMES} skipped frame)`);
+    // CRITICAL FIX: Always compute audioDuration from frames
+    // The animate workflow skips 1 frame (batch_index=1), so actual output = frames - 1
+    // If client provides explicit videoDuration, use that; otherwise compute from frames
+    const outputFrames = frames - ANIMATE_SKIPPED_FRAMES;
+    const computedDurationSeconds = outputFrames / BASE_VIDEO_FPS;
+    const audioDuration = (job.clientParams.videoDuration as number) ?? computedDurationSeconds;
+    setParam(graph, template.descriptor, 'audioDuration', audioDuration);
+
+    console.log(`Animate workflow: audioDuration=${audioDuration}s (computed from ${outputFrames} output frames at ${BASE_VIDEO_FPS}fps = ${computedDurationSeconds.toFixed(2)}s)`);
   }
 
   // Handle S2V workflows - audio trimming and dynamic batching

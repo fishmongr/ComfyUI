@@ -134,14 +134,15 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'wan_v2.2-14b-fp8_t2v_lightx2v': 4,
   'wan_v2.2-14b-fp8_i2v_lightx2v': 4,
   'wan_v2.2-14b-fp8_s2v_lightx2v': 4,
-  'wan_v2.2-14b-fp8_animate-move_lightx2v': 4,
-  'wan_v2.2-14b-fp8_animate-replace_lightx2v': 4,
+  // Animate workflows use 6 steps per manifest.json defaults
+  'wan_v2.2-14b-fp8_animate-move_lightx2v': 6,
+  'wan_v2.2-14b-fp8_animate-replace_lightx2v': 6,
 
   // Standard Wan workflows: 20 steps (full quality)
   'wan_v2.2-14b-fp8_t2v': 20,
   'wan_v2.2-14b-fp8_i2v': 20,
   'wan_v2.2-14b-fp8_s2v': 20,
-  // NOTE: animate-move and animate-replace only have lightx2v versions (4 steps above)
+  // NOTE: animate-move and animate-replace only have lightx2v versions
 
   // Image workflows
   'z_image_turbo_bf16': 4,  // Turbo model uses fewer steps
@@ -156,6 +157,34 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'chroma-v48-detail-svd_fp8': 20,  // High-detail 20-step model
   'flux1-krea-dev_fp8_scaled': 20,  // Premium 20-step model
 };
+
+/**
+ * Internal step multiplier for workflows where ComfyUI's internal step count
+ * differs from the user-facing step count.
+ *
+ * Animate workflows (animate-move, animate-replace) use the WanAnimateToVideo
+ * node which processes video frames in a way that results in many more internal
+ * diffusion steps than the user-requested step count.
+ *
+ * For example: User requests 6 steps → ComfyUI runs ~159 internal steps (~26.5x)
+ *
+ * This multiplier is used in initial ETA calculation to provide accurate estimates
+ * before actual progress events arrive.
+ */
+const INTERNAL_STEP_MULTIPLIER: Record<string, number> = {
+  // Animate workflows have ~26.5x internal step multiplier
+  // (159 internal steps for 6 user steps)
+  'wan_v2.2-14b-fp8_animate-move_lightx2v': 26.5,
+  'wan_v2.2-14b-fp8_animate-replace_lightx2v': 26.5,
+};
+
+/**
+ * Get the internal step multiplier for a workflow.
+ * Returns 1 for workflows where user steps = internal steps.
+ */
+export function getInternalStepMultiplier(workflowId: WorkflowId): number {
+  return INTERNAL_STEP_MULTIPLIER[workflowId] ?? 1;
+}
 
 /**
  * Get the default step count for a workflow.
@@ -347,12 +376,17 @@ export function createETAState(
   // NOTE: 'steps' from the user/socket represents TOTAL steps across all phases,
   // not per-phase. For a 2-phase workflow with 4 user steps, each phase runs 2 steps.
   // So totalSteps = steps (not steps * phases).
+  //
+  // IMPORTANT: For animate workflows, the internal ComfyUI step count is much higher
+  // than the user-facing step count (e.g., 6 user steps → ~159 internal steps).
+  // We must multiply by the internal step multiplier to get accurate initial ETA.
   let modelLoadMs = 0;
   if (isColdStart && benchmarkStorage) {
     modelLoadMs = benchmarkStorage.getModelLoadEstimate(workflowId, true);
   }
-  const totalSteps = steps;
-  const inferenceMs = totalSteps * baselineMsPerStep;
+  const internalStepMultiplier = getInternalStepMultiplier(workflowId);
+  const totalInternalSteps = steps * internalStepMultiplier;
+  const inferenceMs = totalInternalSteps * baselineMsPerStep;
   let postProcessingMs = 0;
   let uploadMs = 0;
   if (benchmarkStorage) {
@@ -461,10 +495,15 @@ export function getInitialETAEstimate(state: ETAState): {
   // NOTE: 'steps' from the user/socket is the TOTAL steps across all phases.
   // For a 2-phase workflow with 4 user steps, each phase runs 2 steps internally,
   // but the user's perspective is "4 steps". Don't multiply by phases.
-  const totalSteps = state.jobParams.steps;
+  //
+  // IMPORTANT: For animate workflows, the internal ComfyUI step count is much higher
+  // than the user-facing step count (e.g., 6 user steps → ~159 internal steps).
+  // We must multiply by the internal step multiplier to get accurate initial ETA.
+  const internalStepMultiplier = getInternalStepMultiplier(state.workflowId);
+  const totalInternalSteps = state.jobParams.steps * internalStepMultiplier;
 
   // Estimate inference time using baseline
-  const inferenceMs = totalSteps * state.baselineMsPerStep;
+  const inferenceMs = totalInternalSteps * state.baselineMsPerStep;
 
   // Get post-processing estimates
   let postProcessingMs = 0;
