@@ -1,0 +1,132 @@
+{
+  "6": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": ["40", 0],
+      "text": "A beautiful landscape"
+    }
+  },
+  "8": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": ["13", 0],
+      "vae": ["39", 0]
+    }
+  },
+  "9": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "ChromaFlash-i2i",
+      "images": ["8", 0]
+    }
+  },
+  "10": {
+    "class_type": "ModelSamplingFlux",
+    "inputs": {
+      "model": ["38", 0],
+      "max_shift": 1.5,
+      "base_shift": 0.5,
+      "width": 1024,
+      "height": 1024
+    },
+    "_meta": {
+      "title": "ModelSamplingFlux (Moire Fix)"
+    }
+  },
+  "13": {
+    "class_type": "SamplerCustomAdvanced",
+    "inputs": {
+      "noise": ["25", 0],
+      "guider": ["22", 0],
+      "sampler": ["16", 0],
+      "sigmas": ["50", 0],
+      "latent_image": ["55", 0]
+    }
+  },
+  "16": {
+    "class_type": "KSamplerSelect",
+    "inputs": {
+      "sampler_name": "euler_ancestral"
+    }
+  },
+  "22": {
+    "class_type": "CFGGuider",
+    "inputs": {
+      "model": ["10", 0],
+      "positive": ["6", 0],
+      "negative": ["42", 0],
+      "cfg": 1.0
+    }
+  },
+  "25": {
+    "class_type": "RandomNoise",
+    "inputs": {
+      "noise_seed": 277251746703202
+    }
+  },
+  "38": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "chroma-unlocked-v46-flash_float8_e4m3fn_scaled_learned.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "39": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "ae.safetensors"
+    }
+  },
+  "40": {
+    "class_type": "DualCLIPLoader",
+    "inputs": {
+      "clip_name1": "clip_l.safetensors",
+      "clip_name2": "t5xxl_fp8_e4m3fn_scaled.safetensors",
+      "type": "flux",
+      "device": "default"
+    }
+  },
+  "42": {
+    "class_type": "ConditioningZeroOut",
+    "inputs": {
+      "conditioning": ["6", 0]
+    }
+  },
+  "50": {
+    "class_type": "OptimalStepsScheduler",
+    "inputs": {
+      "model_type": "Chroma",
+      "steps": 10,
+      "denoise": 0.7
+    },
+    "_meta": {
+      "title": "OptimalStepsScheduler (Chroma i2i)"
+    }
+  },
+  "51": {
+    "_meta": { "title": "Load Starting Image" },
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "placeholder.jpg"
+    }
+  },
+  "52": {
+    "_meta": { "title": "Scale Starting Image to Target Size" },
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": ["51", 0],
+      "upscale_method": "lanczos",
+      "width": 1024,
+      "height": 1024,
+      "crop": "center"
+    }
+  },
+  "55": {
+    "_meta": { "title": "Encode Starting Image to Latent" },
+    "class_type": "VAEEncode",
+    "inputs": {
+      "pixels": ["52", 0],
+      "vae": ["39", 0]
+    }
+  }
+}
