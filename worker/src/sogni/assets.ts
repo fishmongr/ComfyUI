@@ -108,17 +108,8 @@ export class SogniAssetClient {
     // Previews should always be JPEG (matching automatic-query behavior)
     const effectiveContentType = isPreview ? 'image/jpeg' : payload.contentType;
 
-    // Log preview uploads for debugging
-    if (isPreview) {
-      logger.info(`[PREVIEW-UPLOAD] Starting ${resource} upload: jobId=${payload.jobId}, imageId=${payload.imageId}, size=${payload.buffer.length} bytes, contentType=${effectiveContentType}`);
-    }
-
     const attemptUpload = async (retriesLeft: number): Promise<boolean> => {
       try {
-        if (isPreview) {
-          logger.info(`[PREVIEW-UPLOAD] Fetching signed URL for ${payload.jobId}...`);
-        }
-
         const { uploadUrl } = await this.fetchSignedUrl(
           {
             resource,
@@ -140,10 +131,6 @@ export class SogniAssetClient {
           return false;
         }
 
-        if (isPreview) {
-          logger.info(`[PREVIEW-UPLOAD] Got signed URL for ${payload.jobId}, uploading ${payload.buffer.length} bytes as ${effectiveContentType}...`);
-        }
-
         await axios.put(uploadUrl, payload.buffer, {
           headers: {
             'Content-Type': effectiveContentType,
@@ -155,20 +142,14 @@ export class SogniAssetClient {
 
         const duration = ((Date.now() - startTime) / 1000).toFixed(2);
 
-        if (isPreview) {
-          logger.info(`[PREVIEW-UPLOAD] Upload complete for ${payload.jobId} in ${duration}s`);
-        } else if (Number(duration) > 3) {
-          // Only log non-preview uploads if they take longer than 3 seconds (matching automatic-query)
+        // Only log non-preview uploads if they take longer than 3 seconds (matching automatic-query)
+        if (!isPreview && Number(duration) > 3) {
           logger.info(`Asset upload to Sogni ${payload.artifactType} ${payload.jobId} took ${duration}s`);
         }
 
         return true;
       } catch (error) {
         const errorMessage = (error as Error).message;
-
-        if (isPreview) {
-          logger.warn(`[PREVIEW-UPLOAD] Failed for ${payload.jobId}: ${errorMessage}`);
-        }
 
         // Don't retry preview uploads (they are optional and frequently requested)
         if (retriesLeft > 0 && !isPreview) {
