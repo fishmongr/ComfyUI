@@ -745,9 +745,11 @@ export class JobRunner {
   }
 
   async run(job: SogniJobPayload, oomRetryCount = 0) {
-    // Generate imageId if not provided (matching automatic-query behavior)
+    // Generate imageId if not provided (fallback - main/index.ts should have already done this)
+    // This ensures all events have a consistent imageId for job tracking.
     if (!job.imageId) {
       job.imageId = randomUUID().toUpperCase();
+      logger.warn(`Job ${job.jobID}: imageId was not set by main/index.ts, generated fallback: ${job.imageId}`);
     }
 
     const retryLabel = oomRetryCount > 0 ? ` (OOM retry ${oomRetryCount}/${this.MAX_OOM_RETRIES})` : '';
@@ -1041,7 +1043,16 @@ export class JobRunner {
         await recordJobCompletion(activeJob.etaState, undefined, uploadMs);
       }
 
-      logger.info(`Job ${job.jobID} completed`, { timings: result.timings });
+      // Log job completion recap (matching automatic-query format for consistency)
+      // Format: "ComfyUI <steps> step <workflow> job done in <time>s" + timings object
+      const t = result.timings;
+      logger.info(
+        `ComfyUI ${activeJob.steps} step ${job.workflowId} job done in ${totalTime.toFixed(2)}s | ` +
+        `download: ${t.assetDownload.toFixed(2)}s, model: ${t.modelInit.toFixed(2)}s, ` +
+        `infer: ${t.inference.toFixed(2)}s, safety: ${t.safeContent.toFixed(2)}s, ` +
+        `upload: ${t.assetUpload.toFixed(2)}s, other: ${t.other.toFixed(2)}s`,
+        { jobID: job.jobID, imageId: job.imageId, timings: result.timings }
+      );
 
       // Note: We do NOT unload models after job completion to keep them hot for back-to-back jobs
       // The model switch logic (in run method) handles cleanup when switching to a different workflow

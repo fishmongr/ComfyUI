@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { randomUUID } from 'node:crypto';
 import { loadConfig } from '../config.js';
 import { logger, registerAdditionalEventMetadata, logErrorAndExit, gracefulExit } from '../logger.js';
 import { WorkflowTemplateManager } from '../workflows/templateManager.js';
@@ -386,6 +387,15 @@ async function main() {
 
       if (VERBOSE_LOGGING) {
         logger.info(`Job request received: ${job.jobID} (${workflowId})`);
+      }
+
+      // CRITICAL: Generate imageId if not provided BEFORE sending any events.
+      // This ensures all events (initiatingModel, jobStarted, jobProgress, jobResult, etc.)
+      // have a consistent imageId for job tracking on sogni-socket side.
+      // Without this, events sent before jobRunner.ts generates the imageId would be missing it.
+      if (!job.imageId) {
+        job.imageId = randomUUID().toUpperCase();
+        logger.debug(`Generated imageId ${job.imageId} for job ${job.jobID}`);
       }
 
       // CRITICAL: Send immediate acknowledgment to Sogni Socket BEFORE queuing.
