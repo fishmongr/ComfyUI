@@ -7,7 +7,7 @@ Default test assets for testing all 5 Wan 2.2 workflows without requiring extern
 Copy or create these files in this directory:
 
 - `placeholder.jpg` - Test image (portrait ~512x768)
-- `placeholder.mp4` - Test video with a person (2-5 seconds, ~480x480)
+- `placeholder.mp4` - Test video with a person (2-5 seconds, ~480x480, **must have audio track** for animate-move/animate-replace workflows)
 - `placeholder.m4a` - Test audio clip (2-5 seconds)
 
 ## Quick Setup

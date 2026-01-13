@@ -346,6 +346,10 @@ class TrimAudioDuration(IO.ComfyNode):
 
     @classmethod
     def execute(cls, audio, start_index, duration) -> IO.NodeOutput:
+        # Handle None audio gracefully (e.g., video without audio track)
+        if audio is None:
+            return IO.NodeOutput(None)
+
         waveform = audio["waveform"]
         sample_rate = audio["sample_rate"]
         audio_length = waveform.shape[-1]
@@ -386,6 +390,10 @@ class SplitAudioChannels(IO.ComfyNode):
 
     @classmethod
     def execute(cls, audio) -> IO.NodeOutput:
+        # Handle None audio gracefully (e.g., video without audio track)
+        if audio is None:
+            return IO.NodeOutput(None, None)
+
         waveform = audio["waveform"]
         sample_rate = audio["sample_rate"]
 
@@ -438,6 +446,14 @@ class AudioConcat(IO.ComfyNode):
 
     @classmethod
     def execute(cls, audio1, audio2, direction) -> IO.NodeOutput:
+        # Handle None audio gracefully - return the non-None audio or None if both are None
+        if audio1 is None and audio2 is None:
+            return IO.NodeOutput(None)
+        if audio1 is None:
+            return IO.NodeOutput(audio2)
+        if audio2 is None:
+            return IO.NodeOutput(audio1)
+
         waveform_1 = audio1["waveform"]
         waveform_2 = audio2["waveform"]
         sample_rate_1 = audio1["sample_rate"]
@@ -484,6 +500,14 @@ class AudioMerge(IO.ComfyNode):
 
     @classmethod
     def execute(cls, audio1, audio2, merge_method) -> IO.NodeOutput:
+        # Handle None audio gracefully - return the non-None audio or None if both are None
+        if audio1 is None and audio2 is None:
+            return IO.NodeOutput(None)
+        if audio1 is None:
+            return IO.NodeOutput(audio2)
+        if audio2 is None:
+            return IO.NodeOutput(audio1)
+
         waveform_1 = audio1["waveform"]
         waveform_2 = audio2["waveform"]
         sample_rate_1 = audio1["sample_rate"]
@@ -544,6 +568,10 @@ class AudioAdjustVolume(IO.ComfyNode):
 
     @classmethod
     def execute(cls, audio, volume) -> IO.NodeOutput:
+        # Handle None audio gracefully (e.g., video without audio track)
+        if audio is None:
+            return IO.NodeOutput(None)
+
         if volume == 0:
             return IO.NodeOutput(audio)
         waveform = audio["waveform"]
