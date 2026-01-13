@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import WebSocket from 'ws';
 import { WorkerConfig } from '../config.js';
-import { logger, logErrorAndExit } from '../logger.js';
+import { logger, logErrorAndExit, gracefulExit } from '../logger.js';
 import { SogniJobPayload, WorkflowId, JobTimings, JobResultPayload } from '../types.js';
 import { HardwareInfo, getHardwareInfo, getNetworkGroup, isRunningInDocker } from '../hardware.js';
 import { httpClient } from '../utils/httpClient.js';
@@ -493,7 +493,11 @@ export class SogniClient extends EventEmitter {
       }
 
       // Handle specific close codes
-      if (code === 4021) {
+      if (code === 4009) {
+        // Version upgrade required - exit cleanly so Docker restarts and pulls the new image
+        logger.info(`Worker version no longer supported. Shutting down for upgrade... (${reasonStr})`);
+        gracefulExit(0).catch(() => process.exit(0));
+      } else if (code === 4021) {
         // Authentication error - exit with specific code
         logErrorAndExit('Authentication failed (code 4021), exiting...', 102).catch(() => process.exit(102));
       } else if (code >= 4000 && code !== 4019) {
