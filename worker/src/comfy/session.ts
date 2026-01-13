@@ -540,17 +540,63 @@ export class ComfySession extends EventEmitter {
     }
   }
 
-  async collectArtifacts(promptId: string): Promise<ComfyArtifact[]> {
-    const response = await this.client.fetchApi(`/history/${promptId}`);
-    if (!response.ok) {
-      const text = await response.text();
-      throw new Error(`ComfyUI API error (${response.status}): ${text.substring(0, 200)}`);
+  /**
+   * Collect artifacts from a completed prompt.
+   *
+   * IMPORTANT: There's a race condition in ComfyUI where the `execution_success` WebSocket
+   * message is sent BEFORE the history is written via `task_done()`. This means the worker
+   * may query `/history/{promptId}` before the entry exists, especially when:
+   * - Execution is very fast (e.g., all nodes cached)
+   * - Network latency between worker and ComfyUI is very low
+   *
+   * To handle this, we retry the history query with exponential backoff.
+   *
+   * @param promptId - The prompt ID to collect artifacts for
+   * @param maxRetries - Maximum number of retry attempts (default: 5)
+   * @param initialDelayMs - Initial delay in milliseconds before first retry (default: 50ms)
+   */
+  async collectArtifacts(promptId: string, maxRetries = 5, initialDelayMs = 50): Promise<ComfyArtifact[]> {
+    let lastError: Error | null = null;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const response = await this.client.fetchApi(`/history/${promptId}`);
+      if (!response.ok) {
+        const text = await response.text();
+        throw new Error(`ComfyUI API error (${response.status}): ${text.substring(0, 200)}`);
+      }
+
+      const history = await response.json();
+      const record = history[promptId];
+
+      if (record) {
+        // Success - history entry found
+        if (attempt > 0) {
+          logger.info(`History found for prompt ${promptId} after ${attempt} retries`);
+        }
+        return this.extractArtifactsFromRecord(promptId, record);
+      }
+
+      // History not found yet - this is likely due to the race condition
+      // between execution_success WebSocket message and task_done() history write
+      lastError = new Error(`No Comfy history found for prompt ${promptId}`);
+
+      if (attempt < maxRetries) {
+        // Exponential backoff: 50ms, 100ms, 200ms, 400ms, 800ms
+        const delayMs = initialDelayMs * Math.pow(2, attempt);
+        logger.debug(`History not found for prompt ${promptId}, retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})`);
+        await new Promise(resolve => setTimeout(resolve, delayMs));
+      }
     }
-    const history = await response.json();
-    const record = history[promptId];
-    if (!record) {
-      throw new Error(`No Comfy history found for prompt ${promptId}`);
-    }
+
+    // All retries exhausted
+    throw lastError!;
+  }
+
+  /**
+   * Extract artifacts from a history record.
+   * Separated from collectArtifacts for clarity and to avoid code duplication.
+   */
+  private extractArtifactsFromRecord(promptId: string, record: any): ComfyArtifact[] {
     const artifacts: ComfyArtifact[] = [];
     const outputs = record.outputs || {};
     Object.entries(outputs).forEach(([nodeId, output]) => {
