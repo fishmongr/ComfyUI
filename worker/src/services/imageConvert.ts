@@ -4,7 +4,7 @@ import { decode as decodeText } from 'png-chunk-text';
 import { logger } from '../logger.js';
 
 /**
- * High-quality JPEG conversion settings.
+ * High-quality JPEG conversion settings for final images.
  * Matches the automatic-query worker for consistency.
  */
 const JPEG_OPTIONS: sharp.JpegOptions = {
@@ -15,6 +15,22 @@ const JPEG_OPTIONS: sharp.JpegOptions = {
   trellisQuantisation: true, // Helps optimize quality
   overshootDeringing: false, // Reduces artifacts
   optimiseCoding: true, // Better encoding
+};
+
+/**
+ * High-compression JPEG settings for preview thumbnails.
+ * ComfyUI previews are already low quality (latent2rgb), so we compress heavily
+ * to minimize bandwidth and storage while maintaining acceptable preview quality.
+ */
+const PREVIEW_JPEG_OPTIONS: sharp.JpegOptions = {
+  quality: 60, // High compression for previews (they're already low quality)
+  progressive: false, // Baseline JPEG for faster loading
+  mozjpeg: true, // Use mozjpeg encoder for better compression
+  chromaSubsampling: '4:2:0', // Standard chroma subsampling (saves bandwidth)
+  trellisQuantisation: true, // Optimize compression
+  overshootDeringing: true, // Reduce artifacts at lower quality
+  optimiseCoding: true, // Better encoding
+  optimizeScans: true, // Further optimize
 };
 
 /**
@@ -184,15 +200,16 @@ function buildExifMetadata(pngTextChunks: Map<string, string>): sharp.Exif {
  * Extracts PNG text chunks (prompt, workflow) and embeds them in EXIF fields.
  *
  * @param pngBuffer - The PNG image buffer
+ * @param isPreview - If true, uses high compression for preview thumbnails
  * @returns JPEG buffer with embedded metadata, or null if conversion fails
  */
-export async function convertPngToJpeg(pngBuffer: Buffer): Promise<Buffer | null> {
+export async function convertPngToJpeg(pngBuffer: Buffer, isPreview = false): Promise<Buffer | null> {
   try {
-    // Extract PNG text chunks for metadata preservation
-    const textChunks = extractPngTextChunks(pngBuffer);
+    // Extract PNG text chunks for metadata preservation (skip for previews)
+    const textChunks = isPreview ? new Map<string, string>() : extractPngTextChunks(pngBuffer);
     const hasMetadata = textChunks.size > 0;
 
-    // Build EXIF metadata if we have PNG text chunks
+    // Build EXIF metadata if we have PNG text chunks (not for previews)
     const exifData = hasMetadata ? buildExifMetadata(textChunks) : undefined;
 
     // Configure sharp with metadata options
@@ -203,14 +220,16 @@ export async function convertPngToJpeg(pngBuffer: Buffer): Promise<Buffer | null
       sharpInstance = sharpInstance.withExif(exifData);
     }
 
-    const jpegBuffer = await sharpInstance.jpeg(JPEG_OPTIONS).toBuffer();
+    // Use high compression for previews, high quality for final images
+    const jpegOptions = isPreview ? PREVIEW_JPEG_OPTIONS : JPEG_OPTIONS;
+    const jpegBuffer = await sharpInstance.jpeg(jpegOptions).toBuffer();
 
     const originalSize = pngBuffer.length;
     const jpegSize = jpegBuffer.length;
     const reduction = ((1 - jpegSize / originalSize) * 100).toFixed(1);
 
     logger.debug(
-      `PNG→JPEG conversion: ${(originalSize / 1024).toFixed(1)}KB → ${(jpegSize / 1024).toFixed(1)}KB (${reduction}% smaller)` +
+      `PNG→JPEG conversion${isPreview ? ' (preview)' : ''}: ${(originalSize / 1024).toFixed(1)}KB → ${(jpegSize / 1024).toFixed(1)}KB (${reduction}% smaller)` +
         (hasMetadata ? ' [metadata preserved]' : ''),
     );
 

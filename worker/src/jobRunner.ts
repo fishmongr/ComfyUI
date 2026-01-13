@@ -1575,7 +1575,7 @@ export class JobRunner {
             if (previewData.mimeType === 'image/png' || previewData.mimeType.includes('png')) {
               try {
                 const { convertPngToJpeg } = await import('./services/imageConvert.js');
-                const jpegBuffer = await convertPngToJpeg(previewData.buffer);
+                const jpegBuffer = await convertPngToJpeg(previewData.buffer, true); // true = isPreview (high compression)
                 if (jpegBuffer) {
                   uploadBuffer = jpegBuffer;
                 } else {
