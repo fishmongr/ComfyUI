@@ -481,9 +481,8 @@ export class ComfySession extends EventEmitter {
     }
 
     // Handle preview images from ComfyUI WebSocket
-    // Enable if: handler provided AND (config enabled OR options.enablePreviews)
-    const shouldListenForPreviews = handlers.onPreview &&
-      (this.config.enablePreviewStreaming || options?.enablePreviews);
+    // Enable if: handler provided AND options.enablePreviews is true
+    const shouldListenForPreviews = handlers.onPreview && options?.enablePreviews;
 
     if (shouldListenForPreviews) {
       const unsub = this.client.on('image_data', (data: { image: ArrayBuffer; mime: string }) => {

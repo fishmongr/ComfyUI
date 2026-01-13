@@ -232,11 +232,12 @@ export function loadConfig(): WorkerConfig {
     workflowRoot,
     workflowManifest,
     additionalManifests,
-    queuePollIntervalMs: numeric(process.env.COMFY_QUEUE_POLL_MS || process.env.WAN_QUEUE_POLL_MS, 1000),
-    historyPollIntervalMs: numeric(process.env.COMFY_HISTORY_POLL_MS || process.env.WAN_HISTORY_POLL_MS, 1500),
-    artifactUploadTimeoutMs: numeric(process.env.COMFY_UPLOAD_TIMEOUT_MS || process.env.WAN_UPLOAD_TIMEOUT_MS, 60000),
-    downloadTimeoutMs: numeric(process.env.COMFY_DOWNLOAD_TIMEOUT_MS || process.env.WAN_DOWNLOAD_TIMEOUT_MS, 20000),
-    enablePreviewStreaming: process.env.COMFY_ENABLE_PREVIEWS === '1' || process.env.WAN_ENABLE_PREVIEWS === '1',
+    // Hardcoded performance settings (not configurable by end users)
+    queuePollIntervalMs: 1000,
+    historyPollIntervalMs: 1500,
+    artifactUploadTimeoutMs: 60000,
+    downloadTimeoutMs: 20000,
+    enablePreviewStreaming: false, // Controlled by job.previews, not environment
     disableAutomaticDownloads,
     isRemoteComfy,
     trustRemoteModels,
