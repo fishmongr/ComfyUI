@@ -122,6 +122,11 @@ function extractMetadataFromComfyUIWorkflow(workflow: ComfyUIWorkflow): PngMetad
           if (typeof inputs.steps === 'number') steps = inputs.steps;
           break;
 
+        // OptimalStepsScheduler (used by Chroma, FLUX, Wan models)
+        case 'OptimalStepsScheduler':
+          if (typeof inputs.steps === 'number') steps = inputs.steps;
+          break;
+
         // Flux.2 uses RandomNoise for seed
         case 'RandomNoise':
           if (typeof inputs.noise_seed === 'number') seed = inputs.noise_seed;

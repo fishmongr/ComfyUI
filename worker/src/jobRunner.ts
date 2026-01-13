@@ -570,8 +570,18 @@ export class JobRunner {
     }
 
     // Check for img2img starting image
-    // Only Z-Image Turbo has an i2i variant - other workflows use context images
-    if ((clientParams.hasStartingImage || presentAssets.has('startingImage')) && workflowId === 'z_image_turbo_bf16') {
+    // Workflows that support i2i variant:
+    // - z_image_turbo_bf16: Z-Image Turbo
+    // - chroma-v.46-flash_fp8: Chroma Flash
+    // - chroma-v48-detail-svd_fp8: Chroma Detail
+    // - flux1-krea-dev_fp8_scaled: Flux.1 Krea Dev
+    const i2iWorkflows = [
+      'z_image_turbo_bf16',
+      'chroma-v.46-flash_fp8',
+      'chroma-v48-detail-svd_fp8',
+      'flux1-krea-dev_fp8_scaled',
+    ];
+    if ((clientParams.hasStartingImage || presentAssets.has('startingImage')) && i2iWorkflows.includes(workflowId)) {
       logger.info(`Auto-selecting i2i variant for job ${job.jobID} (starting image)`);
       return 'i2i';
     }
