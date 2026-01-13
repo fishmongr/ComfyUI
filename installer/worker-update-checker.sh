@@ -97,6 +97,29 @@ pull_with_retries() {
   done
 }
 
+cleanup_docker() {
+  log "Cleaning up unused Docker resources..."
+  
+  # Remove dangling images (untagged images from previous builds)
+  # This is safe - only removes images with <none> tag that aren't used by any container
+  local dangling=$(docker image prune -f 2>&1 | grep -oP 'Total reclaimed space: \K[\d.]+ [KMGT]?B' || echo "0 B")
+  if [ "$dangling" != "0 B" ]; then
+    log "→ Removed dangling images: $dangling"
+  fi
+  
+  # Clean build cache (keeps recent cache, removes old unused layers)
+  # This is safe - only affects Docker build cache, not runtime data
+  local cache=$(docker builder prune -f 2>&1 | grep -oP 'Total reclaimed space: \K[\d.]+ [KMGT]?B' || echo "0 B")
+  if [ "$cache" != "0 B" ]; then
+    log "→ Cleaned build cache: $cache"
+  fi
+  
+  # NOTE: We intentionally do NOT run 'docker volume prune' automatically.
+  # While it would reclaim space from orphaned volumes, it could also delete
+  # volumes from other Docker projects on the system. Users who want to
+  # reclaim volume space can run 'docker volume prune' manually.
+}
+
 log "=== Sogni Worker Update Checker started (interval: ${INTERVAL}s) ==="
 
 while true; do
@@ -140,6 +163,8 @@ while true; do
     log "New image detected → recreating containers"
     if docker compose up -d --force-recreate; then
       log "✅ Containers restarted with latest images"
+      # Clean up unused Docker resources after successful update
+      cleanup_docker
     else
       log "❌ Failed to restart containers"
     fi

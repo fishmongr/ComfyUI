@@ -80,6 +80,8 @@ if errorlevel 1 (
   echo [%date% %time%] [ERROR] Failed to restart containers
 ) else (
   echo [%date% %time%] Containers restarted with latest images
+  REM Clean up unused Docker resources after successful update
+  call :cleanup_docker
 )
 
 :SLEEP
@@ -199,5 +201,33 @@ for /l %%I in (1,1,!IMAGE_COUNT!) do (
 
 if "!CHANGED!"=="1" exit /b 0
 exit /b 1
+
+
+REM ------------------------------------------------------------------------------
+REM Clean up unused Docker resources
+REM ------------------------------------------------------------------------------
+:cleanup_docker
+echo [%date% %time%] Cleaning up unused Docker resources...
+
+REM Remove dangling images - untagged images from previous builds
+REM This is safe - only removes images with no tag that are not used by any container
+docker image prune -f >nul 2>&1
+if not errorlevel 1 (
+  echo [%date% %time%] Removed dangling images
+)
+
+REM Clean build cache - removes old unused build layers
+REM This is safe - only affects Docker build cache, not runtime data
+docker builder prune -f >nul 2>&1
+if not errorlevel 1 (
+  echo [%date% %time%] Cleaned build cache
+)
+
+REM NOTE: We intentionally do NOT run docker volume prune automatically.
+REM While it would reclaim space from orphaned volumes, it could also delete
+REM volumes from other Docker projects on the system. Users who want to
+REM reclaim volume space can run docker volume prune manually.
+
+exit /b 0
 
 
