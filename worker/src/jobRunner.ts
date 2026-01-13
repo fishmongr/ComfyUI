@@ -1536,11 +1536,8 @@ export class JobRunner {
             const now = Date.now();
             const timeSinceLastPreview = now - activeJob.lastPreviewUploadTime;
 
-            logger.info(`[PREVIEW] Job ${job.jobID} received preview at step ${currentStep}/${previewData.maxSteps}, size=${previewData.buffer.length} bytes, timeSinceLast=${timeSinceLastPreview}ms`);
-
             // Skip if job is done/cancelled
             if (activeJob.cancelled || activeJob.nsfwFailure) {
-              logger.info(`[PREVIEW] Job ${job.jobID} skipping preview: cancelled=${activeJob.cancelled}, nsfwFailure=${activeJob.nsfwFailure}`);
               return;
             }
 
@@ -1550,19 +1547,18 @@ export class JobRunner {
             }
 
             // Skip uploading if there's already a pending upload
+            // This ensures we don't queue up multiple uploads
             if (activeJob.pendingPreviewUpload) {
-              logger.debug(`[PREVIEW] Job ${job.jobID} skipping step ${currentStep}: upload already pending`);
               return;
             }
 
             // Time-based throttling: only upload if enough time has passed since last upload
             // This ensures we don't flood the server while still providing regular updates
             if (activeJob.lastPreviewUploadTime > 0 && timeSinceLastPreview < PREVIEW_THROTTLE_MS) {
-              logger.debug(`[PREVIEW] Job ${job.jobID} skipping step ${currentStep}: throttled (${timeSinceLastPreview}ms < ${PREVIEW_THROTTLE_MS}ms)`);
               return;
             }
 
-            logger.info(`[PREVIEW] Job ${job.jobID} processing preview for step ${currentStep}`);
+            logger.info(`[PREVIEW] Job ${job.jobID} uploading preview at step ${currentStep}/${previewData.maxSteps}`);
 
             // Convert PNG to JPEG for consistency (previews are always JPEG)
             let uploadBuffer = previewData.buffer;
@@ -1574,13 +1570,12 @@ export class JobRunner {
                 const jpegBuffer = await convertPngToJpeg(previewData.buffer);
                 if (jpegBuffer) {
                   uploadBuffer = jpegBuffer;
-                  logger.debug(`[PREVIEW] Job ${job.jobID} step ${currentStep}: converted PNG to JPEG (${previewData.buffer.length} -> ${jpegBuffer.length} bytes)`);
                 } else {
                   logger.warn(`[PREVIEW] Job ${job.jobID} step ${currentStep}: PNG to JPEG conversion failed, using original`);
                   contentType = previewData.mimeType;
                 }
               } catch (convertError) {
-                logger.warn(`[PREVIEW] Job ${job.jobID} step ${currentStep}: conversion error, using original`, { error: (convertError as Error).message });
+                logger.warn(`[PREVIEW] Job ${job.jobID} step ${currentStep}: conversion error, using original PNG`);
                 contentType = previewData.mimeType;
               }
             }
@@ -1596,7 +1591,7 @@ export class JobRunner {
                   return;
                 }
               } catch (nsfwError) {
-                logger.warn(`[PREVIEW] Job ${job.jobID} step ${currentStep}: NSFW check failed, skipping`, { error: (nsfwError as Error).message });
+                logger.warn(`[PREVIEW] Job ${job.jobID} step ${currentStep}: NSFW check failed, skipping`);
                 return;
               }
             }
@@ -1606,7 +1601,6 @@ export class JobRunner {
             activeJob.lastPreviewUploadTime = now;
 
             // Upload the preview (always JPEG)
-            logger.info(`[PREVIEW] Job ${job.jobID} uploading preview for step ${currentStep} (${uploadBuffer.length} bytes, ${contentType})...`);
             activeJob.pendingPreviewUpload = this.sogniAssets.upload('image', {
               jobId: job.jobID,
               imageId: job.imageId,
@@ -1617,11 +1611,15 @@ export class JobRunner {
 
             try {
               const uploadSuccess = await activeJob.pendingPreviewUpload;
+              
+              // Check again if job finished during upload
+              if (activeJob.cancelled || activeJob.nsfwFailure) {
+                return;
+              }
+
               if (uploadSuccess) {
                 activeJob.previewUploadedPendingNotification = true;
-                logger.info(`[PREVIEW] Job ${job.jobID} step ${currentStep}: upload successful`);
               } else {
-                logger.warn(`[PREVIEW] Job ${job.jobID} step ${currentStep}: upload returned false`);
                 // Reset the time so we retry sooner
                 activeJob.lastPreviewUploadTime = 0;
               }
@@ -1633,7 +1631,7 @@ export class JobRunner {
               delete activeJob.pendingPreviewUpload;
             }
           } catch (handlerError) {
-            logger.error(`[PREVIEW] Job ${job.jobID}: Unexpected error in preview handler`, { error: (handlerError as Error).message, stack: (handlerError as Error).stack });
+            logger.error(`[PREVIEW] Job ${job.jobID}: Unexpected error in preview handler`, { error: (handlerError as Error).message });
           }
         },
 
