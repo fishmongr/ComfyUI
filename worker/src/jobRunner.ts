@@ -734,9 +734,13 @@ export class JobRunner {
           this.warmupWorkflowId = null;
         }
 
+        // Clear listeners after warmup to prevent accumulation
+        this.sharedSession.clearListeners();
+
         return true;
       } catch (error) {
-        // Don't close session on error - it's shared and will be reused
+        // Clear listeners even on error
+        this.sharedSession.clearListeners();
         throw error;
       }
     } catch (error) {
@@ -1229,7 +1233,10 @@ export class JobRunner {
       }
 
       this.activeJobs.delete(job.jobID);
-      // Don't close session - it's shared and will be reused for other jobs
+
+      // Clear event listeners to prevent accumulation across jobs
+      // (session stays open for reuse, but listeners from this job are cleaned up)
+      this.sharedSession.clearListeners();
     }
   }
 
@@ -1299,8 +1306,10 @@ export class JobRunner {
     }
 
     // Clean up
-    // Don't close session - it's shared and will be reused for other jobs
     this.activeJobs.delete(jobId);
+
+    // Clear event listeners to prevent accumulation across jobs
+    this.sharedSession.clearListeners();
 
     // Step 4: Tell Sogni we're ready for new jobs now that abort is complete
     if (!skipNotifications) {
