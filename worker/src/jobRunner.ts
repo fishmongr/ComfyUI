@@ -850,23 +850,41 @@ export class JobRunner {
       activeJob.seed = seed; // Use seed from buildWorkflowPrompt (handles -1 → random)
 
       // Check if we need model init (workflow changed) - detect BEFORE creating ETA state
+      // Note: This is the CURRENT state - may differ from when main/index.ts checked it
+      // due to another job completing between reception and execution.
       const needsModelInit = this.currentlyLoadedWorkflow !== job.workflowId;
 
+      // CRITICAL: Use job.sentInitiatingModel to determine if we need to send jobStarted.
+      // This is set by main/index.ts when it sends 'initiatingModel', and fixes a race condition
+      // where another job may complete and change currentlyLoadedWorkflow before this job runs.
+      // Without this, if main/index.ts sends 'initiatingModel' but needsModelInit is now false,
+      // we would skip setting modelInitStart and never send jobStarted.
+      const sentInitiatingModel = job.sentInitiatingModel === true;
+
+      // Log if there's a mismatch (helpful for debugging the race condition)
+      if (sentInitiatingModel !== needsModelInit) {
+        logger.info(`Job ${job.jobID}: State mismatch detected - main/index.ts sent ${sentInitiatingModel ? 'initiatingModel' : 'jobStarted'} but currentlyLoadedWorkflow is now ${this.currentlyLoadedWorkflow || '(none)'} (needsModelInit=${needsModelInit})`);
+      }
+
       // Log GPU memory state at job start (helpful for troubleshooting OOM)
-      await this.sharedSession.logGPUMemoryState(`job ${job.jobID} start (workflow: ${job.workflowId}, needsModelInit: ${needsModelInit})`);
+      await this.sharedSession.logGPUMemoryState(`job ${job.jobID} start (workflow: ${job.workflowId}, needsModelInit: ${needsModelInit}, sentInitiatingModel: ${sentInitiatingModel})`);
 
       // Create ETA state with proper cold start detection
-      activeJob.etaState = createETAState(job.workflowId, job.jobID, job.clientParams, needsModelInit);
+      // Use sentInitiatingModel for ETA purposes since that reflects what event was sent
+      activeJob.etaState = createETAState(job.workflowId, job.jobID, job.clientParams, sentInitiatingModel);
 
       // NOTE: initiatingModel / jobStarted events are sent IMMEDIATELY by main/index.ts
       // when the job is received, BEFORE queuing. This ensures Sogni Socket gets an
       // acknowledgment within the 60-second timeout window.
       //
-      // Here we just track timing and update state - events were already sent.
+      // Here we track timing and ensure jobStarted is sent after model init completes.
+      // We use sentInitiatingModel (what main/index.ts sent) rather than needsModelInit
+      // (current state) to handle the race condition properly.
 
-      if (needsModelInit) {
-        // Workflow is different - track model init time
-        logger.info(`Switching workflow from ${this.currentlyLoadedWorkflow || '(none)'} to ${job.workflowId}`);
+      if (sentInitiatingModel) {
+        // main/index.ts sent initiatingModel - track model init time
+        // We must send jobStarted after queuePrompt completes
+        logger.info(`Switching workflow from ${this.currentlyLoadedWorkflow || '(none)'} to ${job.workflowId} (sentInitiatingModel=true)`);
 
         // Clear warmup flags if this is the first job after warmup
         if (this.warmupJustCompletedWithUnload) {
@@ -884,14 +902,18 @@ export class JobRunner {
         // We should only unload in special cases (OOM recovery).
 
         // initiatingModel event already sent by main/index.ts
+        // We MUST set modelInitStart so we send jobStarted after queuePrompt
         activeJob.modelInitStart = Date.now();
         markModelLoadStart(activeJob.etaState);
         this.currentlyLoadedWorkflow = job.workflowId;
       } else {
-        // Same workflow - start inference timing
+        // main/index.ts sent jobStarted - start inference timing immediately
         // jobStarted event already sent by main/index.ts
         activeJob.sentJobStart = true;
         activeJob.inferenceStart = Date.now();
+
+        // Still update currentlyLoadedWorkflow for tracking (should be same, but be safe)
+        this.currentlyLoadedWorkflow = job.workflowId;
 
         // Clear warmup flags - if first job is same model, no transition issue
         if (this.warmupJustCompletedWithUnload) {
@@ -900,6 +922,27 @@ export class JobRunner {
           this.warmupWorkflowId = null;
         }
       }
+
+      // START ETA LOGGING EARLY - before queuePrompt
+      // This ensures sogni-socket receives heartbeat updates even during model init phase,
+      // preventing premature timeout detection. The initial estimate includes model load time
+      // if this is a cold start (sentInitiatingModel=true).
+      const initialEstimate = getInitialETAEstimate(activeJob.etaState);
+      this.sogniSocket.jobETA(initialEstimate.etaSeconds);
+      logger.info(
+        `Initial ETA estimate (pre-queue): ${formatETA(initialEstimate.etaSeconds)} ` +
+        `(${formatETA(initialEstimate.confidenceInterval.min)}-${formatETA(initialEstimate.confidenceInterval.max)}) | ` +
+        `model: ${formatETA(initialEstimate.breakdown.modelLoadSeconds)}, ` +
+        `infer: ${formatETA(initialEstimate.breakdown.inferenceSeconds)}, ` +
+        `post: ${formatETA(initialEstimate.breakdown.postProcessingSeconds)}, ` +
+        `upload: ${formatETA(initialEstimate.breakdown.uploadSeconds)}`
+      );
+
+      // Start 1-second ETA logging with callback to send jobETA events
+      // This runs continuously during model init AND inference, keeping sogni-socket alive
+      startETALogging(activeJob.etaState, (etaSeconds) => {
+        this.sogniSocket.jobETA(etaSeconds);
+      });
 
       // Queue the prompt
       // Enable preview streaming (progress thumbnails) based on workflow type:
@@ -933,25 +976,9 @@ export class JobRunner {
       }
 
       // Reset ETA inference start timestamp now that actual inference begins
+      // (model loading is complete at this point - queuePrompt returned)
       activeJob.etaState.inferenceStartTimestamp = Date.now();
-
-      // Send initial ETA estimate immediately (uses historical data and GPU baselines)
-      // This provides ETA before the first KSampler progress event arrives
-      const initialEstimate = getInitialETAEstimate(activeJob.etaState);
-      this.sogniSocket.jobETA(initialEstimate.etaSeconds);
-      logger.info(
-        `Initial ETA estimate: ${formatETA(initialEstimate.etaSeconds)} ` +
-        `(${formatETA(initialEstimate.confidenceInterval.min)}-${formatETA(initialEstimate.confidenceInterval.max)}) | ` +
-        `model: ${formatETA(initialEstimate.breakdown.modelLoadSeconds)}, ` +
-        `infer: ${formatETA(initialEstimate.breakdown.inferenceSeconds)}, ` +
-        `post: ${formatETA(initialEstimate.breakdown.postProcessingSeconds)}, ` +
-        `upload: ${formatETA(initialEstimate.breakdown.uploadSeconds)}`
-      );
-
-      // Start 1-second ETA logging with callback to send jobETA events
-      startETALogging(activeJob.etaState, (etaSeconds) => {
-        this.sogniSocket.jobETA(etaSeconds);
-      });
+      logger.info(`Model init complete, inference starting for job ${job.jobID}`);
 
       // Wait for completion with progress
       await this.awaitCompletion(activeJob);
@@ -1020,6 +1047,10 @@ export class JobRunner {
       // The model switch logic (in run method) handles cleanup when switching to a different workflow
       // This allows same-workflow jobs to reuse loaded models for optimal performance (~23s vs 130s+)
     } catch (error) {
+      // CRITICAL: If we sent initiatingModel but never sent jobStarted, we MUST send it now
+      // Otherwise sogni-socket will be stuck waiting for jobStarted forever
+      this.ensureJobStartedSent(activeJob, job, 'catch block');
+
       if (!activeJob.cancelled && !activeJob.nsfwFailure) {
         const err = error as Error & { node_errors?: Record<string, unknown>; comfyError?: unknown };
 
@@ -1205,6 +1236,12 @@ export class JobRunner {
     logger.info(`Cancelling job ${jobId}${skipNotifications ? ' (socket disconnected)' : ''}${userCanceled ? ' (artist cancelled)' : ''}`);
     activeJob.cancelled = true;
 
+    // CRITICAL: Ensure jobStarted is sent if initiatingModel was sent
+    // This must happen before any notifications to maintain state consistency
+    if (!skipNotifications) {
+      this.ensureJobStartedSent(activeJob, activeJob.job, 'cancellation');
+    }
+
     // Stop ETA logging
     stopETALogging(activeJob.etaState);
 
@@ -1324,11 +1361,45 @@ export class JobRunner {
   }
 
   /**
+   * CRITICAL: Ensure jobStarted is sent if initiatingModel was sent.
+   * This MUST be called before any exit point (error, cancellation, NSFW, etc.)
+   * to guarantee sogni-socket state transitions properly.
+   *
+   * Without this, sogni-socket can get stuck in "initiatingModel" state forever
+   * if an error occurs before we reach the normal jobStarted send point.
+   */
+  private ensureJobStartedSent(activeJob: ActiveJob, job: SogniJobPayload, context: string): void {
+    // Only send if:
+    // 1. main/index.ts sent initiatingModel (job.sentInitiatingModel === true)
+    // 2. We haven't already sent jobStarted (activeJob.sentJobStart === false)
+    if (job.sentInitiatingModel && !activeJob.sentJobStart) {
+      logger.info(`Job ${job.jobID}: Sending jobStarted in ${context} (initiatingModel was sent but jobStarted wasn't)`);
+
+      // Calculate model init time if we had started tracking it
+      if (activeJob.modelInitStart) {
+        activeJob.timings.modelInit = (Date.now() - activeJob.modelInitStart) / 1000;
+        delete activeJob.modelInitStart;
+
+        if (activeJob.etaState) {
+          markModelLoadComplete(activeJob.etaState);
+        }
+      }
+
+      this.sogniSocket.jobStarted(job.jobID, job.imageId);
+      activeJob.sentJobStart = true;
+      activeJob.inferenceStart = Date.now();
+    }
+  }
+
+  /**
    * Handle NSFW content detection.
    */
   private handleNSFWDetected(activeJob: ActiveJob, wasPromptCheck: boolean): void {
     activeJob.nsfwFailure = true;
     activeJob.cancelled = true;
+
+    // CRITICAL: Ensure jobStarted is sent if initiatingModel was sent
+    this.ensureJobStartedSent(activeJob, activeJob.job, 'NSFW detection');
 
     // Stop ETA logging
     stopETALogging(activeJob.etaState);

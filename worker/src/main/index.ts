@@ -404,6 +404,11 @@ async function main() {
         sogniSocket.jobStarted(job.jobID, job.imageId);
       }
 
+      // Track what event was sent so jobRunner.ts knows to send jobStarted after model init.
+      // This fixes a race condition where another job may complete and change currentlyLoadedWorkflow
+      // before this job runs, causing jobRunner.ts to incorrectly assume jobStarted was already sent.
+      job.sentInitiatingModel = needsModelInit;
+
       queue.enqueue(async () => {
         try {
           // Check if workflow models are available
