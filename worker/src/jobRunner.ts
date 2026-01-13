@@ -326,6 +326,12 @@ function detectTestJob(job: SogniJobPayload): TestJobDetectionResult {
 }
 
 /**
+ * Minimum time between preview uploads (in milliseconds).
+ * Prevents flooding the server with preview images on fast workflows.
+ */
+const PREVIEW_THROTTLE_MS = 2000; // 2 seconds
+
+/**
  * Active job context with timing information.
  */
 interface ActiveJob {
@@ -342,10 +348,9 @@ interface ActiveJob {
   nsfwFailure: boolean;
   seed: number;
   steps: number; // Validated and defaulted steps value from buildWorkflowPrompt
-  // Preview tracking
-  previewCount: number;
-  requestedPreviewSteps: number[];
-  lastProcessedPreviewStep: number;
+  // Preview tracking (time-based, not step-based)
+  previewsEnabled: boolean;
+  lastPreviewUploadTime: number; // Timestamp of last preview upload
   pendingPreviewUpload?: Promise<boolean>;
   nsfwPreviewsDetected: boolean;
   // Preview notification tracking (for hasImage flag in jobProgress)
@@ -767,12 +772,11 @@ export class JobRunner {
       // Seed and steps will be set after buildWorkflowPrompt (validated and defaulted)
       seed: 0, // Placeholder, will be set after buildWorkflowPrompt
       steps: 0, // Placeholder, will be set after buildWorkflowPrompt
-      // Preview tracking
-      // Default to 5 previews for image workflows if not specified (matches automatic-query behavior)
-      // Video workflows default to 0 unless explicitly requested via config
-      previewCount: job.previews ?? (isImageWorkflow(job.workflowId) ? 5 : 0),
-      requestedPreviewSteps: [],
-      lastProcessedPreviewStep: 0,
+      // Preview tracking (time-based)
+      // Previews are enabled if job.previews is truthy (> 0)
+      // For image workflows, default to enabled; for video workflows, default to disabled
+      previewsEnabled: job.previews !== undefined ? job.previews > 0 : isImageWorkflow(job.workflowId),
+      lastPreviewUploadTime: 0,
       nsfwPreviewsDetected: false,
       previewUploadedPendingNotification: false,
       // ETA tracking - will be created below after cold start detection
@@ -948,18 +952,21 @@ export class JobRunner {
 
       // Queue the prompt
       // Enable preview streaming (progress thumbnails) based on workflow type:
-      // - Image workflows: Enable when previews are requested (previewCount > 0)
+      // - Image workflows: Enable when previewsEnabled is true (default for image workflows)
       // - Video workflows: Enable only when explicitly opted-in via COMFY_ENABLE_PREVIEWS=1
       //   (due to memory overhead concerns on high-VRAM models like Wan 2.2 14B)
       //
       // Note: latent2rgb is a lightweight preview method (simple matrix transform, not full decode)
       // so the memory overhead is minimal, but we keep video opt-in out of caution.
+      // Enable preview streaming based on workflow type:
+      // - Image workflows: Enable when previewsEnabled is true
+      // - Video workflows: Enable only when explicitly opted-in via COMFY_ENABLE_PREVIEWS=1
       const enablePreviews =
-        (isImageWorkflow(job.workflowId) && activeJob.previewCount > 0) ||
+        (isImageWorkflow(job.workflowId) && activeJob.previewsEnabled) ||
         (isVideoWorkflow(job.workflowId) && this.config.enablePreviewStreaming);
 
       // Log preview configuration for debugging
-      logger.info(`Job ${job.jobID} preview config: enablePreviews=${enablePreviews}, previewCount=${activeJob.previewCount}, job.previews=${job.previews}, workflow=${job.workflowId}, isImage=${isImageWorkflow(job.workflowId)}`);
+      logger.info(`Job ${job.jobID} preview config: enablePreviews=${enablePreviews}, previewsEnabled=${activeJob.previewsEnabled}, job.previews=${job.previews}, workflow=${job.workflowId}, isImage=${isImageWorkflow(job.workflowId)}`);
 
       activeJob.promptId = await activeJob.session.queuePrompt(prompt, { enablePreviews });
 
@@ -1454,48 +1461,19 @@ export class JobRunner {
     if (!promptId) throw new Error('No prompt ID');
 
     const isVideo = isVideoWorkflow(job.workflowId);
-
-    // Calculate which steps should have previews
-    // For video jobs: always upload previews when available (not limited by previewCount)
-    // For image jobs: every 5 steps, limited by previewCount
-    const calculateAllowedPreviewSteps = (): number[] => {
-      const steps = activeJob.steps;
-
-      // Video jobs always allow previews at every step
-      if (isVideo) {
-        return Array.from({ length: steps }, (_, i) => i);
-      }
-
-      // Image jobs use previewCount limit
-      if (!activeJob.previewCount || activeJob.previewCount <= 0) {
-        return [];
-      }
-      const previewSteps: number[] = [];
-      for (let step = 5; step < steps - 2; step += 5) {
-        previewSteps.push(step);
-      }
-      return previewSteps.slice(0, activeJob.previewCount);
-    };
-
-    const allowedPreviewSteps = calculateAllowedPreviewSteps();
     let lastLoggedPercent = -10; // Start at -10 so first update logs
-    let lastReportedPreviewCount = 0; // Track how many previews we've reported
 
     // Enable preview listening based on workflow type (must match queuePrompt logic):
-    // - Image workflows: Enable when previews are requested (previewCount > 0)
+    // - Image workflows: Enable when previewsEnabled is true
     // - Video workflows: Enable when explicitly opted-in via COMFY_ENABLE_PREVIEWS=1
     const enablePreviews =
-      (isImageWorkflow(job.workflowId) && activeJob.previewCount > 0) ||
+      (isImageWorkflow(job.workflowId) && activeJob.previewsEnabled) ||
       (isVideoWorkflow(job.workflowId) && this.config.enablePreviewStreaming);
 
     return new Promise<void>((resolve, reject) => {
       session.watchPrompt(promptId, {
         onProgress: async (progress: { value: number; max: number; node: string }) => {
           activeJob.lastStep = progress.value;
-
-          // Calculate ETA IMMEDIATELY with every progress event for maximum accuracy
-          // The velocity is measured here, but socket updates are throttled to 1-second intervals
-          // Pass node ID to filter out preprocessing nodes (SAM2, DWPose, etc.)
 
           // Check if we have a preview that was uploaded and needs to be notified
           // This tells Sogni Socket that a new preview image is available for this progress step
@@ -1549,92 +1527,113 @@ export class JobRunner {
           if (hasImageToNotify) {
             activeJob.previewUploadedPendingNotification = false;
           }
-
-          // Track preview steps for reporting
-          // For video jobs: check if we've uploaded any new previews
-          // For image jobs: check if we're at an allowed preview step
-          const hasNewPreview = isVideo
-            ? activeJob.requestedPreviewSteps.length > lastReportedPreviewCount
-            : allowedPreviewSteps.some(
-                step => step > activeJob.lastProcessedPreviewStep &&
-                       step <= progress.value &&
-                       !activeJob.requestedPreviewSteps.includes(step)
-              );
-
-          if (hasNewPreview) {
-            lastReportedPreviewCount = activeJob.requestedPreviewSteps.length;
-          }
-
-          activeJob.lastProcessedPreviewStep = progress.value;
-
-          // Note: ETA-only updates are sent by the 1-second interval in startETALogging
-          // Progress updates with step info are sent immediately above
         },
 
-        // Handle preview images from ComfyUI
+        // Handle preview images from ComfyUI (time-based throttling)
         onPreview: async (previewData: PreviewData) => {
-          logger.debug(`Job ${job.jobID} received preview at step ${previewData.step}/${previewData.maxSteps}, size=${previewData.buffer.length} bytes`);
-
-          // Skip if job is done/cancelled
-          if (activeJob.cancelled || activeJob.nsfwFailure) {
-            return;
-          }
-
-          const currentStep = previewData.step;
-
-          // Don't upload the same step twice (applies to both image and video)
-          if (activeJob.requestedPreviewSteps.includes(currentStep)) {
-            return;
-          }
-
-          // For image jobs, check previewCount limit and allowed steps
-          if (!isVideo) {
-            if (activeJob.previewCount <= 0) {
-              return;
-            }
-            if (!allowedPreviewSteps.includes(currentStep)) {
-              return;
-            }
-          }
-
-          activeJob.requestedPreviewSteps.push(currentStep);
-
-          // Skip uploading if there's already a pending upload
-          if (activeJob.pendingPreviewUpload) {
-            return;
-          }
-
-          // Run NSFW check on preview (skip for video workflows)
-          if (!job.disableSafety && !isVideo) {
-            const base64 = previewData.buffer.toString('base64');
-            const { isNSFW } = await detectNSFW(base64, job.workflowId);
-            if (isNSFW) {
-              activeJob.nsfwPreviewsDetected = true;
-              // Don't cancel job on preview NSFW, just skip the upload
-              // Final image will run additional check
-              return;
-            }
-          }
-
-          // Upload the preview (always an image)
-          activeJob.pendingPreviewUpload = this.sogniAssets.upload('image', {
-            jobId: job.jobID,
-            imageId: job.imageId,
-            buffer: previewData.buffer,
-            contentType: previewData.mimeType,
-            artifactType: 'preview',
-          });
-
           try {
-            const uploadSuccess = await activeJob.pendingPreviewUpload;
-            // Mark that we have a preview ready to notify on the next progress event
-            // This will set hasImage=true in the jobProgress message
-            if (uploadSuccess) {
-              activeJob.previewUploadedPendingNotification = true;
-              logger.debug(`Preview uploaded for job ${job.jobID} at step ${currentStep}`);
+            const currentStep = previewData.step;
+            const now = Date.now();
+            const timeSinceLastPreview = now - activeJob.lastPreviewUploadTime;
+
+            logger.info(`[PREVIEW] Job ${job.jobID} received preview at step ${currentStep}/${previewData.maxSteps}, size=${previewData.buffer.length} bytes, timeSinceLast=${timeSinceLastPreview}ms`);
+
+            // Skip if job is done/cancelled
+            if (activeJob.cancelled || activeJob.nsfwFailure) {
+              logger.info(`[PREVIEW] Job ${job.jobID} skipping preview: cancelled=${activeJob.cancelled}, nsfwFailure=${activeJob.nsfwFailure}`);
+              return;
             }
-          } finally {
-            delete activeJob.pendingPreviewUpload;
+
+            // Skip if previews are disabled
+            if (!activeJob.previewsEnabled) {
+              return;
+            }
+
+            // Skip uploading if there's already a pending upload
+            if (activeJob.pendingPreviewUpload) {
+              logger.debug(`[PREVIEW] Job ${job.jobID} skipping step ${currentStep}: upload already pending`);
+              return;
+            }
+
+            // Time-based throttling: only upload if enough time has passed since last upload
+            // This ensures we don't flood the server while still providing regular updates
+            if (activeJob.lastPreviewUploadTime > 0 && timeSinceLastPreview < PREVIEW_THROTTLE_MS) {
+              logger.debug(`[PREVIEW] Job ${job.jobID} skipping step ${currentStep}: throttled (${timeSinceLastPreview}ms < ${PREVIEW_THROTTLE_MS}ms)`);
+              return;
+            }
+
+            logger.info(`[PREVIEW] Job ${job.jobID} processing preview for step ${currentStep}`);
+
+            // Convert PNG to JPEG for consistency (previews are always JPEG)
+            let uploadBuffer = previewData.buffer;
+            let contentType = 'image/jpeg';
+
+            if (previewData.mimeType === 'image/png' || previewData.mimeType.includes('png')) {
+              try {
+                const { convertPngToJpeg } = await import('./services/imageConvert.js');
+                const jpegBuffer = await convertPngToJpeg(previewData.buffer);
+                if (jpegBuffer) {
+                  uploadBuffer = jpegBuffer;
+                  logger.debug(`[PREVIEW] Job ${job.jobID} step ${currentStep}: converted PNG to JPEG (${previewData.buffer.length} -> ${jpegBuffer.length} bytes)`);
+                } else {
+                  logger.warn(`[PREVIEW] Job ${job.jobID} step ${currentStep}: PNG to JPEG conversion failed, using original`);
+                  contentType = previewData.mimeType;
+                }
+              } catch (convertError) {
+                logger.warn(`[PREVIEW] Job ${job.jobID} step ${currentStep}: conversion error, using original`, { error: (convertError as Error).message });
+                contentType = previewData.mimeType;
+              }
+            }
+
+            // Run NSFW check on preview (skip for video workflows)
+            if (!job.disableSafety && !isVideo) {
+              try {
+                const base64 = uploadBuffer.toString('base64');
+                const { isNSFW } = await detectNSFW(base64, job.workflowId);
+                if (isNSFW) {
+                  activeJob.nsfwPreviewsDetected = true;
+                  logger.info(`[PREVIEW] Job ${job.jobID} step ${currentStep}: NSFW detected, skipping upload`);
+                  return;
+                }
+              } catch (nsfwError) {
+                logger.warn(`[PREVIEW] Job ${job.jobID} step ${currentStep}: NSFW check failed, skipping`, { error: (nsfwError as Error).message });
+                return;
+              }
+            }
+
+            // Update last preview upload time BEFORE starting upload
+            // This prevents multiple uploads from starting during the async operation
+            activeJob.lastPreviewUploadTime = now;
+
+            // Upload the preview (always JPEG)
+            logger.info(`[PREVIEW] Job ${job.jobID} uploading preview for step ${currentStep} (${uploadBuffer.length} bytes, ${contentType})...`);
+            activeJob.pendingPreviewUpload = this.sogniAssets.upload('image', {
+              jobId: job.jobID,
+              imageId: job.imageId,
+              buffer: uploadBuffer,
+              contentType,
+              artifactType: 'preview',
+            });
+
+            try {
+              const uploadSuccess = await activeJob.pendingPreviewUpload;
+              if (uploadSuccess) {
+                activeJob.previewUploadedPendingNotification = true;
+                logger.info(`[PREVIEW] Job ${job.jobID} step ${currentStep}: upload successful`);
+              } else {
+                logger.warn(`[PREVIEW] Job ${job.jobID} step ${currentStep}: upload returned false`);
+                // Reset the time so we retry sooner
+                activeJob.lastPreviewUploadTime = 0;
+              }
+            } catch (uploadError) {
+              logger.error(`[PREVIEW] Job ${job.jobID} step ${currentStep}: upload failed`, { error: (uploadError as Error).message });
+              // Reset the time so we retry sooner
+              activeJob.lastPreviewUploadTime = 0;
+            } finally {
+              delete activeJob.pendingPreviewUpload;
+            }
+          } catch (handlerError) {
+            logger.error(`[PREVIEW] Job ${job.jobID}: Unexpected error in preview handler`, { error: (handlerError as Error).message, stack: (handlerError as Error).stack });
           }
         },
 
