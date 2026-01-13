@@ -916,10 +916,19 @@ export class ComfySession extends EventEmitter {
     logger.info('Models unloaded and memory freed on ComfyUI server');
   }
 
-  close() {
-    this.stopHealthMonitoring();
+  /**
+   * Clear all event listeners without closing the connection.
+   * Call this after each job completes to prevent listener accumulation
+   * when reusing a shared session across multiple jobs.
+   */
+  clearListeners() {
     this.unsubscribers.forEach((fn) => fn());
     this.unsubscribers = [];
+  }
+
+  close() {
+    this.stopHealthMonitoring();
+    this.clearListeners();
     this.client.close();
   }
 
