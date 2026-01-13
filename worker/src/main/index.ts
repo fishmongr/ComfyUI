@@ -468,10 +468,13 @@ async function main() {
       });
     });
 
-    // Handle job cancellation
-    sogniSocket.on('cancel', async ({ jobID }: { jobID: string }) => {
-      await runner.cancel(jobID, true);
-      logger.info(`Cancel signal forwarded for job ${jobID}`);
+    // Handle job cancellation from Sogni Socket
+    // The cancel event includes reason and source to help diagnose why jobs are being cancelled
+    sogniSocket.on('cancel', async ({ jobID, reason, source }: { jobID: string; reason: string; source: string }) => {
+      const isArtistCancelled = source === 'artistCanceled';
+      logger.info(`Received cancel for job ${jobID} (source: ${source}, reason: ${reason})`);
+      await runner.cancel(jobID, isArtistCancelled, false, reason);
+      logger.info(`Cancel completed for job ${jobID}`);
     });
 
     // Handle socket disconnect - cancel any active jobs in ComfyUI

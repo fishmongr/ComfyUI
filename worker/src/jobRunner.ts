@@ -1239,14 +1239,23 @@ export class JobRunner {
    * @param jobId - Job ID to cancel
    * @param userCanceled - Whether this was a user-initiated cancellation (artist cancelled)
    * @param skipNotifications - If true, don't send notifications to Sogni (e.g., when socket is disconnected)
+   * @param reason - The reason for cancellation (for logging)
    */
-  async cancel(jobId: string, userCanceled = false, skipNotifications = false): Promise<void> {
+  async cancel(jobId: string, userCanceled = false, skipNotifications = false, reason = 'unknown'): Promise<void> {
     const activeJob = this.activeJobs.get(jobId);
     if (!activeJob) {
+      logger.warn(`Cancel requested for job ${jobId} but job not found in active jobs (reason: ${reason})`);
       return;
     }
 
-    logger.info(`Cancelling job ${jobId}${skipNotifications ? ' (socket disconnected)' : ''}${userCanceled ? ' (artist cancelled)' : ''}`);
+    // Log detailed cancellation info including reason
+    const logParts = [`Cancelling job ${jobId}`];
+    logParts.push(`reason: ${reason}`);
+    if (userCanceled) logParts.push('type: artist cancelled');
+    if (skipNotifications) logParts.push('notifications: skipped (socket disconnected)');
+    logParts.push(`step: ${activeJob.lastStep}/${activeJob.steps}`);
+    logger.info(logParts.join(', '));
+
     activeJob.cancelled = true;
 
     // CRITICAL: Ensure jobStarted is sent if initiatingModel was sent
@@ -1261,19 +1270,22 @@ export class JobRunner {
     // Step 1: Tell Sogni we're not ready for new jobs while aborting
     // This prevents new job assignments during the abort process
     if (!skipNotifications) {
-      this.sogniSocket.readyToAcceptJobs(false, `aborting job ${jobId}`);
+      this.sogniSocket.readyToAcceptJobs(false, `aborting job ${jobId} (${reason})`);
     }
 
     // Step 2: Interrupt ComfyUI and wait for it to be fully ready
     // This ensures the job is completely aborted before we accept new work
+    logger.info(`Job ${jobId}: Sending interrupt to ComfyUI and waiting for ready state...`);
     const interruptSuccess = await activeJob.session.interruptAndWaitForReady();
 
     if (!interruptSuccess) {
-      logger.warn(`ComfyUI did not confirm interrupt completion for job ${jobId} within timeout`);
+      logger.warn(`Job ${jobId}: ComfyUI did not confirm interrupt completion within timeout`);
       // Continue anyway - the job should still be cancelled even if we couldn't confirm
+    } else {
+      logger.info(`Job ${jobId}: ComfyUI confirmed interrupt complete`);
     }
 
-    // Step 3: Send cancellation result (unless socket is disconnected)
+    // Step 3: Send cancellation result and error notification (unless socket is disconnected)
     if (!skipNotifications) {
       const result: JobResultPayload = {
         jobID: jobId,
@@ -1287,8 +1299,26 @@ export class JobRunner {
 
       this.sogniSocket.jobResult(result);
 
-      // Only send jobCompleted if not a user cancel
-      if (!userCanceled) {
+      // ALWAYS send jobError for cancelled jobs so the client knows what happened
+      // This prevents the client from waiting indefinitely for a result
+      if (userCanceled) {
+        // Artist cancelled - send specific error type
+        this.sogniSocket.jobError({
+          error_message: 'Job cancelled by artist',
+          jobID: jobId,
+          error: 'artistCanceled',
+          isFromWorker: true,
+          imgID: activeJob.job.imageId,
+        });
+      } else {
+        // System/unexpected cancellation - send generic cancellation error
+        this.sogniSocket.jobError({
+          error_message: `Job cancelled: ${reason}`,
+          jobID: jobId,
+          error: 'jobCancelled',
+          isFromWorker: true,
+          imgID: activeJob.job.imageId,
+        });
         this.sogniSocket.jobCompleted(jobId);
       }
     }
@@ -1299,8 +1329,25 @@ export class JobRunner {
     // Clear event listeners to prevent accumulation across jobs
     this.sharedSession.clearListeners();
 
-    // Step 4: Tell Sogni we're ready for new jobs now that abort is complete
+    // Step 4: Verify ComfyUI queue is truly empty before accepting new jobs
+    // This extra check helps prevent race conditions where we accept a new job
+    // before ComfyUI is truly ready
     if (!skipNotifications) {
+      try {
+        const queueStatus = await this.sharedSession.getQueueStatus();
+        if (queueStatus.running > 0 || queueStatus.pending > 0) {
+          logger.warn(`Job ${jobId}: ComfyUI queue not empty after interrupt (running: ${queueStatus.running}, pending: ${queueStatus.pending}), waiting...`);
+          // Wait a bit longer and check again
+          await new Promise(resolve => setTimeout(resolve, 1000));
+          const retryStatus = await this.sharedSession.getQueueStatus();
+          logger.info(`Job ${jobId}: Queue status after additional wait: running=${retryStatus.running}, pending=${retryStatus.pending}`);
+        }
+      } catch (error) {
+        logger.warn(`Job ${jobId}: Failed to verify queue status: ${(error as Error).message}`);
+      }
+
+      // Now tell Sogni we're ready for new jobs
+      logger.info(`Job ${jobId}: Abort complete, signaling ready for new jobs`);
       this.sogniSocket.readyToAcceptJobs(true, `abort complete for job ${jobId}`);
     }
   }
@@ -1371,7 +1418,7 @@ export class JobRunner {
 
     // Cancel all active jobs in parallel
     await Promise.all(
-      activeJobIds.map(jobId => this.cancel(jobId, false, true))
+      activeJobIds.map(jobId => this.cancel(jobId, false, true, 'socket disconnected'))
     );
   }
 

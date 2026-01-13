@@ -14,7 +14,7 @@ const SOGNI_PROTOCOL_VERSION = '3.0.0129';
 
 export interface SogniClientEvents {
   job: (payload: SogniJobPayload) => void;
-  cancel: (payload: { jobID: string }) => void;
+  cancel: (payload: { jobID: string; reason: string; source: 'artistCanceled' | 'jobCancel' | 'jobError' | 'unknown' }) => void;
   config: (payload: Record<string, unknown>) => void;
   authenticated: () => void;
   open: () => void;
@@ -539,19 +539,33 @@ export class SogniClient extends EventEmitter {
         break;
       }
 
-      case 'jobCancel':
+      case 'jobCancel': {
+        const cancelPayload = payload as { jobID?: string; reason?: string };
+        const jobId = cancelPayload?.jobID || 'unknown';
+        const reason = cancelPayload?.reason || 'no reason provided';
+        logger.info(`Received jobCancel event for job ${jobId}: ${reason}`);
         this._activeJobId = null;
-        this.emit('cancel', payload as { jobID: string });
+        this.emit('cancel', { jobID: jobId, reason, source: 'jobCancel' });
         break;
+      }
 
       case 'jobError': {
         // Handle job error/cancellation from server
-        const errorPayload = payload as { error?: string; jobID?: string };
-        if (errorPayload?.error === 'artistCanceled') {
-          logger.info(`Job ${errorPayload.jobID} cancelled by artist`);
+        const errorPayload = payload as { error?: string; jobID?: string; error_message?: string };
+        const jobId = errorPayload?.jobID || 'unknown';
+        const errorType = errorPayload?.error || 'unknown';
+        const errorMessage = errorPayload?.error_message || '';
+        
+        if (errorType === 'artistCanceled') {
+          logger.info(`Job ${jobId} cancelled by artist`);
+          this._activeJobId = null;
+          this.emit('cancel', { jobID: jobId, reason: 'artist cancelled', source: 'artistCanceled' });
+        } else {
+          // Log other jobError types that trigger cancellation
+          logger.info(`Received jobError event for job ${jobId}: ${errorType}${errorMessage ? ` - ${errorMessage}` : ''}`);
+          this._activeJobId = null;
+          this.emit('cancel', { jobID: jobId, reason: `${errorType}: ${errorMessage}`, source: 'jobError' });
         }
-        this._activeJobId = null;
-        this.emit('cancel', { jobID: errorPayload?.jobID as string });
         break;
       }
 
