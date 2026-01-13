@@ -36,6 +36,8 @@ export interface PromptHandlers {
   onStatus?: (status: string) => void;
   onError?: (error: Error) => void;
   onSuccess?: () => void;
+  /** Called when execution is interrupted (e.g., job cancelled) */
+  onInterrupted?: () => void;
 }
 
 export interface ComfyArtifact {
@@ -522,6 +524,17 @@ export class ComfySession extends EventEmitter {
         if (payload.prompt_id === promptId) {
           handlers.onSuccess?.();
         }
+      });
+      this.unsubscribers.push(unsub);
+    }
+
+    // Listen for execution_interrupted (job cancelled/aborted)
+    // This is critical for proper cleanup when jobs are cancelled
+    if (handlers.onInterrupted) {
+      const unsub = this.client.on('execution_interrupted', (payload) => {
+        // execution_interrupted may not have a prompt_id, so we always call the handler
+        // The handler is responsible for checking if this is relevant to its job
+        handlers.onInterrupted?.();
       });
       this.unsubscribers.push(unsub);
     }

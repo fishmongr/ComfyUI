@@ -1705,6 +1705,14 @@ export class JobRunner {
         onSuccess: () => {
           resolve();
         },
+        // CRITICAL: Handle execution_interrupted event for proper cancellation cleanup
+        // Without this, awaitCompletion() would hang forever when a job is cancelled,
+        // blocking the job queue and preventing new jobs from running
+        onInterrupted: () => {
+          logger.info(`Job ${job.jobID}: execution_interrupted received in awaitCompletion`);
+          // Always resolve on interrupt - the cancel() method handles cleanup
+          resolve();
+        },
       }, { enablePreviews });
     });
   }
