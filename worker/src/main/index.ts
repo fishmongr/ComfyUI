@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { randomUUID } from 'node:crypto';
 import { loadConfig } from '../config.js';
 import { logger, registerAdditionalEventMetadata, logErrorAndExit, gracefulExit } from '../logger.js';
 import { WorkflowTemplateManager } from '../workflows/templateManager.js';
@@ -388,6 +389,15 @@ async function main() {
         logger.info(`Job request received: ${job.jobID} (${workflowId})`);
       }
 
+      // CRITICAL: Generate imageId if not provided BEFORE sending any events.
+      // This ensures all events (initiatingModel, jobStarted, jobProgress, jobResult, etc.)
+      // have a consistent imageId for job tracking on sogni-socket side.
+      // Without this, events sent before jobRunner.ts generates the imageId would be missing it.
+      if (!job.imageId) {
+        job.imageId = randomUUID().toUpperCase();
+        logger.debug(`Generated imageId ${job.imageId} for job ${job.jobID}`);
+      }
+
       // CRITICAL: Send immediate acknowledgment to Sogni Socket BEFORE queuing.
       // This resets the 60-second timeout clock on the server while we set up the job.
       // Without this, jobs could timeout during asset download or queue wait time.
@@ -403,6 +413,11 @@ async function main() {
         logger.info(`Job ${job.jobID}: Sending immediate jobStarted (same workflow: ${workflowId})`);
         sogniSocket.jobStarted(job.jobID, job.imageId);
       }
+
+      // Track what event was sent so jobRunner.ts knows to send jobStarted after model init.
+      // This fixes a race condition where another job may complete and change currentlyLoadedWorkflow
+      // before this job runs, causing jobRunner.ts to incorrectly assume jobStarted was already sent.
+      job.sentInitiatingModel = needsModelInit;
 
       queue.enqueue(async () => {
         try {

@@ -131,6 +131,16 @@ export interface SogniJobPayload {
   outputFormat?: ImageOutputFormat;
   /** Enable TeaCache optimization for Wan22 t2v and i2v workflows (default: false) */
   teaCache?: boolean;
+  /**
+   * Whether main/index.ts sent 'initiatingModel' for this job.
+   * Set by main/index.ts when the workflow differs from the currently loaded one.
+   * Used by jobRunner.ts to ensure 'jobStarted' is sent after model init completes,
+   * even if currentlyLoadedWorkflow changes due to another job completing first.
+   * This fixes a race condition where main/index.ts sends 'initiatingModel' but
+   * jobRunner.ts determines needsModelInit=false (because another job updated the state),
+   * causing 'jobStarted' to never be sent.
+   */
+  sentInitiatingModel?: boolean;
 }
 
 export interface JobLifecycleEvent {
