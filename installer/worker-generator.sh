@@ -93,6 +93,7 @@ cat > docker-compose-generated.yml <<EOF
 
 x-worker-base: &worker-base
   image: ${WORKER_IMAGE}
+  runtime: nvidia
   restart: unless-stopped
   pull_policy: always
   stop_signal: SIGTERM

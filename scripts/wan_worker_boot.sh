@@ -169,10 +169,12 @@ ensure_gpu() {
   nvidia-smi || die "GPU check failed"
 
   # Detect GPU details
+  # Use --id=0 to query only the first visible GPU, avoiding SIGPIPE with head
+  # when multiple GPUs are visible (SIGPIPE + pipefail causes exit code 141)
   local gpu_name gpu_memory gpu_driver
-  gpu_name=$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -1)
-  gpu_memory=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader 2>/dev/null | head -1)
-  gpu_driver=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1)
+  gpu_name=$(nvidia-smi --id=0 --query-gpu=name --format=csv,noheader 2>/dev/null || echo "unknown")
+  gpu_memory=$(nvidia-smi --id=0 --query-gpu=memory.total --format=csv,noheader 2>/dev/null || echo "unknown")
+  gpu_driver=$(nvidia-smi --id=0 --query-gpu=driver_version --format=csv,noheader 2>/dev/null || echo "unknown")
 
   log "GPU: ${gpu_name:-unknown} | VRAM: ${gpu_memory:-unknown} | Driver: ${gpu_driver:-unknown}"
 
