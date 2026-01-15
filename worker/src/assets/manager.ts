@@ -5,6 +5,7 @@ import { SogniAssetClient, AssetResource } from '../sogni/assets.js';
 import { AssetMap } from '../workflows/builder.js';
 import { httpClient } from '../utils/httpClient.js';
 import { logger } from '../logger.js';
+import { processVideoAsset } from '../utils/video.js';
 
 interface DownloadPlan {
   key: string;
@@ -39,7 +40,16 @@ export class JobAssetManager {
         throw new Error(`Asset '${plan.key}' could not be downloaded${reason}`);
       }
       await fs.writeFile(targetPath, buffer);
-      assets[plan.key] = { path: targetPath };
+
+      // Process video assets to handle WebM transcoding
+      // WebM videos often have missing/incomplete metadata that breaks ComfyUI's
+      // LoadVideo and GetVideoComponents nodes (used in animate-move/replace workflows)
+      let finalPath = targetPath;
+      if (plan.ref.type === 'video') {
+        finalPath = await processVideoAsset(targetPath);
+      }
+
+      assets[plan.key] = { path: finalPath };
     }
     return assets;
   }
