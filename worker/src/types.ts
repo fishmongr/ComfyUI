@@ -6,11 +6,22 @@
  * - LightX2V versions use 4-step LoRA distillation for faster generation.
  * - Non-LightX2V versions use full 20-step sampling for higher quality.
  *
+ * Video Workflows (LTX-2):
+ * - ltx2-19b-fp8_t2v: Text-to-Video using 19B model (24GB+ VRAM)
+ * - ltx2-19b-fp8_t2v_distilled: Fast 8-step T2V using distilled LoRA
+ * - ltx2-19b-fp8_i2v: Image-to-Video using 19B model (24GB+ VRAM)
+ * - ltx2-19b-fp8_i2v_distilled: Fast 8-step I2V using distilled LoRA
+ *
  * Image Workflows:
  * - z_image_turbo_bf16: Fast text-to-image (6B params, 16GB+ VRAM)
  * - flux2_dev_fp8: High-quality text/image-to-image (FP8 quantized, 24GB+ VRAM)
  * - qwen_image_edit_2511_fp8: Image editing with natural language (24GB+ VRAM)
  * - qwen_image_edit_2511_fp8_lightning: Fast 4-step image editing with LoRA (24GB+ VRAM)
+ * - qwen_image_2512_fp8: High-quality T2I with enhanced realism (16GB+ VRAM)
+ * - qwen_image_2512_fp8_lightning: Fast 4-step T2I with Lightning LoRA (16GB+ VRAM)
+ *
+ * Note: Multi-angle workflows (character turnaround, scene perspectives) use qwen_image_edit_2511_fp8
+ * with layered latent generation (variant: multi-angle-character, multi-angle-scene)
  *
  * FLUX.1 Image Workflows (migrated from Forge worker):
  * - flux1-schnell-fp8: Fast 4-step text-to-image (16GB+ VRAM)
@@ -19,16 +30,21 @@
  * - flux1-krea-dev_fp8_scaled: Premium high-quality text-to-image (16GB+ VRAM)
  */
 export type WorkflowId =
-  // Video: LightX2V (4-step LoRA distillation)
+  // Video: Wan 2.2 LightX2V (4-step LoRA distillation)
   | 'wan_v2.2-14b-fp8_t2v_lightx2v'
   | 'wan_v2.2-14b-fp8_i2v_lightx2v'
   | 'wan_v2.2-14b-fp8_s2v_lightx2v'
   | 'wan_v2.2-14b-fp8_animate-move_lightx2v'
   | 'wan_v2.2-14b-fp8_animate-replace_lightx2v'
-  // Video: Full (20-step, no LoRA) - Note: animate-move and animate-replace only have lightx2v versions
+  // Video: Wan 2.2 Full (20-step, no LoRA)
   | 'wan_v2.2-14b-fp8_t2v'
   | 'wan_v2.2-14b-fp8_i2v'
   | 'wan_v2.2-14b-fp8_s2v'
+  // Video: LTX-2 (19B parameter model, 24GB+ VRAM)
+  | 'ltx2-19b-fp8_t2v'
+  | 'ltx2-19b-fp8_t2v_distilled'
+  | 'ltx2-19b-fp8_i2v'
+  | 'ltx2-19b-fp8_i2v_distilled'
   // Image: Z-Image Turbo BF16 (16GB+ VRAM)
   // Uses templateVariant='i2i' for image-to-image, default is t2i
   | 'z_image_turbo_bf16'
@@ -40,6 +56,11 @@ export type WorkflowId =
   // Full version uses 20 steps, lightning uses 4-step LoRA for fast switching
   | 'qwen_image_edit_2511_fp8'
   | 'qwen_image_edit_2511_fp8_lightning'
+  // Image: Qwen Image 2512 FP8 (16GB+ VRAM)
+  // High-quality text-to-image with enhanced realism
+  // Note: Multi-angle workflows use qwen_image_edit_2511_fp8 with variants
+  | 'qwen_image_2512_fp8'
+  | 'qwen_image_2512_fp8_lightning'
   // Image: FLUX.1 models (migrated from Forge worker, 16GB+ VRAM)
   // Fast text-to-image models based on FLUX.1 architecture
   | 'flux1-schnell-fp8'
@@ -185,8 +206,8 @@ export interface JobResultPayload {
  * Used to disable image-specific features like NSFW detection.
  */
 export function isVideoWorkflow(workflowId: WorkflowId): boolean {
-  // All WAN workflows produce video
-  return workflowId.startsWith('wan_');
+  // All WAN and LTX-2 workflows produce video
+  return workflowId.startsWith('wan_') || workflowId.startsWith('ltx2-');
 }
 
 /**
@@ -195,11 +216,15 @@ export function isVideoWorkflow(workflowId: WorkflowId): boolean {
  */
 export function isImageWorkflow(workflowId: WorkflowId): boolean {
   // Image workflow IDs don't have suffixes - t2i/i2i/edit are template variants
+  // Note: Multi-angle workflows use qwen_image_edit_2511_fp8 with variants
   return workflowId === 'z_image_turbo_bf16' ||
     workflowId === 'flux2_dev_fp8' ||
-    // Qwen Image Edit 2511
+    // Qwen Image Edit 2511 (also handles multi-angle variants)
     workflowId === 'qwen_image_edit_2511_fp8' ||
     workflowId === 'qwen_image_edit_2511_fp8_lightning' ||
+    // Qwen Image 2512
+    workflowId === 'qwen_image_2512_fp8' ||
+    workflowId === 'qwen_image_2512_fp8_lightning' ||
     // FLUX.1 models (migrated from Forge worker)
     workflowId === 'flux1-schnell-fp8' ||
     workflowId === 'chroma-v.46-flash_fp8' ||
@@ -214,4 +239,14 @@ export function isImageWorkflow(workflowId: WorkflowId): boolean {
 export function isQwenImageEditWorkflow(workflowId: WorkflowId): boolean {
   return workflowId === 'qwen_image_edit_2511_fp8' ||
     workflowId === 'qwen_image_edit_2511_fp8_lightning';
+}
+
+/**
+ * Checks if a workflow is a Qwen Image 2512 workflow.
+ * Used to select appropriate template variants and parameters.
+ * Note: Multi-angle workflows use qwen_image_edit_2511_fp8 with variants.
+ */
+export function isQwenImage2512Workflow(workflowId: WorkflowId): boolean {
+  return workflowId === 'qwen_image_2512_fp8' ||
+    workflowId === 'qwen_image_2512_fp8_lightning';
 }
