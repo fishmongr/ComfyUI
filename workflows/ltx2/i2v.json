@@ -1,0 +1,261 @@
+{
+  "10": {
+    "inputs": {
+      "text_encoder": "gemma_3_12B_it_fp4_mixed.safetensors",
+      "ckpt_name": "ltx-2-19b-dev-fp8.safetensors",
+      "device": "default"
+    },
+    "class_type": "LTXAVTextEncoderLoader",
+    "_meta": {
+      "title": "LTX-2 Text Encoder Loader"
+    }
+  },
+  "11": {
+    "inputs": {
+      "unet_name": "ltx-2-19b-dev-fp8.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "LTX-2 Model Loader"
+    }
+  },
+  "12": {
+    "inputs": {
+      "vae_name": "ltx-video-2b-v0.9.1.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "LTX VAE Loader"
+    }
+  },
+  "15": {
+    "inputs": {
+      "image": "placeholder.png",
+      "upload": "image"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Starting Image"
+    }
+  },
+  "20": {
+    "inputs": {
+      "clip": [
+        "10",
+        0
+      ],
+      "text": "A gentle breeze moves through the scene. Subtle movement and natural animation. Cinematic quality with smooth motion."
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Positive Prompt"
+    }
+  },
+  "21": {
+    "inputs": {
+      "clip": [
+        "10",
+        0
+      ],
+      "text": "blurry, low quality, distorted, artifacts, watermark, text, static, frozen"
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Negative Prompt"
+    }
+  },
+  "25": {
+    "inputs": {
+      "positive": [
+        "20",
+        0
+      ],
+      "negative": [
+        "21",
+        0
+      ],
+      "vae": [
+        "12",
+        0
+      ],
+      "image": [
+        "15",
+        0
+      ],
+      "width": 1280,
+      "height": 720,
+      "length": 97,
+      "batch_size": 1,
+      "strength": 1.0
+    },
+    "class_type": "LTXVImgToVideo",
+    "_meta": {
+      "title": "LTX-V Image to Video"
+    }
+  },
+  "31": {
+    "inputs": {
+      "steps": 30,
+      "max_shift": 2.05,
+      "base_shift": 0.95,
+      "stretch": true,
+      "terminal": 0.1,
+      "latent": [
+        "25",
+        2
+      ]
+    },
+    "class_type": "LTXVScheduler",
+    "_meta": {
+      "title": "LTX-V Scheduler"
+    }
+  },
+  "32": {
+    "inputs": {
+      "positive": [
+        "25",
+        0
+      ],
+      "negative": [
+        "25",
+        1
+      ],
+      "frame_rate": 24.0
+    },
+    "class_type": "LTXVConditioning",
+    "_meta": {
+      "title": "LTX-V Conditioning"
+    }
+  },
+  "33": {
+    "inputs": {
+      "model": [
+        "11",
+        0
+      ],
+      "max_shift": 2.05,
+      "base_shift": 0.95,
+      "latent": [
+        "25",
+        2
+      ]
+    },
+    "class_type": "ModelSamplingLTXV",
+    "_meta": {
+      "title": "Model Sampling LTX-V"
+    }
+  },
+  "40": {
+    "inputs": {
+      "noise": [
+        "41",
+        0
+      ],
+      "guider": [
+        "42",
+        0
+      ],
+      "sampler": [
+        "43",
+        0
+      ],
+      "sigmas": [
+        "31",
+        0
+      ],
+      "latent_image": [
+        "25",
+        2
+      ]
+    },
+    "class_type": "SamplerCustomAdvanced",
+    "_meta": {
+      "title": "Sampler Custom Advanced"
+    }
+  },
+  "41": {
+    "inputs": {
+      "noise_seed": 392459563371087
+    },
+    "class_type": "RandomNoise",
+    "_meta": {
+      "title": "Random Noise"
+    }
+  },
+  "42": {
+    "inputs": {
+      "model": [
+        "33",
+        0
+      ],
+      "positive": [
+        "32",
+        0
+      ],
+      "negative": [
+        "32",
+        1
+      ],
+      "cfg": 4.0
+    },
+    "class_type": "BasicGuider",
+    "_meta": {
+      "title": "Basic Guider"
+    }
+  },
+  "43": {
+    "inputs": {
+      "sampler_name": "euler"
+    },
+    "class_type": "KSamplerSelect",
+    "_meta": {
+      "title": "KSampler Select"
+    }
+  },
+  "50": {
+    "inputs": {
+      "samples": [
+        "40",
+        0
+      ],
+      "vae": [
+        "12",
+        0
+      ],
+      "tile_size": 512
+    },
+    "class_type": "VAEDecodeTiled",
+    "_meta": {
+      "title": "VAE Decode Tiled"
+    }
+  },
+  "60": {
+    "inputs": {
+      "images": [
+        "50",
+        0
+      ],
+      "fps": 24.0
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Create Video"
+    }
+  },
+  "70": {
+    "inputs": {
+      "video": [
+        "60",
+        0
+      ],
+      "filename_prefix": "video/LTX2-i2v",
+      "format": "mp4",
+      "codec": "auto"
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Save Video"
+    }
+  }
+}

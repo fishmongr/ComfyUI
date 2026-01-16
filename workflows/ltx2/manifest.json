@@ -1,0 +1,208 @@
+{
+  "version": "2025-01-14",
+  "defaultAssets": {
+    "image": "../../worker/test-assets/placeholder.jpg",
+    "video": "../../worker/test-assets/placeholder.mp4"
+  },
+  "templates": [
+    {
+      "id": "ltx2-t2v",
+      "workflowId": "ltx2-19b-fp8_t2v",
+      "variant": "t2v",
+      "isDefault": true,
+      "path": "t2v.json",
+      "version": "2.0.0",
+      "parameters": {
+        "positivePrompt": { "node": "20", "path": "inputs.text" },
+        "negativePrompt": { "node": "21", "path": "inputs.text" },
+        "width": { "node": "30", "path": "inputs.width" },
+        "height": { "node": "30", "path": "inputs.height" },
+        "frames": { "node": "30", "path": "inputs.length" },
+        "seed": { "node": "41", "path": "inputs.noise_seed" },
+        "steps": { "node": "31", "path": "inputs.steps" },
+        "cfg": { "node": "42", "path": "inputs.cfg" },
+        "fps": { "node": "60", "path": "inputs.fps" },
+        "filenamePrefix": { "node": "70", "path": "inputs.filename_prefix" }
+      },
+      "limits": {
+        "width": { "min": 512, "max": 1920, "step": 32, "default": 1280 },
+        "height": { "min": 512, "max": 1088, "step": 32, "default": 720 },
+        "frames": { "min": 9, "max": 257, "step": 8, "default": 97 },
+        "steps": { "min": 20, "max": 50, "step": 1, "default": 30 },
+        "cfg": { "min": 2.0, "max": 8.0, "step": 0.1, "default": 4.0 }
+      },
+      "metadata": {
+        "type": "video",
+        "minVramGB": 24,
+        "defaults": {
+          "width": 1280,
+          "height": 720,
+          "frames": 97,
+          "fps": 24,
+          "steps": 30,
+          "cfg": 4.0
+        },
+        "description": "LTX-2 Text-to-Video - High quality video generation from text prompts using the 19B parameter model.",
+        "tips": [
+          "Width & height must be divisible by 32",
+          "Frame count must be divisible by 8 + 1",
+          "Use 720p resolution by default, try 1920x1088 for powerful GPUs",
+          "Describe actions, visual details, and sounds in prompts"
+        ]
+      }
+    },
+    {
+      "id": "ltx2-t2v-distilled",
+      "workflowId": "ltx2-19b-fp8_t2v_distilled",
+      "variant": "t2v-distilled",
+      "path": "t2v_distilled.json",
+      "version": "2.0.0",
+      "parameters": {
+        "positivePrompt": { "node": "20", "path": "inputs.text" },
+        "negativePrompt": { "node": "21", "path": "inputs.text" },
+        "width": { "node": "30", "path": "inputs.width" },
+        "height": { "node": "30", "path": "inputs.height" },
+        "frames": { "node": "30", "path": "inputs.length" },
+        "seed": { "node": "41", "path": "inputs.noise_seed" },
+        "steps": { "node": "31", "path": "inputs.steps" },
+        "cfg": { "node": "42", "path": "inputs.cfg" },
+        "fps": { "node": "60", "path": "inputs.fps" },
+        "filenamePrefix": { "node": "70", "path": "inputs.filename_prefix" }
+      },
+      "limits": {
+        "width": { "min": 512, "max": 1920, "step": 32, "default": 1280 },
+        "height": { "min": 512, "max": 1088, "step": 32, "default": 720 },
+        "frames": { "min": 9, "max": 257, "step": 8, "default": 97 },
+        "steps": { "min": 4, "max": 12, "step": 1, "default": 8 },
+        "cfg": { "min": 1.0, "max": 2.0, "step": 0.1, "default": 1.0 }
+      },
+      "metadata": {
+        "type": "video",
+        "minVramGB": 24,
+        "defaults": {
+          "width": 1280,
+          "height": 720,
+          "frames": 97,
+          "fps": 24,
+          "steps": 8,
+          "cfg": 1.0
+        },
+        "description": "LTX-2 Distilled Text-to-Video - Fast 8-step video generation using distilled LoRA.",
+        "tips": [
+          "Uses distilled LoRA for ~4x faster generation",
+          "Best with 8 steps and CFG 1.0",
+          "Width & height must be divisible by 32",
+          "Frame count must be divisible by 8 + 1"
+        ]
+      }
+    },
+    {
+      "id": "ltx2-i2v",
+      "workflowId": "ltx2-19b-fp8_i2v",
+      "variant": "i2v",
+      "path": "i2v.json",
+      "version": "2.0.0",
+      "parameters": {
+        "positivePrompt": { "node": "20", "path": "inputs.text" },
+        "negativePrompt": { "node": "21", "path": "inputs.text" },
+        "width": { "node": "25", "path": "inputs.width" },
+        "height": { "node": "25", "path": "inputs.height" },
+        "frames": { "node": "25", "path": "inputs.length" },
+        "seed": { "node": "41", "path": "inputs.noise_seed" },
+        "steps": { "node": "31", "path": "inputs.steps" },
+        "cfg": { "node": "42", "path": "inputs.cfg" },
+        "fps": { "node": "60", "path": "inputs.fps" },
+        "filenamePrefix": { "node": "70", "path": "inputs.filename_prefix" }
+      },
+      "assets": {
+        "startingImage": {
+          "node": "15",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": false,
+          "defaultAsset": "image"
+        }
+      },
+      "limits": {
+        "width": { "min": 512, "max": 1920, "step": 32, "default": 1280 },
+        "height": { "min": 512, "max": 1088, "step": 32, "default": 720 },
+        "frames": { "min": 9, "max": 257, "step": 8, "default": 97 },
+        "steps": { "min": 20, "max": 50, "step": 1, "default": 30 },
+        "cfg": { "min": 2.0, "max": 8.0, "step": 0.1, "default": 4.0 }
+      },
+      "metadata": {
+        "type": "video",
+        "minVramGB": 24,
+        "defaults": {
+          "width": 1280,
+          "height": 720,
+          "frames": 97,
+          "fps": 24,
+          "steps": 30,
+          "cfg": 4.0
+        },
+        "description": "LTX-2 Image-to-Video - Animate a starting image into video using the 19B parameter model.",
+        "tips": [
+          "Provide a starting image to animate",
+          "Width & height must be divisible by 32",
+          "Frame count must be divisible by 8 + 1",
+          "Describe the desired motion and action in the prompt"
+        ]
+      }
+    },
+    {
+      "id": "ltx2-i2v-distilled",
+      "workflowId": "ltx2-19b-fp8_i2v_distilled",
+      "variant": "i2v-distilled",
+      "path": "i2v_distilled.json",
+      "version": "2.0.0",
+      "parameters": {
+        "positivePrompt": { "node": "20", "path": "inputs.text" },
+        "negativePrompt": { "node": "21", "path": "inputs.text" },
+        "width": { "node": "25", "path": "inputs.width" },
+        "height": { "node": "25", "path": "inputs.height" },
+        "frames": { "node": "25", "path": "inputs.length" },
+        "seed": { "node": "41", "path": "inputs.noise_seed" },
+        "steps": { "node": "31", "path": "inputs.steps" },
+        "cfg": { "node": "42", "path": "inputs.cfg" },
+        "fps": { "node": "60", "path": "inputs.fps" },
+        "filenamePrefix": { "node": "70", "path": "inputs.filename_prefix" }
+      },
+      "assets": {
+        "startingImage": {
+          "node": "15",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": false,
+          "defaultAsset": "image"
+        }
+      },
+      "limits": {
+        "width": { "min": 512, "max": 1920, "step": 32, "default": 1280 },
+        "height": { "min": 512, "max": 1088, "step": 32, "default": 720 },
+        "frames": { "min": 9, "max": 257, "step": 8, "default": 97 },
+        "steps": { "min": 4, "max": 12, "step": 1, "default": 8 },
+        "cfg": { "min": 1.0, "max": 2.0, "step": 0.1, "default": 1.0 }
+      },
+      "metadata": {
+        "type": "video",
+        "minVramGB": 24,
+        "defaults": {
+          "width": 1280,
+          "height": 720,
+          "frames": 97,
+          "fps": 24,
+          "steps": 8,
+          "cfg": 1.0
+        },
+        "description": "LTX-2 Distilled Image-to-Video - Fast 8-step image animation using distilled LoRA.",
+        "tips": [
+          "Uses distilled LoRA for ~4x faster generation",
+          "Best with 8 steps and CFG 1.0",
+          "Provide a starting image to animate",
+          "Width & height must be divisible by 32"
+        ]
+      }
+    }
+  ]
+}
