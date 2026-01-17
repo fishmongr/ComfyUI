@@ -2,12 +2,19 @@ from collections import deque
 from datetime import datetime
 import io
 import logging
+import re
 import sys
 import threading
 
 logs = None
 stdout_interceptor = None
 stderr_interceptor = None
+
+# Patterns to suppress from output (compiled for efficiency)
+# These are spammy per-frame logs from preprocessing nodes
+SUPPRESS_PATTERNS = [
+    re.compile(r'^DWPose: (Bbox|Pose) \d+\.\d+ms'),  # DWPose timing logs
+]
 
 
 class LogInterceptor(io.TextIOWrapper):
@@ -20,8 +27,32 @@ class LogInterceptor(io.TextIOWrapper):
         self._lock = threading.Lock()
         self._flush_callbacks = []
         self._logs_since_flush = []
+        self._just_suppressed = False  # Track if we just suppressed output
+
+    def _should_suppress(self, data):
+        """Check if the data matches any suppression pattern."""
+        if not isinstance(data, str):
+            return False
+        # Strip whitespace for pattern matching
+        stripped = data.strip()
+        if not stripped:
+            # Empty/whitespace-only: suppress if we just suppressed something
+            # This handles newlines that follow suppressed messages
+            return self._just_suppressed
+        for pattern in SUPPRESS_PATTERNS:
+            if pattern.match(stripped):
+                return True
+        return False
 
     def write(self, data):
+        # Skip suppressed patterns
+        if self._should_suppress(data):
+            # Track that we suppressed (only for non-empty content)
+            if isinstance(data, str) and data.strip():
+                self._just_suppressed = True
+            return len(data)  # Return length to indicate "success" but don't output
+        # Reset suppression tracking when we write actual content
+        self._just_suppressed = False
         entry = {"t": datetime.now().isoformat(), "m": data}
         with self._lock:
             self._logs_since_flush.append(entry)
