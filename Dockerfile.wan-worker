@@ -258,6 +258,11 @@ COPY custom_nodes/*.py ./custom_nodes/
 COPY scripts/ ./scripts/
 COPY data/config/ ./data/config/
 
+# --- LAYER: Database migrations (required for ComfyUI asset management) ---
+# Alembic migrations create the SQLite database schema on first run
+COPY alembic.ini ./
+COPY alembic_db/ ./alembic_db/
+
 # --- LAYER: Workflow templates (changes more often) ---
 COPY workflows/ ./workflows/
 
