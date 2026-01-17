@@ -699,7 +699,7 @@ export function updateETAState(
         confidenceInterval: { min: etaToUse, max: etaToUse },
         breakdown: { inferenceSeconds: 0, postProcessingSeconds: 0, uploadSeconds: 0 },
         isFirstStep: false,
-        translatedCurrentStep: Math.round((overallCompleted / Math.max(1, totalExpectedSteps)) * userTotalSteps),
+        translatedCurrentStep: Math.min(userTotalSteps, Math.round((overallCompleted / Math.max(1, totalExpectedSteps)) * userTotalSteps)),
         translatedTotalSteps: userTotalSteps,
       };
     }
@@ -915,9 +915,11 @@ export function updateETAState(
   // Calculate user-facing step translation
   // Scale internal ComfyUI progress to user's requested step count.
   // E.g., animate workflow: 159 internal steps → 6 user steps
+  // Clamp to userTotalSteps to handle post-processing nodes with extra steps
   const userTotalSteps = state.jobParams.steps;
-  const translatedCurrentStep = Math.round(
-    (overallCompleted / totalExpectedSteps) * userTotalSteps
+  const translatedCurrentStep = Math.min(
+    userTotalSteps,
+    Math.round((overallCompleted / totalExpectedSteps) * userTotalSteps)
   );
   const translatedTotalSteps = userTotalSteps;
 
@@ -1175,9 +1177,11 @@ function calculateCurrentETA(state: ETAState): ETAResult {
   }
 
   // Calculate user-facing step translation (scale internal progress to user's requested steps)
+  // Clamp to userTotalSteps to handle post-processing nodes with extra steps
   const userTotalSteps = state.jobParams.steps;
-  const translatedCurrentStep = Math.round(
-    (overallCompleted / totalExpectedSteps) * userTotalSteps
+  const translatedCurrentStep = Math.min(
+    userTotalSteps,
+    Math.round((overallCompleted / totalExpectedSteps) * userTotalSteps)
   );
   const translatedTotalSteps = userTotalSteps;
 

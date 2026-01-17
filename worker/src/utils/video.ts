@@ -63,28 +63,28 @@ export async function isFFmpegAvailable(): Promise<boolean> {
  *
  * @param inputPath - Path to the input WebM file
  * @param outputPath - Path for the output MP4 file (optional, defaults to same path with .mp4 extension)
- * @returns Path to the transcoded MP4 file, or the original path if transcoding fails
+ * @returns Path to the transcoded MP4 file
+ * @throws Error if transcoding fails
  */
 export async function transcodeWebMToMP4(
   inputPath: string,
   outputPath?: string
 ): Promise<string> {
   // Generate output path if not provided
-  const mp4Path = outputPath || inputPath.replace(/\.webm$/i, '.mp4');
+  let mp4Path = outputPath || inputPath.replace(/\.webm$/i, '.mp4');
 
-  // If input and output are the same (non-webm file), just return the input
+  // If input and output are the same (file has no .webm extension), append .mp4
   if (inputPath === mp4Path) {
-    logger.warn(`Cannot transcode: input and output paths are identical: ${inputPath}`);
-    return inputPath;
+    mp4Path = inputPath + '.mp4';
+  }
+
+  // Check if ffmpeg is available
+  const ffmpegAvailable = await isFFmpegAvailable();
+  if (!ffmpegAvailable) {
+    throw new Error('ffmpeg not available for WebM transcoding');
   }
 
   try {
-    // Check if ffmpeg is available
-    const ffmpegAvailable = await isFFmpegAvailable();
-    if (!ffmpegAvailable) {
-      logger.warn('ffmpeg not available, skipping WebM transcoding');
-      return inputPath;
-    }
 
     // Transcode using ffmpeg with settings optimized for compatibility:
     // - Copy video codec if possible (faster), re-encode if needed
@@ -120,16 +120,10 @@ export async function transcodeWebMToMP4(
     logger.info(`WebM transcoding completed in ${duration}s: ${mp4Path}`);
 
     // Verify the output file exists and has content
-    try {
-      const stats = await fs.stat(mp4Path);
-      if (stats.size < 1000) {
-        logger.warn(`Transcoded file is suspiciously small (${stats.size} bytes), keeping original`);
-        await fs.unlink(mp4Path).catch(() => {});
-        return inputPath;
-      }
-    } catch {
-      logger.warn('Failed to verify transcoded file, keeping original');
-      return inputPath;
+    const stats = await fs.stat(mp4Path);
+    if (stats.size < 1000) {
+      await fs.unlink(mp4Path).catch(() => {});
+      throw new Error(`Transcoded file is suspiciously small (${stats.size} bytes)`);
     }
 
     // Optionally delete the original WebM file to save space
@@ -152,8 +146,8 @@ export async function transcodeWebMToMP4(
       // Ignore cleanup errors
     }
 
-    // Return original path on failure - let ComfyUI try to handle it
-    return inputPath;
+    // Re-throw to fail the job
+    throw new Error(`WebM transcoding failed: ${errorMessage}`);
   }
 }
 
