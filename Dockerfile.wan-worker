@@ -281,6 +281,11 @@ COPY worker/package.json ./worker/package.json
 # Build TypeScript worker (bundles, minifies, obfuscates into single file)
 RUN cd worker && npm run build
 
+# --- LAYER: Generate integrity manifest for anti-fraud protection ---
+# Creates .integrity-manifest.json with BLAKE3 hashes of critical Python files
+# (nodes.py, samplers.py, etc.) to detect tampering at runtime
+RUN python scripts/generate_integrity_manifest.py
+
 # Remove source files, dev dependencies, and build artifacts to keep image small
 # Only dist/worker.js should remain (the bundled/obfuscated output)
 RUN cd worker && \
