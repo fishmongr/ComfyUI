@@ -278,12 +278,14 @@ COPY worker/test/fixtures/ ./worker/test/fixtures/
 # This layer is invalidated on version bumps, but npm ci layer above remains cached
 COPY worker/package.json ./worker/package.json
 
-# Build TypeScript worker
+# Build TypeScript worker (bundles, minifies, obfuscates into single file)
 RUN cd worker && npm run build
 
-# Remove dev dependencies after build to keep image small
-# Normalize ownership to root:root for rootless Docker compatibility
-RUN cd worker && npm prune --omit=dev && \
+# Remove source files, dev dependencies, and build artifacts to keep image small
+# Only dist/worker.js should remain (the bundled/obfuscated output)
+RUN cd worker && \
+    rm -rf src/ scripts/ tsconfig.json tsconfig.dev.json && \
+    npm prune --omit=dev && \
     chown -R root:root /opt/comfy/worker/node_modules
 
 # Setup
