@@ -244,16 +244,13 @@ def verify_integrity(
     if manifest is None:
         duration = (time.perf_counter() - start_time) * 1000
 
-        # In production, missing manifest is a failure
+        # Missing manifest - warn but don't fail
+        # NOTE: Once manifest generation is added to Docker build, this will become strict
+        # For now, we allow startup to proceed but log a prominent warning
         if is_production():
-            return IntegrityResult(
-                success=False,
-                error="Manifest file not found - cannot verify integrity",
-                duration_ms=duration
-            )
+            logging.warning("SECURITY: Integrity manifest not found - verification skipped")
+            logging.warning("SECURITY: Add manifest generation to Docker build for full protection")
 
-        # In development, just warn
-        logging.warning("Integrity manifest not found - skipping verification (development mode)")
         return IntegrityResult(
             success=True,
             error="no_manifest",
@@ -330,7 +327,10 @@ def verify_integrity_or_exit():
 
     if result.success:
         if result.error == "no_manifest":
-            logging.info("Code integrity check: SKIPPED (no manifest, development mode)")
+            if is_production():
+                logging.warning("Code integrity check: SKIPPED (no manifest - add to Docker build)")
+            else:
+                logging.info("Code integrity check: SKIPPED (no manifest, development mode)")
         elif result.error == "skipped":
             logging.info("Code integrity check: SKIPPED")
         else:
