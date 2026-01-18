@@ -397,8 +397,8 @@ MODELS = {
         },
         {
             "name": "LTX-2 Text Encoder (Gemma 3 12B FP4)",
-            "repo": "Comfy-Org/gemma_3_text_encoders",
-            "filename": "gemma_3_12B_it_fp4_mixed.safetensors",
+            "repo": "Comfy-Org/ltx-2",
+            "filename": "split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors",
             "local_path": "models/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors",
             "size": "6.5 GB",
         },
@@ -408,7 +408,7 @@ MODELS = {
     "ltx2": [
         {
             "name": "LTX-2 19B Diffusion Model (FP8)",
-            "repo": "Lightricks/LTX-Video-2-0.9.7-dev",
+            "repo": "Lightricks/LTX-2",
             "filename": "ltx-2-19b-dev-fp8.safetensors",
             "local_path": "models/diffusion_models/ltx-2-19b-dev-fp8.safetensors",
             "size": "19 GB",
@@ -419,7 +419,7 @@ MODELS = {
     "ltx2-distilled": [
         {
             "name": "LTX-2 19B Distilled LoRA (8-step)",
-            "repo": "Lightricks/LTX-Video-2-0.9.7-distilled",
+            "repo": "Lightricks/LTX-2",
             "filename": "ltx-2-19b-distilled-lora-384.safetensors",
             "local_path": "models/loras/ltx-2-19b-distilled-lora-384.safetensors",
             "size": "1.5 GB",
