@@ -57,57 +57,52 @@ export type InterpolationMethod = 'film' | 'rife' | 'none';
 const NATIVE_FPS = 16;
 
 /**
- * Parsed LoRA specification from prompt tokens.
+ * LoRA specification for injection.
  */
 export interface LoraSpec {
-  /** LoRA filename (with or without .safetensors extension) */
+  /** LoRA filename (must be in models/loras/) */
   name: string;
-  /** LoRA strength (0.0-1.0, default 1.0) */
+  /** LoRA strength (0.0-2.0, default 1.0) */
   strength: number;
 }
 
 /**
- * Parse <lora:name:strength> tokens from a prompt string.
- *
- * Industry-standard format used by Automatic1111, Forge, and other UIs:
- * - <lora:my_lora:0.8> - Load my_lora with strength 0.8
- * - <lora:my_lora> - Load my_lora with default strength 1.0
- * - Multiple LoRAs can be specified: <lora:lora1:0.8> <lora:lora2:0.6>
- *
- * @param prompt - The prompt string to parse
- * @returns Object with cleaned prompt (tokens removed) and array of LoRA specs
+ * Supported LoRAs for Qwen Image Edit 2511 workflows.
+ * Jobs requesting unsupported LoRAs will fail with an error.
  */
-export function parseLoraTokens(prompt: string): { cleanedPrompt: string; loras: LoraSpec[] } {
-  const loras: LoraSpec[] = [];
+const SUPPORTED_QWEN_IMAGE_EDIT_LORAS: Set<string> = new Set([
+  // Lightning speed LoRA (4-step generation)
+  'Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors',
+  // Multiple Angles LoRA for character turnarounds
+  'qwen-image-edit-2511-multiple-angles-lora.safetensors',
+]);
 
-  // Match <lora:name> or <lora:name:strength> patterns
-  // Name can contain alphanumeric, underscores, hyphens, dots, and spaces
-  // Strength is optional decimal number
-  const loraPattern = /<lora:([^:>]+)(?::([0-9]*\.?[0-9]+))?>/gi;
-
-  let cleanedPrompt = prompt;
-  let match;
-
-  while ((match = loraPattern.exec(prompt)) !== null) {
-    const name = match[1].trim();
-    const strengthStr = match[2];
-    const strength = strengthStr ? parseFloat(strengthStr) : 1.0;
-
-    // Validate strength is in reasonable range
-    const clampedStrength = Math.max(0, Math.min(2, strength));
-
-    // Add .safetensors extension if not present
-    const filename = name.endsWith('.safetensors') ? name : `${name}.safetensors`;
-
-    loras.push({ name: filename, strength: clampedStrength });
+/**
+ * Validate that all requested LoRAs are supported for the given workflow.
+ * @param loras - Array of LoRA filenames
+ * @param workflowId - The workflow ID to validate against
+ * @throws Error if any LoRA is not supported
+ */
+export function validateLoras(loras: string[], workflowId: string): void {
+  if (!workflowId.startsWith('qwen_image_edit_')) {
+    if (loras.length > 0) {
+      throw new Error(`LoRA injection is not supported for workflow '${workflowId}'`);
+    }
+    return;
   }
 
-  // Remove all lora tokens from the prompt
-  cleanedPrompt = prompt.replace(loraPattern, '').trim();
-  // Clean up multiple spaces
-  cleanedPrompt = cleanedPrompt.replace(/\s+/g, ' ');
+  for (const lora of loras) {
+    // Normalize the filename (add .safetensors if missing)
+    const filename = lora.endsWith('.safetensors') ? lora : `${lora}.safetensors`;
 
-  return { cleanedPrompt, loras };
+    if (!SUPPORTED_QWEN_IMAGE_EDIT_LORAS.has(filename)) {
+      const supportedList = Array.from(SUPPORTED_QWEN_IMAGE_EDIT_LORAS).join(', ');
+      throw new Error(
+        `Unsupported LoRA '${lora}' for Qwen Image Edit workflow. ` +
+        `Supported LoRAs: ${supportedList}`
+      );
+    }
+  }
 }
 
 export function buildWorkflowPrompt(
@@ -490,21 +485,32 @@ export function buildWorkflowPrompt(
       }
     }
 
-    // Parse and inject LoRAs from prompt using industry-standard <lora:name:strength> syntax
-    // Example: "a character <lora:multiple-angles:0.9> front view"
-    // Supports multiple LoRAs: "<lora:lora1:0.8> <lora:lora2:0.6>"
-    const originalPrompt = String(pickPrompt(job) || '');
-    const { cleanedPrompt, loras } = parseLoraTokens(originalPrompt);
+    // Inject LoRAs from clientParams arrays
+    // Example: loras: ['multiple-angles-lora.safetensors'], loraStrengths: [0.9]
+    const loraNames = job.clientParams.loras as string[] | undefined;
+    const loraStrengths = job.clientParams.loraStrengths as number[] | undefined;
 
-    if (loras.length > 0) {
-      console.log(`Parsed ${loras.length} LoRA(s) from prompt for Qwen workflow`);
+    if (loraNames && loraNames.length > 0) {
+      // Validate all LoRAs are supported (throws if not)
+      validateLoras(loraNames, job.workflowId);
+
+      // Build LoRA specs from arrays
+      const loras: LoraSpec[] = loraNames.map((name, i) => {
+        // Normalize filename
+        const filename = name.endsWith('.safetensors') ? name : `${name}.safetensors`;
+        // Get strength from array or default to 1.0
+        const strength = loraStrengths?.[i] ?? 1.0;
+        // Clamp strength to valid range
+        const clampedStrength = Math.max(0, Math.min(2, strength));
+        return { name: filename, strength: clampedStrength };
+      });
+
+      console.log(`Injecting ${loras.length} LoRA(s) for Qwen workflow`);
       const injected = injectQwenLoras(graph, loras);
       if (injected) {
-        // Update the prompt in the graph with the cleaned version (LoRA tokens removed)
-        setParam(graph, template.descriptor, 'positivePrompt', cleanedPrompt);
         console.log(`Injected LoRAs: ${loras.map(l => `${l.name}@${l.strength}`).join(', ')}`);
       } else {
-        console.warn('Failed to inject LoRAs into Qwen workflow');
+        throw new Error('Failed to inject LoRAs into Qwen workflow graph');
       }
     }
   }
