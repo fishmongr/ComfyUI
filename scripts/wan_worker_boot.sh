@@ -557,6 +557,72 @@ run_prewarm_hook() {
 }
 
 # ==============================================================================
+# Code Integrity Verification
+# ==============================================================================
+verify_code_integrity() {
+  # Skip if explicitly disabled (for development)
+  if [[ "${COMFY_SKIP_INTEGRITY_CHECK:-}" == "1" ]]; then
+    log "Code integrity check: SKIPPED (COMFY_SKIP_INTEGRITY_CHECK=1)"
+    return 0
+  fi
+
+  local manifest_file="${COMFY_ROOT}/.integrity-manifest.json"
+
+  # Check if manifest exists
+  if [[ ! -f "${manifest_file}" ]]; then
+    # In Docker (production), missing manifest is suspicious
+    if [[ -f "/.dockerenv" ]]; then
+      log "WARNING: Integrity manifest not found at ${manifest_file}"
+      log "WARNING: Cannot verify code integrity - proceeding with caution"
+      # Don't fail here, let Python-side check handle it
+      return 0
+    fi
+    # Development mode - no manifest is fine
+    log "Code integrity check: SKIPPED (no manifest, development mode)"
+    return 0
+  fi
+
+  log "Code integrity check: Verifying critical files..."
+
+  # Run Python verification script
+  local verify_result
+  if verify_result=$(cd "${COMFY_ROOT}" && python -c "
+import sys
+sys.path.insert(0, '.')
+from app.security.integrity import verify_integrity, is_warn_only
+
+result = verify_integrity()
+if result.success:
+    print(f'PASSED: {result.checked_files} files verified in {result.duration_ms:.1f}ms')
+    sys.exit(0)
+else:
+    failed = [f['file'] for f in result.failed_files]
+    print(f'FAILED: Modified={failed}, Missing={result.missing_files}')
+    sys.exit(1 if not is_warn_only() else 0)
+" 2>&1); then
+    log "Code integrity check: ${verify_result}"
+    return 0
+  else
+    log "Code integrity check: ${verify_result}"
+
+    # Check if we should only warn
+    if [[ "${COMFY_INTEGRITY_WARN_ONLY:-}" == "1" ]]; then
+      log "WARNING: Continuing despite integrity failure (COMFY_INTEGRITY_WARN_ONLY=1)"
+      return 0
+    fi
+
+    # In Docker, integrity failure is fatal
+    if [[ -f "/.dockerenv" ]]; then
+      die "CRITICAL: Code tampering detected. Refusing to start worker."
+    fi
+
+    # Development mode - warn but continue
+    log "WARNING: Code integrity check failed (development mode, continuing)"
+    return 0
+  fi
+}
+
+# ==============================================================================
 # Node.js Supervisor
 # ==============================================================================
 start_supervisor() {
@@ -593,6 +659,7 @@ shutdown() {
 # Main Execution
 # ==============================================================================
 init_volumes
+verify_code_integrity
 ensure_gpu
 ensure_attention_backend
 start_comfy

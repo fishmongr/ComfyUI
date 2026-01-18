@@ -16,6 +16,7 @@
     "pack-installer:linux": "node scripts/pack-installer.js linux"
   },
   "dependencies": {
+    "@noble/hashes": "^2.0.1",
     "@stable-canvas/comfyui-client": "^1.5.0",
     "@tensorflow/tfjs": "^4.22.0",
     "agentkeepalive": "^4.6.0",

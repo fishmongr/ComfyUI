@@ -18,6 +18,7 @@ import { initializeNSFWModel } from '../services/safety.js';
 import { getHardwareInfo } from '../hardware.js';
 import { initializeETASystem, shutdownETASystem, getLastCompletedWorkflow } from '../eta.js';
 import { JobAssetManager } from '../assets/manager.js';
+import { startIntegrityWatcher, stopIntegrityWatcher } from '../services/integrityWatcher.js';
 
 // Get version - injected at bundle time or read from package.json in dev
 const __filename = fileURLToPath(import.meta.url);
@@ -496,6 +497,10 @@ async function main() {
     // Start the Sogni WebSocket connection
     await sogniSocket.start();
 
+    // Start integrity watcher for both Node.js and Python code
+    // Checks every 30 seconds and reports any tampering to Sogni immediately
+    startIntegrityWatcher(sogniSocket, config.comfyRoot);
+
     // Mark as connected to Sogni (startup was already marked complete earlier)
     // This allows differentiation between "starting up" and "connected" states
   };
@@ -752,6 +757,9 @@ async function main() {
 // Graceful shutdown handler
 async function gracefulShutdown(reason: string) {
   logger.info(`Graceful shutdown initiated: ${reason}`);
+
+  // Stop integrity watcher
+  stopIntegrityWatcher();
 
   // Close shared ComfySession
   // runner is guaranteed to exist since shutdown handlers are only registered after main() creates it

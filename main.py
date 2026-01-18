@@ -167,6 +167,24 @@ if args.enable_manager:
 
 execute_prestartup_script()
 
+# ==============================================================================
+# Code Integrity Verification
+# ==============================================================================
+# Verify critical files haven't been tampered with before loading them.
+# This catches modifications to nodes.py, samplers.py, etc. that could be used
+# for inference step fraud (reducing compute while reporting full steps).
+#
+# In production (Docker), failures will exit. In development, warnings only.
+# Set COMFY_SKIP_INTEGRITY_CHECK=1 to disable entirely.
+# ==============================================================================
+try:
+    from app.security.integrity import verify_integrity_or_exit
+    verify_integrity_or_exit()
+except ImportError:
+    # Module not available (older installation) - skip silently
+    pass
+except Exception as e:
+    logging.warning(f"Integrity verification error: {e}")
 
 # Main code
 import asyncio
@@ -378,6 +396,25 @@ def start_comfyui(asyncio_loop=None):
     hijack_progress(prompt_server)
 
     threading.Thread(target=prompt_worker, daemon=True, args=(prompt_server.prompt_queue, prompt_server,)).start()
+
+    # Start periodic integrity monitoring in production environments
+    # This catches runtime modifications (e.g., via docker exec)
+    try:
+        from app.security.integrity import start_monitoring, is_production, write_failure_status
+        if is_production():
+            def on_integrity_failure(result):
+                logging.error(f"CRITICAL: Runtime code tampering detected!")
+                logging.error(f"Modified files: {[f['file'] for f in result.failed_files]}")
+                # Write failure to IPC file for TypeScript worker to report to Sogni
+                write_failure_status(result)
+                # In production, we could exit here, but for now just log
+                # sys.exit(99)
+
+            start_monitoring(interval_seconds=60.0, on_failure=on_integrity_failure)
+    except ImportError:
+        pass
+    except Exception as e:
+        logging.debug(f"Integrity monitoring not started: {e}")
 
     if args.quick_test_for_ci:
         exit(0)

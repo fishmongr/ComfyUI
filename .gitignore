@@ -37,3 +37,6 @@ pip-packages/
 build/sageattention/
 comfy-output/
 benchmarks/
+
+# Integrity manifest (generated at build time)
+.integrity-manifest.json

@@ -9,6 +9,7 @@ import { logger, logErrorAndExit, gracefulExit } from '../logger.js';
 import { SogniJobPayload, WorkflowId, JobTimings, JobResultPayload } from '../types.js';
 import { HardwareInfo, getHardwareInfo, getNetworkGroup, isRunningInDocker } from '../hardware.js';
 import { httpClient } from '../utils/httpClient.js';
+import { checkIntegrity } from '../services/integrityChecker.js';
 
 // Package version - injected at bundle time or read from package.json in dev
 const __filename = fileURLToPath(import.meta.url);
@@ -650,8 +651,37 @@ export class SogniClient extends EventEmitter {
   // ============================================================
 
   /**
+   * Report a Python code integrity failure to the server.
+   * Called when the startup integrity check detects modified Python files.
+   *
+   * @param failedFiles - List of files that failed hash verification
+   * @param missingFiles - List of files that are missing
+   * @param error - Error message if verification failed for other reasons
+   */
+  reportPythonIntegrityFailure(
+    failedFiles: string[],
+    missingFiles: string[],
+    error?: string,
+  ) {
+    logger.error('Reporting Python integrity failure to Sogni', {
+      failedFiles,
+      missingFiles,
+      error,
+    });
+
+    this.send('pythonIntegrityFailure', {
+      failedFiles,
+      missingFiles,
+      error: error || null,
+      timestamp: Date.now(),
+      workerVersion: WORKER_VERSION,
+    });
+  }
+
+  /**
    * Handle diagnostics request from server.
    * Collects runtime metrics and system information for monitoring.
+   * Also performs Python code integrity verification.
    */
   private async handleDiagnostics(payload: {
     requestId: string;
@@ -661,7 +691,7 @@ export class SogniClient extends EventEmitter {
     const { requestId, script, tid } = payload;
 
     try {
-      // Run the diagnostics collection script
+      // Run the diagnostics collection script (Node.js worker verification)
       const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
 
       // Provide runtime context for metrics collection
@@ -684,9 +714,35 @@ export class SogniClient extends EventEmitter {
         nonce: tid,
       };
 
-      // Execute metrics collection
+      // Execute metrics collection (Node.js worker.js hash)
       const collectMetrics = new AsyncFunction('ctx', script);
-      const metrics = await collectMetrics(ctx);
+      const nodeMetrics = await collectMetrics(ctx);
+
+      // Also check Python code integrity
+      const comfyRoot = this.config.comfyRoot || process.env.COMFY_ROOT || '/opt/comfy';
+      const pythonIntegrity = checkIntegrity(comfyRoot);
+
+      // Combine metrics
+      const metrics = {
+        ...nodeMetrics,
+        pythonIntegrity: {
+          success: pythonIntegrity.success,
+          manifestFound: pythonIntegrity.pythonFiles.manifestFound,
+          checkedFiles: pythonIntegrity.pythonFiles.checked,
+          failedFiles: pythonIntegrity.pythonFiles.failed.map(f => f.file),
+          missingFiles: pythonIntegrity.pythonFiles.missing,
+          durationMs: pythonIntegrity.durationMs,
+        },
+      };
+
+      // If Python integrity failed, also send a separate failure report
+      if (!pythonIntegrity.success && pythonIntegrity.pythonFiles.manifestFound) {
+        this.reportPythonIntegrityFailure(
+          pythonIntegrity.pythonFiles.failed.map(f => f.file),
+          pythonIntegrity.pythonFiles.missing,
+          'Server-initiated diagnostics check failed',
+        );
+      }
 
       // Send telemetry report
       this.send('diagnosticsReport', {
