@@ -313,7 +313,7 @@ ENV WAN_WORKFLOW_GROUP=all \
     COMFY_PORT=8188 \
     COMFY_HOST=0.0.0.0 \
     WAN_CLIENT_ID=comfy-worker \
-    WAN_SUPERVISOR_ENTRY=worker/dist/main/index.js \
+    WAN_SUPERVISOR_ENTRY=worker/dist/worker.js \
     NODE_ENV=production \
     WAN_SKIP_DOWNLOAD=1
 
