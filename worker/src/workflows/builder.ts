@@ -56,6 +56,60 @@ export type InterpolationMethod = 'film' | 'rife' | 'none';
  */
 const NATIVE_FPS = 16;
 
+/**
+ * Parsed LoRA specification from prompt tokens.
+ */
+export interface LoraSpec {
+  /** LoRA filename (with or without .safetensors extension) */
+  name: string;
+  /** LoRA strength (0.0-1.0, default 1.0) */
+  strength: number;
+}
+
+/**
+ * Parse <lora:name:strength> tokens from a prompt string.
+ *
+ * Industry-standard format used by Automatic1111, Forge, and other UIs:
+ * - <lora:my_lora:0.8> - Load my_lora with strength 0.8
+ * - <lora:my_lora> - Load my_lora with default strength 1.0
+ * - Multiple LoRAs can be specified: <lora:lora1:0.8> <lora:lora2:0.6>
+ *
+ * @param prompt - The prompt string to parse
+ * @returns Object with cleaned prompt (tokens removed) and array of LoRA specs
+ */
+export function parseLoraTokens(prompt: string): { cleanedPrompt: string; loras: LoraSpec[] } {
+  const loras: LoraSpec[] = [];
+
+  // Match <lora:name> or <lora:name:strength> patterns
+  // Name can contain alphanumeric, underscores, hyphens, dots, and spaces
+  // Strength is optional decimal number
+  const loraPattern = /<lora:([^:>]+)(?::([0-9]*\.?[0-9]+))?>/gi;
+
+  let cleanedPrompt = prompt;
+  let match;
+
+  while ((match = loraPattern.exec(prompt)) !== null) {
+    const name = match[1].trim();
+    const strengthStr = match[2];
+    const strength = strengthStr ? parseFloat(strengthStr) : 1.0;
+
+    // Validate strength is in reasonable range
+    const clampedStrength = Math.max(0, Math.min(2, strength));
+
+    // Add .safetensors extension if not present
+    const filename = name.endsWith('.safetensors') ? name : `${name}.safetensors`;
+
+    loras.push({ name: filename, strength: clampedStrength });
+  }
+
+  // Remove all lora tokens from the prompt
+  cleanedPrompt = prompt.replace(loraPattern, '').trim();
+  // Clean up multiple spaces
+  cleanedPrompt = cleanedPrompt.replace(/\s+/g, ' ');
+
+  return { cleanedPrompt, loras };
+}
+
 export function buildWorkflowPrompt(
   job: SogniJobPayload,
   template: WorkflowTemplateInstance,
@@ -436,17 +490,21 @@ export function buildWorkflowPrompt(
       }
     }
 
-    // Inject optional LoRA if specified (e.g., Multiple Angles LoRA)
-    // Usage: Set lora='qwen-image-edit-2511-multiple-angles-lora.safetensors'
-    // and include '<sks> [azimuth] [elevation] [distance]' in prompt
-    const loraName = job.clientParams.lora as string | undefined;
-    if (loraName) {
-      const loraStrength = (job.clientParams.loraStrength as number) ?? 0.9;
-      const injected = injectQwenLora(graph, loraName, loraStrength);
+    // Parse and inject LoRAs from prompt using industry-standard <lora:name:strength> syntax
+    // Example: "a character <lora:multiple-angles:0.9> front view"
+    // Supports multiple LoRAs: "<lora:lora1:0.8> <lora:lora2:0.6>"
+    const originalPrompt = String(pickPrompt(job) || '');
+    const { cleanedPrompt, loras } = parseLoraTokens(originalPrompt);
+
+    if (loras.length > 0) {
+      console.log(`Parsed ${loras.length} LoRA(s) from prompt for Qwen workflow`);
+      const injected = injectQwenLoras(graph, loras);
       if (injected) {
-        console.log(`Injected LoRA '${loraName}' (strength: ${loraStrength}) for Qwen workflow`);
+        // Update the prompt in the graph with the cleaned version (LoRA tokens removed)
+        setParam(graph, template.descriptor, 'positivePrompt', cleanedPrompt);
+        console.log(`Injected LoRAs: ${loras.map(l => `${l.name}@${l.strength}`).join(', ')}`);
       } else {
-        console.warn(`Failed to inject LoRA '${loraName}' for Qwen workflow`);
+        console.warn('Failed to inject LoRAs into Qwen workflow');
       }
     }
   }
@@ -1276,34 +1334,36 @@ function findKSamplerForS2V(
 }
 
 /**
- * Inject an optional LoRA into Qwen Image Edit 2511 workflows.
+ * Inject one or more LoRAs into Qwen Image Edit 2511 workflows.
  *
- * This function dynamically adds a LoraLoader node between the UNETLoader and
- * ModelSamplingAuraFlow nodes, allowing users to apply LoRAs like the
- * Multiple Angles LoRA (fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA) without
- * needing dedicated workflow files.
+ * This function dynamically adds LoraLoader nodes between the UNETLoader and
+ * ModelSamplingAuraFlow nodes. Multiple LoRAs are chained in sequence.
+ *
+ * Supports industry-standard <lora:name:strength> syntax parsed from prompts:
+ * - <lora:multiple-angles:0.9> - Single LoRA
+ * - <lora:lora1:0.8> <lora:lora2:0.6> - Multiple chained LoRAs
  *
  * Example usage with Multiple Angles LoRA:
- * - lora: 'qwen-image-edit-2511-multiple-angles-lora.safetensors'
- * - loraStrength: 0.9
- * - Activation text in prompt: '<sks> front view eye-level shot medium shot'
+ * - Prompt: "<lora:qwen-image-edit-2511-multiple-angles-lora:0.9> <sks> front view eye-level shot"
  *
- * Available camera poses (96 combinations):
+ * Available camera poses for Multiple Angles LoRA (96 combinations):
  * - Azimuths: front, front-right quarter, right side, back-right quarter, back,
  *   back-left quarter, left side, front-left quarter
  * - Elevations: low-angle (-30°), eye-level (0°), elevated (30°), high-angle (60°)
  * - Distances: close-up (×0.6), medium shot (×1.0), wide shot (×1.8)
  *
  * @param graph - The workflow graph to modify
- * @param loraName - The LoRA filename (must be in models/loras/)
- * @param loraStrength - The LoRA strength (0.0-1.0, default 0.9)
+ * @param loras - Array of LoRA specifications with name and strength
  * @returns true if injection was successful
  */
-export function injectQwenLora(
+export function injectQwenLoras(
   graph: Record<string, unknown>,
-  loraName: string,
-  loraStrength: number = 0.9,
+  loras: LoraSpec[],
 ): boolean {
+  if (loras.length === 0) {
+    return true; // Nothing to inject
+  }
+
   // Find the UNETLoader node (typically node 37)
   const unetLoaderEntry = Object.entries(graph).find(([, node]) => {
     const n = node as Record<string, unknown>;
@@ -1355,34 +1415,48 @@ export function injectQwenLora(
     return Array.isArray(clipInput) && clipInput[0] === clipLoaderId;
   });
 
-  // Generate a unique node ID for the LoraLoader
+  // Get the next available node ID
   const existingIds = Object.keys(graph).map((id) => parseInt(id, 10)).filter((id) => !isNaN(id));
-  const loraLoaderNodeId = String(Math.max(...existingIds) + 1);
+  let nextNodeId = Math.max(...existingIds) + 1;
 
-  // Create the LoraLoader node
-  // Using LoraLoader (not LoraLoaderModelOnly) to also affect CLIP
-  graph[loraLoaderNodeId] = {
-    _meta: { title: `LoRA: ${loraName}` },
-    class_type: 'LoraLoader',
-    inputs: {
-      model: [unetLoaderId, 0],
-      clip: [clipLoaderId, 0],
-      lora_name: loraName,
-      strength_model: loraStrength,
-      strength_clip: loraStrength,
-    },
-  };
+  // Track current model and clip sources (start with the base loaders)
+  let currentModelSource: [string, number] = [unetLoaderId, 0];
+  let currentClipSource: [string, number] = [clipLoaderId, 0];
 
-  // Rewire ModelSamplingAuraFlow to use LoraLoader output instead of UNETLoader
-  const modelSamplingInputs = (modelSamplingNode as Record<string, unknown>).inputs as Record<string, unknown>;
-  modelSamplingInputs.model = [loraLoaderNodeId, 0];
+  // Create LoraLoader nodes for each LoRA, chaining them in sequence
+  for (const lora of loras) {
+    const loraLoaderNodeId = String(nextNodeId++);
 
-  // Rewire TextEncode nodes to use the LoRA-modified CLIP output
-  for (const [, textEncodeNode] of textEncodeNodes) {
-    const textEncodeInputs = (textEncodeNode as Record<string, unknown>).inputs as Record<string, unknown>;
-    textEncodeInputs.clip = [loraLoaderNodeId, 1];
+    // Create the LoraLoader node
+    // Using LoraLoader (not LoraLoaderModelOnly) to also affect CLIP
+    graph[loraLoaderNodeId] = {
+      _meta: { title: `LoRA: ${lora.name}` },
+      class_type: 'LoraLoader',
+      inputs: {
+        model: currentModelSource,
+        clip: currentClipSource,
+        lora_name: lora.name,
+        strength_model: lora.strength,
+        strength_clip: lora.strength,
+      },
+    };
+
+    // Update sources for next LoRA in chain (or final connection)
+    currentModelSource = [loraLoaderNodeId, 0];
+    currentClipSource = [loraLoaderNodeId, 1];
+
+    console.log(`Injected LoRA '${lora.name}' with strength ${lora.strength}`);
   }
 
-  console.log(`Injected LoRA '${loraName}' with strength ${loraStrength}`);
+  // Rewire ModelSamplingAuraFlow to use final LoRA output
+  const modelSamplingInputs = (modelSamplingNode as Record<string, unknown>).inputs as Record<string, unknown>;
+  modelSamplingInputs.model = currentModelSource;
+
+  // Rewire TextEncode nodes to use the final LoRA-modified CLIP output
+  for (const [, textEncodeNode] of textEncodeNodes) {
+    const textEncodeInputs = (textEncodeNode as Record<string, unknown>).inputs as Record<string, unknown>;
+    textEncodeInputs.clip = currentClipSource;
+  }
+
   return true;
 }
