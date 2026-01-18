@@ -1,11 +1,12 @@
 {
   "name": "comfy-worker",
-  "version": "0.1.106",
+  "version": "0.1.107",
   "description": "Sogni ComfyUI worker - supports Wan video, Flux, and other models",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node scripts/obfuscate.js",
+    "build:dev": "tsc -p tsconfig.dev.json",
     "start": "node dist/main/index.js",
     "dev": "tsx watch src/main/index.ts",
     "test:workflows": "tsx src/test-workflows.ts",
@@ -35,6 +36,7 @@
     "@types/systeminformation": "^3.54.1",
     "@types/ws": "^8.5.12",
     "eslint": "^9.14.0",
+    "javascript-obfuscator": "^4.1.1",
     "tsx": "^4.19.1",
     "typescript": "^5.6.3"
   }

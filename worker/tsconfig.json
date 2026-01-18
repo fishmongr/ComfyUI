@@ -12,7 +12,8 @@
     "noImplicitOverride": true,
     "outDir": "dist",
     "rootDir": "src",
-    "sourceMap": true
+    "sourceMap": false,
+    "removeComments": true
   },
   "include": ["src/**/*"]
 }

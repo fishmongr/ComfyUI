@@ -270,6 +270,7 @@ COPY workflows/ ./workflows/
 # Copy worker source and build (this layer is small ~few MB)
 COPY worker/src/ ./worker/src/
 COPY worker/tsconfig.json ./worker/
+COPY worker/scripts/ ./worker/scripts/
 COPY worker/test-assets/ ./worker/test-assets/
 COPY worker/test/fixtures/ ./worker/test/fixtures/
 

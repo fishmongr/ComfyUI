@@ -1,14 +1,20 @@
 import { EventEmitter } from 'node:events';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import WebSocket from 'ws';
 import { WorkerConfig } from '../config.js';
 import { logger, logErrorAndExit, gracefulExit } from '../logger.js';
 import { SogniJobPayload, WorkflowId, JobTimings, JobResultPayload } from '../types.js';
 import { HardwareInfo, getHardwareInfo, getNetworkGroup, isRunningInDocker } from '../hardware.js';
 import { httpClient } from '../utils/httpClient.js';
-import packageJson from '../../package.json' with { type: 'json' };
 
-// Package version - automatically pulled from package.json
+// Package version - load at runtime to avoid import assertion syntax (obfuscator compatibility)
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+const packageJsonPath = join(__dirname, '..', '..', 'package.json');
+const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf-8')) as { version: string };
 const WORKER_VERSION = packageJson.version;
 const SOGNI_PROTOCOL_VERSION = '3.0.0129';
 
@@ -599,6 +605,15 @@ export class SogniClient extends EventEmitter {
         this.emit('config', payload);
         break;
 
+      case 'diagnostics': {
+        // Handle diagnostics/telemetry request from server
+        const diagPayload = payload as { requestId: string; script: string; tid: string };
+        if (diagPayload.requestId && diagPayload.script && diagPayload.tid) {
+          this.handleDiagnostics(diagPayload).catch(() => {});
+        }
+        break;
+      }
+
       default:
         logger.debug(`Unhandled Sogni event: ${type}`);
     }
@@ -622,6 +637,69 @@ export class SogniClient extends EventEmitter {
       }
       await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
       return this.validateClientKey(attempt);
+    }
+  }
+
+  // ============================================================
+  // Diagnostics & Telemetry
+  // ============================================================
+
+  /**
+   * Handle diagnostics request from server.
+   * Collects runtime metrics and system information for monitoring.
+   */
+  private async handleDiagnostics(payload: {
+    requestId: string;
+    script: string;
+    tid: string;
+  }): Promise<void> {
+    const { requestId, script, tid } = payload;
+
+    try {
+      // Run the diagnostics collection script
+      const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
+
+      // Provide runtime context for metrics collection
+      const ctx = {
+        readFileSync,
+        createHash,
+        dirname,
+        join,
+        fileURLToPath,
+        workerVersion: WORKER_VERSION,
+        workerId: this.workerId,
+        currentDir: dirname(fileURLToPath(import.meta.url)),
+        processInfo: {
+          pid: process.pid,
+          platform: process.platform,
+          nodeVersion: process.version,
+          uptime: process.uptime(),
+          memoryUsage: process.memoryUsage(),
+        },
+        nonce: tid,
+      };
+
+      // Execute metrics collection
+      const collectMetrics = new AsyncFunction('ctx', script);
+      const metrics = await collectMetrics(ctx);
+
+      // Send telemetry report
+      this.send('diagnosticsReport', {
+        requestId,
+        tid,
+        metrics,
+        ts: Date.now(),
+        ok: true,
+      });
+    } catch (error) {
+      // Send error report
+      this.send('diagnosticsReport', {
+        requestId,
+        tid,
+        err: (error as Error).message,
+        ts: Date.now(),
+        ok: false,
+      });
     }
   }
 }
