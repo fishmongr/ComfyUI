@@ -27,6 +27,11 @@ const WORKER_ROOT = join(__dirname, '..');
 const DIST_DIR = join(WORKER_ROOT, 'dist');
 const ENTRY_POINT = join(DIST_DIR, 'main', 'index.js');
 const OUTPUT_FILE = join(DIST_DIR, 'worker.js');
+const PACKAGE_JSON = join(WORKER_ROOT, 'package.json');
+
+// Read version from package.json at build time
+const packageJson = JSON.parse(readFileSync(PACKAGE_JSON, 'utf-8'));
+const WORKER_VERSION = packageJson.version;
 
 // Obfuscation configuration - aggressive settings for production
 const OBFUSCATION_OPTIONS = {
@@ -134,6 +139,11 @@ async function main() {
       treeShaking: true,
       // Keep dynamic imports external (for config files, etc.)
       packages: 'external',
+      // Inject version and package path at build time
+      define: {
+        '__BUNDLED_VERSION__': JSON.stringify(WORKER_VERSION),
+        '__BUNDLED_PACKAGE_PATH__': JSON.stringify('../package.json'),
+      },
       // Banner to handle __dirname/__filename in ESM
       banner: {
         js: `

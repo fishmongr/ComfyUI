@@ -19,12 +19,18 @@ import { getHardwareInfo } from '../hardware.js';
 import { initializeETASystem, shutdownETASystem, getLastCompletedWorkflow } from '../eta.js';
 import { JobAssetManager } from '../assets/manager.js';
 
-// Get version from package.json
+// Get version - injected at bundle time or read from package.json in dev
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const require = createRequire(import.meta.url);
-const packageJson = require(path.join(__dirname, '../../package.json'));
-const WORKER_VERSION = packageJson.version;
+declare const __BUNDLED_VERSION__: string | undefined;
+declare const __BUNDLED_PACKAGE_PATH__: string | undefined;
+const packageJsonPath = typeof __BUNDLED_PACKAGE_PATH__ !== 'undefined'
+  ? path.join(__dirname, __BUNDLED_PACKAGE_PATH__)
+  : path.join(__dirname, '../../package.json');
+const WORKER_VERSION = typeof __BUNDLED_VERSION__ !== 'undefined'
+  ? __BUNDLED_VERSION__
+  : require(packageJsonPath).version;
 
 const VERBOSE_LOGGING = !process.env.DATA_DOG_API_KEY;
 const MODEL_SCAN_INTERVAL_MS = 10000; // How often secondary workers scan for new models

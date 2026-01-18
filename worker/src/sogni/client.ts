@@ -10,12 +10,17 @@ import { SogniJobPayload, WorkflowId, JobTimings, JobResultPayload } from '../ty
 import { HardwareInfo, getHardwareInfo, getNetworkGroup, isRunningInDocker } from '../hardware.js';
 import { httpClient } from '../utils/httpClient.js';
 
-// Package version - load at runtime to avoid import assertion syntax (obfuscator compatibility)
+// Package version - injected at bundle time or read from package.json in dev
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
-const packageJsonPath = join(__dirname, '..', '..', 'package.json');
-const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf-8')) as { version: string };
-const WORKER_VERSION = packageJson.version;
+declare const __BUNDLED_VERSION__: string | undefined;
+declare const __BUNDLED_PACKAGE_PATH__: string | undefined;
+const packageJsonPath = typeof __BUNDLED_PACKAGE_PATH__ !== 'undefined'
+  ? join(__dirname, __BUNDLED_PACKAGE_PATH__)
+  : join(__dirname, '..', '..', 'package.json');
+const WORKER_VERSION = typeof __BUNDLED_VERSION__ !== 'undefined'
+  ? __BUNDLED_VERSION__
+  : JSON.parse(readFileSync(packageJsonPath, 'utf-8')).version;
 const SOGNI_PROTOCOL_VERSION = '3.0.0129';
 
 export interface SogniClientEvents {
