@@ -114,6 +114,11 @@ export interface WorkflowParameters {
   contextMethod?: 'offset' | 'index' | 'uxo/uno'; // Multi-reference blending method
   contextSizing?: string; // Optional sizing mode for context images
   contextReduce?: boolean; // Whether to reduce context image size
+  // Optional LoRA for Qwen Image Edit 2511 workflows
+  // Example: 'qwen-image-edit-2511-multiple-angles-lora.safetensors' for multi-angle generation
+  // Activation text: '<sks> [azimuth] [elevation] [distance]' (e.g., '<sks> front view eye-level shot medium shot')
+  lora?: string; // LoRA filename to load (must be in models/loras/)
+  loraStrength?: number; // LoRA strength (0.0-1.0, default 0.9)
   // Audio/video start parameters (in seconds)
   audioStart?: number; // Start time in audio file (seconds)
   audioDuration?: number; // Duration of audio to use (seconds)

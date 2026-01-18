@@ -4,9 +4,11 @@ Download all required models for ComfyUI workflows from Hugging Face.
 
 This script downloads models for:
 - Wan 2.2 video workflows (T2V, I2V, S2V, Animate)
+- LTX-2 19B video workflows (T2V, I2V, 24GB+ VRAM)
 - Z-Image Turbo (fast text-to-image, 16GB+ VRAM)
 - Flux.2 Dev (high-quality text/image-to-image, 32GB+ VRAM)
-- Qwen Image Edit 2511 (image editing, 24GB+ VRAM)
+- Qwen Image 2512 (text-to-image, 16GB+ VRAM)
+- Qwen Image Edit 2511 (image editing, 16GB+ VRAM)
 
 Requires: huggingface_hub package and HF_TOKEN environment variable or login.
 
@@ -19,8 +21,10 @@ Usage:
 
     # Download specific workflow models only
     python scripts/download_models.py --workflow t2v
+    python scripts/download_models.py --workflow ltx2
     python scripts/download_models.py --workflow z-image-turbo
     python scripts/download_models.py --workflow flux2-dev
+    python scripts/download_models.py --workflow qwen-image-2512
     python scripts/download_models.py --workflow qwen-image-edit-2511
 
     # Download to custom directory
@@ -48,6 +52,8 @@ except ImportError:
 # Workflows not listed here use the default minimum of 16GB
 WORKFLOW_VRAM_REQUIREMENTS: Dict[str, int] = {
     "flux2-dev": 32,  # Flux.2 Dev requires 32GB+ VRAM (RTX 5090 level)
+    "ltx2": 24,  # LTX-2 19B requires 24GB+ VRAM
+    "ltx2-distilled": 24,  # LTX-2 19B distilled also requires 24GB+ VRAM
 }
 
 DEFAULT_MIN_VRAM_GB = 16
@@ -353,10 +359,11 @@ MODELS = {
     # Note: We use LoRA-based lightning instead of baked-in models for better switching efficiency
     # This allows fast switching between standard and lightning quality on the same base model
 
-    # Shared Qwen Image Edit models (used by 2511 variants)
+    # Shared Qwen Image models (used by both 2512 and Edit 2511)
+    # Note: Text encoder and VAE are shared between Qwen Image 2512 and Qwen Image Edit 2511
     "qwen-image-edit-shared": [
         {
-            "name": "Qwen Image Edit Text Encoder (Qwen 2.5 VL 7B FP8)",
+            "name": "Qwen Image Text Encoder (Qwen 2.5 VL 7B FP8)",
             "repo": "Comfy-Org/Qwen-Image_ComfyUI",
             "filename": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
             "local_path": "models/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
@@ -374,6 +381,94 @@ MODELS = {
             "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
         },
     ],
+
+    # ==========================================================================
+    # LTX-2 VIDEO WORKFLOWS (19B parameter model, 24GB+ VRAM)
+    # ==========================================================================
+
+    # LTX-2 shared models (VAE and text encoder)
+    "ltx2-shared": [
+        {
+            "name": "LTX-2 VAE",
+            "repo": "Lightricks/LTX-Video",
+            "filename": "ltx-video-2b-v0.9.1.safetensors",
+            "local_path": "models/vae/ltx-video-2b-v0.9.1.safetensors",
+            "size": "206 MB",
+        },
+        {
+            "name": "LTX-2 Text Encoder (Gemma 3 12B FP4)",
+            "repo": "Comfy-Org/gemma_3_text_encoders",
+            "filename": "gemma_3_12B_it_fp4_mixed.safetensors",
+            "local_path": "models/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors",
+            "size": "6.5 GB",
+        },
+    ],
+
+    # LTX-2 19B diffusion model
+    "ltx2": [
+        {
+            "name": "LTX-2 19B Diffusion Model (FP8)",
+            "repo": "Lightricks/LTX-Video-2-0.9.7-dev",
+            "filename": "ltx-2-19b-dev-fp8.safetensors",
+            "local_path": "models/diffusion_models/ltx-2-19b-dev-fp8.safetensors",
+            "size": "19 GB",
+        },
+    ],
+
+    # LTX-2 distilled LoRA for fast generation
+    "ltx2-distilled": [
+        {
+            "name": "LTX-2 19B Distilled LoRA (8-step)",
+            "repo": "Lightricks/LTX-Video-2-0.9.7-distilled",
+            "filename": "ltx-2-19b-distilled-lora-384.safetensors",
+            "local_path": "models/loras/ltx-2-19b-distilled-lora-384.safetensors",
+            "size": "1.5 GB",
+        },
+    ],
+
+    # ==========================================================================
+    # QWEN IMAGE 2512 (text-to-image, 16GB+ VRAM)
+    # ==========================================================================
+
+    # Qwen Image 2512 diffusion model
+    "qwen-image-2512": [
+        {
+            "name": "Qwen Image 2512 Diffusion Model (FP8)",
+            "repo": "Comfy-Org/Qwen-Image_ComfyUI",
+            "filename": "split_files/diffusion_models/qwen_image_2512_fp8_e4m3fn.safetensors",
+            "local_path": "models/diffusion_models/qwen_image_2512_fp8_e4m3fn.safetensors",
+            "size": "13 GB",
+        },
+    ],
+
+    # Qwen Image 2512 Lightning LoRA for fast generation
+    "qwen-image-2512-lightning": [
+        {
+            "name": "Qwen Image 2512 Lightning 4-Step LoRA",
+            "repo": "lightx2v/Qwen-Image-Lightning",
+            "filename": "Qwen-Image-Lightning-4steps-V1.0.safetensors",
+            "local_path": "models/loras/Qwen-Image-Lightning-4steps-V1.0.safetensors",
+            "size": "810 MB",
+        },
+    ],
+
+    # ==========================================================================
+    # QWEN IMAGE EDIT 2511 ADDITIONAL LORAS
+    # ==========================================================================
+
+    # Multiple Angles LoRA for Qwen Image Edit 2511
+    # Generates character turnarounds and multi-angle views
+    # Activation: <sks> [azimuth] [elevation] [distance]
+    # Example: "<sks> front view eye-level shot medium shot"
+    "qwen-image-edit-2511-loras": [
+        {
+            "name": "Qwen Image Edit 2511 Multiple Angles LoRA",
+            "repo": "fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA",
+            "filename": "qwen-image-edit-2511-multiple-angles-lora.safetensors",
+            "local_path": "models/loras/qwen-image-edit-2511-multiple-angles-lora.safetensors",
+            "size": "850 MB",
+        },
+    ],
 }
 
 # Workflow to model group mapping
@@ -383,25 +478,36 @@ WORKFLOW_MODELS = {
     "i2v": ["shared", "i2v"],
     "s2v": ["shared", "s2v"],
     "animate": ["shared", "animate", "dwpose"],
+    # Video workflows (LTX-2 19B)
+    "ltx2": ["ltx2-shared", "ltx2"],
+    "ltx2-distilled": ["ltx2-shared", "ltx2", "ltx2-distilled"],
+    "ltx2-all": ["ltx2-shared", "ltx2", "ltx2-distilled"],
     # Image workflows
     "z-image-turbo": ["z-image-turbo"],
     "flux2-dev": ["flux2-dev"],
-    # Qwen Image Edit 2511
+    # Qwen Image 2512 (text-to-image)
+    # Note: Shares text encoder and VAE with Qwen Image Edit 2511
+    "qwen-image-2512": ["qwen-image-edit-shared", "qwen-image-2512"],
+    "qwen-image-2512-lightning": ["qwen-image-edit-shared", "qwen-image-2512", "qwen-image-2512-lightning"],
+    "qwen-image-2512-all": ["qwen-image-edit-shared", "qwen-image-2512", "qwen-image-2512-lightning"],
+    # Qwen Image Edit 2511 (image editing)
+    # Note: Shares text encoder and VAE with Qwen Image 2512
     "qwen-image-edit": ["qwen-image-edit-shared", "qwen-image-edit-2511"],  # Alias for 2511
     "qwen-image-edit-2511": ["qwen-image-edit-shared", "qwen-image-edit-2511"],
-    # Note: No separate lightx2v variant - use lightning LoRA for fast switching
-    "qwen-image-edit-all": ["qwen-image-edit-shared", "qwen-image-edit-2511"],
+    "qwen-image-edit-2511-all": ["qwen-image-edit-shared", "qwen-image-edit-2511", "qwen-image-edit-2511-loras"],
+    # All Qwen models (both 2512 and Edit 2511 with all LoRAs)
+    "qwen-all": ["qwen-image-edit-shared", "qwen-image-2512", "qwen-image-2512-lightning", "qwen-image-edit-2511", "qwen-image-edit-2511-loras"],
     # Aggregate workflows
-    "all-video": ["shared", "t2v", "i2v", "s2v", "animate", "dwpose"],
-    "all-image": ["z-image-turbo", "flux2-dev", "qwen-image-edit-shared", "qwen-image-edit-2511"],
-    "all": ["shared", "t2v", "i2v", "s2v", "animate", "dwpose", "z-image-turbo", "flux2-dev", "qwen-image-edit-shared", "qwen-image-edit-2511"],
+    "all-video": ["shared", "t2v", "i2v", "s2v", "animate", "dwpose", "ltx2-shared", "ltx2", "ltx2-distilled"],
+    "all-image": ["z-image-turbo", "flux2-dev", "qwen-image-edit-shared", "qwen-image-2512", "qwen-image-2512-lightning", "qwen-image-edit-2511", "qwen-image-edit-2511-loras"],
+    "all": ["shared", "t2v", "i2v", "s2v", "animate", "dwpose", "ltx2-shared", "ltx2", "ltx2-distilled", "z-image-turbo", "flux2-dev", "qwen-image-edit-shared", "qwen-image-2512", "qwen-image-2512-lightning", "qwen-image-edit-2511", "qwen-image-edit-2511-loras"],
 }
 
 # Workflows that should be auto-downloaded on all workers
 AUTO_DOWNLOAD_WORKFLOWS = ["z-image-turbo"]
 
 # Workflows that require explicit opt-in or sufficient VRAM
-VRAM_GATED_WORKFLOWS = ["flux2-dev"]
+VRAM_GATED_WORKFLOWS = ["flux2-dev", "ltx2", "ltx2-distilled", "ltx2-all"]
 
 
 def get_models_for_workflow(workflow: str) -> List[Dict]:
@@ -480,11 +586,16 @@ def main():
         epilog="""
 Examples:
     python scripts/download_models.py                           # Download all models (VRAM-aware)
-    python scripts/download_models.py --workflow t2v            # T2V models only
+    python scripts/download_models.py --workflow t2v            # Wan 2.2 T2V models
+    python scripts/download_models.py --workflow ltx2           # LTX-2 19B models (24GB+ VRAM)
+    python scripts/download_models.py --workflow ltx2-distilled # LTX-2 with distilled LoRA
     python scripts/download_models.py --workflow z-image-turbo  # Z-Image Turbo models
-    python scripts/download_models.py --workflow flux2-dev      # Flux.2 Dev (requires 32GB+ VRAM)
+    python scripts/download_models.py --workflow flux2-dev      # Flux.2 Dev (32GB+ VRAM)
+    python scripts/download_models.py --workflow qwen-image-2512       # Qwen Image 2512 (t2i)
+    python scripts/download_models.py --workflow qwen-image-2512-all   # With Lightning LoRA
     python scripts/download_models.py --workflow qwen-image-edit-2511  # Qwen Image Edit 2511
-    python scripts/download_models.py --workflow qwen-image-edit-all   # All Qwen variants
+    python scripts/download_models.py --workflow qwen-image-edit-2511-all  # With all LoRAs
+    python scripts/download_models.py --workflow qwen-all       # All Qwen models (shared deps)
     python scripts/download_models.py --workflow all-video      # All video models
     python scripts/download_models.py --workflow all-image      # All image models
     python scripts/download_models.py --list                    # List all models

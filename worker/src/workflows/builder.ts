@@ -435,6 +435,20 @@ export function buildWorkflowPrompt(
         }
       }
     }
+
+    // Inject optional LoRA if specified (e.g., Multiple Angles LoRA)
+    // Usage: Set lora='qwen-image-edit-2511-multiple-angles-lora.safetensors'
+    // and include '<sks> [azimuth] [elevation] [distance]' in prompt
+    const loraName = job.clientParams.lora as string | undefined;
+    if (loraName) {
+      const loraStrength = (job.clientParams.loraStrength as number) ?? 0.9;
+      const injected = injectQwenLora(graph, loraName, loraStrength);
+      if (injected) {
+        console.log(`Injected LoRA '${loraName}' (strength: ${loraStrength}) for Qwen workflow`);
+      } else {
+        console.warn(`Failed to inject LoRA '${loraName}' for Qwen workflow`);
+      }
+    }
   }
 
   // Inject additional context images for Flux.2 Dev workflows (images 4, 5, 6)
@@ -1259,4 +1273,116 @@ function findKSamplerForS2V(
     }
   }
   return null;
+}
+
+/**
+ * Inject an optional LoRA into Qwen Image Edit 2511 workflows.
+ *
+ * This function dynamically adds a LoraLoader node between the UNETLoader and
+ * ModelSamplingAuraFlow nodes, allowing users to apply LoRAs like the
+ * Multiple Angles LoRA (fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA) without
+ * needing dedicated workflow files.
+ *
+ * Example usage with Multiple Angles LoRA:
+ * - lora: 'qwen-image-edit-2511-multiple-angles-lora.safetensors'
+ * - loraStrength: 0.9
+ * - Activation text in prompt: '<sks> front view eye-level shot medium shot'
+ *
+ * Available camera poses (96 combinations):
+ * - Azimuths: front, front-right quarter, right side, back-right quarter, back,
+ *   back-left quarter, left side, front-left quarter
+ * - Elevations: low-angle (-30°), eye-level (0°), elevated (30°), high-angle (60°)
+ * - Distances: close-up (×0.6), medium shot (×1.0), wide shot (×1.8)
+ *
+ * @param graph - The workflow graph to modify
+ * @param loraName - The LoRA filename (must be in models/loras/)
+ * @param loraStrength - The LoRA strength (0.0-1.0, default 0.9)
+ * @returns true if injection was successful
+ */
+export function injectQwenLora(
+  graph: Record<string, unknown>,
+  loraName: string,
+  loraStrength: number = 0.9,
+): boolean {
+  // Find the UNETLoader node (typically node 37)
+  const unetLoaderEntry = Object.entries(graph).find(([, node]) => {
+    const n = node as Record<string, unknown>;
+    return n.class_type === 'UNETLoader';
+  });
+
+  if (!unetLoaderEntry) {
+    console.warn('Cannot inject LoRA: UNETLoader node not found');
+    return false;
+  }
+
+  const [unetLoaderId] = unetLoaderEntry;
+
+  // Find the CLIPLoader node (typically node 38)
+  const clipLoaderEntry = Object.entries(graph).find(([, node]) => {
+    const n = node as Record<string, unknown>;
+    return n.class_type === 'CLIPLoader';
+  });
+
+  if (!clipLoaderEntry) {
+    console.warn('Cannot inject LoRA: CLIPLoader node not found');
+    return false;
+  }
+
+  const [clipLoaderId] = clipLoaderEntry;
+
+  // Find the ModelSamplingAuraFlow node that takes model input from UNETLoader
+  const modelSamplingEntry = Object.entries(graph).find(([, node]) => {
+    const n = node as Record<string, unknown>;
+    if (n.class_type !== 'ModelSamplingAuraFlow') return false;
+    const inputs = n.inputs as Record<string, unknown>;
+    const modelInput = inputs?.model;
+    return Array.isArray(modelInput) && modelInput[0] === unetLoaderId;
+  });
+
+  if (!modelSamplingEntry) {
+    console.warn('Cannot inject LoRA: ModelSamplingAuraFlow node not found');
+    return false;
+  }
+
+  const [, modelSamplingNode] = modelSamplingEntry;
+
+  // Find TextEncode nodes that use the CLIP loader directly
+  const textEncodeNodes = Object.entries(graph).filter(([, node]) => {
+    const n = node as Record<string, unknown>;
+    if (!n.class_type?.toString().startsWith('TextEncode')) return false;
+    const inputs = n.inputs as Record<string, unknown>;
+    const clipInput = inputs?.clip;
+    return Array.isArray(clipInput) && clipInput[0] === clipLoaderId;
+  });
+
+  // Generate a unique node ID for the LoraLoader
+  const existingIds = Object.keys(graph).map((id) => parseInt(id, 10)).filter((id) => !isNaN(id));
+  const loraLoaderNodeId = String(Math.max(...existingIds) + 1);
+
+  // Create the LoraLoader node
+  // Using LoraLoader (not LoraLoaderModelOnly) to also affect CLIP
+  graph[loraLoaderNodeId] = {
+    _meta: { title: `LoRA: ${loraName}` },
+    class_type: 'LoraLoader',
+    inputs: {
+      model: [unetLoaderId, 0],
+      clip: [clipLoaderId, 0],
+      lora_name: loraName,
+      strength_model: loraStrength,
+      strength_clip: loraStrength,
+    },
+  };
+
+  // Rewire ModelSamplingAuraFlow to use LoraLoader output instead of UNETLoader
+  const modelSamplingInputs = (modelSamplingNode as Record<string, unknown>).inputs as Record<string, unknown>;
+  modelSamplingInputs.model = [loraLoaderNodeId, 0];
+
+  // Rewire TextEncode nodes to use the LoRA-modified CLIP output
+  for (const [, textEncodeNode] of textEncodeNodes) {
+    const textEncodeInputs = (textEncodeNode as Record<string, unknown>).inputs as Record<string, unknown>;
+    textEncodeInputs.clip = [loraLoaderNodeId, 1];
+  }
+
+  console.log(`Injected LoRA '${loraName}' with strength ${loraStrength}`);
+  return true;
 }
