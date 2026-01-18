@@ -4,7 +4,7 @@ Download all required models for ComfyUI workflows from Hugging Face.
 
 This script downloads models for:
 - Wan 2.2 video workflows (T2V, I2V, S2V, Animate)
-- LTX-2 19B video workflows (T2V, I2V, 24GB+ VRAM)
+- LTX-2 19B video workflows (T2V, I2V, 23GB+ VRAM)
 - Z-Image Turbo (fast text-to-image, 16GB+ VRAM)
 - Flux.2 Dev (high-quality text/image-to-image, 32GB+ VRAM)
 - Qwen Image 2512 (text-to-image, 16GB+ VRAM)
@@ -50,10 +50,12 @@ except ImportError:
 
 # VRAM requirements per workflow (in GB)
 # Workflows not listed here use the default minimum of 16GB
+# Note: Use 23GB instead of 24GB since ~1GB is typically reserved by the OS/driver
 WORKFLOW_VRAM_REQUIREMENTS: Dict[str, int] = {
     "flux2-dev": 32,  # Flux.2 Dev requires 32GB+ VRAM (RTX 5090 level)
-    "ltx2": 24,  # LTX-2 19B requires 24GB+ VRAM
-    "ltx2-distilled": 24,  # LTX-2 19B distilled also requires 24GB+ VRAM
+    "ltx2": 23,  # LTX-2 19B requires 24GB GPU (23GB usable)
+    "ltx2-distilled": 23,  # LTX-2 19B distilled also requires 24GB GPU (23GB usable)
+    "ltx2-all": 23,  # LTX-2 all workflows require 24GB GPU (23GB usable)
 }
 
 DEFAULT_MIN_VRAM_GB = 16
@@ -383,7 +385,7 @@ MODELS = {
     ],
 
     # ==========================================================================
-    # LTX-2 VIDEO WORKFLOWS (19B parameter model, 24GB+ VRAM)
+    # LTX-2 VIDEO WORKFLOWS (19B parameter model, 23GB+ VRAM)
     # ==========================================================================
 
     # LTX-2 shared models (VAE and text encoder)
@@ -587,7 +589,7 @@ def main():
 Examples:
     python scripts/download_models.py                           # Download all models (VRAM-aware)
     python scripts/download_models.py --workflow t2v            # Wan 2.2 T2V models
-    python scripts/download_models.py --workflow ltx2           # LTX-2 19B models (24GB+ VRAM)
+    python scripts/download_models.py --workflow ltx2           # LTX-2 19B models (23GB+ VRAM)
     python scripts/download_models.py --workflow ltx2-distilled # LTX-2 with distilled LoRA
     python scripts/download_models.py --workflow z-image-turbo  # Z-Image Turbo models
     python scripts/download_models.py --workflow flux2-dev      # Flux.2 Dev (32GB+ VRAM)
