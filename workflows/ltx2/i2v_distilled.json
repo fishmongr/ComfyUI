@@ -213,9 +213,9 @@
       ],
       "cfg": 1.0
     },
-    "class_type": "BasicGuider",
+    "class_type": "CFGGuider",
     "_meta": {
-      "title": "Basic Guider"
+      "title": "CFG Guider"
     }
   },
   "43": {
@@ -237,7 +237,10 @@
         "12",
         0
       ],
-      "tile_size": 512
+      "tile_size": 512,
+      "overlap": 64,
+      "temporal_size": 64,
+      "temporal_overlap": 8
     },
     "class_type": "VAEDecodeTiled",
     "_meta": {
