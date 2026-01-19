@@ -49,10 +49,11 @@ const WORKFLOW_VRAM_REQUIREMENTS: Record<string, { minVramGB: number; label: str
  * Workflows with these patterns in their ID require the specified VRAM.
  */
 const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: string }[] = [
-  // Video models (Wan 2.2)
-  // 14B FP8 models work on 24GB GPUs (RTX 4090, 3090, etc.)
+  // Video models (Wan 2.2, LTX2)
+  // 14B/19B FP8 models work on 24GB GPUs (RTX 4090, 3090, etc.)
   // Using 23GB threshold to accommodate GPUs that report slightly less than 24GB
   { pattern: /14b/i, minVramGB: 23, label: '14B' },
+  { pattern: /19b/i, minVramGB: 23, label: '19B' },  // LTX2 models
   { pattern: /6b/i, minVramGB: 16, label: '6B' },
   // Image models (workflow IDs use underscore format from Sogni API)
   // Flux.2 Dev FP8 requires 32GB+ VRAM in production (RTX 5090 level)
