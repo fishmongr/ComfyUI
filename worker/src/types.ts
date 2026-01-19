@@ -114,6 +114,9 @@ export interface WorkflowParameters {
   contextMethod?: 'offset' | 'index' | 'uxo/uno'; // Multi-reference blending method
   contextSizing?: string; // Optional sizing mode for context images
   contextReduce?: boolean; // Whether to reduce context image size
+  // LoRA ID for runtime downloading (feature LoRAs only)
+  // Worker fetches LoRA config and downloads if needed before job execution
+  loraId?: string;
   // Optional LoRAs for Qwen Image Edit 2511 workflows
   // Arrays allow multiple LoRAs to be chained in sequence
   // Example: loras: ['multiple-angles-lora.safetensors'], loraStrengths: [0.9]
