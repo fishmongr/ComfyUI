@@ -22,7 +22,7 @@
   },
   "12": {
     "inputs": {
-      "vae_name": "ltx-video-2b-v0.9.1.safetensors"
+      "vae_name": "ltx-2-vae.safetensors"
     },
     "class_type": "VAELoader",
     "_meta": {

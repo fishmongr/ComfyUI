@@ -389,13 +389,19 @@ MODELS = {
     # ==========================================================================
 
     # LTX-2 shared models (VAE and text encoder)
+    # NOTE: The original ltx-video-2b-v0.9.1.safetensors VAE was INCORRECT for LTX-2.
+    # The correct VAE is LTX2_video_vae_bf16.safetensors from Kijai's repo.
+    # See: https://huggingface.co/Kijai/LTXV2_comfy/tree/main/VAE
     "ltx2-shared": [
         {
-            "name": "LTX-2 VAE",
-            "repo": "Lightricks/LTX-Video",
-            "filename": "ltx-video-2b-v0.9.1.safetensors",
-            "local_path": "models/vae/ltx-video-2b-v0.9.1.safetensors",
-            "size": "206 MB",
+            "name": "LTX-2 Video VAE (CORRECT)",
+            "repo": "Kijai/LTXV2_comfy",
+            "filename": "VAE/LTX2_video_vae_bf16.safetensors",
+            "local_path": "models/vae/ltx-2-vae.safetensors",
+            "size": "2.45 GB",
+            "size_bytes": 2450000000,
+            # Cleanup: delete old incorrect VAE if present
+            "cleanup_files": ["models/vae/ltx-video-2b-v0.9.1.safetensors"],
         },
         {
             "name": "LTX-2 Text Encoder (Gemma 3 12B FP4)",
@@ -534,15 +540,26 @@ def get_models_for_workflow(workflow: str) -> List[Dict]:
 def download_model(model: Dict, base_dir: Path, force: bool = False) -> bool:
     """Download a single model from Hugging Face."""
     local_path = base_dir / model["local_path"]
-    
+
+    # Cleanup old/incorrect files if specified
+    cleanup_files = model.get("cleanup_files", [])
+    for cleanup_path in cleanup_files:
+        old_file = base_dir / cleanup_path
+        if old_file.exists():
+            print(f"  🗑 Removing old/incorrect file: {cleanup_path}")
+            try:
+                old_file.unlink()
+            except Exception as e:
+                print(f"    Warning: Failed to remove {cleanup_path}: {e}")
+
     # Check if already exists
     if local_path.exists() and not force:
         print(f"  ✓ {model['name']} already exists, skipping")
         return True
-    
+
     # Create parent directory
     local_path.parent.mkdir(parents=True, exist_ok=True)
-    
+
     print(f"  ↓ Downloading {model['name']} ({model['size']})...")
     print(f"    From: {model['repo']}/{model['filename']}")
     

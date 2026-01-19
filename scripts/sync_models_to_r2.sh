@@ -93,8 +93,9 @@ sync_ltx2() {
     # Text encoder - Gemma 3 12B (~6.5 GB)
     sync_file "models/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors" "models/text_encoders"
 
-    # VAE (~206 MB)
-    sync_file "models/vae/ltx-video-2b-v0.9.1.safetensors" "models/vae"
+    # VAE (~2.45 GB) - CORRECT VAE from Kijai/LTXV2_comfy
+    # NOTE: The old ltx-video-2b-v0.9.1.safetensors was INCORRECT
+    sync_file "models/vae/ltx-2-vae.safetensors" "models/vae"
 
     # Distilled LoRA (~1.5 GB)
     sync_file "models/loras/ltx-2-19b-distilled-lora-384.safetensors" "models/loras"
@@ -199,7 +200,7 @@ echo ""
 echo "  LTX-2 (ltx2-19b-fp8_shared + ltx2-19b-fp8 + ltx2-19b-fp8_distilled):"
 echo "    - models/diffusion_models/ltx-2-19b-dev-fp8.safetensors"
 echo "    - models/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors"
-echo "    - models/vae/ltx-video-2b-v0.9.1.safetensors"
+echo "    - models/vae/ltx-2-vae.safetensors (CORRECT VAE from Kijai/LTXV2_comfy)"
 echo "    - models/loras/ltx-2-19b-distilled-lora-384.safetensors"
 echo ""
 echo "  Qwen Image 2512 (qwen_image_2512_fp8 + qwen_image_2512_fp8_lightning):"
