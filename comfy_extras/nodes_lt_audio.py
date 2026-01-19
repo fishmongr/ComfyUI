@@ -184,7 +184,7 @@ class LTXAVTextEncoderLoader(io.ComfyNode):
                 ),
                 io.Combo.Input(
                     "ckpt_name",
-                    options=folder_paths.get_filename_list("checkpoints"),
+                    options=folder_paths.get_filename_list("diffusion_models"),
                 ),
                 io.Combo.Input(
                     "device",
@@ -199,7 +199,7 @@ class LTXAVTextEncoderLoader(io.ComfyNode):
         clip_type = comfy.sd.CLIPType.LTXV
 
         clip_path1 = folder_paths.get_full_path_or_raise("text_encoders", text_encoder)
-        clip_path2 = folder_paths.get_full_path_or_raise("checkpoints", ckpt_name)
+        clip_path2 = folder_paths.get_full_path_or_raise("diffusion_models", ckpt_name)
 
         model_options = {}
         if device == "cpu":
