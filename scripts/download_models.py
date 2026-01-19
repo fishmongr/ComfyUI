@@ -436,6 +436,16 @@ MODELS = {
             "size": "2.86 GB",
             "size_bytes": 3070000000,
         },
+        {
+            # Audio VAE for LTX-2 audio generation
+            # Enables synchronized audio (dialogue, SFX, music) alongside video
+            "name": "LTX-2 Audio VAE",
+            "repo": "Kijai/LTXV2_comfy",
+            "filename": "VAE/LTX2_audio_vae_bf16.safetensors",
+            "local_path": "models/checkpoints/LTX2_audio_vae_bf16.safetensors",
+            "size": "218 MB",
+            "size_bytes": 228000000,
+        },
     ],
 
     # LTX-2 19B diffusion model

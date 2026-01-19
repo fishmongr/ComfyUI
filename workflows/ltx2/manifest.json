@@ -17,11 +17,17 @@
         "negativePrompt": { "node": "21", "path": "inputs.text" },
         "width": { "node": "30", "path": "inputs.width" },
         "height": { "node": "30", "path": "inputs.height" },
-        "frames": { "node": "30", "path": "inputs.length" },
+        "frames": [
+          { "node": "30", "path": "inputs.length" },
+          { "node": "34", "path": "inputs.length" }
+        ],
         "seed": { "node": "41", "path": "inputs.noise_seed" },
         "steps": { "node": "31", "path": "inputs.steps" },
         "cfg": { "node": "42", "path": "inputs.cfg" },
-        "fps": { "node": "60", "path": "inputs.fps" },
+        "fps": [
+          { "node": "60", "path": "inputs.fps" },
+          { "node": "34", "path": "inputs.fps" }
+        ],
         "filenamePrefix": { "node": "70", "path": "inputs.filename_prefix" }
       },
       "limits": {
@@ -33,6 +39,7 @@
       },
       "metadata": {
         "type": "video",
+        "hasAudio": true,
         "minVramGB": 24,
         "defaults": {
           "width": 1280,
@@ -42,12 +49,13 @@
           "steps": 30,
           "cfg": 4.0
         },
-        "description": "LTX-2 Text-to-Video - High quality video generation from text prompts using the 19B parameter model.",
+        "description": "LTX-2 Text-to-Video with Audio - High quality video with synchronized audio generation from text prompts using the 19B parameter model.",
         "tips": [
           "Width & height must be divisible by 32",
           "Frame count must be divisible by 8 + 1",
           "Use 720p resolution by default, try 1920x1088 for powerful GPUs",
-          "Describe actions, visual details, and sounds in prompts"
+          "Describe actions, visual details, and sounds in prompts",
+          "Audio is generated from the text prompt (dialogue, SFX, music)"
         ]
       }
     },
@@ -62,11 +70,17 @@
         "negativePrompt": { "node": "21", "path": "inputs.text" },
         "width": { "node": "30", "path": "inputs.width" },
         "height": { "node": "30", "path": "inputs.height" },
-        "frames": { "node": "30", "path": "inputs.length" },
+        "frames": [
+          { "node": "30", "path": "inputs.length" },
+          { "node": "34", "path": "inputs.length" }
+        ],
         "seed": { "node": "41", "path": "inputs.noise_seed" },
         "steps": { "node": "31", "path": "inputs.steps" },
         "cfg": { "node": "42", "path": "inputs.cfg" },
-        "fps": { "node": "60", "path": "inputs.fps" },
+        "fps": [
+          { "node": "60", "path": "inputs.fps" },
+          { "node": "34", "path": "inputs.fps" }
+        ],
         "filenamePrefix": { "node": "70", "path": "inputs.filename_prefix" }
       },
       "limits": {
@@ -78,6 +92,7 @@
       },
       "metadata": {
         "type": "video",
+        "hasAudio": true,
         "minVramGB": 24,
         "defaults": {
           "width": 1280,
@@ -87,12 +102,13 @@
           "steps": 8,
           "cfg": 1.0
         },
-        "description": "LTX-2 Distilled Text-to-Video - Fast 8-step video generation using distilled LoRA.",
+        "description": "LTX-2 Distilled Text-to-Video with Audio - Fast 8-step video with audio generation using distilled LoRA.",
         "tips": [
           "Uses distilled LoRA for ~4x faster generation",
           "Best with 8 steps and CFG 1.0",
           "Width & height must be divisible by 32",
-          "Frame count must be divisible by 8 + 1"
+          "Frame count must be divisible by 8 + 1",
+          "Audio is generated from the text prompt"
         ]
       }
     },
@@ -107,11 +123,17 @@
         "negativePrompt": { "node": "21", "path": "inputs.text" },
         "width": { "node": "25", "path": "inputs.width" },
         "height": { "node": "25", "path": "inputs.height" },
-        "frames": { "node": "25", "path": "inputs.length" },
+        "frames": [
+          { "node": "25", "path": "inputs.length" },
+          { "node": "34", "path": "inputs.length" }
+        ],
         "seed": { "node": "41", "path": "inputs.noise_seed" },
         "steps": { "node": "31", "path": "inputs.steps" },
         "cfg": { "node": "42", "path": "inputs.cfg" },
-        "fps": { "node": "60", "path": "inputs.fps" },
+        "fps": [
+          { "node": "60", "path": "inputs.fps" },
+          { "node": "34", "path": "inputs.fps" }
+        ],
         "filenamePrefix": { "node": "70", "path": "inputs.filename_prefix" }
       },
       "assets": {
@@ -132,6 +154,7 @@
       },
       "metadata": {
         "type": "video",
+        "hasAudio": true,
         "minVramGB": 24,
         "defaults": {
           "width": 1280,
@@ -141,12 +164,13 @@
           "steps": 30,
           "cfg": 4.0
         },
-        "description": "LTX-2 Image-to-Video - Animate a starting image into video using the 19B parameter model.",
+        "description": "LTX-2 Image-to-Video with Audio - Animate a starting image into video with synchronized audio using the 19B parameter model.",
         "tips": [
           "Provide a starting image to animate",
           "Width & height must be divisible by 32",
           "Frame count must be divisible by 8 + 1",
-          "Describe the desired motion and action in the prompt"
+          "Describe the desired motion, action, and sounds in the prompt",
+          "Audio is generated from the text prompt"
         ]
       }
     },
@@ -161,11 +185,17 @@
         "negativePrompt": { "node": "21", "path": "inputs.text" },
         "width": { "node": "25", "path": "inputs.width" },
         "height": { "node": "25", "path": "inputs.height" },
-        "frames": { "node": "25", "path": "inputs.length" },
+        "frames": [
+          { "node": "25", "path": "inputs.length" },
+          { "node": "34", "path": "inputs.length" }
+        ],
         "seed": { "node": "41", "path": "inputs.noise_seed" },
         "steps": { "node": "31", "path": "inputs.steps" },
         "cfg": { "node": "42", "path": "inputs.cfg" },
-        "fps": { "node": "60", "path": "inputs.fps" },
+        "fps": [
+          { "node": "60", "path": "inputs.fps" },
+          { "node": "34", "path": "inputs.fps" }
+        ],
         "filenamePrefix": { "node": "70", "path": "inputs.filename_prefix" }
       },
       "assets": {
@@ -186,6 +216,7 @@
       },
       "metadata": {
         "type": "video",
+        "hasAudio": true,
         "minVramGB": 24,
         "defaults": {
           "width": 1280,
@@ -195,12 +226,13 @@
           "steps": 8,
           "cfg": 1.0
         },
-        "description": "LTX-2 Distilled Image-to-Video - Fast 8-step image animation using distilled LoRA.",
+        "description": "LTX-2 Distilled Image-to-Video with Audio - Fast 8-step image animation with audio using distilled LoRA.",
         "tips": [
           "Uses distilled LoRA for ~4x faster generation",
           "Best with 8 steps and CFG 1.0",
           "Provide a starting image to animate",
-          "Width & height must be divisible by 32"
+          "Width & height must be divisible by 32",
+          "Audio is generated from the text prompt"
         ]
       }
     }

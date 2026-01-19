@@ -26,7 +26,16 @@
     },
     "class_type": "VAELoader",
     "_meta": {
-      "title": "LTX VAE Loader"
+      "title": "LTX Video VAE Loader"
+    }
+  },
+  "13": {
+    "inputs": {
+      "vae_name": "LTX2_audio_vae_bf16.safetensors"
+    },
+    "class_type": "LTXVAudioVAELoader",
+    "_meta": {
+      "title": "LTX Audio VAE Loader"
     }
   },
   "20": {
@@ -75,7 +84,7 @@
       "stretch": true,
       "terminal": 0.1,
       "latent": [
-        "30",
+        "35",
         0
       ]
     },
@@ -110,13 +119,52 @@
       "max_shift": 2.05,
       "base_shift": 0.95,
       "latent": [
-        "30",
+        "35",
         0
       ]
     },
     "class_type": "ModelSamplingLTXV",
     "_meta": {
       "title": "Model Sampling LTX-V"
+    }
+  },
+  "34": {
+    "inputs": {
+      "length": 97,
+      "fps": 24.0,
+      "batch_size": 1
+    },
+    "class_type": "LTXVEmptyLatentAudio",
+    "_meta": {
+      "title": "Empty LTX-V Latent Audio"
+    }
+  },
+  "35": {
+    "inputs": {
+      "video_latent": [
+        "30",
+        0
+      ],
+      "audio_latent": [
+        "34",
+        0
+      ]
+    },
+    "class_type": "LTXVConcatAVLatent",
+    "_meta": {
+      "title": "Concat AV Latent"
+    }
+  },
+  "36": {
+    "inputs": {
+      "latent": [
+        "40",
+        0
+      ]
+    },
+    "class_type": "LTXVSeparateAVLatent",
+    "_meta": {
+      "title": "Separate AV Latent"
     }
   },
   "40": {
@@ -138,7 +186,7 @@
         0
       ],
       "latent_image": [
-        "30",
+        "35",
         0
       ]
     },
@@ -189,7 +237,7 @@
   "50": {
     "inputs": {
       "samples": [
-        "40",
+        "36",
         0
       ],
       "vae": [
@@ -206,13 +254,33 @@
       "title": "VAE Decode Tiled"
     }
   },
+  "51": {
+    "inputs": {
+      "samples": [
+        "36",
+        1
+      ],
+      "vae": [
+        "13",
+        0
+      ]
+    },
+    "class_type": "LTXVAudioVAEDecode",
+    "_meta": {
+      "title": "Audio VAE Decode"
+    }
+  },
   "60": {
     "inputs": {
       "images": [
         "50",
         0
       ],
-      "fps": 24.0
+      "fps": 24.0,
+      "audio": [
+        "51",
+        0
+      ]
     },
     "class_type": "CreateVideo",
     "_meta": {
