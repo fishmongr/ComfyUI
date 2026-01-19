@@ -7,6 +7,7 @@ import { logger, registerAdditionalEventMetadata, logErrorAndExit, gracefulExit 
 import { WorkflowTemplateManager } from '../workflows/templateManager.js';
 import { WorkflowConfigLoader } from '../workflows/configLoader.js';
 import { ModelDownloadManager } from '../models/downloadManager.js';
+import { LoraManager } from '../loras/loraManager.js';
 import { SogniClient } from '../sogni/client.js';
 import { SogniAssetClient } from '../sogni/assets.js';
 import { JobRunner } from '../jobRunner.js';
@@ -43,6 +44,36 @@ const ENABLE_WARMUP = process.env.ENABLE_WARMUP === '1';
 let hasLoggedDefaultWorkflowSelection = false;
 // JobRunner instance (created in main(), used in event handlers and shutdown)
 let runner: JobRunner;
+
+/**
+ * Derive the base model ID from a workflow ID by stripping LoRA-related suffixes.
+ * This is used to look up available LoRAs in the LoRA config.
+ *
+ * Examples:
+ * - wan_v2.2-14b-fp8_t2v_lightx2v → wan_v2.2-14b-fp8_t2v
+ * - wan_v2.2-14b-fp8_i2v_lightx2v → wan_v2.2-14b-fp8_i2v
+ * - qwen_image_edit_2511_fp8_lightning → qwen_image_edit_2511_fp8
+ * - qwen_image_2512_fp8_lightning → qwen_image_2512_fp8
+ * - ltx2-19b-fp8_t2v_distilled → ltx2-19b-fp8_t2v
+ * - wan_v2.2-14b-fp8_t2v → wan_v2.2-14b-fp8_t2v (no suffix, returns as-is)
+ */
+function getBaseModelIdFromWorkflow(workflowId: string): string {
+  // Known LoRA suffixes (order matters - check longer suffixes first)
+  const loraSuffixes = [
+    '_lightx2v',   // WAN 2.2 speed LoRA
+    '_lightning',  // Qwen Image lightning LoRA
+    '_distilled',  // LTX-2 distilled LoRA
+  ];
+
+  for (const suffix of loraSuffixes) {
+    if (workflowId.endsWith(suffix)) {
+      return workflowId.slice(0, -suffix.length);
+    }
+  }
+
+  // No LoRA suffix found, return as-is
+  return workflowId;
+}
 
 async function main() {
   const config = loadConfig();
@@ -144,6 +175,15 @@ async function main() {
     maxRetries: 3,
     maxModelFolderSizeGB: config.maxModelFolderSizeGB,
   });
+
+  // Initialize LoRA manager for runtime LoRA downloads
+  const loraManager = new LoraManager(config, downloadManager);
+  if (config.enableLoraDownloads) {
+    // Pre-fetch LoRA config at startup to cache it
+    loraManager.fetchLoraConfig().catch(err => {
+      logger.warn(`Failed to pre-fetch LoRA config: ${err?.message}`);
+    });
+  }
 
   // Load local workflow templates
   const templates = await WorkflowTemplateManager.create(config.workflowManifest);
@@ -459,6 +499,20 @@ async function main() {
             } else {
               throw new Error(`Workflow ${workflowId} not available and cannot download (secondary worker or downloads disabled)`);
             }
+          }
+
+          // Check if job requires a LoRA and ensure it's downloaded
+          const loraId = job.clientParams?.loraId as string | undefined;
+          if (loraId && config.enableLoraDownloads && !config.isRemoteComfy) {
+            const baseModelId = getBaseModelIdFromWorkflow(workflowId);
+            logger.info(`Job ${job.jobID} requires LoRA: ${loraId} for base model ${baseModelId}`);
+
+            const loraResult = await loraManager.ensureLoraAvailable(baseModelId, loraId);
+            if (!loraResult.success) {
+              throw new Error(`Failed to download LoRA ${loraId}: ${loraResult.error}`);
+            }
+
+            logger.info(`LoRA ${loraId} ready for job ${job.jobID}: ${loraResult.paths.join(', ')}`);
           }
 
           await runner.run(job);

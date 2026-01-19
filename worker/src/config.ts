@@ -112,6 +112,14 @@ export interface WorkerConfig {
    * Default: undefined (unlimited, only checks free space)
    */
   maxModelFolderSizeGB: number | undefined;
+  /**
+   * Whether to enable runtime LoRA downloads.
+   * When enabled, workers will download LoRAs on-demand when a job requests them.
+   * LoRAs are downloaded to the persistent volume (models/loras/).
+   *
+   * Default: true
+   */
+  enableLoraDownloads: boolean;
 
   // Note: ComfyUI health monitoring is configured via environment variables:
   // - COMFY_HEALTH_CHECK_INTERVAL_MS: Interval between health checks (default: 5000)
@@ -211,9 +219,13 @@ export function loadConfig(): WorkerConfig {
   // - undefined (not set) = unlimited downloads (only checks 30GB free space)
   // - 0 = disable downloads entirely
   // - positive number = enforce size limit
-  const maxModelFolderSizeGB = process.env.MAX_MODEL_FOLDER_SIZE_GB 
+  const maxModelFolderSizeGB = process.env.MAX_MODEL_FOLDER_SIZE_GB
     ? numeric(process.env.MAX_MODEL_FOLDER_SIZE_GB, 0)
     : undefined;
+
+  // Enable runtime LoRA downloads (default true)
+  // Set ENABLE_LORA_DOWNLOADS=0 to disable
+  const enableLoraDownloads = process.env.ENABLE_LORA_DOWNLOADS !== '0';
 
   return {
     apiKey,
@@ -247,6 +259,7 @@ export function loadConfig(): WorkerConfig {
     attemptOOMRecovery,
     warmupDelayMs,
     maxModelFolderSizeGB,
+    enableLoraDownloads,
   };
 }
 
