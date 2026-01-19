@@ -2,7 +2,7 @@
   "10": {
     "inputs": {
       "text_encoder": "gemma_3_12B_it_fp4_mixed.safetensors",
-      "ckpt_name": "ltx-2-19b-dev-fp8.safetensors",
+      "embeddings_connector": "ltx-2-19b-embeddings_connector_distill_bf16.safetensors",
       "device": "default"
     },
     "class_type": "LTXAVTextEncoderLoader",

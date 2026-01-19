@@ -181,10 +181,12 @@ class LTXAVTextEncoderLoader(io.ComfyNode):
                 io.Combo.Input(
                     "text_encoder",
                     options=folder_paths.get_filename_list("text_encoders"),
+                    tooltip="Gemma 3 12B text encoder model (e.g., gemma_3_12B_it_fp4_mixed.safetensors)",
                 ),
                 io.Combo.Input(
-                    "ckpt_name",
-                    options=folder_paths.get_filename_list("diffusion_models"),
+                    "embeddings_connector",
+                    options=folder_paths.get_filename_list("text_encoders"),
+                    tooltip="LTX-2 embeddings connector (e.g., ltx-2-19b-embeddings_connector_dev_bf16.safetensors)",
                 ),
                 io.Combo.Input(
                     "device",
@@ -195,11 +197,11 @@ class LTXAVTextEncoderLoader(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, text_encoder, ckpt_name, device="default"):
+    def execute(cls, text_encoder, embeddings_connector, device="default"):
         clip_type = comfy.sd.CLIPType.LTXV
 
         clip_path1 = folder_paths.get_full_path_or_raise("text_encoders", text_encoder)
-        clip_path2 = folder_paths.get_full_path_or_raise("diffusion_models", ckpt_name)
+        clip_path2 = folder_paths.get_full_path_or_raise("text_encoders", embeddings_connector)
 
         model_options = {}
         if device == "cpu":

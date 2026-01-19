@@ -388,10 +388,14 @@ MODELS = {
     # LTX-2 VIDEO WORKFLOWS (19B parameter model, 23GB+ VRAM)
     # ==========================================================================
 
-    # LTX-2 shared models (VAE and text encoder)
+    # LTX-2 shared models (VAE, text encoder, and embeddings connectors)
     # NOTE: The original ltx-video-2b-v0.9.1.safetensors VAE was INCORRECT for LTX-2.
     # The correct VAE is LTX2_video_vae_bf16.safetensors from Kijai's repo.
     # See: https://huggingface.co/Kijai/LTXV2_comfy/tree/main/VAE
+    #
+    # IMPORTANT: LTX-2 requires SEPARATE embeddings_connector files from Kijai's repo.
+    # These are required for the text encoder to work properly.
+    # See: https://github.com/Comfy-Org/ComfyUI/issues/11720
     "ltx2-shared": [
         {
             "name": "LTX-2 Video VAE (CORRECT)",
@@ -404,11 +408,33 @@ MODELS = {
             "cleanup_files": ["models/vae/ltx-video-2b-v0.9.1.safetensors"],
         },
         {
+            # Using FP4 version as per official Comfy-Org workflow template
             "name": "LTX-2 Text Encoder (Gemma 3 12B FP4)",
             "repo": "Comfy-Org/ltx-2",
             "filename": "split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors",
             "local_path": "models/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors",
             "size": "6.5 GB",
+            "size_bytes": 6735906897,
+        },
+        {
+            # Embeddings connector for dev/base model (t2v.json, i2v.json)
+            # Required for LTXAVTextEncoderLoader to work properly
+            "name": "LTX-2 Embeddings Connector (Dev)",
+            "repo": "Kijai/LTXV2_comfy",
+            "filename": "text_encoders/ltx-2-19b-embeddings_connector_dev_bf16.safetensors",
+            "local_path": "models/text_encoders/ltx-2-19b-embeddings_connector_dev_bf16.safetensors",
+            "size": "2.86 GB",
+            "size_bytes": 3070000000,
+        },
+        {
+            # Embeddings connector for distilled model (t2v_distilled.json, i2v_distilled.json)
+            # Required for LTXAVTextEncoderLoader to work properly with distilled LoRA
+            "name": "LTX-2 Embeddings Connector (Distilled)",
+            "repo": "Kijai/LTXV2_comfy",
+            "filename": "text_encoders/ltx-2-19b-embeddings_connector_distill_bf16.safetensors",
+            "local_path": "models/text_encoders/ltx-2-19b-embeddings_connector_distill_bf16.safetensors",
+            "size": "2.86 GB",
+            "size_bytes": 3070000000,
         },
     ],
 

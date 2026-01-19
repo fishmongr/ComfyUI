@@ -90,11 +90,15 @@ sync_ltx2() {
     # Diffusion model (~19 GB)
     sync_file "models/diffusion_models/ltx-2-19b-dev-fp8.safetensors" "models/diffusion_models"
 
-    # Text encoder - Gemma 3 12B (~6.5 GB)
+    # Text encoder - Gemma 3 12B FP4 (~6.5 GB)
     sync_file "models/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors" "models/text_encoders"
 
+    # Embeddings connectors (~2.86 GB each) - REQUIRED for text encoder to work
+    # See: https://github.com/Comfy-Org/ComfyUI/issues/11720
+    sync_file "models/text_encoders/ltx-2-19b-embeddings_connector_dev_bf16.safetensors" "models/text_encoders"
+    sync_file "models/text_encoders/ltx-2-19b-embeddings_connector_distill_bf16.safetensors" "models/text_encoders"
+
     # VAE (~2.45 GB) - CORRECT VAE from Kijai/LTXV2_comfy
-    # NOTE: The old ltx-video-2b-v0.9.1.safetensors was INCORRECT
     sync_file "models/vae/ltx-2-vae.safetensors" "models/vae"
 
     # Distilled LoRA (~1.5 GB)
