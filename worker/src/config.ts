@@ -188,13 +188,14 @@ export function loadConfig(): WorkerConfig {
   const workflowManifest =
     process.env.WAN_WORKFLOW_MANIFEST || path.join(workflowRoot, 'manifest.json');
 
-  // Additional workflow manifests (e.g., image workflows)
+  // Additional workflow manifests (e.g., image workflows, LTX2 video)
   // Can be set via ADDITIONAL_WORKFLOW_MANIFESTS env var (comma-separated paths)
-  // Defaults to include the image workflow manifest
+  // Defaults to include the image and LTX2 workflow manifests
   const imageManifest = path.join(comfyRoot, 'workflows', 'image', 'manifest.json');
+  const ltx2Manifest = path.join(comfyRoot, 'workflows', 'ltx2', 'manifest.json');
   const additionalManifests = process.env.ADDITIONAL_WORKFLOW_MANIFESTS
     ? process.env.ADDITIONAL_WORKFLOW_MANIFESTS.split(',').map(p => p.trim())
-    : [imageManifest];
+    : [imageManifest, ltx2Manifest];
 
   // Default workflow ID for hot-loading at boot (similar to DEFAULT_MODEL_ID in automatic-query)
   // This workflow will be prioritized for model downloads and used for warmup

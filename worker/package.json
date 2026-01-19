@@ -1,6 +1,6 @@
 {
   "name": "comfy-worker",
-  "version": "0.1.110",
+  "version": "0.1.111",
   "description": "Sogni ComfyUI worker - supports Wan video, Flux, and other models",
   "private": true,
   "type": "module",

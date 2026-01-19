@@ -473,6 +473,7 @@ export function buildWorkflowPrompt(
   // Inject additional context images for Qwen Image Edit workflows
   // This allows using a single base template instead of separate 1ref/2ref/3ref files
   // Note: Qwen Image Edit only supports up to 3 context images (1 base + 2 injected)
+  console.log(`[LoRA] Checking workflow for LoRA injection: ${job.workflowId}, isQwenImageEdit=${isQwenImageEditWorkflowId(job.workflowId)}`);
   if (isQwenImageEditWorkflowId(job.workflowId)) {
     // Check for context images 2-3 (either via flag or direct asset)
     for (let i = 2; i <= 3; i++) {
@@ -489,6 +490,9 @@ export function buildWorkflowPrompt(
     // Example: loras: ['multiple-angles-lora.safetensors'], loraStrengths: [0.9]
     const loraNames = job.clientParams.loras as string[] | undefined;
     const loraStrengths = job.clientParams.loraStrengths as number[] | undefined;
+
+    // Debug logging for LoRA injection
+    console.log(`[LoRA] clientParams.loras=${JSON.stringify(loraNames)}, clientParams.loraStrengths=${JSON.stringify(loraStrengths)}`);
 
     if (loraNames && loraNames.length > 0) {
       // Validate all LoRAs are supported (throws if not)

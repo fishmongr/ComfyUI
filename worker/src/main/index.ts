@@ -503,6 +503,13 @@ async function main() {
 
           // Check if job requires a LoRA and ensure it's downloaded
           const loraId = job.clientParams?.loraId as string | undefined;
+          const lorasArray = job.clientParams?.loras as string[] | undefined;
+          const loraStrengths = job.clientParams?.loraStrengths as number[] | undefined;
+
+          // Debug logging for LoRA parameters
+          logger.info(`Job ${job.jobID} LoRA params: loraId=${loraId || 'none'}, loras=${JSON.stringify(lorasArray) || 'none'}, loraStrengths=${JSON.stringify(loraStrengths) || 'none'}`);
+          logger.info(`Job ${job.jobID} LoRA download conditions: enableLoraDownloads=${config.enableLoraDownloads}, isRemoteComfy=${config.isRemoteComfy}`);
+
           if (loraId && config.enableLoraDownloads && !config.isRemoteComfy) {
             const baseModelId = getBaseModelIdFromWorkflow(workflowId);
             logger.info(`Job ${job.jobID} requires LoRA: ${loraId} for base model ${baseModelId}`);
