@@ -1400,13 +1400,10 @@ export function injectQwenLoras(
 
   const [clipLoaderId] = clipLoaderEntry;
 
-  // Find the ModelSamplingAuraFlow node that takes model input from UNETLoader
+  // Find the ModelSamplingAuraFlow node
   const modelSamplingEntry = Object.entries(graph).find(([, node]) => {
     const n = node as Record<string, unknown>;
-    if (n.class_type !== 'ModelSamplingAuraFlow') return false;
-    const inputs = n.inputs as Record<string, unknown>;
-    const modelInput = inputs?.model;
-    return Array.isArray(modelInput) && modelInput[0] === unetLoaderId;
+    return n.class_type === 'ModelSamplingAuraFlow';
   });
 
   if (!modelSamplingEntry) {
@@ -1415,23 +1412,73 @@ export function injectQwenLoras(
   }
 
   const [, modelSamplingNode] = modelSamplingEntry;
+  const modelSamplingInputs = (modelSamplingNode as Record<string, unknown>).inputs as Record<string, unknown>;
 
-  // Find TextEncode nodes that use the CLIP loader directly
+  // Find what currently feeds into ModelSamplingAuraFlow
+  // This could be UNETLoader directly, or an existing LoraLoader chain (e.g., Lightning LoRA)
+  const currentModelInput = modelSamplingInputs?.model;
+  if (!Array.isArray(currentModelInput)) {
+    console.warn('Cannot inject LoRA: ModelSamplingAuraFlow has invalid model input');
+    return false;
+  }
+
+  const currentModelSourceId = currentModelInput[0] as string;
+
+  // Trace the LoRA chain to find the last LoRA's CLIP output, or use CLIPLoader if no existing LoRAs
+  // We need to find what's currently providing CLIP to TextEncode nodes
+  let lastLoraClipSourceId = clipLoaderId;
+  let lastLoraClipOutputIndex = 0;
+
+  // Check if there's an existing LoRA chain by following model connections back to UNETLoader
+  let currentNodeId = currentModelSourceId;
+  const loraChain: string[] = [];
+
+  while (currentNodeId !== unetLoaderId) {
+    const currentNode = graph[currentNodeId] as Record<string, unknown> | undefined;
+    if (!currentNode) break;
+
+    if (currentNode.class_type === 'LoraLoader') {
+      loraChain.push(currentNodeId);
+      const inputs = currentNode.inputs as Record<string, unknown>;
+      const modelInput = inputs?.model;
+      if (Array.isArray(modelInput)) {
+        currentNodeId = modelInput[0] as string;
+      } else {
+        break;
+      }
+    } else {
+      break;
+    }
+  }
+
+  // If there's an existing LoRA chain, use the last LoRA's outputs as our starting point
+  if (loraChain.length > 0) {
+    // The first in the chain is the last LoRA (closest to ModelSamplingAuraFlow)
+    lastLoraClipSourceId = loraChain[0];
+    lastLoraClipOutputIndex = 1; // LoraLoader CLIP output is index 1
+    console.log(`Found existing LoRA chain with ${loraChain.length} LoRA(s), will chain after them`);
+  }
+
+  // Find TextEncode nodes - they might use CLIPLoader directly or an existing LoRA's CLIP output
   const textEncodeNodes = Object.entries(graph).filter(([, node]) => {
     const n = node as Record<string, unknown>;
     if (!n.class_type?.toString().startsWith('TextEncode')) return false;
     const inputs = n.inputs as Record<string, unknown>;
     const clipInput = inputs?.clip;
-    return Array.isArray(clipInput) && clipInput[0] === clipLoaderId;
+    if (!Array.isArray(clipInput)) return false;
+    // Match if connected to CLIPLoader or any LoRA in the chain
+    const sourceId = clipInput[0] as string;
+    return sourceId === clipLoaderId || loraChain.includes(sourceId);
   });
 
   // Get the next available node ID
   const existingIds = Object.keys(graph).map((id) => parseInt(id, 10)).filter((id) => !isNaN(id));
   let nextNodeId = Math.max(...existingIds) + 1;
 
-  // Track current model and clip sources (start with the base loaders)
-  let currentModelSource: [string, number] = [unetLoaderId, 0];
-  let currentClipSource: [string, number] = [clipLoaderId, 0];
+  // Track current model and clip sources
+  // Start from the current source feeding ModelSamplingAuraFlow (could be UNETLoader or last LoRA)
+  let currentModelSource: [string, number] = [currentModelSourceId, 0];
+  let currentClipSource: [string, number] = [lastLoraClipSourceId, lastLoraClipOutputIndex];
 
   // Create LoraLoader nodes for each LoRA, chaining them in sequence
   for (const lora of loras) {
@@ -1459,7 +1506,6 @@ export function injectQwenLoras(
   }
 
   // Rewire ModelSamplingAuraFlow to use final LoRA output
-  const modelSamplingInputs = (modelSamplingNode as Record<string, unknown>).inputs as Record<string, unknown>;
   modelSamplingInputs.model = currentModelSource;
 
   // Rewire TextEncode nodes to use the final LoRA-modified CLIP output
