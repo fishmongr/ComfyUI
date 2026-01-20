@@ -3363,7 +3363,7 @@
     {
       "id": "qwen-image-2512-lightning-i2i",
       "workflowId": "qwen_image_2512_fp8_lightning",
-      "variant": "i2i-lightning",
+      "variant": "i2i",
       "path": "qwen_image_2512_lightning_i2i.json",
       "version": "1.0.0",
       "parameters": {
