@@ -423,6 +423,37 @@ export class JobRunner {
   }
 
   /**
+   * Check if an error indicates CUDA context corruption.
+   * These errors occur when the GPU state is corrupted from a previous failure.
+   * They are NOT recoverable (unlike OOM) and require a process restart.
+   *
+   * Common patterns:
+   * - "CUDA error: invalid argument" - GPU state is corrupted
+   * - "CUDA error: invalid device ordinal" - Device state is corrupted
+   * - "CUDA error: initialization error" - CUDA context failed to initialize
+   * - "CUDA error: device-side assert" - Kernel assertion failed
+   * - "CUDA error: driver shutdown" - Driver crashed
+   * - Any other "CUDA error:" that isn't OOM
+   */
+  private isCUDAContextCorruption(errorMessage: string): boolean {
+    // Don't match OOM errors - those are handled separately with retry logic
+    if (this.isOOMError(errorMessage)) {
+      return false;
+    }
+
+    // Don't match allocator corruption - that's handled separately (more specific)
+    if (this.isAllocatorCorruption(errorMessage)) {
+      return false;
+    }
+
+    // Match ANY "CUDA error:" that we haven't already handled above
+    // This is a catch-all for context corruption, driver issues, device problems, etc.
+    // Examples: invalid argument, invalid device ordinal, initialization error,
+    // device-side assert, driver shutdown, unknown error, etc.
+    return errorMessage.includes('CUDA error:');
+  }
+
+  /**
    * Get the wait time in milliseconds for a given OOM retry attempt.
    * Uses progressive delays: 10s for first retry, 20s for second.
    */
@@ -1107,9 +1138,10 @@ export class JobRunner {
         if (err.comfyError) logData.comfyError = err.comfyError;
         logger.error('Job failed', logData);
 
-        // Detect CUDA memory errors
+        // Detect CUDA errors - different types require different handling
         const isOOM = this.isOOMError(detailedMessage);
         const isCorruption = this.isAllocatorCorruption(detailedMessage);
+        const isCUDAContextCorrupt = this.isCUDAContextCorruption(detailedMessage);
 
         // Allocator corruption is always fatal - requires restart
         if (isCorruption) {
@@ -1135,6 +1167,35 @@ export class JobRunner {
           });
 
           await logErrorAndExit('Exiting process due to allocator corruption (container will restart)', 1);
+        }
+
+        // CUDA context corruption (e.g., "invalid argument") is fatal - requires restart
+        // Unlike OOM, these errors indicate the GPU state is corrupted and cannot be recovered
+        // Continuing to accept jobs would just cause repeated failures (crash loop)
+        if (isCUDAContextCorrupt) {
+          logger.error('Fatal CUDA context corruption detected - triggering restart', {
+            jobID: job.jobID,
+            error: detailedMessage,
+          });
+
+          this.sogniSocket.jobResult({
+            jobID: job.jobID,
+            imgID: job.imageId,
+            performedStepCount: activeJob.lastStep,
+            lastSeed: activeJob.seed,
+            userCanceled: false,
+            triggeredNSFWFilter: false,
+            timings: ensureCompleteTimings(activeJob.timings),
+          });
+          this.sogniSocket.jobError({
+            error_message: detailedMessage,
+            jobID: job.jobID,
+            error: 'genfailure',
+            isFromWorker: true,
+            imgID: job.imageId,
+          });
+
+          await logErrorAndExit('Exiting process due to CUDA context corruption (container will restart)', 1);
         }
 
         // OOM errors are potentially recoverable - try cleanup and retry with progressive waits

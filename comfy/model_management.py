@@ -739,8 +739,21 @@ def free_memory(memory_required, device, keep_loaded=[]):
         logging.debug(
             f"Unloading {current_loaded_models[i].model.model.__class__.__name__}"
         )
-        if current_loaded_models[i].model_unload(memory_to_free):
-            unloaded_model.append(i)
+        try:
+            if current_loaded_models[i].model_unload(memory_to_free):
+                unloaded_model.append(i)
+        except RuntimeError as e:
+            # CUDA errors during model unload indicate corrupted GPU state
+            # Force-remove the model and try to continue
+            error_str = str(e)
+            if "CUDA" in error_str or "cuda" in error_str:
+                logging.error(f"CUDA error during model unload, forcing removal: {e}")
+                # Try to discard any async CUDA errors
+                discard_cuda_async_error()
+                # Force-add to unloaded list to remove from current_loaded_models
+                unloaded_model.append(i)
+            else:
+                raise
 
     for i in sorted(unloaded_model, reverse=True):
         unloaded_models.append(current_loaded_models.pop(i))
