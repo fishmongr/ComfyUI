@@ -50,11 +50,28 @@ export interface BuildOptions {
 export type InterpolationMethod = 'film' | 'rife' | 'none';
 
 /**
- * Native/base fps for video generation models.
- * Most video models (Wan 2.2, etc.) generate at 16fps natively.
+ * Native/base fps for WAN 2.2 video generation models.
+ * WAN generates at 16fps natively.
  * Higher fps requires frame interpolation (FILM/RIFE) to maintain video duration.
  */
-const NATIVE_FPS = 16;
+const WAN_NATIVE_FPS = 16;
+
+/**
+ * Native/base fps for LTX-2 video generation models.
+ * LTX-2 natively generates at 24fps with audio sync.
+ */
+const LTX2_NATIVE_FPS = 24;
+
+/**
+ * Get the native fps for a given workflow.
+ * Different video models have different native generation rates.
+ */
+function getNativeFps(workflowId: string): number {
+  if (workflowId.startsWith('ltx2-')) {
+    return LTX2_NATIVE_FPS;
+  }
+  return WAN_NATIVE_FPS;
+}
 
 /**
  * LoRA specification for injection.
@@ -126,7 +143,10 @@ export function buildWorkflowPrompt(
     limits.frames,
   );
   const shift = pickNumber(job, ['shift', 'samplingShift']) ?? (defaults.shift as number) ?? 8;
-  const requestedFps = pickNumber(job, ['fps', 'frameRate']) ?? (defaults.fps as number) ?? NATIVE_FPS;
+
+  // Get model-specific native fps (WAN=16fps, LTX-2=24fps)
+  const nativeFps = getNativeFps(job.workflowId);
+  const requestedFps = pickNumber(job, ['fps', 'frameRate']) ?? (defaults.fps as number) ?? nativeFps;
 
   // Handle seed: -1 means "generate random seed" (matching automatic-query behavior)
   let seed = pickNumber(job, ['seed']);
@@ -151,9 +171,10 @@ export function buildWorkflowPrompt(
     // Explicit interpolation method requested
     interpolationMethod = explicitInterpolation;
     shouldInterpolate = true;
-  } else if (requestedFps > NATIVE_FPS) {
-    // Auto-enable FILM when fps > native (e.g., 32fps requested, native is 16fps)
+  } else if (requestedFps > nativeFps) {
+    // Auto-enable FILM when fps > native (e.g., 32fps requested for WAN which is native 16fps)
     // This is industry standard: interpolate frames to increase fps while maintaining duration
+    // Note: LTX-2 native fps is 24, so 24fps requests won't trigger interpolation for LTX-2
     interpolationMethod = 'film';
     shouldInterpolate = true;
   } else {
@@ -165,7 +186,7 @@ export function buildWorkflowPrompt(
   // Calculate generation fps and output fps:
   // - Generation always happens at native fps (model's native rate) when interpolating
   // - Output fps is always the requested fps (achieved via interpolation if > native)
-  const generationFps = shouldInterpolate ? NATIVE_FPS : requestedFps;
+  const generationFps = shouldInterpolate ? nativeFps : requestedFps;
   const outputFps = requestedFps;
 
   setParam(graph, template.descriptor, 'positivePrompt', pickPrompt(job));
