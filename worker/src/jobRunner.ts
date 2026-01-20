@@ -579,11 +579,15 @@ export class JobRunner {
     // - chroma-v.46-flash_fp8: Chroma Flash
     // - chroma-v48-detail-svd_fp8: Chroma Detail
     // - flux1-krea-dev_fp8_scaled: Flux.1 Krea Dev
+    // - qwen_image_2512_fp8: Qwen Image 2512
+    // - qwen_image_2512_fp8_lightning: Qwen Image 2512 Lightning
     const i2iWorkflows = [
       'z_image_turbo_bf16',
       'chroma-v.46-flash_fp8',
       'chroma-v48-detail-svd_fp8',
       'flux1-krea-dev_fp8_scaled',
+      'qwen_image_2512_fp8',
+      'qwen_image_2512_fp8_lightning',
     ];
     if ((clientParams.hasStartingImage || presentAssets.has('startingImage')) && i2iWorkflows.includes(workflowId)) {
       logger.info(`Auto-selecting i2i variant for job ${job.jobID} (starting image)`);
