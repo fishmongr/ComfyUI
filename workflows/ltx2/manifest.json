@@ -59,6 +59,10 @@
           {
             "node": "34",
             "path": "inputs.frame_rate"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
           }
         ],
         "filenamePrefix": {
@@ -173,6 +177,10 @@
           {
             "node": "34",
             "path": "inputs.frame_rate"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
           }
         ],
         "filenamePrefix": {
@@ -286,6 +294,10 @@
           },
           {
             "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "32",
             "path": "inputs.frame_rate"
           }
         ],
@@ -409,6 +421,10 @@
           },
           {
             "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "32",
             "path": "inputs.frame_rate"
           }
         ],

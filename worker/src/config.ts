@@ -190,12 +190,16 @@ export function loadConfig(): WorkerConfig {
 
   // Additional workflow manifests (e.g., image workflows, LTX2 video)
   // Can be set via ADDITIONAL_WORKFLOW_MANIFESTS env var (comma-separated paths)
-  // Defaults to include the image and LTX2 workflow manifests
+  // Defaults to include the image workflow manifest
+  // LTX2 is only included in non-production environments (staging/local) until release
   const imageManifest = path.join(comfyRoot, 'workflows', 'image', 'manifest.json');
   const ltx2Manifest = path.join(comfyRoot, 'workflows', 'ltx2', 'manifest.json');
+  const defaultManifests = sogniEnv === 'production'
+    ? [imageManifest] // LTX2 not yet released to production
+    : [imageManifest, ltx2Manifest];
   const additionalManifests = process.env.ADDITIONAL_WORKFLOW_MANIFESTS
     ? process.env.ADDITIONAL_WORKFLOW_MANIFESTS.split(',').map(p => p.trim())
-    : [imageManifest, ltx2Manifest];
+    : defaultManifests;
 
   // Default workflow ID for hot-loading at boot (similar to DEFAULT_MODEL_ID in automatic-query)
   // This workflow will be prioritized for model downloads and used for warmup
@@ -263,4 +267,3 @@ export function loadConfig(): WorkerConfig {
     enableLoraDownloads,
   };
 }
-
