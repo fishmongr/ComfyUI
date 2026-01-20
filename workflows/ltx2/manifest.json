@@ -13,29 +13,90 @@
       "path": "t2v.json",
       "version": "2.0.0",
       "parameters": {
-        "positivePrompt": { "node": "20", "path": "inputs.text" },
-        "negativePrompt": { "node": "21", "path": "inputs.text" },
-        "width": { "node": "30", "path": "inputs.width" },
-        "height": { "node": "30", "path": "inputs.height" },
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "30",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "30",
+          "path": "inputs.height"
+        },
         "frames": [
-          { "node": "30", "path": "inputs.length" },
-          { "node": "34", "path": "inputs.length" }
+          {
+            "node": "30",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
         ],
-        "seed": { "node": "41", "path": "inputs.noise_seed" },
-        "steps": { "node": "31", "path": "inputs.steps" },
-        "cfg": { "node": "42", "path": "inputs.cfg" },
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
         "fps": [
-          { "node": "60", "path": "inputs.fps" },
-          { "node": "34", "path": "inputs.fps" }
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          }
         ],
-        "filenamePrefix": { "node": "70", "path": "inputs.filename_prefix" }
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        }
       },
       "limits": {
-        "width": { "min": 512, "max": 1920, "step": 32, "default": 1280 },
-        "height": { "min": 512, "max": 1088, "step": 32, "default": 720 },
-        "frames": { "min": 9, "max": 257, "step": 8, "default": 97 },
-        "steps": { "min": 20, "max": 50, "step": 1, "default": 30 },
-        "cfg": { "min": 2.0, "max": 8.0, "step": 0.1, "default": 4.0 }
+        "width": {
+          "min": 512,
+          "max": 1920,
+          "step": 32,
+          "default": 1280
+        },
+        "height": {
+          "min": 512,
+          "max": 1088,
+          "step": 32,
+          "default": 720
+        },
+        "frames": {
+          "min": 9,
+          "max": 257,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 20,
+          "max": 50,
+          "step": 1,
+          "default": 30
+        },
+        "cfg": {
+          "min": 2.0,
+          "max": 8.0,
+          "step": 0.1,
+          "default": 4.0
+        }
       },
       "metadata": {
         "type": "video",
@@ -66,29 +127,90 @@
       "path": "t2v_distilled.json",
       "version": "2.0.0",
       "parameters": {
-        "positivePrompt": { "node": "20", "path": "inputs.text" },
-        "negativePrompt": { "node": "21", "path": "inputs.text" },
-        "width": { "node": "30", "path": "inputs.width" },
-        "height": { "node": "30", "path": "inputs.height" },
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "30",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "30",
+          "path": "inputs.height"
+        },
         "frames": [
-          { "node": "30", "path": "inputs.length" },
-          { "node": "34", "path": "inputs.length" }
+          {
+            "node": "30",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
         ],
-        "seed": { "node": "41", "path": "inputs.noise_seed" },
-        "steps": { "node": "31", "path": "inputs.steps" },
-        "cfg": { "node": "42", "path": "inputs.cfg" },
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
         "fps": [
-          { "node": "60", "path": "inputs.fps" },
-          { "node": "34", "path": "inputs.fps" }
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          }
         ],
-        "filenamePrefix": { "node": "70", "path": "inputs.filename_prefix" }
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        }
       },
       "limits": {
-        "width": { "min": 512, "max": 1920, "step": 32, "default": 1280 },
-        "height": { "min": 512, "max": 1088, "step": 32, "default": 720 },
-        "frames": { "min": 9, "max": 257, "step": 8, "default": 97 },
-        "steps": { "min": 4, "max": 12, "step": 1, "default": 8 },
-        "cfg": { "min": 1.0, "max": 2.0, "step": 0.1, "default": 1.0 }
+        "width": {
+          "min": 512,
+          "max": 1920,
+          "step": 32,
+          "default": 1280
+        },
+        "height": {
+          "min": 512,
+          "max": 1088,
+          "step": 32,
+          "default": 720
+        },
+        "frames": {
+          "min": 9,
+          "max": 257,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 4,
+          "max": 12,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1.0,
+          "max": 2.0,
+          "step": 0.1,
+          "default": 1.0
+        }
       },
       "metadata": {
         "type": "video",
@@ -119,22 +241,58 @@
       "path": "i2v.json",
       "version": "2.0.0",
       "parameters": {
-        "positivePrompt": { "node": "20", "path": "inputs.text" },
-        "negativePrompt": { "node": "21", "path": "inputs.text" },
-        "width": { "node": "25", "path": "inputs.width" },
-        "height": { "node": "25", "path": "inputs.height" },
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "25",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "25",
+          "path": "inputs.height"
+        },
         "frames": [
-          { "node": "25", "path": "inputs.length" },
-          { "node": "34", "path": "inputs.length" }
+          {
+            "node": "25",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
         ],
-        "seed": { "node": "41", "path": "inputs.noise_seed" },
-        "steps": { "node": "31", "path": "inputs.steps" },
-        "cfg": { "node": "42", "path": "inputs.cfg" },
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
         "fps": [
-          { "node": "60", "path": "inputs.fps" },
-          { "node": "34", "path": "inputs.fps" }
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          }
         ],
-        "filenamePrefix": { "node": "70", "path": "inputs.filename_prefix" }
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        }
       },
       "assets": {
         "startingImage": {
@@ -146,11 +304,36 @@
         }
       },
       "limits": {
-        "width": { "min": 512, "max": 1920, "step": 32, "default": 1280 },
-        "height": { "min": 512, "max": 1088, "step": 32, "default": 720 },
-        "frames": { "min": 9, "max": 257, "step": 8, "default": 97 },
-        "steps": { "min": 20, "max": 50, "step": 1, "default": 30 },
-        "cfg": { "min": 2.0, "max": 8.0, "step": 0.1, "default": 4.0 }
+        "width": {
+          "min": 512,
+          "max": 1920,
+          "step": 32,
+          "default": 1280
+        },
+        "height": {
+          "min": 512,
+          "max": 1088,
+          "step": 32,
+          "default": 720
+        },
+        "frames": {
+          "min": 9,
+          "max": 257,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 20,
+          "max": 50,
+          "step": 1,
+          "default": 30
+        },
+        "cfg": {
+          "min": 2.0,
+          "max": 8.0,
+          "step": 0.1,
+          "default": 4.0
+        }
       },
       "metadata": {
         "type": "video",
@@ -181,22 +364,58 @@
       "path": "i2v_distilled.json",
       "version": "2.0.0",
       "parameters": {
-        "positivePrompt": { "node": "20", "path": "inputs.text" },
-        "negativePrompt": { "node": "21", "path": "inputs.text" },
-        "width": { "node": "25", "path": "inputs.width" },
-        "height": { "node": "25", "path": "inputs.height" },
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "25",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "25",
+          "path": "inputs.height"
+        },
         "frames": [
-          { "node": "25", "path": "inputs.length" },
-          { "node": "34", "path": "inputs.length" }
+          {
+            "node": "25",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
         ],
-        "seed": { "node": "41", "path": "inputs.noise_seed" },
-        "steps": { "node": "31", "path": "inputs.steps" },
-        "cfg": { "node": "42", "path": "inputs.cfg" },
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
         "fps": [
-          { "node": "60", "path": "inputs.fps" },
-          { "node": "34", "path": "inputs.fps" }
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          }
         ],
-        "filenamePrefix": { "node": "70", "path": "inputs.filename_prefix" }
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        }
       },
       "assets": {
         "startingImage": {
@@ -208,11 +427,36 @@
         }
       },
       "limits": {
-        "width": { "min": 512, "max": 1920, "step": 32, "default": 1280 },
-        "height": { "min": 512, "max": 1088, "step": 32, "default": 720 },
-        "frames": { "min": 9, "max": 257, "step": 8, "default": 97 },
-        "steps": { "min": 4, "max": 12, "step": 1, "default": 8 },
-        "cfg": { "min": 1.0, "max": 2.0, "step": 0.1, "default": 1.0 }
+        "width": {
+          "min": 512,
+          "max": 1920,
+          "step": 32,
+          "default": 1280
+        },
+        "height": {
+          "min": 512,
+          "max": 1088,
+          "step": 32,
+          "default": 720
+        },
+        "frames": {
+          "min": 9,
+          "max": 257,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 4,
+          "max": 12,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1.0,
+          "max": 2.0,
+          "step": 0.1,
+          "default": 1.0
+        }
       },
       "metadata": {
         "type": "video",

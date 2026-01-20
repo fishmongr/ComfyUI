@@ -31,7 +31,7 @@
   },
   "13": {
     "inputs": {
-      "vae_name": "LTX2_audio_vae_bf16.safetensors"
+      "ckpt_name": "LTX2_audio_vae_bf16.safetensors"
     },
     "class_type": "LTXVAudioVAELoader",
     "_meta": {
@@ -130,9 +130,13 @@
   },
   "34": {
     "inputs": {
-      "length": 97,
-      "fps": 24.0,
-      "batch_size": 1
+      "frames_number": 97,
+      "frame_rate": 24,
+      "batch_size": 1,
+      "audio_vae": [
+        "13",
+        0
+      ]
     },
     "class_type": "LTXVEmptyLatentAudio",
     "_meta": {
@@ -157,7 +161,7 @@
   },
   "36": {
     "inputs": {
-      "latent": [
+      "av_latent": [
         "40",
         0
       ]
@@ -260,7 +264,7 @@
         "36",
         1
       ],
-      "vae": [
+      "audio_vae": [
         "13",
         0
       ]
