@@ -1,0 +1,31 @@
+# Pre-commit hooks for ComfyUI
+# Install: pip install pre-commit && pre-commit install
+# Run manually: pre-commit run --all-files
+
+repos:
+  # JSON validation - catches trailing commas, syntax errors
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-json
+        name: Validate JSON files
+      - id: pretty-format-json
+        name: Format JSON files
+        args: ['--autofix', '--indent', '2', '--no-sort-keys']
+        exclude: '^(web/|worker/node_modules/)'
+      - id: end-of-file-fixer
+        name: Fix end of files
+        exclude: '^(web/|worker/node_modules/)'
+      - id: trailing-whitespace
+        name: Trim trailing whitespace
+        exclude: '^(web/|worker/node_modules/)'
+
+  # Python linting with ruff (configured in pyproject.toml)
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.14.13
+    hooks:
+      - id: ruff
+        name: Ruff linter
+        args: ['--fix']
+      - id: ruff-format
+        name: Ruff formatter
