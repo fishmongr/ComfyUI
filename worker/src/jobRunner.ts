@@ -43,9 +43,13 @@ type VideoWorkflowType = 't2v' | 'i2v' | 's2v' | 'animate-move' | 'animate-repla
 /**
  * Get the video workflow type from a workflow ID.
  * Returns null for non-video or unknown workflows.
+ * Supports both WAN 2.2 (wan_*) and LTX-2 (ltx2-*) video workflows.
  */
 function getVideoWorkflowType(workflowId: WorkflowId): VideoWorkflowType {
-  if (!workflowId || !workflowId.startsWith('wan_')) return null;
+  if (!workflowId) return null;
+  // Check for video workflow prefixes (wan_ for WAN 2.2, ltx2- for LTX-2)
+  const isVideoWorkflow = workflowId.startsWith('wan_') || workflowId.startsWith('ltx2-');
+  if (!isVideoWorkflow) return null;
   if (workflowId.includes('_i2v')) return 'i2v';
   if (workflowId.includes('_s2v')) return 's2v';
   if (workflowId.includes('_animate-move')) return 'animate-move';
