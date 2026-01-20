@@ -181,7 +181,7 @@ export function buildWorkflowPrompt(
 
   // Handle strength for img2img workflows
   const strength = job.clientParams.strength;
-  
+
   if (strength !== undefined) {
     setParam(graph, template.descriptor, 'strength', strength);
   }
@@ -386,7 +386,7 @@ export function buildWorkflowPrompt(
   // defaultAsset fallbacks for the other assets in that group
   const validation = template.descriptor.validation;
   const requireAtLeastOneOfKeys = validation?.requireAtLeastOneOf ?? [];
-  const hasAnyRequiredAsset = requireAtLeastOneOfKeys.length > 0 && 
+  const hasAnyRequiredAsset = requireAtLeastOneOfKeys.length > 0 &&
     requireAtLeastOneOfKeys.some((key) => assets[key]);
 
   Object.entries(template.descriptor.assets ?? {}).forEach(([assetKey, ref]) => {
@@ -418,7 +418,7 @@ export function buildWorkflowPrompt(
       .find((entry) => Boolean(entry));
 
     // Check if this asset is part of a requireAtLeastOneOf constraint group
-    const isPartOfRequireAtLeastOneOf = lookupKeys.some((key) => 
+    const isPartOfRequireAtLeastOneOf = lookupKeys.some((key) =>
       requireAtLeastOneOfKeys.includes(key)
     );
 
@@ -435,7 +435,7 @@ export function buildWorkflowPrompt(
       // - This asset is NOT part of a requireAtLeastOneOf group, OR
       // - This asset IS part of a requireAtLeastOneOf group but NONE of those assets are provided (test job)
       const shouldUseDefault = !isPartOfRequireAtLeastOneOf || !hasAnyRequiredAsset;
-      
+
       if (shouldUseDefault) {
         // Use default asset from manifest (for test jobs only)
         const defaultPath = defaultAssets[ref.defaultAsset];
@@ -1480,39 +1480,34 @@ export function injectQwenLoras(
   let currentModelSource: [string, number] = [currentModelSourceId, 0];
   let currentClipSource: [string, number] = [lastLoraClipSourceId, lastLoraClipOutputIndex];
 
-  // Create LoraLoader nodes for each LoRA, chaining them in sequence
+  // Create LoraLoaderModelOnly nodes for each LoRA, chaining them in sequence
+  // Using LoraLoaderModelOnly because these LoRAs (like Multiple Angles) are model-only
+  // and should NOT affect CLIP/text encoding. Affecting CLIP can cause artifacts.
   for (const lora of loras) {
     const loraLoaderNodeId = String(nextNodeId++);
 
-    // Create the LoraLoader node
-    // Using LoraLoader (not LoraLoaderModelOnly) to also affect CLIP
     graph[loraLoaderNodeId] = {
       _meta: { title: `LoRA: ${lora.name}` },
-      class_type: 'LoraLoader',
+      class_type: 'LoraLoaderModelOnly',
       inputs: {
         model: currentModelSource,
-        clip: currentClipSource,
         lora_name: lora.name,
         strength_model: lora.strength,
-        strength_clip: lora.strength,
       },
     };
 
-    // Update sources for next LoRA in chain (or final connection)
+    // Update model source for next LoRA in chain (or final connection)
+    // Note: LoraLoaderModelOnly only outputs model (index 0), no clip output
     currentModelSource = [loraLoaderNodeId, 0];
-    currentClipSource = [loraLoaderNodeId, 1];
 
-    console.log(`Injected LoRA '${lora.name}' with strength ${lora.strength}`);
+    console.log(`Injected LoRA '${lora.name}' (model-only) with strength ${lora.strength}`);
   }
 
   // Rewire ModelSamplingAuraFlow to use final LoRA output
   modelSamplingInputs.model = currentModelSource;
 
-  // Rewire TextEncode nodes to use the final LoRA-modified CLIP output
-  for (const [, textEncodeNode] of textEncodeNodes) {
-    const textEncodeInputs = (textEncodeNode as Record<string, unknown>).inputs as Record<string, unknown>;
-    textEncodeInputs.clip = currentClipSource;
-  }
+  // TextEncode nodes keep their original CLIP connection (no rewiring needed)
+  // since LoraLoaderModelOnly doesn't affect CLIP
 
   return true;
 }
