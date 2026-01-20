@@ -937,6 +937,53 @@ export class ComfySession extends EventEmitter {
   }
 
   /**
+   * Check if CUDA health is degraded (e.g., pinned memory failure).
+   * When degraded, the worker should restart to prevent cascading failures.
+   * Returns null if unable to check (e.g., network error).
+   */
+  async checkCUDAHealth(): Promise<{
+    healthy: boolean;
+    degraded: boolean;
+    cudaOperationsWorking: boolean | null;
+    cudaError?: string;
+  } | null> {
+    try {
+      await this.connect();
+      const url = new URL(this.config.comfyUrl);
+      const statsUrl = `${url.origin}${url.pathname.replace(/\/$/, '')}/system_stats`;
+
+      const response = await fetch(statsUrl);
+      if (!response.ok) {
+        return null;
+      }
+
+      const stats = await response.json() as {
+        cuda_health?: {
+          healthy: boolean;
+          degraded: boolean;
+          cuda_operations_working: boolean | null;
+          cuda_error?: string;
+        };
+      };
+
+      if (!stats.cuda_health) {
+        // Old ComfyUI version without CUDA health reporting
+        return null;
+      }
+
+      return {
+        healthy: stats.cuda_health.healthy,
+        degraded: stats.cuda_health.degraded,
+        cudaOperationsWorking: stats.cuda_health.cuda_operations_working,
+        cudaError: stats.cuda_health.cuda_error,
+      };
+    } catch (error) {
+      logger.warn(`Failed to check CUDA health: ${(error as Error).message}`);
+      return null;
+    }
+  }
+
+  /**
    * Log current GPU memory state (useful for troubleshooting).
    */
   async logGPUMemoryState(context: string): Promise<void> {
@@ -1054,4 +1101,3 @@ export class ComfySession extends EventEmitter {
   }
 
 }
-

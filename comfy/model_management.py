@@ -1351,6 +1351,10 @@ def cast_to_device(tensor, device, dtype, copy=False):
 PINNED_MEMORY = {}
 TOTAL_PINNED_MEMORY = 0
 MAX_PINNED_MEMORY = -1
+
+# Track CUDA health degradation (e.g., pinned memory failure)
+# When this is True, the GPU is in a degraded state and should be restarted
+CUDA_HEALTH_DEGRADED = False
 if not args.disable_pinned_memory:
     if is_nvidia() or is_amd():
         if WINDOWS:
@@ -1376,6 +1380,51 @@ def discard_cuda_async_error():
         # Dump it! We already know about it from the synchronous return
         # Note: PyTorch raises RuntimeError for CUDA/accelerator errors
         pass
+
+
+def is_cuda_health_degraded():
+    """
+    Check if CUDA health is degraded (e.g., pinned memory failure occurred).
+    When True, the worker should restart after the current job completes to
+    prevent cascading failures in subsequent jobs.
+    """
+    return CUDA_HEALTH_DEGRADED
+
+
+def get_cuda_health_status():
+    """
+    Get detailed CUDA health status for monitoring.
+    Returns a dict with health information.
+    """
+    global CUDA_HEALTH_DEGRADED
+    status = {
+        "healthy": not CUDA_HEALTH_DEGRADED,
+        "degraded": CUDA_HEALTH_DEGRADED,
+        "pinned_memory_enabled": MAX_PINNED_MEMORY > 0,
+        "pinned_memory_disabled_at_runtime": MAX_PINNED_MEMORY == -1
+        and CUDA_HEALTH_DEGRADED,
+    }
+
+    # Perform a quick CUDA health check
+    try:
+        device = get_torch_device()
+        if device.type == "cuda":
+            a = torch.tensor([1, 2, 3], dtype=torch.float32, device=device)
+            b = torch.tensor([1, 2, 3], dtype=torch.float32, device=device)
+            _ = a + b
+            torch.cuda.synchronize()
+            status["cuda_operations_working"] = True
+        else:
+            status["cuda_operations_working"] = None  # Not applicable for non-CUDA
+    except RuntimeError as e:
+        status["cuda_operations_working"] = False
+        status["cuda_error"] = str(e)
+        # Mark as degraded if basic CUDA operations fail
+        CUDA_HEALTH_DEGRADED = True
+        status["degraded"] = True
+        status["healthy"] = False
+
+    return status
 
 
 def pin_memory(tensor):
@@ -1422,10 +1471,18 @@ def pin_memory(tensor):
     # If pinned memory registration fails (e.g., on unsupported architectures),
     # disable pinned memory entirely to prevent repeated failures
     if result != 0:
+        global CUDA_HEALTH_DEGRADED
         logging.warning(
             f"cudaHostRegister failed with error {result}, disabling pinned memory"
         )
         MAX_PINNED_MEMORY = -1
+        # Mark CUDA as degraded - this signals the worker to restart after job completes
+        # Pinned memory failure often indicates CUDA context corruption that will cause
+        # subsequent jobs to fail with "CUDA error: invalid argument"
+        CUDA_HEALTH_DEGRADED = True
+        logging.warning(
+            "CUDA health degraded due to pinned memory failure - restart recommended after current job"
+        )
 
     return False
 

@@ -454,6 +454,44 @@ export class JobRunner {
   }
 
   /**
+   * Check CUDA health after job completion and handle degradation.
+   * If CUDA health is degraded (e.g., pinned memory failure), the worker should restart
+   * to prevent cascading failures in subsequent jobs.
+   *
+   * This catches the "Pin error. cudaHostRegister failed" warning that often precedes
+   * "CUDA error: invalid argument" failures in subsequent jobs.
+   */
+  private async checkAndHandleCUDAHealthDegradation(jobId: string): Promise<void> {
+    try {
+      const health = await this.sharedSession.checkCUDAHealth();
+
+      if (!health) {
+        // Unable to check health (old ComfyUI version or network error)
+        return;
+      }
+
+      if (health.degraded) {
+        logger.warn(`CUDA health degraded after job ${jobId} - pinned memory likely failed`, {
+          jobID: jobId,
+          healthy: health.healthy,
+          degraded: health.degraded,
+          cudaOperationsWorking: health.cudaOperationsWorking,
+          cudaError: health.cudaError,
+        });
+
+        // Trigger restart to prevent cascading failures in subsequent jobs
+        // The current job has already completed successfully, so we just need to restart
+        // before accepting the next job
+        logger.error('CUDA health degraded - triggering restart to prevent cascading failures');
+        await logErrorAndExit('Exiting process due to CUDA health degradation (pinned memory failure) - container will restart', 1);
+      }
+    } catch (error) {
+      // Don't let health check failures affect normal operation
+      logger.debug(`Failed to check CUDA health: ${(error as Error).message}`);
+    }
+  }
+
+  /**
    * Get the wait time in milliseconds for a given OOM retry attempt.
    * Uses progressive delays: 10s for first retry, 20s for second.
    */
@@ -1101,6 +1139,10 @@ export class JobRunner {
         `upload: ${t.assetUpload.toFixed(2)}s, other: ${t.other.toFixed(2)}s`,
         { jobID: job.jobID, imageId: job.imageId, timings: result.timings }
       );
+
+      // Check CUDA health after job completion - detect pinned memory failures early
+      // If CUDA is degraded, restart before accepting more jobs to prevent cascading failures
+      await this.checkAndHandleCUDAHealthDegradation(job.jobID);
 
       // Note: We do NOT unload models after job completion to keep them hot for back-to-back jobs
       // The model switch logic (in run method) handles cleanup when switching to a different workflow
