@@ -110,7 +110,7 @@
       "height": 720,
       "length": 97,
       "batch_size": 1,
-      "strength": 1.0
+      "strength": 0.85
     },
     "class_type": "LTXVImgToVideo",
     "_meta": {

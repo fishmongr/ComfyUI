@@ -304,6 +304,10 @@
         "filenamePrefix": {
           "node": "70",
           "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
         }
       },
       "assets": {
@@ -345,6 +349,12 @@
           "max": 8.0,
           "step": 0.1,
           "default": 4.0
+        },
+        "strength": {
+          "min": 0.5,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.85
         }
       },
       "metadata": {
@@ -357,11 +367,13 @@
           "frames": 97,
           "fps": 24,
           "steps": 30,
-          "cfg": 4.0
+          "cfg": 4.0,
+          "strength": 0.85
         },
         "description": "LTX-2 Image-to-Video with Audio - Animate a starting image into video with synchronized audio using the 19B parameter model.",
         "tips": [
           "Provide a starting image to animate",
+          "Strength controls motion freedom (lower = more motion, higher = preserve image)",
           "Width & height must be divisible by 32",
           "Frame count must be divisible by 8 + 1",
           "Describe the desired motion, action, and sounds in the prompt",
@@ -431,6 +443,10 @@
         "filenamePrefix": {
           "node": "70",
           "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
         }
       },
       "assets": {
@@ -472,6 +488,12 @@
           "max": 2.0,
           "step": 0.1,
           "default": 1.0
+        },
+        "strength": {
+          "min": 0.5,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.85
         }
       },
       "metadata": {
@@ -484,12 +506,14 @@
           "frames": 97,
           "fps": 24,
           "steps": 8,
-          "cfg": 1.0
+          "cfg": 1.0,
+          "strength": 0.85
         },
         "description": "LTX-2 Distilled Image-to-Video with Audio - Fast 8-step image animation with audio using distilled LoRA.",
         "tips": [
           "Uses distilled LoRA for ~4x faster generation",
           "Best with 8 steps and CFG 1.0",
+          "Strength controls motion freedom (lower = more motion, higher = preserve image)",
           "Provide a starting image to animate",
           "Width & height must be divisible by 32",
           "Audio is generated from the text prompt"
