@@ -658,7 +658,7 @@
         "width": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
         "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
-        "cfg": { "min": 4.0, "max": 4.0, "step": 0.1, "default": 4.0 },
+        "cfg": { "min": 2.5, "max": 5.0, "step": 0.1, "default": 4.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
         "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
       },
@@ -733,7 +733,7 @@
         "width": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
         "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
-        "cfg": { "min": 4.0, "max": 4.0, "step": 0.1, "default": 4.0 },
+        "cfg": { "min": 2.5, "max": 5.0, "step": 0.1, "default": 4.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
         "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
       },
@@ -815,7 +815,7 @@
         "width": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
         "height": { "min": 256, "max": 2560, "step": 16, "default": 1024 },
         "steps": { "min": 20, "max": 50, "step": 1, "default": 20 },
-        "cfg": { "min": 4.0, "max": 4.0, "step": 0.1, "default": 4.0 },
+        "cfg": { "min": 2.5, "max": 5.0, "step": 0.1, "default": 4.0 },
         "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
         "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
       },
@@ -1566,125 +1566,5 @@
         ]
       }
     },
-    {
-      "id": "qwen-multi-character-angles",
-      "workflowId": "qwen_image_edit_2511_fp8",
-      "variant": "multi-angle-character",
-      "path": "qwen_multi_character_angles.json",
-      "version": "1.0.0",
-      "parameters": {
-        "positivePrompt": { "node": "111", "path": "inputs.prompt" },
-        "negativePrompt": { "node": "110", "path": "inputs.prompt" },
-        "width": [
-          { "node": "40", "path": "inputs.width" },
-          { "node": "100", "path": "inputs.width" }
-        ],
-        "height": [
-          { "node": "40", "path": "inputs.height" },
-          { "node": "100", "path": "inputs.height" }
-        ],
-        "seed": { "node": "50", "path": "inputs.seed" },
-        "steps": { "node": "50", "path": "inputs.steps" },
-        "cfg": { "node": "50", "path": "inputs.cfg" },
-        "sampler": { "node": "50", "path": "inputs.sampler_name" },
-        "scheduler": { "node": "50", "path": "inputs.scheduler" },
-        "shift": { "node": "66", "path": "inputs.shift" },
-        "cfgNormStrength": { "node": "75", "path": "inputs.strength" },
-        "filenamePrefix": { "node": "70", "path": "inputs.filename_prefix" }
-      },
-      "limits": {
-        "width": { "min": 512, "max": 2560, "step": 16, "default": 1024 },
-        "height": { "min": 512, "max": 2560, "step": 16, "default": 1024 },
-        "steps": { "min": 15, "max": 50, "step": 1, "default": 20 },
-        "cfg": { "min": 2.0, "max": 8.0, "step": 0.1, "default": 4.0 },
-        "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
-        "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
-      },
-      "allowedValues": {
-        "sampler": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
-        "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
-      },
-      "metadata": {
-        "type": "image",
-        "minVramGB": 16,
-        "defaults": {
-          "width": 1024,
-          "height": 1024,
-          "steps": 20,
-          "cfg": 4.0,
-          "shift": 3.0,
-          "cfgNormStrength": 1.0,
-          "sampler": "euler",
-          "scheduler": "simple"
-        },
-        "description": "Qwen Multi-Character Angles - Generate character turnaround sheets with consistent design from multiple camera angles (front, side, back, 3/4 view). Uses Qwen Image Edit 2511 layered latent generation.",
-        "tips": [
-          "Describe the character clearly for consistent multi-view generation",
-          "Generates 4 angles: front view, side view, back view, and three-quarter view",
-          "Uses layered latent for multi-image output",
-          "Great for character design, game assets, and reference sheets"
-        ]
-      }
-    },
-    {
-      "id": "qwen-multi-scene-angles",
-      "workflowId": "qwen_image_edit_2511_fp8",
-      "variant": "multi-angle-scene",
-      "path": "qwen_multi_scene_angles.json",
-      "version": "1.0.0",
-      "parameters": {
-        "positivePrompt": { "node": "111", "path": "inputs.prompt" },
-        "negativePrompt": { "node": "110", "path": "inputs.prompt" },
-        "width": [
-          { "node": "40", "path": "inputs.width" },
-          { "node": "100", "path": "inputs.width" }
-        ],
-        "height": [
-          { "node": "40", "path": "inputs.height" },
-          { "node": "100", "path": "inputs.height" }
-        ],
-        "seed": { "node": "50", "path": "inputs.seed" },
-        "steps": { "node": "50", "path": "inputs.steps" },
-        "cfg": { "node": "50", "path": "inputs.cfg" },
-        "sampler": { "node": "50", "path": "inputs.sampler_name" },
-        "scheduler": { "node": "50", "path": "inputs.scheduler" },
-        "shift": { "node": "66", "path": "inputs.shift" },
-        "cfgNormStrength": { "node": "75", "path": "inputs.strength" },
-        "filenamePrefix": { "node": "70", "path": "inputs.filename_prefix" }
-      },
-      "limits": {
-        "width": { "min": 512, "max": 2560, "step": 16, "default": 1024 },
-        "height": { "min": 512, "max": 2560, "step": 16, "default": 1024 },
-        "steps": { "min": 15, "max": 50, "step": 1, "default": 20 },
-        "cfg": { "min": 2.0, "max": 8.0, "step": 0.1, "default": 4.0 },
-        "shift": { "min": 1.0, "max": 6.0, "step": 0.5, "default": 3.0 },
-        "cfgNormStrength": { "min": 0.0, "max": 2.0, "step": 0.1, "default": 1.0 }
-      },
-      "allowedValues": {
-        "sampler": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "ddim", "uni_pc"],
-        "scheduler": ["simple", "normal", "sgm_uniform", "beta"]
-      },
-      "metadata": {
-        "type": "image",
-        "minVramGB": 16,
-        "defaults": {
-          "width": 1024,
-          "height": 1024,
-          "steps": 20,
-          "cfg": 4.0,
-          "shift": 3.0,
-          "cfgNormStrength": 1.0,
-          "sampler": "euler",
-          "scheduler": "simple"
-        },
-        "description": "Qwen Multi-Scene Angles - Generate consistent scenes from multiple camera perspectives (low angle, high angle, wide shot, close-up). Uses Qwen Image Edit 2511 layered latent generation.",
-        "tips": [
-          "Describe the scene setting for consistent multi-view generation",
-          "Generates 4 perspectives: low angle, high angle, wide establishing shot, close-up detail",
-          "Uses layered latent for multi-image output",
-          "Great for storyboarding, concept art, and environment design"
-        ]
-      }
-    }
   ]
 }
