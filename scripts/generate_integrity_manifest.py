@@ -42,6 +42,7 @@ def _cs(d: dict, s: bytes) -> str:
     ).hexdigest()
 
 
+# Python files for local manifest verification
 _FL = [
     "nodes.py",
     "comfy/sample.py",
@@ -53,6 +54,13 @@ _FL = [
     "hook_breaker_ac10a0.py",
     "app/security/integrity.py",
     "app/assets/hashing.py",
+]
+
+# All critical files for combined hash (Node.js + Python)
+# This must match ALL_CRITICAL_FILES in sogni-socket/services/integrityChallenge.js
+_ALL_FILES = [
+    "worker/dist/worker.js",
+    *_FL,
 ]
 
 _MN = ".integrity-manifest.json"
@@ -128,6 +136,35 @@ def generate_redis_hashes(rp: Path, fl: list[str]) -> dict:
     return hashes
 
 
+def generate_combined_hash(rp: Path, fl: list[str]) -> str:
+    """Generate a single combined hash of all critical files.
+
+    Algorithm (must match sogni-socket/services/integrityChallenge.js):
+    1. Hash each file with SHA-256
+    2. Sort file paths alphabetically
+    3. Concatenate all hashes in sorted order
+    4. Hash the concatenated string to get the combined hash
+
+    This single hash is stored in Redis and compared during verification.
+    """
+    rp = rp.resolve()
+    file_hashes = {}
+
+    for fp in fl:
+        p = rp / fp
+        if not p.exists():
+            continue
+        try:
+            file_hashes[fp] = _sha256(str(p))
+        except Exception:
+            pass
+
+    # Sort paths alphabetically, concatenate hashes, hash the result
+    sorted_paths = sorted(file_hashes.keys())
+    combined_string = "".join(file_hashes[p] for p in sorted_paths)
+    return hashlib.sha256(combined_string.encode()).hexdigest()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=str, default=None)
@@ -138,7 +175,12 @@ def main():
     parser.add_argument(
         "--print-redis-hashes",
         action="store_true",
-        help="Output SHA-256 hashes in JSON format for Redis storage",
+        help="Output SHA-256 hashes in JSON format for Redis storage (deprecated)",
+    )
+    parser.add_argument(
+        "--print-combined-hash",
+        action="store_true",
+        help="Output single combined hash of all critical files for Redis storage",
     )
 
     args = parser.parse_args()
@@ -157,6 +199,12 @@ def main():
             print(h)  # noqa: T201
         else:
             sys.exit(1)
+        return
+
+    if args.print_combined_hash:
+        # Use _ALL_FILES which includes worker/dist/worker.js + Python files
+        combined = generate_combined_hash(rp, _ALL_FILES)
+        print(combined)  # noqa: T201
         return
 
     fl = _FL.copy()

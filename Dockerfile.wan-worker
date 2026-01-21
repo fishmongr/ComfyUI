@@ -281,26 +281,26 @@ COPY worker/package.json ./worker/package.json
 # Build TypeScript worker (bundles, minifies, obfuscates into single file)
 RUN cd worker && npm run build
 
-# --- LAYER: Generate system manifest, self-hash, and integrity secret ---
+# --- LAYER: Generate system manifest, self-hash, combined hash, and integrity secret ---
 # Security model:
 #   1. COMFY_INTEGRITY_SECRET: Auto-generated HMAC key for signing/verifying manifest
 #   2. COMFY_INTEGRITY_SELF_HASH: Hash of integrity.py for self-verification
 #   3. Manifest signature (HMAC-SHA256) verifies all tracked files
 #   4. Read-only filesystem (set in docker-compose) prevents runtime modification
-#   5. Server-side Python hash verification via Redis-stored expected hashes
+#   5. Server-side combined hash verification via single Redis value
 #
 # The secret is generated automatically during build - no user configuration needed.
 # Each build produces a unique secret, stored securely in /etc/comfy-integrity-secret.
 #
-# IMPORTANT: After building, upload the Python hashes to Redis for server-side verification:
-#   1. Extract hashes: docker run --rm <image> cat /etc/comfy-expected-hashes.json
-#   2. Get version: docker run --rm <image> cat /opt/comfy/worker/package.json | jq -r .version
-#   3. Upload to Redis: SET comfy-python-hashes-{version} '<hashes_json>'
+# IMPORTANT: After building, upload the combined hash to Redis for server-side verification:
+#   1. Extract hash: docker run --rm <image> cat /etc/comfy-combined-hash
+#   2. Get version: docker run --rm <image> node -e "console.log(require('/opt/comfy/worker/package.json').version)"
+#   3. Upload to Redis: SET comfy-worker-{version} '<combined_hash>'
 RUN COMFY_INTEGRITY_SECRET=$(python -c "import secrets; print(secrets.token_hex(32))") && \
     echo "$COMFY_INTEGRITY_SECRET" > /etc/comfy-integrity-secret && \
     chmod 600 /etc/comfy-integrity-secret && \
     python scripts/generate_integrity_manifest.py --print-self-hash > /etc/comfy-integrity-hash && \
-    python scripts/generate_integrity_manifest.py --print-redis-hashes > /etc/comfy-expected-hashes.json && \
+    python scripts/generate_integrity_manifest.py --print-combined-hash > /etc/comfy-combined-hash && \
     COMFY_INTEGRITY_SECRET="$COMFY_INTEGRITY_SECRET" python scripts/generate_integrity_manifest.py && \
     rm -f scripts/generate_integrity_manifest.py
 
