@@ -79,14 +79,27 @@ interface PM {
   signature?: string;
 }
 
+// Recursively sort all object keys to match Python's json.dumps(sort_keys=True)
+function _sortKeys(obj: unknown): unknown {
+  if (Array.isArray(obj)) {
+    return obj.map(_sortKeys);
+  }
+  if (obj !== null && typeof obj === 'object') {
+    const sorted: Record<string, unknown> = {};
+    for (const k of Object.keys(obj).sort()) {
+      sorted[k] = _sortKeys((obj as Record<string, unknown>)[k]);
+    }
+    return sorted;
+  }
+  return obj;
+}
+
 function _cs(m: PM, s: string): string {
   const mc: Partial<PM> = { ...m };
   delete mc.signature;
-  const sm: Record<string, unknown> = {};
-  for (const k of Object.keys(mc).sort()) {
-    sm[k] = (mc as Record<string, unknown>)[k];
-  }
-  const cj = JSON.stringify(sm).replace(/: /g, ':').replace(/, /g, ',');
+  const sorted = _sortKeys(mc);
+  // JSON.stringify without spacer matches Python's separators=(",", ":")
+  const cj = JSON.stringify(sorted);
   return createHmac('sha256', s).update(cj).digest('hex');
 }
 
