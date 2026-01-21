@@ -84,7 +84,7 @@ export class LoraManager {
     const url = `${this.config.sogniHosts.api}/v1/worker/config/comfy/loras`;
 
     try {
-      logger.info(`Fetching LoRA config from: ${url}`);
+      //logger.info(`Fetching LoRA config from: ${url}`);
 
       const response = await axios.get(url, {
         timeout: 30000,
@@ -100,7 +100,7 @@ export class LoraManager {
           (sum, loras) => sum + loras.length,
           0
         );
-        logger.info(`Loaded LoRA config: ${loraCount} LoRAs across ${Object.keys(config.loras).length} models`);
+        // logger.info(`Loaded LoRA config: ${loraCount} LoRAs across ${Object.keys(config.loras).length} models`);
         return config;
       }
 

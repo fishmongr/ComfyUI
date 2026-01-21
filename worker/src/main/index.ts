@@ -453,11 +453,11 @@ async function main() {
 
       if (needsModelInit) {
         // Workflow is different - send initiatingModel immediately
-        logger.info(`Job ${job.jobID}: Sending immediate initiatingModel (switching from ${currentlyLoadedWorkflow || '(none)'} to ${workflowId})`);
+        // logger.info(`Job ${job.jobID}: Sending immediate initiatingModel (switching from ${currentlyLoadedWorkflow || '(none)'} to ${workflowId})`);
         sogniSocket.initiatingModel(job.jobID, job.imageId);
       } else {
         // Same workflow - send jobStarted immediately
-        logger.info(`Job ${job.jobID}: Sending immediate jobStarted (same workflow: ${workflowId})`);
+        //logger.info(`Job ${job.jobID}: Sending immediate jobStarted (same workflow: ${workflowId})`);
         sogniSocket.jobStarted(job.jobID, job.imageId);
       }
 
@@ -507,8 +507,8 @@ async function main() {
           const loraStrengths = job.clientParams?.loraStrengths as number[] | undefined;
 
           // Debug logging for LoRA parameters
-          logger.info(`Job ${job.jobID} LoRA params: loraId=${loraId || 'none'}, loras=${JSON.stringify(lorasArray) || 'none'}, loraStrengths=${JSON.stringify(loraStrengths) || 'none'}`);
-          logger.info(`Job ${job.jobID} LoRA download conditions: enableLoraDownloads=${config.enableLoraDownloads}, isRemoteComfy=${config.isRemoteComfy}`);
+          //logger.info(`Job ${job.jobID} LoRA params: loraId=${loraId || 'none'}, loras=${JSON.stringify(lorasArray) || 'none'}, loraStrengths=${JSON.stringify(loraStrengths) || 'none'}`);
+          //logger.info(`Job ${job.jobID} LoRA download conditions: enableLoraDownloads=${config.enableLoraDownloads}, isRemoteComfy=${config.isRemoteComfy}`);
 
           if (loraId && config.enableLoraDownloads && !config.isRemoteComfy) {
             const baseModelId = getBaseModelIdFromWorkflow(workflowId);

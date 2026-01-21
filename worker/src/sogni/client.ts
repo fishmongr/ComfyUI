@@ -297,7 +297,7 @@ export class SogniClient extends EventEmitter {
    * @param reason - Optional reason for the state change (for logging)
    */
   readyToAcceptJobs(ready: boolean, reason?: string) {
-    logger.info(`Sending readyToAcceptJobs: ${ready}${reason ? ` (${reason})` : ''}`);
+    // logger.info(`Sending readyToAcceptJobs: ${ready}${reason ? ` (${reason})` : ''}`);
     this.send('readyToAcceptJobs', { ready, reason: reason || '' });
   }
 
@@ -586,7 +586,7 @@ export class SogniClient extends EventEmitter {
       }
 
       case 'authenticated': {
-        logger.info('Authenticated with Sogni socket');
+        // logger.info('Authenticated with Sogni socket');
 
         // Send worker info after authentication (includes full workerModels list)
         this.sendWorkerInfo();
@@ -632,7 +632,7 @@ export class SogniClient extends EventEmitter {
         this.config.apiKey,
         { headers: { 'Content-Type': 'text/plain' } },
       );
-      logger.info('Validated Sogni client key');
+      //logger.info('Validated Sogni client key');
     } catch (error) {
       const attempt = retry + 1;
       logger.warn(`Client key validation failed (attempt ${attempt})`, {

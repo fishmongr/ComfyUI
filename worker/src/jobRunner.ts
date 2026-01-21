@@ -608,29 +608,29 @@ export class JobRunner {
 
     // 4-6 ref variants are only available for Flux.2 Dev (not Qwen Image Edit)
     if (!isEditWorkflow && contextImageCount >= 6 && expectsContextImage1 && expectsContextImage2 && expectsContextImage3 && expectsContextImage4 && expectsContextImage5 && expectsContextImage6) {
-      logger.info(`Auto-selecting context-6ref variant for job ${job.jobID} (6 context images)`);
+      // logger.info(`Auto-selecting context-6ref variant for job ${job.jobID} (6 context images)`);
       return 'context-6ref';
     }
 
     if (!isEditWorkflow && contextImageCount >= 5 && expectsContextImage1 && expectsContextImage2 && expectsContextImage3 && expectsContextImage4 && expectsContextImage5) {
-      logger.info(`Auto-selecting context-5ref variant for job ${job.jobID} (5 context images)`);
+      // logger.info(`Auto-selecting context-5ref variant for job ${job.jobID} (5 context images)`);
       return 'context-5ref';
     }
 
     if (!isEditWorkflow && contextImageCount >= 4 && expectsContextImage1 && expectsContextImage2 && expectsContextImage3 && expectsContextImage4) {
-      logger.info(`Auto-selecting context-4ref variant for job ${job.jobID} (4 context images)`);
+      // logger.info(`Auto-selecting context-4ref variant for job ${job.jobID} (4 context images)`);
       return 'context-4ref';
     }
 
     if (expectsContextImage1 && expectsContextImage2 && expectsContextImage3) {
       const variant = isEditWorkflow ? 'edit-3ref' : 'context-3ref';
-      logger.info(`Auto-selecting ${variant} variant for job ${job.jobID} (3 context images)`);
+      // logger.info(`Auto-selecting ${variant} variant for job ${job.jobID} (3 context images)`);
       return variant;
     }
 
     if (expectsContextImage1 && expectsContextImage2) {
       const variant = isEditWorkflow ? 'edit-2ref' : 'context-2ref';
-      logger.info(`Auto-selecting ${variant} variant for job ${job.jobID} (2 context images)`);
+      // logger.info(`Auto-selecting ${variant} variant for job ${job.jobID} (2 context images)`);
       return variant;
     }
 
@@ -638,7 +638,7 @@ export class JobRunner {
       // For Qwen edit with 1 image, use 'edit' (not 'edit-1ref')
       // For Flux.2 context with 1 image, use 'context-1ref'
       const variant = isEditWorkflow ? 'edit' : 'context-1ref';
-      logger.info(`Auto-selecting ${variant} variant for job ${job.jobID} (1 context image)`);
+      // logger.info(`Auto-selecting ${variant} variant for job ${job.jobID} (1 context image)`);
       return variant;
     }
 
@@ -1045,7 +1045,7 @@ export class JobRunner {
       // Preview streaming is enabled when job.previews > 0 (or default true for image workflows)
       const enablePreviews = activeJob.previewsEnabled;
 
-      logger.info(`Job ${job.jobID} preview config: enablePreviews=${enablePreviews}, previewsEnabled=${activeJob.previewsEnabled}, job.previews=${job.previews}, workflow=${job.workflowId}`);
+      //logger.info(`Job ${job.jobID} preview config: enablePreviews=${enablePreviews}, previewsEnabled=${activeJob.previewsEnabled}, job.previews=${job.previews}, workflow=${job.workflowId}`);
 
       activeJob.promptId = await activeJob.session.queuePrompt(prompt, { enablePreviews });
 
@@ -1133,10 +1133,7 @@ export class JobRunner {
       // Format: "ComfyUI <steps> step <workflow> job done in <time>s" + timings object
       const t = result.timings;
       logger.info(
-        `ComfyUI ${activeJob.steps} step ${job.workflowId} job done in ${totalTime.toFixed(2)}s | ` +
-        `download: ${t.assetDownload.toFixed(2)}s, model: ${t.modelInit.toFixed(2)}s, ` +
-        `infer: ${t.inference.toFixed(2)}s, safety: ${t.safeContent.toFixed(2)}s, ` +
-        `upload: ${t.assetUpload.toFixed(2)}s, other: ${t.other.toFixed(2)}s`,
+        `ComfyUI ${activeJob.steps} step ${job.workflowId} job done in ${totalTime.toFixed(2)}s`,
         { jobID: job.jobID, imageId: job.imageId, timings: result.timings }
       );
 
@@ -1734,7 +1731,7 @@ export class JobRunner {
               return;
             }
 
-            logger.info(`[PREVIEW] Job ${job.jobID} uploading preview at step ${currentStep}/${previewData.maxSteps}`);
+            // logger.info(`[PREVIEW] Job ${job.jobID} uploading preview at step ${currentStep}/${previewData.maxSteps}`);
 
             // Convert PNG to JPEG for consistency (all previews are JPEG)
             let uploadBuffer = previewData.buffer;
@@ -1763,7 +1760,7 @@ export class JobRunner {
                 const { isNSFW } = await detectNSFW(base64, job.workflowId);
                 if (isNSFW) {
                   activeJob.nsfwPreviewsDetected = true;
-                  logger.info(`[PREVIEW] Job ${job.jobID} step ${currentStep}: NSFW detected, skipping`);
+                  //logger.info(`[PREVIEW] Job ${job.jobID} step ${currentStep}: NSFW detected, skipping`);
                   return;
                 }
               } catch (nsfwError) {
@@ -1796,7 +1793,7 @@ export class JobRunner {
                 // Send IMMEDIATE progress update with hasImage=true
                 // This notifies the client right away, not on next step
                 sendProgressUpdate(true);
-                logger.info(`[PREVIEW] Job ${job.jobID} step ${currentStep}: uploaded and notified`);
+                // logger.info(`[PREVIEW] Job ${job.jobID} step ${currentStep}: uploaded and notified`);
               } else {
                 // Upload failed - reset time to retry sooner
                 activeJob.lastPreviewUploadTime = 0;
