@@ -98,6 +98,36 @@ def _gh(rp: Path) -> str:
     return _hf(str(p))
 
 
+def _sha256(path: str) -> str:
+    """Generate SHA-256 hash for a file (used for Redis hashes)."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(8 * 1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def generate_redis_hashes(rp: Path, fl: list[str]) -> dict:
+    """Generate SHA-256 hashes for Redis storage.
+
+    The server-side verification uses SHA-256, so we always output SHA-256 here
+    regardless of what algorithm the manifest uses.
+    """
+    rp = rp.resolve()
+    hashes = {}
+
+    for fp in fl:
+        p = rp / fp
+        if not p.exists():
+            continue
+        try:
+            hashes[fp] = _sha256(str(p))
+        except Exception:
+            pass
+
+    return hashes
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=str, default=None)
@@ -105,6 +135,11 @@ def main():
     parser.add_argument("--additional", type=str, nargs="*", default=[])
     parser.add_argument("--no-sign", action="store_true")
     parser.add_argument("--print-self-hash", action="store_true")
+    parser.add_argument(
+        "--print-redis-hashes",
+        action="store_true",
+        help="Output SHA-256 hashes in JSON format for Redis storage",
+    )
 
     args = parser.parse_args()
 
@@ -124,11 +159,16 @@ def main():
             sys.exit(1)
         return
 
-    op = Path(args.output) if args.output else rp / _MN
-
     fl = _FL.copy()
     if args.additional:
         fl.extend(args.additional)
+
+    if args.print_redis_hashes:
+        hashes = generate_redis_hashes(rp, fl)
+        print(json.dumps(hashes, separators=(",", ":")))  # noqa: T201
+        return
+
+    op = Path(args.output) if args.output else rp / _MN
 
     generate(rp, op, fl, sign=not args.no_sign)
     print(f"Generated: {len(fl)} files")  # noqa: T201

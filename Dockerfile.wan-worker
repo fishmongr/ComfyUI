@@ -287,13 +287,20 @@ RUN cd worker && npm run build
 #   2. COMFY_INTEGRITY_SELF_HASH: Hash of integrity.py for self-verification
 #   3. Manifest signature (HMAC-SHA256) verifies all tracked files
 #   4. Read-only filesystem (set in docker-compose) prevents runtime modification
+#   5. Server-side Python hash verification via Redis-stored expected hashes
 #
 # The secret is generated automatically during build - no user configuration needed.
 # Each build produces a unique secret, stored securely in /etc/comfy-integrity-secret.
+#
+# IMPORTANT: After building, upload the Python hashes to Redis for server-side verification:
+#   1. Extract hashes: docker run --rm <image> cat /etc/comfy-expected-hashes.json
+#   2. Get version: docker run --rm <image> cat /opt/comfy/worker/package.json | jq -r .version
+#   3. Upload to Redis: SET comfy-python-hashes-{version} '<hashes_json>'
 RUN COMFY_INTEGRITY_SECRET=$(python -c "import secrets; print(secrets.token_hex(32))") && \
     echo "$COMFY_INTEGRITY_SECRET" > /etc/comfy-integrity-secret && \
     chmod 600 /etc/comfy-integrity-secret && \
     python scripts/generate_integrity_manifest.py --print-self-hash > /etc/comfy-integrity-hash && \
+    python scripts/generate_integrity_manifest.py --print-redis-hashes > /etc/comfy-expected-hashes.json && \
     COMFY_INTEGRITY_SECRET="$COMFY_INTEGRITY_SECRET" python scripts/generate_integrity_manifest.py && \
     rm -f scripts/generate_integrity_manifest.py
 
