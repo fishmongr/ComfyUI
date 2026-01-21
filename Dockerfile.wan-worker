@@ -281,8 +281,20 @@ COPY worker/package.json ./worker/package.json
 # Build TypeScript worker (bundles, minifies, obfuscates into single file)
 RUN cd worker && npm run build
 
-# --- LAYER: Generate system manifest ---
-RUN python scripts/generate_integrity_manifest.py && \
+# --- LAYER: Generate system manifest and self-hash ---
+# COMFY_INTEGRITY_SELF_HASH: Hash of integrity.py for self-verification in production
+# COMFY_INTEGRITY_SECRET: HMAC key for signing/verifying the manifest (prevents tampering)
+#
+# Security model:
+#   1. Self-hash verifies integrity.py hasn't been modified
+#   2. Manifest signature (HMAC-SHA256) verifies all tracked files
+#   3. Attacker cannot forge signature without the secret
+#   4. Read-only filesystem (set in docker-compose) prevents runtime modification
+#
+# Build with: --build-arg COMFY_INTEGRITY_SECRET=<your-secret>
+ARG COMFY_INTEGRITY_SECRET
+RUN python scripts/generate_integrity_manifest.py --print-self-hash > /etc/comfy-integrity-hash && \
+    COMFY_INTEGRITY_SECRET="${COMFY_INTEGRITY_SECRET}" python scripts/generate_integrity_manifest.py && \
     rm -f scripts/generate_integrity_manifest.py
 
 # Remove source files, dev dependencies, and build artifacts to keep image small
@@ -299,6 +311,46 @@ RUN chmod +x scripts/wan_worker_boot.sh && \
 
 # Copy config to baked-data location (use cp -a to handle empty dirs gracefully)
 RUN cp -a data/config/. /baked-data/config/ 2>/dev/null || true
+
+# =============================================================================
+# READ-ONLY FILESYSTEM PREPARATION
+# =============================================================================
+# Create symlinks at build time so the boot script doesn't need to modify the
+# filesystem at runtime. This enables read_only: true in docker-compose.
+#
+# Volume mount points (/data, /data-models) become valid when container starts.
+# Symlinks created here will resolve correctly once volumes are mounted.
+#
+# Also move any baked custom node assets to /baked-data so they can be synced
+# to the volume at runtime without modifying the read-only filesystem.
+RUN mkdir -p /baked-data/custom_nodes \
+             /opt/comfy/alembic_db && \
+    # Move baked custom node ckpts to /baked-data and create symlinks
+    for node_dir in comfyui_controlnet_aux ComfyUI-Frame-Interpolation ComfyUI-segment-anything-2; do \
+        ckpts_dir="/opt/comfy/custom_nodes/${node_dir}/ckpts"; \
+        if [ -d "$ckpts_dir" ] && [ ! -L "$ckpts_dir" ]; then \
+            mkdir -p "/baked-data/custom_nodes/${node_dir}"; \
+            mv "$ckpts_dir" "/baked-data/custom_nodes/${node_dir}/ckpts" 2>/dev/null || mkdir -p "/baked-data/custom_nodes/${node_dir}/ckpts"; \
+        fi; \
+        mkdir -p "$(dirname $ckpts_dir)"; \
+        ln -sfT "/data-models/custom_nodes/${node_dir}/ckpts" "$ckpts_dir"; \
+    done && \
+    # Create main directory symlinks for volume mounts
+    # These point to paths that become valid when volumes are mounted at runtime
+    rm -rf /opt/comfy/models && ln -sfT /data-models /opt/comfy/models && \
+    rm -rf /opt/comfy/user && ln -sfT /data/user /opt/comfy/user && \
+    rm -rf /root/.cache && ln -sfT /data/.cache /root/.cache && \
+    # Output directory - where ComfyUI saves generated images/videos (can be large)
+    rm -rf /opt/comfy/output && ln -sfT /data/output /opt/comfy/output && \
+    # Input directory - where input images are loaded from
+    rm -rf /opt/comfy/input && ln -sfT /data/input /opt/comfy/input && \
+    # Temp directory - ComfyUI temporary files (ephemeral, uses tmpfs)
+    rm -rf /opt/comfy/temp && ln -sfT /tmp/comfy-temp /opt/comfy/temp && \
+    # Worker downloads directory - job assets (ephemeral, auto-cleaned after jobs)
+    mkdir -p /opt/comfy/downloads && ln -sfT /tmp/downloads /opt/comfy/downloads/comfy-assets && \
+    # Model download temp directory - uses volume for large files (14B models can be 14GB+)
+    # Using /data instead of /tmp to avoid tmpfs size limitations
+    ln -sfT /data/.tmp-downloads /opt/comfy/.tmp-downloads
 
 # Cleanup to reduce image size (after all pip installs are done)
 # NOTE: Keep gcc installed - SageAttention/Triton needs C compiler for JIT at runtime

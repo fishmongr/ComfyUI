@@ -8,6 +8,12 @@
 # Before running, create a .env file with:
 #   API_KEY=your_api_key
 #   NFT_TOKEN_ID=your_nft_token
+#   COMFY_INTEGRITY_SECRET=<same-secret-used-at-build-time>
+#
+# Build with integrity signing:
+#   docker build -f Dockerfile.wan-worker \
+#     --build-arg COMFY_INTEGRITY_SECRET=<your-secret> \
+#     -t sogni/comfy-worker:latest .
 # ==============================================================================
 
 services:
@@ -25,6 +31,25 @@ services:
     volumes:
       - ./comfy-data:/data
       - ./models:/data-models
+    # ========================================================================
+    # Security Hardening
+    # ========================================================================
+    # Read-only root filesystem prevents runtime code modification.
+    # tmpfs mounts provide writable space for required runtime directories.
+    # Combined with COMFY_INTEGRITY_SECRET signature verification, this
+    # ensures code integrity even if an attacker gains container access.
+    read_only: true
+    tmpfs:
+      # Main temp - includes comfy-temp, downloads (job assets), .tmp-downloads (model temp)
+      # Size should accommodate large video files during processing (10GB recommended)
+      - /tmp:size=10G,mode=1777
+      - /var/tmp:size=512M,mode=1777
+      - /var/run:size=64M,mode=755
+      # Triton JIT cache - SageAttention compiles CUDA kernels at runtime
+      - /root/.triton:size=2G,mode=755
+      - /root/.config:size=64M,mode=755
+    security_opt:
+      - no-new-privileges:true
     stop_signal: SIGTERM
     logging:
       driver: json-file

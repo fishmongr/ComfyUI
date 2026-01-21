@@ -50,16 +50,16 @@ die() {
 init_volumes() {
   log "Initializing persistent volumes..."
 
-  # Create base directory structures
+  # Create base directory structures on volumes (these are always writable)
   mkdir -p /data/config \
            /data/.cache/pip \
            /data/.cache/huggingface/transformers \
            /data/.cache/torch \
            /data/.config \
-           /data/.local/share
-
-  # Create ComfyUI database directory (silences "Path doesn't exist: /opt/comfy/alembic_db" warning)
-  mkdir -p "${COMFY_ROOT}/alembic_db"
+           /data/.local/share \
+           /data/user/default/eta_benchmarks \
+           /data/output \
+           /data/input
 
   # Create model subdirectories (match Sogni API destinationFolder structure)
   mkdir -p /data-models/vae \
@@ -70,52 +70,110 @@ init_volumes() {
            /data-models/audio_encoders \
            /data-models/sam2
 
+  # Create tmpfs directories for ephemeral data
+  # These are on tmpfs and cleared on container restart
+  mkdir -p /tmp/comfy-temp \
+           /tmp/downloads
+
+  # Model download temp directory - on volume to support large files (14GB+)
+  # Cleaned up after each download completes
+  mkdir -p /data/.tmp-downloads
+
   # Sync baked config data to volume (adds new files, preserves existing)
   if [ -d "/baked-data/config" ]; then
     rsync -a --ignore-existing /baked-data/config/ /data/config/ 2>/dev/null || true
   fi
 
   # ===========================================================================
-  # Simple Symlinks (replace entire directory)
-  # These directories have NO baked content - purely runtime downloads
+  # Symlinks and Volume Mounts
   # ===========================================================================
-  log "Setting up model and cache symlinks..."
+  # Symlinks are created during Docker build for read-only filesystem support.
+  # Users can also mount volumes directly to these paths (e.g., multi-GPU setup).
+  # This section verifies the paths are accessible via symlink OR volume mount.
+  log "Verifying directory access (symlinks or volume mounts)..."
 
-  # Models directory - all model files go here via Sogni API downloads
-  if [ -d "${COMFY_ROOT}/models" ] && [ ! -L "${COMFY_ROOT}/models" ]; then
-    rm -rf "${COMFY_ROOT}/models"
-  fi
-  ln -sfT /data-models "${COMFY_ROOT}/models"
-  log "  Linked: ${COMFY_ROOT}/models -> /data-models"
+  # Helper function to check directory access
+  # Handles three cases: symlink (from build), volume mount (user config), or needs creation
+  check_dir_access() {
+    local path="$1"
+    local target="$2"
+    local name="$3"
 
-  # User directory - stores ETA benchmarks and other persistent user data
-  # This includes GPU-specific ETA history that improves estimation accuracy over time
-  mkdir -p /data/user/default/eta_benchmarks
-  if [ -d "${COMFY_ROOT}/user" ] && [ ! -L "${COMFY_ROOT}/user" ]; then
-    # Preserve any existing user data
-    rsync -a --ignore-existing "${COMFY_ROOT}/user/" /data/user/ 2>/dev/null || true
-    rm -rf "${COMFY_ROOT}/user"
-  fi
-  ln -sfT /data/user "${COMFY_ROOT}/user"
-  log "  Linked: ${COMFY_ROOT}/user -> /data/user (ETA benchmarks persist here)"
+    if [ -L "$path" ]; then
+      # Symlink exists (from build time or fallback)
+      log "  OK: $name -> $(readlink $path) (symlink)"
+    elif [ -d "$path" ] && [ -w "$path" ]; then
+      # Directory exists and is writable (likely a volume mount from user's docker-compose)
+      log "  OK: $name (volume mount)"
+    elif [ -w "$(dirname $path)" ]; then
+      # Path doesn't exist but parent is writable - create symlink
+      rm -rf "$path" 2>/dev/null || true
+      ln -sfT "$target" "$path" 2>/dev/null && \
+        log "  Created: $name -> $target" || \
+        log "  WARN: Could not create $name symlink"
+    else
+      log "  WARN: $name not accessible (read-only filesystem, no symlink)"
+    fi
+  }
+
+  # Models directory
+  check_dir_access "${COMFY_ROOT}/models" "/data-models" "models"
+
+  # User directory
+  check_dir_access "${COMFY_ROOT}/user" "/data/user" "user"
 
   # Cache directory
-  if [ -d "/root/.cache" ] && [ ! -L "/root/.cache" ]; then
-    rm -rf "/root/.cache"
+  if [ -L "/root/.cache" ]; then
+    log "  OK: cache -> $(readlink /root/.cache) (symlink)"
+  elif [ -d "/root/.cache" ] && [ -w "/root/.cache" ]; then
+    log "  OK: cache (volume mount)"
+  elif [ -w "/root" ]; then
+    rm -rf "/root/.cache" 2>/dev/null || true
+    ln -sfT /data/.cache "/root/.cache" 2>/dev/null && \
+      log "  Created: cache -> /data/.cache" || \
+      log "  WARN: Could not create cache symlink"
   fi
-  ln -sfT /data/.cache "/root/.cache"
-  log "  Linked: /root/.cache -> /data/.cache"
+
+  # Output directory (generated images/videos)
+  check_dir_access "${COMFY_ROOT}/output" "/data/output" "output"
+
+  # Input directory
+  check_dir_access "${COMFY_ROOT}/input" "/data/input" "input"
+
+  # Temp directory (ephemeral, on tmpfs)
+  check_dir_access "${COMFY_ROOT}/temp" "/tmp/comfy-temp" "temp"
+
+  # Worker downloads directory (job assets, ephemeral)
+  if [ -L "${COMFY_ROOT}/downloads/comfy-assets" ]; then
+    log "  OK: downloads/comfy-assets -> $(readlink ${COMFY_ROOT}/downloads/comfy-assets) (symlink)"
+  elif [ -d "${COMFY_ROOT}/downloads/comfy-assets" ] && [ -w "${COMFY_ROOT}/downloads/comfy-assets" ]; then
+    log "  OK: downloads/comfy-assets (volume mount)"
+  elif [ -w "${COMFY_ROOT}" ]; then
+    mkdir -p "${COMFY_ROOT}/downloads" 2>/dev/null || true
+    ln -sfT /tmp/downloads "${COMFY_ROOT}/downloads/comfy-assets" 2>/dev/null && \
+      log "  Created: downloads/comfy-assets -> /tmp/downloads" || \
+      log "  WARN: Could not create downloads symlink"
+  fi
+
+  # Model download temp directory (on volume for large files)
+  if [ -L "${COMFY_ROOT}/.tmp-downloads" ]; then
+    log "  OK: .tmp-downloads -> $(readlink ${COMFY_ROOT}/.tmp-downloads) (symlink)"
+  elif [ -d "${COMFY_ROOT}/.tmp-downloads" ] && [ -w "${COMFY_ROOT}/.tmp-downloads" ]; then
+    log "  OK: .tmp-downloads (volume mount)"
+  elif [ -w "${COMFY_ROOT}" ]; then
+    ln -sfT /data/.tmp-downloads "${COMFY_ROOT}/.tmp-downloads" 2>/dev/null && \
+      log "  Created: .tmp-downloads -> /data/.tmp-downloads" || \
+      log "  WARN: Could not create .tmp-downloads symlink"
+  fi
 
   # ===========================================================================
-  # Custom Node Assets (sync-then-symlink to preserve baked + add downloaded)
-  # These directories may have BAKED content from the Docker image that we
-  # need to preserve, plus runtime downloads that should persist.
+  # Custom Node Assets - sync baked content from /baked-data to volume
   # ===========================================================================
+  # With read-only filesystem, baked assets are stored in /baked-data during
+  # Docker build. We sync them to the volume here so they persist and can be
+  # supplemented with runtime downloads.
   log "Setting up custom node asset persistence..."
 
-  # List of custom_node asset directories that need persistence
-  # Format: "custom_node_name/asset_subdirectory"
-  # Add new entries here as needed for additional custom nodes
   CUSTOM_NODE_ASSETS=(
     "comfyui_controlnet_aux/ckpts"
     "ComfyUI-Frame-Interpolation/ckpts"
@@ -124,25 +182,30 @@ init_volumes() {
 
   for asset_path in "${CUSTOM_NODE_ASSETS[@]}"; do
     src="${COMFY_ROOT}/custom_nodes/${asset_path}"
-    # Store in volume under custom_nodes/ subdirectory to keep organized
     dst="/data-models/custom_nodes/${asset_path}"
+    baked="/baked-data/custom_nodes/${asset_path}"
 
-    # Create destination directory
+    # Create destination directory on volume
     mkdir -p "$dst"
 
-    # If source exists and is NOT already a symlink, sync its contents to volume
-    # This preserves baked files (from Docker image) in the volume
-    if [ -d "$src" ] && [ ! -L "$src" ]; then
-      log "  Syncing baked assets: ${asset_path}"
-      rsync -a --ignore-existing "$src/" "$dst/" 2>/dev/null || true
-      # Now remove the original directory
-      rm -rf "$src"
+    # Sync baked assets from /baked-data to volume (if they exist)
+    if [ -d "$baked" ]; then
+      rsync -a --ignore-existing "$baked/" "$dst/" 2>/dev/null || true
     fi
 
-    # Create parent directories if needed and symlink
-    mkdir -p "$(dirname "$src")"
-    ln -sfT "$dst" "$src"
-    log "  Linked: ${asset_path} -> volume ($(find "$dst" -type f 2>/dev/null | wc -l) files)"
+    # Verify symlink exists (created at build time)
+    if [ -L "$src" ]; then
+      log "  OK: ${asset_path} -> volume ($(find "$dst" -type f 2>/dev/null | wc -l) files)"
+    elif [ -w "$(dirname "$src")" ]; then
+      # Fallback: create symlink if filesystem is writable
+      rm -rf "$src" 2>/dev/null || true
+      mkdir -p "$(dirname "$src")"
+      ln -sfT "$dst" "$src" 2>/dev/null && \
+        log "  Created: ${asset_path} -> volume" || \
+        log "  WARN: Could not create ${asset_path} symlink"
+    else
+      log "  WARN: ${asset_path} symlink missing and filesystem is read-only"
+    fi
   done
 
   # Log volume structure for debugging
@@ -150,7 +213,7 @@ init_volumes() {
   log "  /data-models: $(du -sh /data-models 2>/dev/null | cut -f1) total"
   log "  /data: $(du -sh /data 2>/dev/null | cut -f1) total"
 
-  # Set proper ownership and permissions
+  # Set proper ownership and permissions on volume directories
   chown -R root:root /data/.cache /data/.config /data/.local 2>/dev/null || true
   chmod -R 755 /data/.cache /data/.config /data/.local 2>/dev/null || true
 
@@ -564,6 +627,13 @@ verify_code_integrity() {
   if [[ "${COMFY_SKIP_INTEGRITY_CHECK:-}" == "1" ]]; then
     log "Code integrity check: SKIPPED (COMFY_SKIP_INTEGRITY_CHECK=1)"
     return 0
+  fi
+
+  # Load the self-hash for integrity.py verification (computed at Docker build time)
+  # This ensures the integrity checker itself hasn't been tampered with
+  if [[ -f "/etc/comfy-integrity-hash" ]]; then
+    export COMFY_INTEGRITY_SELF_HASH
+    COMFY_INTEGRITY_SELF_HASH=$(cat /etc/comfy-integrity-hash)
   fi
 
   local manifest_file="${COMFY_ROOT}/.integrity-manifest.json"
