@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""System manifest generator."""
+"""Manifest generator utility."""
 
 import argparse
+import hashlib
+import hmac
 import json
 import os
 import sys
@@ -10,9 +12,10 @@ from pathlib import Path
 
 try:
     from blake3 import blake3
-    HASH_ALGORITHM = "blake3"
 
-    def hash_file(path: str) -> str:
+    _ALG = "blake3"
+
+    def _hf(path: str) -> str:
         h = blake3()
         with open(path, "rb") as f:
             for chunk in iter(lambda: f.read(8 * 1024 * 1024), b""):
@@ -20,10 +23,9 @@ try:
         return h.hexdigest()
 
 except ImportError:
-    import hashlib
-    HASH_ALGORITHM = "sha256"
+    _ALG = "sha256"
 
-    def hash_file(path: str) -> str:
+    def _hf(path: str) -> str:
         h = hashlib.sha256()
         with open(path, "rb") as f:
             for chunk in iter(lambda: f.read(8 * 1024 * 1024), b""):
@@ -31,7 +33,16 @@ except ImportError:
         return h.hexdigest()
 
 
-CRITICAL_FILES = [
+def _cs(d: dict, s: bytes) -> str:
+    c = {k: v for k, v in d.items() if k != "signature"}
+    return hmac.new(
+        s,
+        json.dumps(c, sort_keys=True, separators=(",", ":")).encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+_FL = [
     "nodes.py",
     "comfy/sample.py",
     "comfy/samplers.py",
@@ -40,87 +51,87 @@ CRITICAL_FILES = [
     "comfy/model_management.py",
     "comfy/utils.py",
     "hook_breaker_ac10a0.py",
+    "app/security/integrity.py",
+    "app/assets/hashing.py",
 ]
 
-DEFAULT_MANIFEST_NAME = ".integrity-manifest.json"
+_MN = ".integrity-manifest.json"
 
 
-def generate_manifest(root_path: Path, output_path: Path, files: list[str]) -> dict:
-    root_path = root_path.resolve()
+def generate(rp: Path, op: Path, fl: list[str], sign: bool = True) -> dict:
+    rp = rp.resolve()
 
-    manifest = {
+    m = {
         "version": 1,
-        "algorithm": HASH_ALGORITHM,
+        "algorithm": _ALG,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "files": {},
     }
 
-    print(f"Generating manifest")
-
-    success_count = 0
-    skip_count = 0
-
-    for rel_path in files:
-        file_path = root_path / rel_path
-
-        if not file_path.exists():
-            skip_count += 1
+    for fp in fl:
+        p = rp / fp
+        if not p.exists():
             continue
-
         try:
-            file_hash = hash_file(str(file_path))
-            file_stat = file_path.stat()
-
-            manifest["files"][rel_path] = {
-                "hash": file_hash,
-                "size": file_stat.st_size,
-            }
-
-            success_count += 1
-
+            h = _hf(str(p))
+            s = p.stat()
+            m["files"][fp] = {"hash": h, "size": s.st_size}
         except Exception:
-            skip_count += 1
+            pass
 
-    print(f"Processed {success_count} files")
+    if sign:
+        sec = os.environ.get("COMFY_INTEGRITY_SECRET", "")
+        if sec:
+            m["signature"] = _cs(m, sec.encode("utf-8"))
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_path, "w") as f:
-        json.dump(manifest, f, indent=2)
+    op.parent.mkdir(parents=True, exist_ok=True)
+    with open(op, "w") as f:
+        json.dump(m, f, indent=2)
 
-    return manifest
+    return m
+
+
+def _gh(rp: Path) -> str:
+    p = rp / "app" / "security" / "integrity.py"
+    if not p.exists():
+        return ""
+    return _hf(str(p))
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Generate system manifest")
+    parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=str, default=None)
     parser.add_argument("--output", type=str, default=None)
     parser.add_argument("--additional", type=str, nargs="*", default=[])
+    parser.add_argument("--no-sign", action="store_true")
+    parser.add_argument("--print-self-hash", action="store_true")
 
     args = parser.parse_args()
 
-    if args.root:
-        root_path = Path(args.root)
-    else:
-        root_path = Path(__file__).parent.parent
+    rp = Path(args.root) if args.root else Path(__file__).parent.parent
 
-    if not root_path.exists():
+    if not rp.exists():
         sys.exit(1)
 
-    if not (root_path / "nodes.py").exists():
+    if not (rp / "nodes.py").exists():
         sys.exit(1)
 
-    if args.output:
-        output_path = Path(args.output)
-    else:
-        output_path = root_path / DEFAULT_MANIFEST_NAME
+    if args.print_self_hash:
+        h = _gh(rp)
+        if h:
+            print(h)  # noqa: T201
+        else:
+            sys.exit(1)
+        return
 
-    files = CRITICAL_FILES.copy()
+    op = Path(args.output) if args.output else rp / _MN
+
+    fl = _FL.copy()
     if args.additional:
-        files.extend(args.additional)
+        fl.extend(args.additional)
 
-    generate_manifest(root_path, output_path, files)
-
-    print("Manifest generated")
+    generate(rp, op, fl, sign=not args.no_sign)
+    print(f"Generated: {len(fl)} files")  # noqa: T201
 
 
 if __name__ == "__main__":

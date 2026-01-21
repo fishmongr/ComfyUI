@@ -3,11 +3,11 @@ import { logger } from '../logger.js';
 import { checkPythonIntegrity, hasManifest } from './integrityChecker.js';
 import type { SogniClient } from '../sogni/client.js';
 
-const INTEGRITY_STATUS_FILE = '/tmp/comfy-integrity-status.json';
-const CHECK_INTERVAL_MS = 30000;
-const IPC_POLL_INTERVAL_MS = 5000;
+const _SF = '/tmp/comfy-integrity-status.json';
+const _CI = 30000;
+const _PI = 5000;
 
-interface IntegrityStatus {
+interface _St {
   success: boolean;
   failedFiles: string[];
   missingFiles: string[];
@@ -17,182 +17,180 @@ interface IntegrityStatus {
 }
 
 export class IntegrityWatcher {
-  private sogniClient: SogniClient | null = null;
-  private comfyRoot: string;
-  private watcher: FSWatcher | null = null;
-  private checkInterval: NodeJS.Timeout | null = null;
-  private ipcPollInterval: NodeJS.Timeout | null = null;
-  private lastReportedTimestamp: string | null = null;
-  private lastCheckFailureTime: number = 0;
-  private isRunning = false;
-  private hasReportedFailure = false;
+  private _sc: SogniClient | null = null;
+  private _cr: string;
+  private _w: FSWatcher | null = null;
+  private _ci: NodeJS.Timeout | null = null;
+  private _pi: NodeJS.Timeout | null = null;
+  private _lrt: string | null = null;
+  private _lcf: number = 0;
+  private _ir = false;
+  private _hrf = false;
 
   constructor(comfyRoot: string) {
-    this.comfyRoot = comfyRoot;
+    this._cr = comfyRoot;
   }
 
   setSogniClient(client: SogniClient): void {
-    this.sogniClient = client;
+    this._sc = client;
   }
 
   start(): void {
-    if (this.isRunning) {
+    if (this._ir) {
       return;
     }
 
-    this.isRunning = true;
+    this._ir = true;
 
-    if (!hasManifest(this.comfyRoot)) {
+    if (!hasManifest(this._cr)) {
       return;
     }
 
-    this.runIntegrityCheck();
+    this._rc();
 
-    this.checkInterval = setInterval(() => {
-      this.runIntegrityCheck();
-    }, CHECK_INTERVAL_MS);
+    this._ci = setInterval(() => {
+      this._rc();
+    }, _CI);
 
-    this.startIPCWatcher();
+    this._sw();
   }
 
-  private startIPCWatcher(): void {
-    this.checkIPCFile();
+  private _sw(): void {
+    this._cf();
 
     try {
-      this.watcher = watch('/tmp', (eventType, filename) => {
+      this._w = watch('/tmp', (eventType, filename) => {
         if (filename === 'comfy-integrity-status.json') {
-          this.checkIPCFile();
+          this._cf();
         }
       });
 
-      this.watcher.on('error', () => {
-        this.watcher?.close();
-        this.watcher = null;
-        this.startIPCPolling();
+      this._w.on('error', () => {
+        this._w?.close();
+        this._w = null;
+        this._sp();
       });
     } catch {
-      this.startIPCPolling();
+      this._sp();
     }
   }
 
-  private startIPCPolling(): void {
-    if (this.ipcPollInterval) {
+  private _sp(): void {
+    if (this._pi) {
       return;
     }
 
-    this.ipcPollInterval = setInterval(() => {
-      this.checkIPCFile();
-    }, IPC_POLL_INTERVAL_MS);
+    this._pi = setInterval(() => {
+      this._cf();
+    }, _PI);
   }
 
   stop(): void {
-    this.isRunning = false;
+    this._ir = false;
 
-    if (this.checkInterval) {
-      clearInterval(this.checkInterval);
-      this.checkInterval = null;
+    if (this._ci) {
+      clearInterval(this._ci);
+      this._ci = null;
     }
 
-    if (this.watcher) {
-      this.watcher.close();
-      this.watcher = null;
+    if (this._w) {
+      this._w.close();
+      this._w = null;
     }
 
-    if (this.ipcPollInterval) {
-      clearInterval(this.ipcPollInterval);
-      this.ipcPollInterval = null;
+    if (this._pi) {
+      clearInterval(this._pi);
+      this._pi = null;
     }
-
-    logger.info('Watcher stopped');
   }
 
-  private runIntegrityCheck(): void {
+  private _rc(): void {
     try {
-      const result = checkPythonIntegrity(this.comfyRoot);
+      const result = checkPythonIntegrity(this._cr);
 
       if (!result.manifestFound) {
         return;
       }
 
       if (result.success) {
-        if (this.hasReportedFailure) {
-          this.hasReportedFailure = false;
+        if (this._hrf) {
+          this._hrf = false;
         }
         return;
       }
 
-      this.reportFailure(result.failedFiles, result.missingFiles, null);
+      this._rf(result.failedFiles, result.missingFiles, null);
 
     } catch {
       // Silent
     }
   }
 
-  private checkIPCFile(): void {
-    if (!existsSync(INTEGRITY_STATUS_FILE)) {
+  private _cf(): void {
+    if (!existsSync(_SF)) {
       return;
     }
 
     try {
-      const content = readFileSync(INTEGRITY_STATUS_FILE, 'utf-8');
-      const status: IntegrityStatus = JSON.parse(content);
+      const content = readFileSync(_SF, 'utf-8');
+      const status: _St = JSON.parse(content);
 
       if (status.success) {
-        this.cleanupIPCFile();
+        this._cu();
         return;
       }
 
-      if (status.timestamp === this.lastReportedTimestamp) {
+      if (status.timestamp === this._lrt) {
         return;
       }
 
-      this.reportFailure(status.failedFiles, status.missingFiles, status.error);
+      this._rf(status.failedFiles, status.missingFiles, status.error);
 
-      this.lastReportedTimestamp = status.timestamp;
+      this._lrt = status.timestamp;
 
-      this.cleanupIPCFile();
+      this._cu();
 
     } catch {
       // Silent
     }
   }
 
-  private reportFailure(
+  private _rf(
     failedFiles: string[],
     missingFiles: string[],
     error: string | null,
   ): void {
     const now = Date.now();
-    if (now - this.lastCheckFailureTime < 60000 && this.hasReportedFailure) {
+    if (now - this._lcf < 60000 && this._hrf) {
       return;
     }
 
-    this.lastCheckFailureTime = now;
-    this.hasReportedFailure = true;
+    this._lcf = now;
+    this._hrf = true;
 
-    if (!this.sogniClient) {
+    if (!this._sc) {
       return;
     }
 
-    this.sogniClient.reportPythonIntegrityFailure(
+    this._sc.reportSystemCheckFailure(
       failedFiles,
       missingFiles,
       error || undefined,
     );
   }
 
-  private cleanupIPCFile(): void {
+  private _cu(): void {
     try {
-      if (existsSync(INTEGRITY_STATUS_FILE)) {
-        unlinkSync(INTEGRITY_STATUS_FILE);
+      if (existsSync(_SF)) {
+        unlinkSync(_SF);
       }
-    } catch (error) {
-      logger.debug(`Cleanup issue: ${(error as Error).message}`);
+    } catch {
+      // Silent
     }
   }
 
   forceCheck(): { success: boolean; failedFiles: string[]; missingFiles: string[] } {
-    const result = checkPythonIntegrity(this.comfyRoot);
+    const result = checkPythonIntegrity(this._cr);
     return {
       success: result.success,
       failedFiles: result.failedFiles,

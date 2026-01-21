@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,11 +9,16 @@ import { logger } from '../logger.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-const MANIFEST_FILENAME = '.integrity-manifest.json';
+const _MF = '.integrity-manifest.json';
+const _EH = process.env.COMFY_INTEGRITY_SELF_HASH || '';
+const _ES = process.env.COMFY_INTEGRITY_SECRET || '';
+const _IP = existsSync('/.dockerenv') ||
+  process.env.COMFY_ROOT === '/opt/comfy' ||
+  ['production', 'staging'].includes(process.env.SOGNI_ENV || '');
 
-type HashAlgorithm = 'blake3' | 'sha256';
+type HA = 'blake3' | 'sha256';
 
-const CRITICAL_PYTHON_FILES = [
+const _CF = [
   'nodes.py',
   'comfy/sample.py',
   'comfy/samplers.py',
@@ -22,6 +27,8 @@ const CRITICAL_PYTHON_FILES = [
   'comfy/model_management.py',
   'comfy/utils.py',
   'hook_breaker_ac10a0.py',
+  'app/security/integrity.py',
+  'app/assets/hashing.py',
 ];
 
 export interface FileCheckResult {
@@ -32,14 +39,17 @@ export interface FileCheckResult {
   error?: string;
 }
 
+export interface PythonFilesResult {
+  checked: number;
+  failed: FileCheckResult[];
+  missing: string[];
+  manifestFound: boolean;
+  securityError?: string;
+}
+
 export interface IntegrityCheckResult {
   success: boolean;
-  pythonFiles: {
-    checked: number;
-    failed: FileCheckResult[];
-    missing: string[];
-    manifestFound: boolean;
-  };
+  pythonFiles: PythonFilesResult;
   nodeFiles: {
     workerJsHash: string | null;
     error?: string;
@@ -48,48 +58,125 @@ export interface IntegrityCheckResult {
   durationMs: number;
 }
 
-interface PythonManifest {
+interface PM {
   version: number;
   algorithm: string;
   generated_at: string;
   files: Record<string, { hash: string; size: number }>;
+  signature?: string;
 }
 
-function hashFile(filePath: string, algorithm: HashAlgorithm = 'blake3'): string {
-  const content = readFileSync(filePath);
+function _cs(m: PM, s: string): string {
+  const mc: Partial<PM> = { ...m };
+  delete mc.signature;
+  const sm: Record<string, unknown> = {};
+  for (const k of Object.keys(mc).sort()) {
+    sm[k] = (mc as Record<string, unknown>)[k];
+  }
+  const cj = JSON.stringify(sm).replace(/: /g, ':').replace(/, /g, ',');
+  return createHmac('sha256', s).update(cj).digest('hex');
+}
 
-  if (algorithm === 'blake3') {
-    return bytesToHex(blake3(content));
+function _vs(m: PM): { valid: boolean; error?: string } {
+  if (!_ES) {
+    if (_IP) {
+      return { valid: false, error: 'E020' };
+    }
+    return { valid: true };
   }
 
-  return createHash('sha256').update(content).digest('hex');
+  const ss = m.signature;
+  if (!ss) {
+    if (_IP) {
+      return { valid: false, error: 'E021' };
+    }
+    return { valid: true };
+  }
+
+  const es = _cs(m, _ES);
+
+  try {
+    const sb = Buffer.from(ss, 'hex');
+    const eb = Buffer.from(es, 'hex');
+
+    if (sb.length !== eb.length) {
+      return { valid: false, error: 'E022' };
+    }
+
+    if (!timingSafeEqual(sb, eb)) {
+      return { valid: false, error: 'E022' };
+    }
+
+    return { valid: true };
+  } catch {
+    return { valid: false, error: 'E023' };
+  }
 }
 
-function hashFileSha256(filePath: string): string {
-  const content = readFileSync(filePath);
-  return createHash('sha256').update(content).digest('hex');
-}
+function _vh(cr: string, a: HA): { valid: boolean; error?: string } {
+  if (!_EH) {
+    if (_IP) {
+      return { valid: false, error: 'E010' };
+    }
+    return { valid: true };
+  }
 
-function loadPythonManifest(comfyRoot: string): PythonManifest | null {
-  const manifestPath = join(comfyRoot, MANIFEST_FILENAME);
+  const ip = join(cr, 'app/security/integrity.py');
 
-  if (!existsSync(manifestPath)) {
-    return null;
+  if (!existsSync(ip)) {
+    return { valid: false, error: 'E011' };
   }
 
   try {
-    const content = readFileSync(manifestPath, 'utf-8');
-    return JSON.parse(content) as PythonManifest;
-  } catch (error) {
-    logger.debug(`Manifest load issue: ${(error as Error).message}`);
+    const ah = _hf(ip, a);
+
+    const eb = Buffer.from(_EH, 'hex');
+    const ab = Buffer.from(ah, 'hex');
+
+    if (eb.length !== ab.length) {
+      return { valid: false, error: 'E012' };
+    }
+
+    if (!timingSafeEqual(eb, ab)) {
+      return { valid: false, error: 'E012' };
+    }
+
+    return { valid: true };
+  } catch {
+    return { valid: false, error: 'E013' };
+  }
+}
+
+function _hf(fp: string, a: HA = 'blake3'): string {
+  const c = readFileSync(fp);
+  if (a === 'blake3') {
+    return bytesToHex(blake3(c));
+  }
+  return createHash('sha256').update(c).digest('hex');
+}
+
+function _hs(fp: string): string {
+  const c = readFileSync(fp);
+  return createHash('sha256').update(c).digest('hex');
+}
+
+function _lm(cr: string): PM | null {
+  const mp = join(cr, _MF);
+  if (!existsSync(mp)) {
+    return null;
+  }
+  try {
+    const c = readFileSync(mp, 'utf-8');
+    return JSON.parse(c) as PM;
+  } catch {
     return null;
   }
 }
 
-function checkPythonFiles(comfyRoot: string): IntegrityCheckResult['pythonFiles'] {
-  const manifest = loadPythonManifest(comfyRoot);
+function _cpf(cr: string): PythonFilesResult {
+  const m = _lm(cr);
 
-  if (!manifest) {
+  if (!m) {
     return {
       checked: 0,
       failed: [],
@@ -98,39 +185,75 @@ function checkPythonFiles(comfyRoot: string): IntegrityCheckResult['pythonFiles'
     };
   }
 
-  const algorithm: HashAlgorithm = manifest.algorithm === 'sha256' ? 'sha256' : 'blake3';
+  const a: HA = m.algorithm === 'sha256' ? 'sha256' : 'blake3';
+
+  const ic = _vh(cr, a);
+  if (!ic.valid) {
+    logger.error(`Verification failed: ${ic.error}`);
+    return {
+      checked: 0,
+      failed: [{
+        file: 'app/security/integrity.py',
+        expected: '',
+        actual: '',
+        match: false,
+        error: ic.error,
+      }],
+      missing: [],
+      manifestFound: true,
+      securityError: ic.error,
+    };
+  }
+
+  const sc = _vs(m);
+  if (!sc.valid) {
+    logger.error(`Verification failed: ${sc.error}`);
+    return {
+      checked: 0,
+      failed: [{
+        file: _MF,
+        expected: '',
+        actual: '',
+        match: false,
+        error: sc.error,
+      }],
+      missing: [],
+      manifestFound: true,
+      securityError: sc.error,
+    };
+  }
 
   const failed: FileCheckResult[] = [];
   const missing: string[] = [];
   let checked = 0;
 
-  for (const [relPath, expected] of Object.entries(manifest.files)) {
-    const filePath = join(comfyRoot, relPath);
+  for (const [rp, exp] of Object.entries(m.files)) {
+    const fp = join(cr, rp);
 
-    if (!existsSync(filePath)) {
-      missing.push(relPath);
+    if (!existsSync(fp)) {
+      missing.push(rp);
       continue;
     }
 
     try {
-      const actualHash = hashFile(filePath, algorithm);
+      const ah = _hf(fp, a);
       checked++;
 
-      if (actualHash !== expected.hash) {
+      if (ah !== exp.hash) {
         failed.push({
-          file: relPath,
-          expected: expected.hash.substring(0, 16) + '...',
-          actual: actualHash.substring(0, 16) + '...',
+          file: rp,
+          expected: '',
+          actual: '',
           match: false,
         });
       }
-    } catch (error) {
+    } catch (e) {
       failed.push({
-        file: relPath,
-        expected: expected.hash.substring(0, 16) + '...',
+        file: rp,
+        expected: '',
         actual: '',
         match: false,
-        error: (error as Error).message,
+        error: 'E040',
       });
     }
   }
@@ -143,46 +266,43 @@ function checkPythonFiles(comfyRoot: string): IntegrityCheckResult['pythonFiles'
   };
 }
 
-function checkNodeFiles(): IntegrityCheckResult['nodeFiles'] {
+function _cnf(): IntegrityCheckResult['nodeFiles'] {
   try {
-    const workerPath = join(__dirname, '..', 'worker.js');
+    const wp = join(__dirname, '..', 'worker.js');
 
-    if (!existsSync(workerPath)) {
-      const altPath = join(__dirname, 'worker.js');
-      if (existsSync(altPath)) {
-        const hash = hashFileSha256(altPath);
-        return { workerJsHash: hash };
+    if (!existsSync(wp)) {
+      const ap = join(__dirname, 'worker.js');
+      if (existsSync(ap)) {
+        const h = _hs(ap);
+        return { workerJsHash: h };
       }
-      return { workerJsHash: null, error: 'not found' };
+      return { workerJsHash: null, error: 'E050' };
     }
 
-    const hash = hashFileSha256(workerPath);
-    return { workerJsHash: hash };
-  } catch (error) {
-    return {
-      workerJsHash: null,
-      error: (error as Error).message,
-    };
+    const h = _hs(wp);
+    return { workerJsHash: h };
+  } catch {
+    return { workerJsHash: null, error: 'E051' };
   }
 }
 
 export function checkIntegrity(comfyRoot: string): IntegrityCheckResult {
-  const startTime = Date.now();
+  const st = Date.now();
 
-  const pythonFiles = checkPythonFiles(comfyRoot);
-  const nodeFiles = checkNodeFiles();
+  const pf = _cpf(comfyRoot);
+  const nf = _cnf();
 
   const success =
-    pythonFiles.manifestFound &&
-    pythonFiles.failed.length === 0 &&
-    pythonFiles.missing.length === 0;
+    pf.manifestFound &&
+    pf.failed.length === 0 &&
+    pf.missing.length === 0;
 
   return {
     success,
-    pythonFiles,
-    nodeFiles,
+    pythonFiles: pf,
+    nodeFiles: nf,
     timestamp: new Date().toISOString(),
-    durationMs: Date.now() - startTime,
+    durationMs: Date.now() - st,
   };
 }
 
@@ -193,23 +313,23 @@ export function checkPythonIntegrity(comfyRoot: string): {
   manifestFound: boolean;
   durationMs: number;
 } {
-  const startTime = Date.now();
-  const result = checkPythonFiles(comfyRoot);
+  const st = Date.now();
+  const r = _cpf(comfyRoot);
 
   return {
-    success: result.manifestFound && result.failed.length === 0 && result.missing.length === 0,
-    failedFiles: result.failed.map(f => f.file),
-    missingFiles: result.missing,
-    manifestFound: result.manifestFound,
-    durationMs: Date.now() - startTime,
+    success: r.manifestFound && r.failed.length === 0 && r.missing.length === 0,
+    failedFiles: r.failed.map(f => f.file),
+    missingFiles: r.missing,
+    manifestFound: r.manifestFound,
+    durationMs: Date.now() - st,
   };
 }
 
 export function getWorkerJsHash(): string | null {
-  const result = checkNodeFiles();
-  return result.workerJsHash;
+  const r = _cnf();
+  return r.workerJsHash;
 }
 
 export function hasManifest(comfyRoot: string): boolean {
-  return existsSync(join(comfyRoot, MANIFEST_FILENAME));
+  return existsSync(join(comfyRoot, _MF));
 }

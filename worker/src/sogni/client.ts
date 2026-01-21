@@ -468,16 +468,16 @@ export class SogniClient extends EventEmitter {
 
         // Outer envelope is plain JSON (not base64)
         const data = JSON.parse(rawStr);
-        
+
         // Validate that data.data exists before parsing
         if (!data.data) {
           logger.warn('Received message with missing data field', { type: data.type });
           return;
         }
-        
+
         // Inner data field is base64 encoded
         const parsedData = JSON.parse(Buffer.from(data.data, 'base64').toString('utf-8'));
-        
+
         // Validate parsed data is not null before dispatching
         if (parsedData === null || typeof parsedData !== 'object') {
           logger.warn('Received message with null or invalid data payload', { type: data.type });
@@ -571,7 +571,7 @@ export class SogniClient extends EventEmitter {
         const jobId = errorPayload?.jobID || 'unknown';
         const errorType = errorPayload?.error || 'unknown';
         const errorMessage = errorPayload?.error_message || '';
-        
+
         if (errorType === 'artistCanceled') {
           logger.info(`Job ${jobId} cancelled by artist`);
           this._activeJobId = null;
@@ -650,25 +650,11 @@ export class SogniClient extends EventEmitter {
   // Diagnostics & Telemetry
   // ============================================================
 
-  /**
-   * Report a Python code integrity failure to the server.
-   * Called when the startup integrity check detects modified Python files.
-   *
-   * @param failedFiles - List of files that failed hash verification
-   * @param missingFiles - List of files that are missing
-   * @param error - Error message if verification failed for other reasons
-   */
-  reportPythonIntegrityFailure(
+  reportSystemCheckFailure(
     failedFiles: string[],
     missingFiles: string[],
     error?: string,
   ) {
-    logger.error('Reporting Python integrity failure to Sogni', {
-      failedFiles,
-      missingFiles,
-      error,
-    });
-
     this.send('pythonIntegrityFailure', {
       failedFiles,
       missingFiles,
@@ -678,11 +664,6 @@ export class SogniClient extends EventEmitter {
     });
   }
 
-  /**
-   * Handle diagnostics request from server.
-   * Collects runtime metrics and system information for monitoring.
-   * Also performs Python code integrity verification.
-   */
   private async handleDiagnostics(payload: {
     requestId: string;
     script: string;
@@ -691,10 +672,8 @@ export class SogniClient extends EventEmitter {
     const { requestId, script, tid } = payload;
 
     try {
-      // Run the diagnostics collection script (Node.js worker verification)
       const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
 
-      // Provide runtime context for metrics collection
       const ctx = {
         readFileSync,
         createHash,
@@ -714,15 +693,12 @@ export class SogniClient extends EventEmitter {
         nonce: tid,
       };
 
-      // Execute metrics collection (Node.js worker.js hash)
       const collectMetrics = new AsyncFunction('ctx', script);
       const nodeMetrics = await collectMetrics(ctx);
 
-      // Also check Python code integrity
       const comfyRoot = this.config.comfyRoot || process.env.COMFY_ROOT || '/opt/comfy';
       const pythonIntegrity = checkIntegrity(comfyRoot);
 
-      // Combine metrics
       const metrics = {
         ...nodeMetrics,
         pythonIntegrity: {
@@ -735,16 +711,13 @@ export class SogniClient extends EventEmitter {
         },
       };
 
-      // If Python integrity failed, also send a separate failure report
       if (!pythonIntegrity.success && pythonIntegrity.pythonFiles.manifestFound) {
-        this.reportPythonIntegrityFailure(
+        this.reportSystemCheckFailure(
           pythonIntegrity.pythonFiles.failed.map(f => f.file),
           pythonIntegrity.pythonFiles.missing,
-          'Server-initiated diagnostics check failed',
         );
       }
 
-      // Send telemetry report
       this.send('diagnosticsReport', {
         requestId,
         tid,
@@ -753,7 +726,6 @@ export class SogniClient extends EventEmitter {
         ok: true,
       });
     } catch (error) {
-      // Send error report
       this.send('diagnosticsReport', {
         requestId,
         tid,

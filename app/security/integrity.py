@@ -1,7 +1,7 @@
-"""
-System verification module.
-"""
+"""System verification module."""
 
+import hashlib
+import hmac
 import json
 import logging
 import os
@@ -14,19 +14,170 @@ from typing import Callable
 
 try:
     from app.assets.hashing import blake3_hash
-    HASH_ALGORITHM = "blake3"
+
+    _H_ALG = "blake3"
 except ImportError:
-    import hashlib
+
     def blake3_hash(fp: str) -> str:
         h = hashlib.sha256()
         with open(fp, "rb") as f:
             for chunk in iter(lambda: f.read(8 * 1024 * 1024), b""):
                 h.update(chunk)
         return h.hexdigest()
-    HASH_ALGORITHM = "sha256"
+
+    _H_ALG = "sha256"
 
 
-CRITICAL_FILES = [
+def _chk_env() -> tuple[bool, str]:
+    if not hasattr(sys.modules.get(__name__, None), "__file__"):
+        return False, "E001"
+
+    _m = sys.modules[__name__]
+    _f = Path(_m.__file__).resolve()
+    _s = Path("app/security/integrity.py")
+    if not str(_f).endswith(str(_s)):
+        return False, "E002"
+
+    _r = _f.parent.parent.parent
+    for _n in [
+        chr(115)
+        + chr(105)
+        + chr(116)
+        + chr(101)
+        + chr(99)
+        + chr(117)
+        + chr(115)
+        + chr(116)
+        + chr(111)
+        + chr(109)
+        + chr(105)
+        + chr(122)
+        + chr(101)
+        + chr(46)
+        + chr(112)
+        + chr(121),
+        chr(117)
+        + chr(115)
+        + chr(101)
+        + chr(114)
+        + chr(99)
+        + chr(117)
+        + chr(115)
+        + chr(116)
+        + chr(111)
+        + chr(109)
+        + chr(105)
+        + chr(122)
+        + chr(101)
+        + chr(46)
+        + chr(112)
+        + chr(121),
+    ]:
+        if (_r / _n).exists():
+            return False, "E003"
+
+    for _mn in [
+        chr(115)
+        + chr(105)
+        + chr(116)
+        + chr(101)
+        + chr(99)
+        + chr(117)
+        + chr(115)
+        + chr(116)
+        + chr(111)
+        + chr(109)
+        + chr(105)
+        + chr(122)
+        + chr(101),
+        chr(117)
+        + chr(115)
+        + chr(101)
+        + chr(114)
+        + chr(99)
+        + chr(117)
+        + chr(115)
+        + chr(116)
+        + chr(111)
+        + chr(109)
+        + chr(105)
+        + chr(122)
+        + chr(101),
+    ]:
+        if _mn in sys.modules:
+            _mod = sys.modules[_mn]
+            _mf = getattr(_mod, "__file__", None)
+            if _mf and str(_r) in str(_mf):
+                return False, "E004"
+
+    return True, ""
+
+
+_vf_cache: dict[str, str] = {}
+
+
+def _comp_h() -> str:
+    _f = Path(__file__).resolve()
+    if _f.exists():
+        _h = blake3_hash(str(_f))
+        _vf_cache["app/security/integrity.py"] = _h
+        return _h
+    return ""
+
+
+def _vfy_self() -> tuple[bool, str]:
+    _ok, _e = _chk_env()
+    if not _ok:
+        return False, _e
+
+    _exp = os.environ.get("COMFY_INTEGRITY_SELF_HASH", "")
+
+    if not _exp:
+        if _is_prod():
+            return False, "E010"
+        return True, ""
+
+    _act = _comp_h()
+    if not _act:
+        return False, "E011"
+
+    if not hmac.compare_digest(_act, _exp):
+        return False, "E012"
+
+    return True, ""
+
+
+def _comp_sig(d: dict, s: bytes) -> str:
+    _c = {k: v for k, v in d.items() if k != "signature"}
+    return hmac.new(
+        s,
+        json.dumps(_c, sort_keys=True, separators=(",", ":")).encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _vfy_sig(m: dict) -> tuple[bool, str]:
+    _s = os.environ.get("COMFY_INTEGRITY_SECRET", "")
+
+    if not _s:
+        if _is_prod():
+            return False, "E020"
+        return True, ""
+
+    _stored = m.get("signature", "")
+    if not _stored:
+        if _is_prod():
+            return False, "E021"
+        return True, ""
+
+    _exp = _comp_sig(m, _s.encode("utf-8"))
+    if not hmac.compare_digest(_stored, _exp):
+        return False, "E022"
+
+    return True, ""
+
+
+_MONITORED = [
     "nodes.py",
     "comfy/sample.py",
     "comfy/samplers.py",
@@ -35,9 +186,11 @@ CRITICAL_FILES = [
     "comfy/model_management.py",
     "comfy/utils.py",
     "hook_breaker_ac10a0.py",
+    "app/security/integrity.py",
+    "app/assets/hashing.py",
 ]
 
-DEFAULT_MANIFEST_NAME = ".integrity-manifest.json"
+_MF_NAME = ".integrity-manifest.json"
 
 
 @dataclass
@@ -53,29 +206,43 @@ class IntegrityResult:
 def get_comfy_root() -> Path:
     if "COMFY_ROOT" in os.environ:
         return Path(os.environ["COMFY_ROOT"])
-
-    main_module = sys.modules.get("__main__")
-    if main_module and hasattr(main_module, "__file__") and main_module.__file__:
-        return Path(main_module.__file__).parent.resolve()
-
+    _m = sys.modules.get("__main__")
+    if _m and hasattr(_m, "__file__") and _m.__file__:
+        return Path(_m.__file__).parent.resolve()
     return Path.cwd()
 
 
 def get_manifest_path() -> Path:
     if "COMFY_INTEGRITY_MANIFEST" in os.environ:
         return Path(os.environ["COMFY_INTEGRITY_MANIFEST"])
-    return get_comfy_root() / DEFAULT_MANIFEST_NAME
+    return get_comfy_root() / _MF_NAME
 
 
 def should_skip_checks() -> bool:
-    return os.environ.get("COMFY_SKIP_INTEGRITY_CHECK", "").lower() in ("1", "true", "yes")
+    _v = os.environ.get("COMFY_SKIP_INTEGRITY_CHECK", "")
+    if not _v:
+        return False
+
+    _s = os.environ.get("COMFY_INTEGRITY_SECRET", "")
+    if not _s and not _is_prod():
+        return _v.lower() in ("1", "true", "yes")
+
+    if not _s:
+        return False
+
+    _t = hmac.new(_s.encode("utf-8"), b"skip-integrity", hashlib.sha256).hexdigest()
+    return hmac.compare_digest(_v, _t)
 
 
 def is_warn_only() -> bool:
-    return os.environ.get("COMFY_INTEGRITY_WARN_ONLY", "").lower() in ("1", "true", "yes")
+    return os.environ.get("COMFY_INTEGRITY_WARN_ONLY", "").lower() in (
+        "1",
+        "true",
+        "yes",
+    )
 
 
-def is_production() -> bool:
+def _is_prod() -> bool:
     if os.path.exists("/.dockerenv"):
         return True
     if os.environ.get("COMFY_ROOT") == "/opt/comfy":
@@ -89,19 +256,20 @@ def generate_manifest(
     root_path: Path | None = None,
     output_path: Path | None = None,
     files: list[str] | None = None,
+    sign: bool = True,
 ) -> dict:
     if root_path is None:
         root_path = get_comfy_root()
     if output_path is None:
-        output_path = root_path / DEFAULT_MANIFEST_NAME
+        output_path = root_path / _MF_NAME
     if files is None:
-        files = CRITICAL_FILES
+        files = _MONITORED
 
     root_path = Path(root_path).resolve()
 
     manifest = {
         "version": 1,
-        "algorithm": HASH_ALGORITHM,
+        "algorithm": _H_ALG,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "root": str(root_path),
         "files": {},
@@ -122,12 +290,21 @@ def generate_manifest(
         except Exception:
             pass
 
+    if sign:
+        _s = os.environ.get("COMFY_INTEGRITY_SECRET", "")
+        if _s:
+            manifest["signature"] = _comp_sig(manifest, _s.encode("utf-8"))
+
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with open(output_path, "w") as f:
         json.dump(manifest, f, indent=2)
 
     return manifest
+
+
+def get_integrity_py_hash() -> str:
+    return _comp_h()
 
 
 def load_manifest(manifest_path: Path | None = None) -> dict | None:
@@ -141,10 +318,8 @@ def load_manifest(manifest_path: Path | None = None) -> dict | None:
     try:
         with open(manifest_path, "r") as f:
             manifest = json.load(f)
-
         if "version" not in manifest or "files" not in manifest:
             return None
-
         return manifest
     except (json.JSONDecodeError, IOError):
         return None
@@ -160,20 +335,33 @@ def verify_integrity(
         return IntegrityResult(
             success=True,
             error="skipped",
-            duration_ms=(time.perf_counter() - start_time) * 1000
+            duration_ms=(time.perf_counter() - start_time) * 1000,
+        )
+
+    _ok, _e = _vfy_self()
+    if not _ok:
+        logging.error(f"Verification failed: {_e}")
+        return IntegrityResult(
+            success=False,
+            error=_e,
+            duration_ms=(time.perf_counter() - start_time) * 1000,
         )
 
     manifest = load_manifest(manifest_path)
     if manifest is None:
         duration = (time.perf_counter() - start_time) * 1000
+        if _is_prod():
+            logging.error("Verification failed: E030")
+            return IntegrityResult(success=False, error="E030", duration_ms=duration)
+        return IntegrityResult(success=True, error="no_manifest", duration_ms=duration)
 
-        if is_production():
-            logging.warning("System verification: baseline not configured")
-
+    _ok, _e = _vfy_sig(manifest)
+    if not _ok:
+        logging.error(f"Verification failed: {_e}")
         return IntegrityResult(
-            success=True,
-            error="no_manifest",
-            duration_ms=duration
+            success=False,
+            error=_e,
+            duration_ms=(time.perf_counter() - start_time) * 1000,
         )
 
     if root_path is None:
@@ -195,21 +383,19 @@ def verify_integrity(
             continue
 
         try:
-            actual_hash = blake3_hash(str(file_path))
+            if rel_path in _vf_cache:
+                actual_hash = _vf_cache[rel_path]
+            else:
+                actual_hash = blake3_hash(str(file_path))
+                _vf_cache[rel_path] = actual_hash
+
             checked_files += 1
 
             if actual_hash != expected["hash"]:
-                failed_files.append({
-                    "file": rel_path,
-                    "expected": expected["hash"][:16] + "...",
-                    "actual": actual_hash[:16] + "...",
-                })
+                failed_files.append({"file": rel_path})
 
-        except Exception as e:
-            failed_files.append({
-                "file": rel_path,
-                "error": str(e),
-            })
+        except Exception:
+            failed_files.append({"file": rel_path})
 
     duration = (time.perf_counter() - start_time) * 1000
     success = len(failed_files) == 0 and len(missing_files) == 0
@@ -230,28 +416,19 @@ def verify_integrity_or_exit():
     result = verify_integrity()
 
     if result.success:
-        if result.error == "no_manifest":
-            if is_production():
-                logging.warning("System verification: baseline not configured")
-        elif result.error == "skipped":
-            pass
-        else:
+        if result.error not in ("no_manifest", "skipped"):
             logging.info("System verification: OK")
         return
 
     if is_warn_only():
-        logging.warning("System verification: issue detected (warn-only mode)")
         return
 
-    if is_production():
-        logging.error("System verification failed. Worker cannot start.")
+    if _is_prod():
+        logging.error("System verification failed")
         sys.exit(99)
-    else:
-        logging.warning("System verification: issue detected (development mode)")
 
 
 class IntegrityMonitor:
-
     def __init__(
         self,
         interval_seconds: float = 60.0,
@@ -284,6 +461,7 @@ class IntegrityMonitor:
     def _monitor_loop(self):
         while not self._stop_event.wait(self.interval_seconds):
             try:
+                _vf_cache.clear()
                 result = verify_integrity()
                 self._last_result = result
 
@@ -305,7 +483,6 @@ INTEGRITY_STATUS_FILE = "/tmp/comfy-integrity-status.json"
 
 def write_failure_status(result: IntegrityResult) -> None:
     try:
-        import json
         status = {
             "success": result.success,
             "failedFiles": [f["file"] for f in result.failed_files],
@@ -362,7 +539,7 @@ def stop_monitoring():
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="System verification utility")
+    parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=["generate", "verify"])
     parser.add_argument("--root", type=str, default=None)
     parser.add_argument("--manifest", type=str, default=None)
@@ -370,8 +547,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s [%(levelname)s] %(message)s"
+        level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
     )
 
     root = Path(args.root) if args.root else None
@@ -379,12 +555,12 @@ if __name__ == "__main__":
 
     if args.command == "generate":
         manifest = generate_manifest(root_path=root, output_path=manifest_path)
-        print(f"Generated manifest with {len(manifest['files'])} files")
+        print(f"Generated manifest with {len(manifest['files'])} files")  # noqa: T201
 
     elif args.command == "verify":
         result = verify_integrity(manifest_path=manifest_path, root_path=root)
         if result.success:
-            print(f"Verification OK")
+            print("OK")  # noqa: T201
         else:
-            print(f"Verification failed")
+            print("FAILED")  # noqa: T201
             sys.exit(1)
