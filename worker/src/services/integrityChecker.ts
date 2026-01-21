@@ -10,8 +10,21 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const _MF = '.integrity-manifest.json';
-const _EH = process.env.COMFY_INTEGRITY_SELF_HASH || '';
-const _ES = process.env.COMFY_INTEGRITY_SECRET || '';
+
+// Load integrity credentials from environment or files (created at Docker build time)
+function _loadCredential(envVar: string, filePath: string): string {
+  const fromEnv = process.env[envVar] || '';
+  if (fromEnv) return fromEnv;
+  try {
+    if (existsSync(filePath)) {
+      return readFileSync(filePath, 'utf-8').trim();
+    }
+  } catch { /* ignore read errors */ }
+  return '';
+}
+
+const _EH = _loadCredential('COMFY_INTEGRITY_SELF_HASH', '/etc/comfy-integrity-hash');
+const _ES = _loadCredential('COMFY_INTEGRITY_SECRET', '/etc/comfy-integrity-secret');
 const _IP = existsSync('/.dockerenv') ||
   process.env.COMFY_ROOT === '/opt/comfy' ||
   ['production', 'staging'].includes(process.env.SOGNI_ENV || '');

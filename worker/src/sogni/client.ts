@@ -161,7 +161,7 @@ export class SogniClient extends EventEmitter {
 
   send(type: string, payload: Record<string, unknown>) {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      logger.warn(`Cannot send ${type}, socket not open`);
+      logger.debug('Message queued but socket not open');
       return;
     }
     const envelope = {
