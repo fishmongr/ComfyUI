@@ -281,20 +281,20 @@ COPY worker/package.json ./worker/package.json
 # Build TypeScript worker (bundles, minifies, obfuscates into single file)
 RUN cd worker && npm run build
 
-# --- LAYER: Generate system manifest and self-hash ---
-# COMFY_INTEGRITY_SELF_HASH: Hash of integrity.py for self-verification in production
-# COMFY_INTEGRITY_SECRET: HMAC key for signing/verifying the manifest (prevents tampering)
-#
+# --- LAYER: Generate system manifest, self-hash, and integrity secret ---
 # Security model:
-#   1. Self-hash verifies integrity.py hasn't been modified
-#   2. Manifest signature (HMAC-SHA256) verifies all tracked files
-#   3. Attacker cannot forge signature without the secret
+#   1. COMFY_INTEGRITY_SECRET: Auto-generated HMAC key for signing/verifying manifest
+#   2. COMFY_INTEGRITY_SELF_HASH: Hash of integrity.py for self-verification
+#   3. Manifest signature (HMAC-SHA256) verifies all tracked files
 #   4. Read-only filesystem (set in docker-compose) prevents runtime modification
 #
-# Build with: --build-arg COMFY_INTEGRITY_SECRET=<your-secret>
-ARG COMFY_INTEGRITY_SECRET
-RUN python scripts/generate_integrity_manifest.py --print-self-hash > /etc/comfy-integrity-hash && \
-    COMFY_INTEGRITY_SECRET="${COMFY_INTEGRITY_SECRET}" python scripts/generate_integrity_manifest.py && \
+# The secret is generated automatically during build - no user configuration needed.
+# Each build produces a unique secret, stored securely in /etc/comfy-integrity-secret.
+RUN COMFY_INTEGRITY_SECRET=$(python -c "import secrets; print(secrets.token_hex(32))") && \
+    echo "$COMFY_INTEGRITY_SECRET" > /etc/comfy-integrity-secret && \
+    chmod 600 /etc/comfy-integrity-secret && \
+    python scripts/generate_integrity_manifest.py --print-self-hash > /etc/comfy-integrity-hash && \
+    COMFY_INTEGRITY_SECRET="$COMFY_INTEGRITY_SECRET" python scripts/generate_integrity_manifest.py && \
     rm -f scripts/generate_integrity_manifest.py
 
 # Remove source files, dev dependencies, and build artifacts to keep image small

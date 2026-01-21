@@ -629,11 +629,16 @@ verify_code_integrity() {
     return 0
   fi
 
-  # Load the self-hash for integrity.py verification (computed at Docker build time)
-  # This ensures the integrity checker itself hasn't been tampered with
+  # Load integrity verification credentials (computed at Docker build time)
+  # - Self-hash: Ensures integrity.py hasn't been tampered with
+  # - Secret: HMAC key for verifying manifest signature
   if [[ -f "/etc/comfy-integrity-hash" ]]; then
     export COMFY_INTEGRITY_SELF_HASH
     COMFY_INTEGRITY_SELF_HASH=$(cat /etc/comfy-integrity-hash)
+  fi
+  if [[ -f "/etc/comfy-integrity-secret" ]]; then
+    export COMFY_INTEGRITY_SECRET
+    COMFY_INTEGRITY_SECRET=$(cat /etc/comfy-integrity-secret)
   fi
 
   local manifest_file="${COMFY_ROOT}/.integrity-manifest.json"

@@ -8,12 +8,11 @@
 # Before running, create a .env file with:
 #   API_KEY=your_api_key
 #   NFT_TOKEN_ID=your_nft_token
-#   COMFY_INTEGRITY_SECRET=<same-secret-used-at-build-time>
 #
-# Build with integrity signing:
-#   docker build -f Dockerfile.wan-worker \
-#     --build-arg COMFY_INTEGRITY_SECRET=<your-secret> \
-#     -t sogni/comfy-worker:latest .
+# Build:
+#   docker build -f Dockerfile.wan-worker -t sogni/comfy-worker:latest .
+#
+# Note: Integrity signing secret is auto-generated during build - no configuration needed.
 # ==============================================================================
 
 services:
