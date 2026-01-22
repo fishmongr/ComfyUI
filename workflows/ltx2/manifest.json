@@ -72,32 +72,32 @@
       },
       "limits": {
         "width": {
-          "min": 512,
+          "min": 416,
           "max": 1920,
           "step": 32,
-          "default": 1280
+          "default": 1920
         },
         "height": {
-          "min": 512,
-          "max": 1088,
+          "min": 416,
+          "max": 1920,
           "step": 32,
-          "default": 720
+          "default": 1088
         },
         "frames": {
-          "min": 9,
+          "min": 153,
           "max": 257,
           "step": 8,
-          "default": 97
+          "default": 153
         },
         "steps": {
           "min": 20,
-          "max": 50,
+          "max": 40,
           "step": 1,
-          "default": 30
+          "default": 25
         },
         "cfg": {
           "min": 2.0,
-          "max": 8.0,
+          "max": 7.0,
           "step": 0.1,
           "default": 4.0
         }
@@ -107,18 +107,19 @@
         "hasAudio": true,
         "minVramGB": 24,
         "defaults": {
-          "width": 1280,
-          "height": 720,
-          "frames": 97,
-          "fps": 24,
-          "steps": 30,
+          "width": 1920,
+          "height": 1088,
+          "frames": 153,
+          "fps": 25,
+          "steps": 25,
           "cfg": 4.0
         },
         "description": "LTX-2 Text-to-Video with Audio - High quality video with synchronized audio generation from text prompts using the 19B parameter model.",
         "tips": [
+          "Default 6s video at 1080p (1920x1088), duration 6-10s in 2s increments",
           "Width & height must be divisible by 32",
-          "Frame count must be divisible by 8 + 1",
-          "Use 720p resolution by default, try 1920x1088 for powerful GPUs",
+          "Frame count must be divisible by 8 + 1 (6s=153, 8s=201, 10s=257 frames at 25fps)",
+          "25fps default, 50fps available (native, not interpolated)",
           "Describe actions, visual details, and sounds in prompts",
           "Audio is generated from the text prompt (dialogue, SFX, music)"
         ]
@@ -190,22 +191,22 @@
       },
       "limits": {
         "width": {
-          "min": 512,
+          "min": 416,
           "max": 1920,
           "step": 32,
-          "default": 1280
+          "default": 1920
         },
         "height": {
-          "min": 512,
-          "max": 1088,
+          "min": 416,
+          "max": 1920,
           "step": 32,
-          "default": 720
+          "default": 1088
         },
         "frames": {
-          "min": 9,
-          "max": 257,
+          "min": 153,
+          "max": 505,
           "step": 8,
-          "default": 97
+          "default": 153
         },
         "steps": {
           "min": 4,
@@ -225,19 +226,20 @@
         "hasAudio": true,
         "minVramGB": 24,
         "defaults": {
-          "width": 1280,
-          "height": 720,
-          "frames": 97,
-          "fps": 24,
+          "width": 1920,
+          "height": 1088,
+          "frames": 153,
+          "fps": 25,
           "steps": 8,
           "cfg": 1.0
         },
         "description": "LTX-2 Distilled Text-to-Video with Audio - Fast 8-step video with audio generation using distilled LoRA.",
         "tips": [
           "Uses distilled LoRA for ~4x faster generation",
+          "Default 6s video at 1080p, duration up to 20s at 25fps",
           "Best with 8 steps and CFG 1.0",
           "Width & height must be divisible by 32",
-          "Frame count must be divisible by 8 + 1",
+          "Frame count must be divisible by 8 + 1 (6s=153, 10s=257, 20s=505 frames at 25fps)",
           "Audio is generated from the text prompt"
         ]
       }
@@ -321,32 +323,32 @@
       },
       "limits": {
         "width": {
-          "min": 512,
+          "min": 416,
           "max": 1920,
           "step": 32,
-          "default": 1280
+          "default": 1920
         },
         "height": {
-          "min": 512,
-          "max": 1088,
+          "min": 416,
+          "max": 1920,
           "step": 32,
-          "default": 720
+          "default": 1088
         },
         "frames": {
-          "min": 9,
+          "min": 153,
           "max": 257,
           "step": 8,
-          "default": 97
+          "default": 153
         },
         "steps": {
           "min": 20,
-          "max": 50,
+          "max": 40,
           "step": 1,
-          "default": 30
+          "default": 25
         },
         "cfg": {
           "min": 2.0,
-          "max": 8.0,
+          "max": 7.0,
           "step": 0.1,
           "default": 4.0
         },
@@ -362,21 +364,22 @@
         "hasAudio": true,
         "minVramGB": 24,
         "defaults": {
-          "width": 1280,
-          "height": 720,
-          "frames": 97,
-          "fps": 24,
-          "steps": 30,
+          "width": 1920,
+          "height": 1088,
+          "frames": 153,
+          "fps": 25,
+          "steps": 25,
           "cfg": 4.0,
           "strength": 0.85
         },
         "description": "LTX-2 Image-to-Video with Audio - Animate a starting image into video with synchronized audio using the 19B parameter model.",
         "tips": [
           "Provide a starting image to animate",
+          "Default 6s video at 1080p (1920x1088), duration 6-10s in 2s increments",
           "Strength controls motion freedom (lower = more motion, higher = preserve image)",
           "Width & height must be divisible by 32",
-          "Frame count must be divisible by 8 + 1",
-          "Describe the desired motion, action, and sounds in the prompt",
+          "Frame count must be divisible by 8 + 1 (6s=153, 8s=201, 10s=257 frames at 25fps)",
+          "25fps default, 50fps available (native, not interpolated)",
           "Audio is generated from the text prompt"
         ]
       }
@@ -460,22 +463,22 @@
       },
       "limits": {
         "width": {
-          "min": 512,
+          "min": 416,
           "max": 1920,
           "step": 32,
-          "default": 1280
+          "default": 1920
         },
         "height": {
-          "min": 512,
-          "max": 1088,
+          "min": 416,
+          "max": 1920,
           "step": 32,
-          "default": 720
+          "default": 1088
         },
         "frames": {
-          "min": 9,
-          "max": 257,
+          "min": 153,
+          "max": 505,
           "step": 8,
-          "default": 97
+          "default": 153
         },
         "steps": {
           "min": 4,
@@ -501,10 +504,10 @@
         "hasAudio": true,
         "minVramGB": 24,
         "defaults": {
-          "width": 1280,
-          "height": 720,
-          "frames": 97,
-          "fps": 24,
+          "width": 1920,
+          "height": 1088,
+          "frames": 153,
+          "fps": 25,
           "steps": 8,
           "cfg": 1.0,
           "strength": 0.85
@@ -512,10 +515,12 @@
         "description": "LTX-2 Distilled Image-to-Video with Audio - Fast 8-step image animation with audio using distilled LoRA.",
         "tips": [
           "Uses distilled LoRA for ~4x faster generation",
+          "Default 6s video at 1080p, duration up to 20s at 25fps",
           "Best with 8 steps and CFG 1.0",
           "Strength controls motion freedom (lower = more motion, higher = preserve image)",
           "Provide a starting image to animate",
           "Width & height must be divisible by 32",
+          "Frame count must be divisible by 8 + 1 (6s=153, 10s=257, 20s=505 frames at 25fps)",
           "Audio is generated from the text prompt"
         ]
       }
