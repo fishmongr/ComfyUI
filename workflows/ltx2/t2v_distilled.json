@@ -80,9 +80,9 @@
   },
   "30": {
     "inputs": {
-      "width": 1280,
-      "height": 720,
-      "length": 97,
+      "width": 1920,
+      "height": 1088,
+      "length": 153,
       "batch_size": 1
     },
     "class_type": "EmptyLTXVLatentVideo",
@@ -117,7 +117,7 @@
         "21",
         0
       ],
-      "frame_rate": 24.0
+      "frame_rate": 25
     },
     "class_type": "LTXVConditioning",
     "_meta": {
@@ -144,8 +144,8 @@
   },
   "34": {
     "inputs": {
-      "frames_number": 97,
-      "frame_rate": 24,
+      "frames_number": 153,
+      "frame_rate": 25,
       "batch_size": 1,
       "audio_vae": [
         "14",
@@ -294,7 +294,7 @@
         "50",
         0
       ],
-      "fps": 24.0,
+      "fps": 25,
       "audio": [
         "51",
         0

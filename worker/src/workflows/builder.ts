@@ -58,9 +58,10 @@ const WAN_NATIVE_FPS = 16;
 
 /**
  * Native/base fps for LTX-2 video generation models.
- * LTX-2 natively generates at 24fps with audio sync.
+ * LTX-2 natively supports both 25fps and 50fps generation (no interpolation needed).
+ * This constant is used for fps defaults only; interpolation is disabled for LTX-2.
  */
-const LTX2_NATIVE_FPS = 24;
+const LTX2_NATIVE_FPS = 25;
 
 /**
  * Get the native fps for a given workflow.
@@ -71,6 +72,14 @@ function getNativeFps(workflowId: string): number {
     return LTX2_NATIVE_FPS;
   }
   return WAN_NATIVE_FPS;
+}
+
+/**
+ * Check if a workflow is an LTX-2 video workflow.
+ * LTX-2 natively supports 25fps and 50fps, so no interpolation is ever needed.
+ */
+function isLtx2Workflow(workflowId: string): boolean {
+  return workflowId.startsWith('ltx2-');
 }
 
 /**
@@ -138,15 +147,23 @@ export function buildWorkflowPrompt(
   }
 
   // Determine interpolation method:
-  // 1. Explicit interpolation parameter takes precedence
-  // 2. Auto-enable FILM when requested fps > native fps (industry standard behavior)
+  // 1. LTX-2 workflows NEVER use interpolation (natively supports 25fps and 50fps)
+  // 2. Explicit interpolation parameter takes precedence for other workflows
+  // 3. Auto-enable FILM when requested fps > native fps for WAN workflows
   //    This maintains video duration: 81 frames @ 16fps = 5s, doubled to ~161 frames @ 32fps = 5s
-  // 3. 'none' explicitly disables interpolation even if fps > native
+  // 4. 'none' explicitly disables interpolation even if fps > native
   const explicitInterpolation = job.clientParams.interpolation as InterpolationMethod | undefined;
   let interpolationMethod: InterpolationMethod;
   let shouldInterpolate: boolean;
 
-  if (explicitInterpolation === 'none') {
+  // LTX-2 natively supports both 25fps and 50fps - never interpolate
+  const isLtx2 = isLtx2Workflow(job.workflowId);
+
+  if (isLtx2) {
+    // LTX-2: pass fps directly to workflow, no interpolation
+    interpolationMethod = 'none';
+    shouldInterpolate = false;
+  } else if (explicitInterpolation === 'none') {
     // Explicit 'none' - no interpolation, use requested fps directly (may shorten video)
     interpolationMethod = 'none';
     shouldInterpolate = false;
@@ -157,7 +174,6 @@ export function buildWorkflowPrompt(
   } else if (requestedFps > nativeFps) {
     // Auto-enable FILM when fps > native (e.g., 32fps requested for WAN which is native 16fps)
     // This is industry standard: interpolate frames to increase fps while maintaining duration
-    // Note: LTX-2 native fps is 24, so 24fps requests won't trigger interpolation for LTX-2
     interpolationMethod = 'film';
     shouldInterpolate = true;
   } else {
