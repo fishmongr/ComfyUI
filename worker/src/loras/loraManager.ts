@@ -257,6 +257,29 @@ export class LoraManager {
   }
 
   /**
+   * Get the filename(s) for a LoRA ID.
+   * Returns the tensorFile names (without full path).
+   */
+  async getLoraFilenames(baseModelId: string, loraId: string): Promise<string[] | null> {
+    const config = await this.fetchLoraConfig();
+    if (!config) {
+      return null;
+    }
+
+    const loras = config.loras[baseModelId];
+    if (!loras) {
+      return null;
+    }
+
+    const lora = loras.find(l => l.loraId === loraId);
+    if (!lora) {
+      return null;
+    }
+
+    return lora.files.map(file => file.tensorFile);
+  }
+
+  /**
    * Get the file paths for a LoRA (without downloading).
    * Returns null if the LoRA is not found.
    */

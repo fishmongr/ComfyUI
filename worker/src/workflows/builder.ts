@@ -84,21 +84,13 @@ export interface LoraSpec {
 }
 
 /**
- * Supported LoRAs for Qwen Image Edit 2511 workflows.
- * Jobs requesting unsupported LoRAs will fail with an error.
- */
-const SUPPORTED_QWEN_IMAGE_EDIT_LORAS: Set<string> = new Set([
-  // Lightning speed LoRA (4-step generation)
-  'Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors',
-  // Multiple Angles LoRA for character turnarounds
-  'qwen-image-edit-2511-multiple-angles-lora.safetensors',
-]);
-
-/**
- * Validate that all requested LoRAs are supported for the given workflow.
- * @param loras - Array of LoRA filenames
+ * Validate that LoRA injection is supported for the given workflow.
+ * LoRA availability is validated via the config API during download in main/index.ts,
+ * so this function only checks workflow compatibility.
+ *
+ * @param loras - Array of LoRA filenames (already resolved from LoRA IDs)
  * @param workflowId - The workflow ID to validate against
- * @throws Error if any LoRA is not supported
+ * @throws Error if LoRA injection is not supported for the workflow
  */
 export function validateLoras(loras: string[], workflowId: string): void {
   if (!workflowId.startsWith('qwen_image_edit_')) {
@@ -108,18 +100,9 @@ export function validateLoras(loras: string[], workflowId: string): void {
     return;
   }
 
-  for (const lora of loras) {
-    // Normalize the filename (add .safetensors if missing)
-    const filename = lora.endsWith('.safetensors') ? lora : `${lora}.safetensors`;
-
-    if (!SUPPORTED_QWEN_IMAGE_EDIT_LORAS.has(filename)) {
-      const supportedList = Array.from(SUPPORTED_QWEN_IMAGE_EDIT_LORAS).join(', ');
-      throw new Error(
-        `Unsupported LoRA '${lora}' for Qwen Image Edit workflow. ` +
-        `Supported LoRAs: ${supportedList}`
-      );
-    }
-  }
+  // LoRA files are validated via config API during download (main/index.ts)
+  // No hardcoded validation needed - allows dynamic LoRA additions via API
+  console.log(`[LoRA] Validated ${loras.length} LoRA(s) for workflow ${workflowId}`);
 }
 
 export function buildWorkflowPrompt(

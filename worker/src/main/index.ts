@@ -501,25 +501,42 @@ async function main() {
             }
           }
 
-          // Check if job requires a LoRA and ensure it's downloaded
-          const loraId = job.clientParams?.loraId as string | undefined;
-          const lorasArray = job.clientParams?.loras as string[] | undefined;
+          // Check if job requires LoRAs and ensure they're downloaded
+          // New format: loras[] contains LoRA IDs which are resolved to filenames via config API
+          const loraIds = job.clientParams?.loras as string[] | undefined;
           const loraStrengths = job.clientParams?.loraStrengths as number[] | undefined;
 
-          // Debug logging for LoRA parameters
-          //logger.info(`Job ${job.jobID} LoRA params: loraId=${loraId || 'none'}, loras=${JSON.stringify(lorasArray) || 'none'}, loraStrengths=${JSON.stringify(loraStrengths) || 'none'}`);
-          //logger.info(`Job ${job.jobID} LoRA download conditions: enableLoraDownloads=${config.enableLoraDownloads}, isRemoteComfy=${config.isRemoteComfy}`);
-
-          if (loraId && config.enableLoraDownloads && !config.isRemoteComfy) {
+          if (loraIds && loraIds.length > 0 && config.enableLoraDownloads && !config.isRemoteComfy) {
             const baseModelId = getBaseModelIdFromWorkflow(workflowId);
-            logger.info(`Job ${job.jobID} requires LoRA: ${loraId} for base model ${baseModelId}`);
+            logger.info(`Job ${job.jobID} requires ${loraIds.length} LoRA(s) for base model ${baseModelId}`);
 
-            const loraResult = await loraManager.ensureLoraAvailable(baseModelId, loraId);
-            if (!loraResult.success) {
-              throw new Error(`Failed to download LoRA ${loraId}: ${loraResult.error}`);
+            // Process each LoRA ID: download if needed and resolve to filename
+            const resolvedFilenames: string[] = [];
+
+            for (const loraId of loraIds) {
+              logger.info(`Processing LoRA: ${loraId}`);
+
+              // Download the LoRA if not already present
+              const loraResult = await loraManager.ensureLoraAvailable(baseModelId, loraId);
+              if (!loraResult.success) {
+                throw new Error(`Failed to download LoRA ${loraId}: ${loraResult.error}`);
+              }
+
+              // Get the filename(s) for this LoRA ID
+              const filenames = await loraManager.getLoraFilenames(baseModelId, loraId);
+              if (!filenames || filenames.length === 0) {
+                throw new Error(`Could not resolve LoRA ID '${loraId}' to filename`);
+              }
+
+              // Add the first filename (typically only one file per LoRA)
+              resolvedFilenames.push(filenames[0]);
+              logger.info(`LoRA ${loraId} ready: ${filenames[0]}`);
             }
 
-            logger.info(`LoRA ${loraId} ready for job ${job.jobID}: ${loraResult.paths.join(', ')}`);
+            // Replace LoRA IDs with resolved filenames in job params
+            // The builder expects filenames, not LoRA IDs
+            job.clientParams.loras = resolvedFilenames;
+            logger.info(`Resolved LoRA filenames for job ${job.jobID}: ${resolvedFilenames.join(', ')}`);
           }
 
           await runner.run(job);
