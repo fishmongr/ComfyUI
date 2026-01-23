@@ -272,7 +272,7 @@
   },
   "43": {
     "inputs": {
-      "sampler_name": "euler_ancestral"
+      "sampler_name": "euler"
     },
     "class_type": "KSamplerSelect",
     "_meta": {
@@ -334,7 +334,7 @@
   },
   "66": {
     "inputs": {
-      "sampler_name": "euler_ancestral"
+      "sampler_name": "gradient_estimation"
     },
     "class_type": "KSamplerSelect",
     "_meta": {
