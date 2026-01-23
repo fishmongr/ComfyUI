@@ -82,16 +82,16 @@
       },
       "limits": {
         "width": {
-          "min": 384,
-          "max": 960,
-          "step": 32,
-          "default": 768
+          "min": 768,
+          "max": 1920,
+          "step": 64,
+          "default": 1920
         },
         "height": {
-          "min": 384,
-          "max": 960,
-          "step": 32,
-          "default": 512
+          "min": 768,
+          "max": 1920,
+          "step": 64,
+          "default": 1088
         },
         "frames": {
           "min": 97,
@@ -117,8 +117,8 @@
         "hasAudio": true,
         "minVramGB": 24,
         "defaults": {
-          "width": 768,
-          "height": 512,
+          "width": 1920,
+          "height": 1088,
           "frames": 97,
           "fps": 25,
           "steps": 20,
@@ -214,16 +214,16 @@
       },
       "limits": {
         "width": {
-          "min": 384,
-          "max": 960,
-          "step": 32,
-          "default": 768
+          "min": 768,
+          "max": 1920,
+          "step": 64,
+          "default": 1920
         },
         "height": {
-          "min": 384,
-          "max": 960,
-          "step": 32,
-          "default": 512
+          "min": 768,
+          "max": 1920,
+          "step": 64,
+          "default": 1088
         },
         "frames": {
           "min": 97,
@@ -249,8 +249,8 @@
         "hasAudio": true,
         "minVramGB": 24,
         "defaults": {
-          "width": 768,
-          "height": 512,
+          "width": 1920,
+          "height": 1088,
           "frames": 97,
           "fps": 25,
           "steps": 8,
@@ -359,16 +359,16 @@
       },
       "limits": {
         "width": {
-          "min": 384,
-          "max": 960,
-          "step": 32,
-          "default": 768
+          "min": 768,
+          "max": 1920,
+          "step": 64,
+          "default": 1920
         },
         "height": {
-          "min": 384,
-          "max": 960,
-          "step": 32,
-          "default": 512
+          "min": 768,
+          "max": 1920,
+          "step": 64,
+          "default": 1088
         },
         "frames": {
           "min": 97,
@@ -400,8 +400,8 @@
         "hasAudio": true,
         "minVramGB": 24,
         "defaults": {
-          "width": 768,
-          "height": 512,
+          "width": 1920,
+          "height": 1088,
           "frames": 97,
           "fps": 25,
           "steps": 20,
@@ -511,16 +511,16 @@
       },
       "limits": {
         "width": {
-          "min": 384,
-          "max": 960,
-          "step": 32,
-          "default": 768
+          "min": 768,
+          "max": 1920,
+          "step": 64,
+          "default": 1920
         },
         "height": {
-          "min": 384,
-          "max": 960,
-          "step": 32,
-          "default": 512
+          "min": 768,
+          "max": 1920,
+          "step": 64,
+          "default": 1088
         },
         "frames": {
           "min": 97,
@@ -552,8 +552,8 @@
         "hasAudio": true,
         "minVramGB": 24,
         "defaults": {
-          "width": 768,
-          "height": 512,
+          "width": 1920,
+          "height": 1088,
           "frames": 97,
           "fps": 25,
           "steps": 8,
