@@ -275,9 +275,9 @@
         "12",
         0
       ],
-      "tile_size": 256,
-      "overlap": 32,
-      "temporal_size": 32,
+      "tile_size": 512,
+      "overlap": 64,
+      "temporal_size": 64,
       "temporal_overlap": 8
     },
     "class_type": "VAEDecodeTiled",
