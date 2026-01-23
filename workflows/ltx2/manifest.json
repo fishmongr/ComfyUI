@@ -1,5 +1,5 @@
 {
-  "version": "2025-01-14",
+  "version": "2025-01-23",
   "defaultAssets": {
     "image": "../../worker/test-assets/placeholder.jpg",
     "video": "../../worker/test-assets/placeholder.mp4"
@@ -11,7 +11,7 @@
       "variant": "t2v",
       "isDefault": true,
       "path": "t2v.json",
-      "version": "2.0.0",
+      "version": "3.0.0",
       "parameters": {
         "positivePrompt": {
           "node": "20",
@@ -51,10 +51,16 @@
           "node": "42",
           "path": "inputs.cfg"
         },
-        "sampler": {
-          "node": "43",
-          "path": "inputs.sampler_name"
-        },
+        "sampler": [
+          {
+            "node": "43",
+            "path": "inputs.sampler_name"
+          },
+          {
+            "node": "66",
+            "path": "inputs.sampler_name"
+          }
+        ],
         "fps": [
           {
             "node": "60",
@@ -76,26 +82,26 @@
       },
       "limits": {
         "width": {
-          "min": 416,
-          "max": 1920,
+          "min": 384,
+          "max": 960,
           "step": 32,
-          "default": 1920
+          "default": 768
         },
         "height": {
-          "min": 416,
-          "max": 1920,
+          "min": 384,
+          "max": 960,
           "step": 32,
-          "default": 1088
+          "default": 512
         },
         "frames": {
-          "min": 153,
+          "min": 97,
           "max": 257,
           "step": 8,
-          "default": 153
+          "default": 97
         },
         "steps": {
-          "min": 20,
-          "max": 40,
+          "min": 15,
+          "max": 30,
           "step": 1,
           "default": 20
         },
@@ -111,19 +117,21 @@
         "hasAudio": true,
         "minVramGB": 24,
         "defaults": {
-          "width": 1920,
-          "height": 1088,
-          "frames": 153,
+          "width": 768,
+          "height": 512,
+          "frames": 97,
           "fps": 25,
           "steps": 20,
           "cfg": 4.0,
           "sampler": "euler_ancestral"
         },
-        "description": "LTX-2 Text-to-Video with Audio - High quality video with synchronized audio generation from text prompts using the 19B parameter model.",
+        "description": "LTX-2 Text-to-Video with Audio - High quality 2-stage video with synchronized audio generation. Generates at half resolution then upscales 2x with refinement.",
         "tips": [
-          "Default 6s video at 1080p (1920x1088), duration 6-10s in 2s increments",
+          "Uses 2-stage pipeline: Stage 1 (20 steps) generates at input resolution, then 2x upscale + Stage 2 (4 steps) refines",
+          "Final output is 2x input resolution (768x512 -> 1536x1024)",
+          "Default ~4s video at half-1080p, duration 4-10s",
           "Width & height must be divisible by 32",
-          "Frame count must be divisible by 8 + 1 (6s=153, 8s=201, 10s=257 frames at 25fps)",
+          "Frame count must be divisible by 8 + 1 (4s=97, 6s=153, 8s=201, 10s=257 frames at 25fps)",
           "25fps default, 50fps available (native, not interpolated)",
           "Describe actions, visual details, and sounds in prompts",
           "Audio is generated from the text prompt (dialogue, SFX, music)"
@@ -135,7 +143,7 @@
       "workflowId": "ltx2-19b-fp8_t2v_distilled",
       "variant": "t2v-distilled",
       "path": "t2v_distilled.json",
-      "version": "2.0.0",
+      "version": "3.0.0",
       "parameters": {
         "positivePrompt": {
           "node": "20",
@@ -175,10 +183,16 @@
           "node": "42",
           "path": "inputs.cfg"
         },
-        "sampler": {
-          "node": "43",
-          "path": "inputs.sampler_name"
-        },
+        "sampler": [
+          {
+            "node": "43",
+            "path": "inputs.sampler_name"
+          },
+          {
+            "node": "66",
+            "path": "inputs.sampler_name"
+          }
+        ],
         "fps": [
           {
             "node": "60",
@@ -200,22 +214,22 @@
       },
       "limits": {
         "width": {
-          "min": 416,
-          "max": 1920,
+          "min": 384,
+          "max": 960,
           "step": 32,
-          "default": 1920
+          "default": 768
         },
         "height": {
-          "min": 416,
-          "max": 1920,
+          "min": 384,
+          "max": 960,
           "step": 32,
-          "default": 1088
+          "default": 512
         },
         "frames": {
-          "min": 153,
+          "min": 97,
           "max": 505,
           "step": 8,
-          "default": 153
+          "default": 97
         },
         "steps": {
           "min": 4,
@@ -235,21 +249,23 @@
         "hasAudio": true,
         "minVramGB": 24,
         "defaults": {
-          "width": 1920,
-          "height": 1088,
-          "frames": 153,
+          "width": 768,
+          "height": 512,
+          "frames": 97,
           "fps": 25,
           "steps": 8,
           "cfg": 1.0,
           "sampler": "euler_ancestral"
         },
-        "description": "LTX-2 Distilled Text-to-Video with Audio - Fast 8-step video with audio generation using distilled LoRA.",
+        "description": "LTX-2 Distilled Text-to-Video with Audio - Fast 2-stage video with audio using distilled LoRA for ~3x faster Stage 1.",
         "tips": [
-          "Uses distilled LoRA for ~4x faster generation",
-          "Default 6s video at 1080p, duration up to 20s at 25fps",
-          "Best with 8 steps and CFG 1.0",
+          "Uses distilled LoRA for faster Stage 1 generation",
+          "2-stage pipeline: Stage 1 (8 steps, CFG 1.0) then upscale + Stage 2 (4 steps)",
+          "Final output is 2x input resolution",
+          "Default ~4s video, duration up to 20s at 25fps",
+          "Best with 8 steps and CFG 1.0 for Stage 1",
           "Width & height must be divisible by 32",
-          "Frame count must be divisible by 8 + 1 (6s=153, 10s=257, 20s=505 frames at 25fps)",
+          "Frame count must be divisible by 8 + 1 (4s=97, 6s=153, 10s=257, 20s=505 frames at 25fps)",
           "Audio is generated from the text prompt"
         ]
       }
@@ -259,7 +275,7 @@
       "workflowId": "ltx2-19b-fp8_i2v",
       "variant": "i2v",
       "path": "i2v.json",
-      "version": "2.0.0",
+      "version": "3.0.0",
       "parameters": {
         "positivePrompt": {
           "node": "20",
@@ -299,10 +315,16 @@
           "node": "42",
           "path": "inputs.cfg"
         },
-        "sampler": {
-          "node": "43",
-          "path": "inputs.sampler_name"
-        },
+        "sampler": [
+          {
+            "node": "43",
+            "path": "inputs.sampler_name"
+          },
+          {
+            "node": "66",
+            "path": "inputs.sampler_name"
+          }
+        ],
         "fps": [
           {
             "node": "60",
@@ -337,26 +359,26 @@
       },
       "limits": {
         "width": {
-          "min": 416,
-          "max": 1920,
+          "min": 384,
+          "max": 960,
           "step": 32,
-          "default": 1920
+          "default": 768
         },
         "height": {
-          "min": 416,
-          "max": 1920,
+          "min": 384,
+          "max": 960,
           "step": 32,
-          "default": 1088
+          "default": 512
         },
         "frames": {
-          "min": 153,
+          "min": 97,
           "max": 257,
           "step": 8,
-          "default": 153
+          "default": 97
         },
         "steps": {
-          "min": 20,
-          "max": 40,
+          "min": 15,
+          "max": 30,
           "step": 1,
           "default": 20
         },
@@ -378,23 +400,24 @@
         "hasAudio": true,
         "minVramGB": 24,
         "defaults": {
-          "width": 1920,
-          "height": 1088,
-          "frames": 153,
+          "width": 768,
+          "height": 512,
+          "frames": 97,
           "fps": 25,
           "steps": 20,
           "cfg": 4.0,
           "strength": 0.85,
           "sampler": "euler"
         },
-        "description": "LTX-2 Image-to-Video with Audio - Animate a starting image into video with synchronized audio using the 19B parameter model.",
+        "description": "LTX-2 Image-to-Video with Audio - Animate a starting image with 2-stage pipeline and synchronized audio.",
         "tips": [
           "Provide a starting image to animate",
-          "Default 6s video at 1080p (1920x1088), duration 6-10s in 2s increments",
+          "Uses 2-stage pipeline: Stage 1 (20 steps) generates at input resolution, then 2x upscale + Stage 2 (4 steps) refines",
+          "Final output is 2x input resolution",
+          "Default ~4s video, duration 4-10s",
           "Strength controls motion freedom (lower = more motion, higher = preserve image)",
           "Width & height must be divisible by 32",
-          "Frame count must be divisible by 8 + 1 (6s=153, 8s=201, 10s=257 frames at 25fps)",
-          "25fps default, 50fps available (native, not interpolated)",
+          "Frame count must be divisible by 8 + 1 (4s=97, 6s=153, 8s=201, 10s=257 frames at 25fps)",
           "Audio is generated from the text prompt"
         ]
       }
@@ -404,7 +427,7 @@
       "workflowId": "ltx2-19b-fp8_i2v_distilled",
       "variant": "i2v-distilled",
       "path": "i2v_distilled.json",
-      "version": "2.0.0",
+      "version": "3.0.0",
       "parameters": {
         "positivePrompt": {
           "node": "20",
@@ -444,10 +467,16 @@
           "node": "42",
           "path": "inputs.cfg"
         },
-        "sampler": {
-          "node": "43",
-          "path": "inputs.sampler_name"
-        },
+        "sampler": [
+          {
+            "node": "43",
+            "path": "inputs.sampler_name"
+          },
+          {
+            "node": "66",
+            "path": "inputs.sampler_name"
+          }
+        ],
         "fps": [
           {
             "node": "60",
@@ -482,22 +511,22 @@
       },
       "limits": {
         "width": {
-          "min": 416,
-          "max": 1920,
+          "min": 384,
+          "max": 960,
           "step": 32,
-          "default": 1920
+          "default": 768
         },
         "height": {
-          "min": 416,
-          "max": 1920,
+          "min": 384,
+          "max": 960,
           "step": 32,
-          "default": 1088
+          "default": 512
         },
         "frames": {
-          "min": 153,
+          "min": 97,
           "max": 505,
           "step": 8,
-          "default": 153
+          "default": 97
         },
         "steps": {
           "min": 4,
@@ -523,24 +552,25 @@
         "hasAudio": true,
         "minVramGB": 24,
         "defaults": {
-          "width": 1920,
-          "height": 1088,
-          "frames": 153,
+          "width": 768,
+          "height": 512,
+          "frames": 97,
           "fps": 25,
           "steps": 8,
           "cfg": 1.0,
           "strength": 0.85,
           "sampler": "euler"
         },
-        "description": "LTX-2 Distilled Image-to-Video with Audio - Fast 8-step image animation with audio using distilled LoRA.",
+        "description": "LTX-2 Distilled Image-to-Video with Audio - Fast 2-stage image animation with audio using distilled LoRA.",
         "tips": [
-          "Uses distilled LoRA for ~4x faster generation",
-          "Default 6s video at 1080p, duration up to 20s at 25fps",
-          "Best with 8 steps and CFG 1.0",
+          "Uses distilled LoRA for faster Stage 1 generation",
+          "2-stage pipeline: Stage 1 (8 steps, CFG 1.0) then upscale + Stage 2 (4 steps)",
+          "Final output is 2x input resolution",
+          "Default ~4s video, duration up to 20s at 25fps",
           "Strength controls motion freedom (lower = more motion, higher = preserve image)",
           "Provide a starting image to animate",
           "Width & height must be divisible by 32",
-          "Frame count must be divisible by 8 + 1 (6s=153, 10s=257, 20s=505 frames at 25fps)",
+          "Frame count must be divisible by 8 + 1",
           "Audio is generated from the text prompt"
         ]
       }

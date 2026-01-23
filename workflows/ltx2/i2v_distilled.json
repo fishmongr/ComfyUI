@@ -106,9 +106,9 @@
         "15",
         0
       ],
-      "width": 1920,
-      "height": 1088,
-      "length": 153,
+      "width": 768,
+      "height": 512,
+      "length": 97,
       "batch_size": 1,
       "strength": 0.85
     },
@@ -131,7 +131,7 @@
     },
     "class_type": "LTXVScheduler",
     "_meta": {
-      "title": "LTX-V Scheduler"
+      "title": "LTX-V Scheduler (Stage 1)"
     }
   },
   "32": {
@@ -171,7 +171,7 @@
   },
   "34": {
     "inputs": {
-      "frames_number": 153,
+      "frames_number": 97,
       "frame_rate": 25,
       "batch_size": 1,
       "audio_vae": [
@@ -197,7 +197,7 @@
     },
     "class_type": "LTXVConcatAVLatent",
     "_meta": {
-      "title": "Concat AV Latent"
+      "title": "Concat AV Latent (Stage 1 Input)"
     }
   },
   "36": {
@@ -209,7 +209,7 @@
     },
     "class_type": "LTXVSeparateAVLatent",
     "_meta": {
-      "title": "Separate AV Latent"
+      "title": "Separate AV Latent (Stage 1 Output)"
     }
   },
   "40": {
@@ -237,7 +237,7 @@
     },
     "class_type": "SamplerCustomAdvanced",
     "_meta": {
-      "title": "Sampler Custom Advanced"
+      "title": "Sampler Custom Advanced (Stage 1)"
     }
   },
   "41": {
@@ -246,7 +246,7 @@
     },
     "class_type": "RandomNoise",
     "_meta": {
-      "title": "Random Noise"
+      "title": "Random Noise (Stage 1)"
     }
   },
   "42": {
@@ -267,7 +267,7 @@
     },
     "class_type": "CFGGuider",
     "_meta": {
-      "title": "CFG Guider"
+      "title": "CFG Guider (Stage 1)"
     }
   },
   "43": {
@@ -276,13 +276,13 @@
     },
     "class_type": "KSamplerSelect",
     "_meta": {
-      "title": "KSampler Select"
+      "title": "KSampler Select (Stage 1)"
     }
   },
   "50": {
     "inputs": {
       "samples": [
-        "36",
+        "80",
         0
       ],
       "vae": [
@@ -291,7 +291,7 @@
       ],
       "tile_size": 512,
       "overlap": 64,
-      "temporal_size": 4096,
+      "temporal_size": 64,
       "temporal_overlap": 8
     },
     "class_type": "VAEDecodeTiled",
@@ -302,7 +302,7 @@
   "51": {
     "inputs": {
       "samples": [
-        "36",
+        "80",
         1
       ],
       "audio_vae": [
@@ -332,6 +332,24 @@
       "title": "Create Video"
     }
   },
+  "66": {
+    "inputs": {
+      "sampler_name": "euler"
+    },
+    "class_type": "KSamplerSelect",
+    "_meta": {
+      "title": "KSampler Select (Stage 2)"
+    }
+  },
+  "67": {
+    "inputs": {
+      "noise_seed": 420
+    },
+    "class_type": "RandomNoise",
+    "_meta": {
+      "title": "Random Noise (Stage 2)"
+    }
+  },
   "70": {
     "inputs": {
       "video": [
@@ -345,6 +363,141 @@
     "class_type": "SaveVideo",
     "_meta": {
       "title": "Save Video"
+    }
+  },
+  "73": {
+    "inputs": {
+      "sigmas": "0.909375, 0.725, 0.421875, 0.0"
+    },
+    "class_type": "ManualSigmas",
+    "_meta": {
+      "title": "Manual Sigmas (Stage 2)"
+    }
+  },
+  "75": {
+    "inputs": {
+      "noise": [
+        "67",
+        0
+      ],
+      "guider": [
+        "82",
+        0
+      ],
+      "sampler": [
+        "66",
+        0
+      ],
+      "sigmas": [
+        "73",
+        0
+      ],
+      "latent_image": [
+        "83",
+        0
+      ]
+    },
+    "class_type": "SamplerCustomAdvanced",
+    "_meta": {
+      "title": "Sampler Custom Advanced (Stage 2)"
+    }
+  },
+  "76": {
+    "inputs": {
+      "model_name": "ltx-2-spatial-upscaler-x2-1.0.safetensors"
+    },
+    "class_type": "LatentUpscaleModelLoader",
+    "_meta": {
+      "title": "Latent Upscale Model Loader"
+    }
+  },
+  "80": {
+    "inputs": {
+      "av_latent": [
+        "75",
+        0
+      ]
+    },
+    "class_type": "LTXVSeparateAVLatent",
+    "_meta": {
+      "title": "Separate AV Latent (Stage 2 Output)"
+    }
+  },
+  "81": {
+    "inputs": {
+      "positive": [
+        "32",
+        0
+      ],
+      "negative": [
+        "32",
+        1
+      ],
+      "latent": [
+        "36",
+        0
+      ]
+    },
+    "class_type": "LTXVCropGuides",
+    "_meta": {
+      "title": "Crop Guides"
+    }
+  },
+  "82": {
+    "inputs": {
+      "model": [
+        "33",
+        0
+      ],
+      "positive": [
+        "81",
+        0
+      ],
+      "negative": [
+        "81",
+        1
+      ],
+      "cfg": 1.0
+    },
+    "class_type": "CFGGuider",
+    "_meta": {
+      "title": "CFG Guider (Stage 2)"
+    }
+  },
+  "83": {
+    "inputs": {
+      "video_latent": [
+        "84",
+        0
+      ],
+      "audio_latent": [
+        "36",
+        1
+      ]
+    },
+    "class_type": "LTXVConcatAVLatent",
+    "_meta": {
+      "title": "Concat AV Latent (Stage 2 Input)"
+    }
+  },
+  "84": {
+    "inputs": {
+      "samples": [
+        "81",
+        2
+      ],
+      "upscale_model": [
+        "76",
+        0
+      ],
+      "vae": [
+        "12",
+        0
+      ]
+    },
+    "class_type": "LTXVLatentUpsampler",
+    "_meta": {
+      "title": "LTX-V Latent Upsampler (2x)"
     }
   }
 }
