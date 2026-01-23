@@ -106,6 +106,9 @@ sync_ltx2() {
 
     # Distilled LoRA (~1.5 GB)
     sync_file "models/loras/ltx-2-19b-distilled-lora-384.safetensors" "models/loras"
+
+    # Spatial Upscaler (~996 MB) - For 2-stage generation pipeline
+    sync_file "models/latent_upscale_models/ltx-2-spatial-upscaler-x2-1.0.safetensors" "models/latent_upscale_models"
 }
 
 # =============================================================================

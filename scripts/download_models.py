@@ -35,14 +35,14 @@ Usage:
 """
 
 import argparse
-import os
 import subprocess
 import sys
 from pathlib import Path
 from typing import List, Dict, Optional, Tuple
 
 try:
-    from huggingface_hub import hf_hub_download, snapshot_download
+    from huggingface_hub import hf_hub_download
+
     HF_AVAILABLE = True
 except ImportError:
     HF_AVAILABLE = False
@@ -72,7 +72,7 @@ def get_gpu_vram_gb() -> Optional[int]:
         )
         if result.returncode == 0 and result.stdout.strip():
             # Get first GPU's VRAM in MB, convert to GB
-            vram_mb = int(result.stdout.strip().split('\n')[0])
+            vram_mb = int(result.stdout.strip().split("\n")[0])
             vram_gb = vram_mb // 1024
             return vram_gb
     except (subprocess.TimeoutExpired, FileNotFoundError, ValueError):
@@ -105,17 +105,16 @@ MODELS = {
             "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
             "filename": "split_files/vae/wan_2.1_vae.safetensors",
             "local_path": "models/vae/wan_2.1_vae.safetensors",
-            "size": "242 MB"
+            "size": "242 MB",
         },
         {
             "name": "Text Encoder (UMT5-XXL)",
             "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
             "filename": "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
             "local_path": "models/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
-            "size": "6.27 GB"
+            "size": "6.27 GB",
         },
     ],
-
     # T2V models
     "t2v": [
         {
@@ -123,31 +122,30 @@ MODELS = {
             "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
             "filename": "split_files/diffusion_models/wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors",
             "local_path": "models/diffusion_models/wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors",
-            "size": "13.31 GB"
+            "size": "13.31 GB",
         },
         {
             "name": "T2V Low Noise",
             "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
             "filename": "split_files/diffusion_models/wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors",
             "local_path": "models/diffusion_models/wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors",
-            "size": "13.31 GB"
+            "size": "13.31 GB",
         },
         {
             "name": "T2V 4-Step Speed LoRA High Noise",
             "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
             "filename": "split_files/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors",
             "local_path": "models/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors",
-            "size": "1.42 GB"
+            "size": "1.42 GB",
         },
         {
             "name": "T2V 4-Step Speed LoRA Low Noise",
             "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
             "filename": "split_files/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors",
             "local_path": "models/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors",
-            "size": "1.42 GB"
+            "size": "1.42 GB",
         },
     ],
-
     # I2V models
     "i2v": [
         {
@@ -155,38 +153,37 @@ MODELS = {
             "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
             "filename": "split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
             "local_path": "models/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
-            "size": "13.31 GB"
+            "size": "13.31 GB",
         },
         {
             "name": "I2V Low Noise",
             "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
             "filename": "split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
             "local_path": "models/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
-            "size": "13.31 GB"
+            "size": "13.31 GB",
         },
         {
             "name": "CLIP Vision H",
             "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
             "filename": "split_files/clip_vision/clip_vision_h.safetensors",
             "local_path": "models/clip_vision/clip_vision_h.safetensors",
-            "size": "1.21 GB"
+            "size": "1.21 GB",
         },
         {
             "name": "I2V 4-Step Speed LoRA High Noise",
             "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
             "filename": "split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
             "local_path": "models/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
-            "size": "1.42 GB"
+            "size": "1.42 GB",
         },
         {
             "name": "I2V 4-Step Speed LoRA Low Noise",
             "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
             "filename": "split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
             "local_path": "models/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
-            "size": "1.42 GB"
+            "size": "1.42 GB",
         },
     ],
-
     # S2V models
     "s2v": [
         {
@@ -194,31 +191,30 @@ MODELS = {
             "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
             "filename": "split_files/diffusion_models/wan2.2_s2v_14B_fp8_scaled.safetensors",
             "local_path": "models/diffusion_models/wan2.2_s2v_14B_fp8_scaled.safetensors",
-            "size": "15.27 GB"
+            "size": "15.27 GB",
         },
         {
             "name": "CLIP Vision H",
             "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
             "filename": "split_files/clip_vision/clip_vision_h.safetensors",
             "local_path": "models/clip_vision/clip_vision_h.safetensors",
-            "size": "1.21 GB"
+            "size": "1.21 GB",
         },
         {
             "name": "S2V 4-Step Speed LoRA",
             "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
             "filename": "split_files/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors",
             "local_path": "models/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors",
-            "size": "1.42 GB"
+            "size": "1.42 GB",
         },
         {
             "name": "Audio Encoder (Wav2Vec2)",
             "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
             "filename": "split_files/audio_encoders/wav2vec2_large_english_fp16.safetensors",
             "local_path": "models/audio_encoders/wav2vec2_large_english_fp16.safetensors",
-            "size": "630 MB"
+            "size": "630 MB",
         },
     ],
-
     # Animate models
     "animate": [
         {
@@ -226,38 +222,37 @@ MODELS = {
             "repo": "Kijai/WanVideo_comfy_fp8_scaled",
             "filename": "Wan22Animate/Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors",
             "local_path": "models/diffusion_models/Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors",
-            "size": "18.4 GB"
+            "size": "18.4 GB",
         },
         {
             "name": "Animate Lightx2v Speed LoRA",
             "repo": "Kijai/WanVideo_comfy",
             "filename": "Lightx2v/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
             "local_path": "models/loras/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
-            "size": "1.2 GB"
+            "size": "1.2 GB",
         },
         {
             "name": "Animate Relight LoRA",
             "repo": "Kijai/WanVideo_comfy",
             "filename": "LoRAs/Wan22_relight/WanAnimate_relight_lora_fp16.safetensors",
             "local_path": "models/loras/WanAnimate_relight_lora_fp16.safetensors",
-            "size": "600 MB"
+            "size": "600 MB",
         },
         {
             "name": "CLIP Vision H",
             "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
             "filename": "split_files/clip_vision/clip_vision_h.safetensors",
             "local_path": "models/clip_vision/clip_vision_h.safetensors",
-            "size": "1.21 GB"
+            "size": "1.21 GB",
         },
         {
             "name": "SAM2 Base Plus",
             "repo": "Kijai/sam2-safetensors",
             "filename": "sam2_hiera_base_plus.safetensors",
             "local_path": "models/sam2/sam2_hiera_base_plus.safetensors",
-            "size": "308 MB"
+            "size": "308 MB",
         },
     ],
-
     # DWPose models (for Animate)
     "dwpose": [
         {
@@ -265,21 +260,19 @@ MODELS = {
             "repo": "yzd-v/DWPose",
             "filename": "yolox_l.onnx",
             "local_path": "custom_nodes/comfyui_controlnet_aux/ckpts/yzd-v/DWPose/yolox_l.onnx",
-            "size": "207 MB"
+            "size": "207 MB",
         },
         {
             "name": "DWPose TorchScript",
             "repo": "hr16/DWPose-TorchScript-BatchSize5",
             "filename": "dw-ll_ucoco_384_bs5.torchscript.pt",
             "local_path": "custom_nodes/comfyui_controlnet_aux/ckpts/yzd-v/DWPose/dw-ll_ucoco_384_bs5.torchscript.pt",
-            "size": "129 MB"
+            "size": "129 MB",
         },
     ],
-
     # ==========================================================================
     # IMAGE WORKFLOWS
     # ==========================================================================
-
     # Z-Image Turbo models (fast text-to-image, 16GB+ VRAM)
     "z-image-turbo": [
         {
@@ -287,24 +280,23 @@ MODELS = {
             "repo": "Comfy-Org/z_image_turbo",
             "filename": "split_files/diffusion_models/z_image_turbo_bf16.safetensors",
             "local_path": "models/diffusion_models/z_image_turbo_bf16.safetensors",
-            "size": "12.4 GB"
+            "size": "12.4 GB",
         },
         {
             "name": "Z-Image Turbo Text Encoder (Qwen 3 4B)",
             "repo": "Comfy-Org/z_image_turbo",
             "filename": "split_files/text_encoders/qwen_3_4b.safetensors",
             "local_path": "models/text_encoders/qwen_3_4b.safetensors",
-            "size": "9.4 GB"
+            "size": "9.4 GB",
         },
         {
             "name": "Z-Image Turbo VAE",
             "repo": "Comfy-Org/z_image_turbo",
             "filename": "split_files/vae/ae.safetensors",
             "local_path": "models/vae/ae.safetensors",
-            "size": "168 MB"
+            "size": "168 MB",
         },
     ],
-
     # Flux.2 Dev models (high-quality text/image-to-image, 32GB+ VRAM)
     "flux2-dev": [
         {
@@ -314,7 +306,7 @@ MODELS = {
             "local_path": "models/diffusion_models/flux2_dev_fp8mixed.safetensors",
             "size": "35.5 GB",
             "size_bytes": 38117244928,
-            "sha256": "863a82e4ff950a42a6b0e80bea824828f129eb1a8fbbdbd9e8cb29859127b486"
+            "sha256": "863a82e4ff950a42a6b0e80bea824828f129eb1a8fbbdbd9e8cb29859127b486",
         },
         {
             "name": "Flux.2 Dev Text Encoder (Mistral 3 Small FP8)",
@@ -323,7 +315,7 @@ MODELS = {
             "local_path": "models/text_encoders/mistral_3_small_flux2_fp8.safetensors",
             "size": "18 GB",
             "size_bytes": 19327352832,
-            "sha256": "e3467b7d912a234fb929cdf215dc08efdb011810b44bc21081c4234cc75b370e"
+            "sha256": "e3467b7d912a234fb929cdf215dc08efdb011810b44bc21081c4234cc75b370e",
         },
         {
             "name": "Flux.2 Dev VAE",
@@ -332,10 +324,9 @@ MODELS = {
             "local_path": "models/vae/flux2-vae.safetensors",
             "size": "336 MB",
             "size_bytes": 352321536,
-            "sha256": "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5"
+            "sha256": "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5",
         },
     ],
-
     # Qwen Image Edit 2511 models (image editing, 24GB+ VRAM)
     "qwen-image-edit-2511": [
         {
@@ -345,7 +336,7 @@ MODELS = {
             "local_path": "models/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors",
             "size": "20.5 GB",
             "size_bytes": 22011121672,
-            "sha256": "c9fdc158e46d3b61ef75f21ae866ca2fe808bf4a53643120d1c1e87c19280a4e"
+            "sha256": "c9fdc158e46d3b61ef75f21ae866ca2fe808bf4a53643120d1c1e87c19280a4e",
         },
         {
             "name": "Qwen Image Edit 2511 Lightning 4-Step LoRA",
@@ -354,13 +345,11 @@ MODELS = {
             "local_path": "models/loras/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
             "size": "810 MB",
             "size_bytes": 849608296,
-            "sha256": "22226e8d05d354bb356627d428809f5afd7819399b077238a2b70a82883a904f"
+            "sha256": "22226e8d05d354bb356627d428809f5afd7819399b077238a2b70a82883a904f",
         },
     ],
-
     # Note: We use LoRA-based lightning instead of baked-in models for better switching efficiency
     # This allows fast switching between standard and lightning quality on the same base model
-
     # Shared Qwen Image models (used by both 2512 and Edit 2511)
     # Note: Text encoder and VAE are shared between Qwen Image 2512 and Qwen Image Edit 2511
     "qwen-image-edit-shared": [
@@ -371,7 +360,7 @@ MODELS = {
             "local_path": "models/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
             "size": "8.74 GB",
             "size_bytes": 9384670680,
-            "sha256": "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4"
+            "sha256": "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4",
         },
         {
             "name": "Qwen Image VAE",
@@ -380,14 +369,12 @@ MODELS = {
             "local_path": "models/vae/qwen_image_vae.safetensors",
             "size": "242 MB",
             "size_bytes": 253806246,
-            "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
+            "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
         },
     ],
-
     # ==========================================================================
     # LTX-2 VIDEO WORKFLOWS (19B parameter model, 23GB+ VRAM)
     # ==========================================================================
-
     # LTX-2 shared models (VAE, text encoder, and embeddings connectors)
     # NOTE: The original ltx-video-2b-v0.9.1.safetensors VAE was INCORRECT for LTX-2.
     # The correct VAE is LTX2_video_vae_bf16.safetensors from Kijai's repo.
@@ -447,7 +434,6 @@ MODELS = {
             "size_bytes": 228000000,
         },
     ],
-
     # LTX-2 19B diffusion model
     "ltx2": [
         {
@@ -458,7 +444,6 @@ MODELS = {
             "size": "19 GB",
         },
     ],
-
     # LTX-2 distilled LoRA for fast generation
     "ltx2-distilled": [
         {
@@ -469,11 +454,22 @@ MODELS = {
             "size": "1.5 GB",
         },
     ],
-
+    # LTX-2 spatial upscaler for 2-stage generation
+    "ltx2-upscaler": [
+        {
+            # 2x spatial upscaler for LTX-2 latent upscaling
+            # Required for official 2-stage pipeline: generate at half res, upscale, refine
+            "name": "LTX-2 Spatial Upscaler (2x)",
+            "repo": "Lightricks/LTX-2",
+            "filename": "ltx-2-spatial-upscaler-x2-1.0.safetensors",
+            "local_path": "models/latent_upscale_models/ltx-2-spatial-upscaler-x2-1.0.safetensors",
+            "size": "996 MB",
+            "size_bytes": 1044000000,
+        },
+    ],
     # ==========================================================================
     # QWEN IMAGE 2512 (text-to-image, 16GB+ VRAM)
     # ==========================================================================
-
     # Qwen Image 2512 diffusion model
     "qwen-image-2512": [
         {
@@ -484,7 +480,6 @@ MODELS = {
             "size": "13 GB",
         },
     ],
-
     # Qwen Image 2512 Lightning LoRA for fast generation
     "qwen-image-2512-lightning": [
         {
@@ -495,11 +490,9 @@ MODELS = {
             "size": "810 MB",
         },
     ],
-
     # ==========================================================================
     # QWEN IMAGE EDIT 2511 ADDITIONAL LORAS
     # ==========================================================================
-
     # Multiple Angles LoRA for Qwen Image Edit 2511
     # Generates character turnarounds and multi-angle views
     # Activation: <sks> [azimuth] [elevation] [distance]
@@ -532,19 +525,75 @@ WORKFLOW_MODELS = {
     # Qwen Image 2512 (text-to-image)
     # Note: Shares text encoder and VAE with Qwen Image Edit 2511
     "qwen-image-2512": ["qwen-image-edit-shared", "qwen-image-2512"],
-    "qwen-image-2512-lightning": ["qwen-image-edit-shared", "qwen-image-2512", "qwen-image-2512-lightning"],
-    "qwen-image-2512-all": ["qwen-image-edit-shared", "qwen-image-2512", "qwen-image-2512-lightning"],
+    "qwen-image-2512-lightning": [
+        "qwen-image-edit-shared",
+        "qwen-image-2512",
+        "qwen-image-2512-lightning",
+    ],
+    "qwen-image-2512-all": [
+        "qwen-image-edit-shared",
+        "qwen-image-2512",
+        "qwen-image-2512-lightning",
+    ],
     # Qwen Image Edit 2511 (image editing)
     # Note: Shares text encoder and VAE with Qwen Image 2512
-    "qwen-image-edit": ["qwen-image-edit-shared", "qwen-image-edit-2511"],  # Alias for 2511
+    "qwen-image-edit": [
+        "qwen-image-edit-shared",
+        "qwen-image-edit-2511",
+    ],  # Alias for 2511
     "qwen-image-edit-2511": ["qwen-image-edit-shared", "qwen-image-edit-2511"],
-    "qwen-image-edit-2511-all": ["qwen-image-edit-shared", "qwen-image-edit-2511", "qwen-image-edit-2511-loras"],
+    "qwen-image-edit-2511-all": [
+        "qwen-image-edit-shared",
+        "qwen-image-edit-2511",
+        "qwen-image-edit-2511-loras",
+    ],
     # All Qwen models (both 2512 and Edit 2511 with all LoRAs)
-    "qwen-all": ["qwen-image-edit-shared", "qwen-image-2512", "qwen-image-2512-lightning", "qwen-image-edit-2511", "qwen-image-edit-2511-loras"],
+    "qwen-all": [
+        "qwen-image-edit-shared",
+        "qwen-image-2512",
+        "qwen-image-2512-lightning",
+        "qwen-image-edit-2511",
+        "qwen-image-edit-2511-loras",
+    ],
     # Aggregate workflows
-    "all-video": ["shared", "t2v", "i2v", "s2v", "animate", "dwpose", "ltx2-shared", "ltx2", "ltx2-distilled"],
-    "all-image": ["z-image-turbo", "flux2-dev", "qwen-image-edit-shared", "qwen-image-2512", "qwen-image-2512-lightning", "qwen-image-edit-2511", "qwen-image-edit-2511-loras"],
-    "all": ["shared", "t2v", "i2v", "s2v", "animate", "dwpose", "ltx2-shared", "ltx2", "ltx2-distilled", "z-image-turbo", "flux2-dev", "qwen-image-edit-shared", "qwen-image-2512", "qwen-image-2512-lightning", "qwen-image-edit-2511", "qwen-image-edit-2511-loras"],
+    "all-video": [
+        "shared",
+        "t2v",
+        "i2v",
+        "s2v",
+        "animate",
+        "dwpose",
+        "ltx2-shared",
+        "ltx2",
+        "ltx2-distilled",
+    ],
+    "all-image": [
+        "z-image-turbo",
+        "flux2-dev",
+        "qwen-image-edit-shared",
+        "qwen-image-2512",
+        "qwen-image-2512-lightning",
+        "qwen-image-edit-2511",
+        "qwen-image-edit-2511-loras",
+    ],
+    "all": [
+        "shared",
+        "t2v",
+        "i2v",
+        "s2v",
+        "animate",
+        "dwpose",
+        "ltx2-shared",
+        "ltx2",
+        "ltx2-distilled",
+        "z-image-turbo",
+        "flux2-dev",
+        "qwen-image-edit-shared",
+        "qwen-image-2512",
+        "qwen-image-2512-lightning",
+        "qwen-image-edit-2511",
+        "qwen-image-edit-2511-loras",
+    ],
 }
 
 # Workflows that should be auto-downloaded on all workers
@@ -557,19 +606,21 @@ VRAM_GATED_WORKFLOWS = ["flux2-dev", "ltx2", "ltx2-distilled", "ltx2-all"]
 def get_models_for_workflow(workflow: str) -> List[Dict]:
     """Get list of models needed for a specific workflow."""
     if workflow not in WORKFLOW_MODELS:
-        raise ValueError(f"Unknown workflow: {workflow}. Choose from: {list(WORKFLOW_MODELS.keys())}")
-    
+        raise ValueError(
+            f"Unknown workflow: {workflow}. Choose from: {list(WORKFLOW_MODELS.keys())}"
+        )
+
     groups = WORKFLOW_MODELS[workflow]
     models = []
     seen_paths = set()
-    
+
     for group in groups:
         for model in MODELS.get(group, []):
             # Avoid duplicates (e.g., CLIP Vision used by multiple workflows)
             if model["local_path"] not in seen_paths:
                 models.append(model)
                 seen_paths.add(model["local_path"])
-    
+
     return models
 
 
@@ -598,7 +649,7 @@ def download_model(model: Dict, base_dir: Path, force: bool = False) -> bool:
 
     print(f"  ↓ Downloading {model['name']} ({model['size']})...")
     print(f"    From: {model['repo']}/{model['filename']}")
-    
+
     try:
         downloaded_path = hf_hub_download(
             repo_id=model["repo"],
@@ -606,17 +657,17 @@ def download_model(model: Dict, base_dir: Path, force: bool = False) -> bool:
             local_dir=local_path.parent,
             local_dir_use_symlinks=False,
         )
-        
+
         # Move to correct location if needed
         downloaded = Path(downloaded_path)
         if downloaded != local_path:
             if local_path.exists():
                 local_path.unlink()
             downloaded.rename(local_path)
-        
+
         print(f"  ✓ {model['name']} downloaded successfully")
         return True
-        
+
     except Exception as e:
         print(f"  ✗ Failed to download {model['name']}: {e}")
         return False
@@ -656,39 +707,35 @@ Examples:
     python scripts/download_models.py --list                    # List all models
     python scripts/download_models.py --check-vram              # Check VRAM and show compatible workflows
     python scripts/download_models.py --ignore-vram             # Download regardless of VRAM
-        """
+        """,
     )
     parser.add_argument(
         "--workflow",
         choices=list(WORKFLOW_MODELS.keys()),
         default="all",
-        help="Which workflow's models to download (default: all)"
+        help="Which workflow's models to download (default: all)",
     )
     parser.add_argument(
         "--models-dir",
         type=Path,
         default=None,
-        help="Base directory for models (default: ComfyUI root)"
+        help="Base directory for models (default: ComfyUI root)",
     )
     parser.add_argument(
-        "--force",
-        action="store_true",
-        help="Re-download even if files exist"
+        "--force", action="store_true", help="Re-download even if files exist"
     )
     parser.add_argument(
-        "--list",
-        action="store_true",
-        help="List models without downloading"
+        "--list", action="store_true", help="List models without downloading"
     )
     parser.add_argument(
         "--ignore-vram",
         action="store_true",
-        help="Ignore VRAM requirements and download anyway"
+        help="Ignore VRAM requirements and download anyway",
     )
     parser.add_argument(
         "--check-vram",
         action="store_true",
-        help="Check GPU VRAM and show compatible workflows"
+        help="Check GPU VRAM and show compatible workflows",
     )
     args = parser.parse_args()
 
@@ -747,7 +794,9 @@ Examples:
             print("  2. Choose a different workflow")
             print()
             available = get_available_workflows_for_vram(vram_gb)
-            print(f"Compatible workflows for your GPU: {', '.join(available) if available else 'none'}")
+            print(
+                f"Compatible workflows for your GPU: {', '.join(available) if available else 'none'}"
+            )
             return 1
         else:
             print(f"✓ {reason}")
@@ -788,13 +837,13 @@ Examples:
 
     # Calculate total size
     total_size = sum(
-        float(m["size"].replace(" GB", "").replace(" MB", "")) *
-        (1024 if "GB" in m["size"] else 1)
+        float(m["size"].replace(" GB", "").replace(" MB", ""))
+        * (1024 if "GB" in m["size"] else 1)
         for m in models
     )
 
     print(f"Models to download: {len(models)}")
-    print(f"Total size: ~{total_size/1024:.1f} GB")
+    print(f"Total size: ~{total_size / 1024:.1f} GB")
     print()
 
     # List mode
@@ -840,4 +889,3 @@ Examples:
 
 if __name__ == "__main__":
     sys.exit(main())
-
