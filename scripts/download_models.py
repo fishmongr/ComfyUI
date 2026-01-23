@@ -518,7 +518,7 @@ WORKFLOW_MODELS = {
     # Video workflows (LTX-2 19B)
     "ltx2": ["ltx2-shared", "ltx2"],
     "ltx2-distilled": ["ltx2-shared", "ltx2", "ltx2-distilled"],
-    "ltx2-all": ["ltx2-shared", "ltx2", "ltx2-distilled"],
+    "ltx2-all": ["ltx2-shared", "ltx2", "ltx2-distilled", "ltx2-upscaler"],
     # Image workflows
     "z-image-turbo": ["z-image-turbo"],
     "flux2-dev": ["flux2-dev"],
@@ -566,6 +566,7 @@ WORKFLOW_MODELS = {
         "ltx2-shared",
         "ltx2",
         "ltx2-distilled",
+        "ltx2-upscaler",
     ],
     "all-image": [
         "z-image-turbo",
@@ -586,6 +587,7 @@ WORKFLOW_MODELS = {
         "ltx2-shared",
         "ltx2",
         "ltx2-distilled",
+        "ltx2-upscaler",
         "z-image-turbo",
         "flux2-dev",
         "qwen-image-edit-shared",
