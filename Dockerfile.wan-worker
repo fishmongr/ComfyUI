@@ -122,8 +122,13 @@ RUN pip install --upgrade pip==24.0 packaging==24.2 setuptools wheel
 # DOWNLOAD PHASE - all to /wheels unless using local cache
 # (torch/torchvision from base image; torchaudio downloaded for nodes_audio.py)
 # NOTE: xformers is NOT installed - we explicitly use SageAttention, FlashAttention, or PyTorch SDPA
-# Download requirements.txt deps (torch/torchvision from base image, torchaudio downloaded)
-RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download -r requirements.txt -d /wheels; else echo "Using /pip-packages for requirements.txt"; fi
+# Download requirements.txt deps, filtering out torch/torchvision (already in base image)
+# This saves ~1.5GB of NVIDIA CUDA dependency downloads
+RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then \
+        grep -vE '^torch$|^torchvision$' requirements.txt > /tmp/requirements_download.txt && \
+        pip download -r /tmp/requirements_download.txt -d /wheels && \
+        rm /tmp/requirements_download.txt; \
+    else echo "Using /pip-packages for requirements.txt"; fi
 
 # Download interpolation deps
 RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download -r requirements_interpolation.txt -d /wheels; else echo "Using /pip-packages for requirements_interpolation.txt"; fi
