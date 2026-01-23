@@ -407,7 +407,7 @@
           "steps": 20,
           "cfg": 4.0,
           "strength": 0.85,
-          "sampler": "euler"
+          "sampler": "euler_ancestral"
         },
         "description": "LTX-2 Image-to-Video with Audio - Animate a starting image with 2-stage pipeline and synchronized audio.",
         "tips": [
@@ -559,7 +559,7 @@
           "steps": 8,
           "cfg": 1.0,
           "strength": 0.85,
-          "sampler": "euler"
+          "sampler": "euler_ancestral"
         },
         "description": "LTX-2 Distilled Image-to-Video with Audio - Fast 2-stage image animation with audio using distilled LoRA.",
         "tips": [
