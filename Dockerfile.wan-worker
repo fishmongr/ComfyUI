@@ -130,8 +130,12 @@ RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then \
         rm /tmp/requirements_download.txt; \
     else echo "Using /pip-packages for requirements.txt"; fi
 
-# Download interpolation deps
-RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download -r requirements_interpolation.txt -d /wheels; else echo "Using /pip-packages for requirements_interpolation.txt"; fi
+# Download interpolation deps (filter torch/torchvision - already in base image)
+RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then \
+        grep -vE '^torch|^torchvision' requirements_interpolation.txt > /tmp/requirements_interp_download.txt && \
+        pip download -r /tmp/requirements_interp_download.txt -d /wheels && \
+        rm /tmp/requirements_interp_download.txt; \
+    else echo "Using /pip-packages for requirements_interpolation.txt"; fi
 
 # Download remaining tools
 RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download accelerate huggingface_hub diffusers matplotlib hydra-core antlr4-python3-runtime omegaconf -d /wheels; else echo "Using /pip-packages for extra deps"; fi
@@ -148,7 +152,10 @@ RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then pip download accelerate huggingface_
 RUN grep -vE '^torch$|^torchvision$' requirements.txt > requirements_no_torch.txt && \
     pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_no_torch.txt && \
     rm requirements_no_torch.txt
-RUN pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_interpolation.txt
+# Filter torch/torchvision from interpolation deps too (uses '^torch' to match 'torch>=2.0.0' etc.)
+RUN grep -vE '^torch|^torchvision' requirements_interpolation.txt > requirements_interp_no_torch.txt && \
+    pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_interp_no_torch.txt && \
+    rm requirements_interp_no_torch.txt
 RUN pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels accelerate huggingface_hub diffusers matplotlib hydra-core antlr4-python3-runtime omegaconf
 
 # Install pre-built SageAttention wheel from builder stage
