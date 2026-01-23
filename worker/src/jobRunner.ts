@@ -16,6 +16,7 @@ import { logger, logErrorAndExit } from './logger.js';
 import { checkIfPromptIsNSFW, detectNSFW } from './services/safety.js';
 import { validateMetadata, validateVideoSize, validateImageSize, MIN_VALID_IMAGE_SIZE } from './services/metadata.js';
 import { convertImageFormat } from './services/imageConvert.js';
+import { trimVideoFrames } from './utils/video.js';
 import {
   ETAState,
   createETAState,
@@ -1860,6 +1861,44 @@ export class JobRunner {
         const sizeKB = (buffer.length / 1024).toFixed(1);
         logger.warn(`Corrupt video detected: file size too small (${sizeKB}KB)`);
         throw new Error('Corrupt video: file size too small');
+      }
+
+      // Apply video frame trimming if requested (for seamless stitching of transitions)
+      // This trims frames from start/end of the video using FFmpeg before upload
+      if (resource === 'media') {
+        const trimStart = job.clientParams.trimStartFrames || 0;
+        const trimEnd = job.clientParams.trimEndFrames || 0;
+
+        if (trimStart > 0 || trimEnd > 0) {
+          const fps = job.clientParams.fps || 16;
+
+          if (!this.config.isRemoteComfy) {
+            // Local ComfyUI: trim the file directly
+            logger.info(`Trimming video: ${trimStart} frames from start, ${trimEnd} frames from end`);
+            await trimVideoFrames(artifact.path, trimStart, trimEnd, fps);
+            // Re-read the trimmed file
+            const trimmedBuffer = await fs.readFile(artifact.path);
+            // Update buffer reference for upload
+            Object.assign(buffer, trimmedBuffer);
+          } else {
+            // Remote ComfyUI: write buffer to temp file, trim, read back
+            const tempDir = path.join(__dirname, '../temp');
+            await fs.mkdir(tempDir, { recursive: true });
+            const tempPath = path.join(tempDir, `trim_${randomUUID()}.mp4`);
+
+            try {
+              await fs.writeFile(tempPath, buffer);
+              logger.info(`Trimming remote video: ${trimStart} frames from start, ${trimEnd} frames from end`);
+              await trimVideoFrames(tempPath, trimStart, trimEnd, fps);
+              const trimmedBuffer = await fs.readFile(tempPath);
+              // Update buffer reference for upload
+              Object.assign(buffer, trimmedBuffer);
+            } finally {
+              // Clean up temp file
+              await fs.unlink(tempPath).catch(() => {});
+            }
+          }
+        }
       }
 
       // Run NSFW check on final images (disabled for video)

@@ -51,6 +51,10 @@
           "node": "42",
           "path": "inputs.cfg"
         },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
         "fps": [
           {
             "node": "60",
@@ -93,7 +97,7 @@
           "min": 20,
           "max": 40,
           "step": 1,
-          "default": 25
+          "default": 20
         },
         "cfg": {
           "min": 2.0,
@@ -111,8 +115,9 @@
           "height": 1088,
           "frames": 153,
           "fps": 25,
-          "steps": 25,
-          "cfg": 4.0
+          "steps": 20,
+          "cfg": 4.0,
+          "sampler": "euler"
         },
         "description": "LTX-2 Text-to-Video with Audio - High quality video with synchronized audio generation from text prompts using the 19B parameter model.",
         "tips": [
@@ -169,6 +174,10 @@
         "cfg": {
           "node": "42",
           "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
         },
         "fps": [
           {
@@ -231,7 +240,8 @@
           "frames": 153,
           "fps": 25,
           "steps": 8,
-          "cfg": 1.0
+          "cfg": 1.0,
+          "sampler": "euler"
         },
         "description": "LTX-2 Distilled Text-to-Video with Audio - Fast 8-step video with audio generation using distilled LoRA.",
         "tips": [
@@ -289,6 +299,10 @@
           "node": "42",
           "path": "inputs.cfg"
         },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
         "fps": [
           {
             "node": "60",
@@ -344,7 +358,7 @@
           "min": 20,
           "max": 40,
           "step": 1,
-          "default": 25
+          "default": 20
         },
         "cfg": {
           "min": 2.0,
@@ -368,9 +382,10 @@
           "height": 1088,
           "frames": 153,
           "fps": 25,
-          "steps": 25,
+          "steps": 20,
           "cfg": 4.0,
-          "strength": 0.85
+          "strength": 0.85,
+          "sampler": "euler"
         },
         "description": "LTX-2 Image-to-Video with Audio - Animate a starting image into video with synchronized audio using the 19B parameter model.",
         "tips": [
@@ -428,6 +443,10 @@
         "cfg": {
           "node": "42",
           "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
         },
         "fps": [
           {
@@ -510,7 +529,8 @@
           "fps": 25,
           "steps": 8,
           "cfg": 1.0,
-          "strength": 0.85
+          "strength": 0.85,
+          "sampler": "euler"
         },
         "description": "LTX-2 Distilled Image-to-Video with Audio - Fast 8-step image animation with audio using distilled LoRA.",
         "tips": [

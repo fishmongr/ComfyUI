@@ -152,6 +152,153 @@ export async function transcodeWebMToMP4(
 }
 
 /**
+ * Get video metadata (fps, duration, frame count) using ffprobe.
+ *
+ * @param filePath - Path to the video file
+ * @returns Video metadata object
+ */
+export async function getVideoMetadata(filePath: string): Promise<{
+  fps: number;
+  duration: number;
+  frameCount: number;
+}> {
+  try {
+    const cmd = [
+      'ffprobe',
+      '-v', 'error',
+      '-select_streams', 'v:0',
+      '-show_entries', 'stream=r_frame_rate,duration,nb_frames',
+      '-of', 'json',
+      `"${filePath}"`,
+    ].join(' ');
+
+    const { stdout } = await execAsync(cmd, { timeout: 30000 });
+    const data = JSON.parse(stdout);
+    const stream = data.streams?.[0] || {};
+
+    // Parse frame rate (format: "num/den")
+    let fps = 16; // default
+    if (stream.r_frame_rate) {
+      const [num, den] = stream.r_frame_rate.split('/').map(Number);
+      if (den && den > 0) fps = num / den;
+    }
+
+    const duration = parseFloat(stream.duration) || 0;
+    const frameCount = parseInt(stream.nb_frames, 10) || Math.round(duration * fps);
+
+    return { fps, duration, frameCount };
+  } catch (error) {
+    logger.warn(`Failed to get video metadata: ${(error as Error).message}`);
+    // Return defaults
+    return { fps: 16, duration: 0, frameCount: 0 };
+  }
+}
+
+/**
+ * Trim frames from the start and/or end of a video using FFmpeg.
+ *
+ * This function uses frame-accurate trimming by re-encoding the video.
+ * The re-encode is necessary because cutting on non-keyframes with stream copy
+ * can cause playback issues.
+ *
+ * @param inputPath - Path to the input video file
+ * @param trimStartFrames - Number of frames to trim from the start
+ * @param trimEndFrames - Number of frames to trim from the end
+ * @param fps - Frame rate of the video (used to calculate time offsets)
+ * @returns Path to the trimmed video file (replaces original)
+ */
+export async function trimVideoFrames(
+  inputPath: string,
+  trimStartFrames: number,
+  trimEndFrames: number,
+  fps?: number
+): Promise<string> {
+  // Skip if nothing to trim
+  if (trimStartFrames <= 0 && trimEndFrames <= 0) {
+    return inputPath;
+  }
+
+  // Check if ffmpeg is available
+  const ffmpegAvailable = await isFFmpegAvailable();
+  if (!ffmpegAvailable) {
+    logger.warn('ffmpeg not available for video trimming, skipping');
+    return inputPath;
+  }
+
+  try {
+    // Get video metadata if fps not provided
+    let videoFps = fps;
+    let totalFrames = 0;
+    if (!videoFps || trimEndFrames > 0) {
+      const metadata = await getVideoMetadata(inputPath);
+      videoFps = videoFps || metadata.fps;
+      totalFrames = metadata.frameCount;
+    }
+
+    // Calculate time offsets
+    const startTime = trimStartFrames / videoFps!;
+    let endTime: number | undefined;
+
+    if (trimEndFrames > 0 && totalFrames > 0) {
+      // Calculate end time: total duration minus frames to trim from end
+      const totalDuration = totalFrames / videoFps!;
+      endTime = totalDuration - (trimEndFrames / videoFps!);
+    }
+
+    // Generate temporary output path
+    const ext = path.extname(inputPath);
+    const baseName = path.basename(inputPath, ext);
+    const dir = path.dirname(inputPath);
+    const tempPath = path.join(dir, `${baseName}_trimmed${ext}`);
+
+    // Build FFmpeg command
+    // Using re-encode for frame-accurate cutting (stream copy may not cut on exact frame)
+    const cmd = [
+      'ffmpeg',
+      '-y',
+      '-i', `"${inputPath}"`,
+      ...(startTime > 0 ? ['-ss', startTime.toFixed(4)] : []),
+      ...(endTime !== undefined ? ['-to', endTime.toFixed(4)] : []),
+      '-c:v', 'libx264',
+      '-preset', 'fast',
+      '-crf', '18',
+      '-c:a', 'aac',
+      '-b:a', '192k',
+      '-movflags', '+faststart',
+      '-pix_fmt', 'yuv420p',
+      `"${tempPath}"`,
+    ].join(' ');
+
+    logger.info(`Trimming video: start=${trimStartFrames} frames, end=${trimEndFrames} frames, fps=${videoFps}`);
+    const startMs = Date.now();
+
+    await execAsync(cmd, { timeout: 300000 }); // 5 minute timeout
+
+    const durationSec = ((Date.now() - startMs) / 1000).toFixed(1);
+    logger.info(`Video trimming completed in ${durationSec}s`);
+
+    // Verify the output file exists and has content
+    const stats = await fs.stat(tempPath);
+    if (stats.size < 1000) {
+      await fs.unlink(tempPath).catch(() => {});
+      throw new Error(`Trimmed file is suspiciously small (${stats.size} bytes)`);
+    }
+
+    // Replace original with trimmed version
+    await fs.unlink(inputPath);
+    await fs.rename(tempPath, inputPath);
+
+    logger.info(`Trimmed video saved: ${inputPath}`);
+    return inputPath;
+  } catch (error) {
+    const errorMessage = (error as Error).message || String(error);
+    logger.error(`Video trimming failed: ${errorMessage}`);
+    // Return original file path on failure (don't break the job)
+    return inputPath;
+  }
+}
+
+/**
  * Process a video file, transcoding from WebM to MP4 if necessary.
  *
  * This function checks if the input is a WebM file and transcodes it to MP4
