@@ -127,8 +127,16 @@ export function buildWorkflowPrompt(
   const rawWidth = job.clientParams.width ?? (defaults.width as number) ?? 640;
   const rawHeight = job.clientParams.height ?? (defaults.height as number) ?? 640;
 
-  const width = clamp(rawWidth, limits.width);
-  const height = clamp(rawHeight, limits.height);
+  let width = clamp(rawWidth, limits.width);
+  let height = clamp(rawHeight, limits.height);
+
+  // LTX-2 2-stage pipeline: User specifies OUTPUT dimensions, workflow needs INPUT dimensions (half)
+  // The workflow generates at half resolution, then 2x upscales with refinement.
+  // e.g., user requests 1536x1024 output → workflow gets 768x512 input → upscales to 1536x1024
+  if (isLtx2Workflow(job.workflowId)) {
+    width = Math.floor(width / 2 / 32) * 32;  // Divide by 2, round down to nearest 32
+    height = Math.floor(height / 2 / 32) * 32;
+  }
 
   const frames = clamp(
     job.clientParams.frames ?? (defaults.frames as number) ?? 81,
