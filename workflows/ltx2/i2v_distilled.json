@@ -81,7 +81,7 @@
         "10",
         0
       ],
-      "text": "blurry, low quality, distorted, artifacts, watermark, text, static, frozen"
+      "text": "blurry, low quality, still frame, frames, watermark, overlay, titles, has blurbox, has subtitles"
     },
     "class_type": "CLIPTextEncode",
     "_meta": {
@@ -291,7 +291,7 @@
       ],
       "tile_size": 512,
       "overlap": 64,
-      "temporal_size": 64,
+      "temporal_size": 4096,
       "temporal_overlap": 8
     },
     "class_type": "VAEDecodeTiled",

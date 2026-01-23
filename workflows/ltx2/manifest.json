@@ -117,7 +117,7 @@
           "fps": 25,
           "steps": 20,
           "cfg": 4.0,
-          "sampler": "euler"
+          "sampler": "euler_ancestral"
         },
         "description": "LTX-2 Text-to-Video with Audio - High quality video with synchronized audio generation from text prompts using the 19B parameter model.",
         "tips": [
@@ -241,7 +241,7 @@
           "fps": 25,
           "steps": 8,
           "cfg": 1.0,
-          "sampler": "euler"
+          "sampler": "euler_ancestral"
         },
         "description": "LTX-2 Distilled Text-to-Video with Audio - Fast 8-step video with audio generation using distilled LoRA.",
         "tips": [
