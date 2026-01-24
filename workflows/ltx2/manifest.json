@@ -407,7 +407,7 @@
           "steps": 20,
           "cfg": 4.0,
           "strength": 0.85,
-          "sampler": "euler"
+          "sampler": "euler_ancestral"
         },
         "description": "LTX-2 Image-to-Video with Audio - Animate a starting image with 2-stage pipeline and synchronized audio.",
         "tips": [
