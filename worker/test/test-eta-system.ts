@@ -64,6 +64,20 @@ const TEST_CONFIGS = {
     height: 1280,
     frames: 49,
   },
+  // LTX-2 full quality (2-stage pipeline: 20 Stage1 + 4 Stage2)
+  ltx2: {
+    workflowId: 'ltx2-19b-fp8_t2v' as WorkflowId,
+    width: 1920, // Output resolution (workflow uses 960x544 internally, then 2x upscales)
+    height: 1088,
+    frames: 97,
+  },
+  // LTX-2 distilled (2-stage pipeline: 8 Stage1 + 4 Stage2)
+  ltx2fast: {
+    workflowId: 'ltx2-19b-fp8_t2v_distilled' as WorkflowId,
+    width: 1920,
+    height: 1088,
+    frames: 97,
+  },
 } as const;
 
 const selectedConfig = TEST_CONFIGS[testMode as keyof typeof TEST_CONFIGS] || TEST_CONFIGS.full;
@@ -117,10 +131,12 @@ async function runETATest() {
 
   // Load workflow template
   console.log('\n[2/6] Loading workflow template...');
+  // Select manifest based on workflow type
+  const workflowDir = TEST_CONFIG.workflowId.startsWith('ltx2-') ? 'ltx2' : 'wan2.2';
   const comfyConfig = {
     comfyUrl: process.env.COMFY_API_URL || 'http://127.0.0.1:8188',
     comfyRoot: COMFY_ROOT,
-    workflowManifest: path.join(COMFY_ROOT, 'workflows', 'wan2.2', 'manifest.json'),
+    workflowManifest: path.join(COMFY_ROOT, 'workflows', workflowDir, 'manifest.json'),
   };
 
   const templates = await WorkflowTemplateManager.create(comfyConfig.workflowManifest);
@@ -357,4 +373,3 @@ runETATest().catch((err) => {
   console.error('\n❌ Test failed:', err.message);
   shutdownETASystem().finally(() => process.exit(1));
 });
-

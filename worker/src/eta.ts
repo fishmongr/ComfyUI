@@ -105,6 +105,14 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'wan_v2.2-14b-fp8_animate-move_lightx2v': 1,
   'wan_v2.2-14b-fp8_animate-replace_lightx2v': 1,
 
+  // LTX-2 workflows: 2 phases (Stage 1 at input res + Stage 2 refinement after 2x upscale)
+  // Stage 1: User-specified steps (15-30 full, 4-12 distilled)
+  // Stage 2: Fixed 4 steps for refinement (handled by LTX2_STAGE2_FIXED_STEPS)
+  'ltx2-19b-fp8_t2v': 2,
+  'ltx2-19b-fp8_t2v_distilled': 2,
+  'ltx2-19b-fp8_i2v': 2,
+  'ltx2-19b-fp8_i2v_distilled': 2,
+
   // Image workflows: 1 phase (single diffusion pass)
   // Z-Image Turbo: Fast 6B param model (16GB+ VRAM)
   'z_image_turbo_bf16': 1,
@@ -144,6 +152,13 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'wan_v2.2-14b-fp8_s2v': 20,
   // NOTE: animate-move and animate-replace only have lightx2v versions
 
+  // LTX-2 workflows: Stage 1 steps (user-facing)
+  // Note: Stage 2 always adds 4 fixed steps (LTX2_STAGE2_FIXED_STEPS)
+  'ltx2-19b-fp8_t2v': 20,           // Full quality: 20 Stage 1 + 4 Stage 2 = 24 internal
+  'ltx2-19b-fp8_t2v_distilled': 8,  // Distilled: 8 Stage 1 + 4 Stage 2 = 12 internal
+  'ltx2-19b-fp8_i2v': 20,           // Full quality: 20 Stage 1 + 4 Stage 2 = 24 internal
+  'ltx2-19b-fp8_i2v_distilled': 8,  // Distilled: 8 Stage 1 + 4 Stage 2 = 12 internal
+
   // Image workflows
   'z_image_turbo_bf16': 4,  // Turbo model uses fewer steps
   'flux2_dev_fp8': 20,      // Full quality
@@ -177,6 +192,21 @@ const INTERNAL_STEP_MULTIPLIER: Record<string, number> = {
   'wan_v2.2-14b-fp8_animate-move_lightx2v': 26.5,
   'wan_v2.2-14b-fp8_animate-replace_lightx2v': 26.5,
 };
+
+/**
+ * LTX-2 Stage 2 fixed step count.
+ * Stage 2 always runs exactly 4 steps regardless of user's step setting.
+ * This is used for refinement after 2x upscaling.
+ */
+const LTX2_STAGE2_FIXED_STEPS = 4;
+
+/**
+ * Check if a workflow is an LTX-2 workflow.
+ * LTX-2 workflows have special 2-stage handling where Stage 2 has fixed steps.
+ */
+export function isLtx2Workflow(workflowId: WorkflowId): boolean {
+  return workflowId.startsWith('ltx2-');
+}
 
 /**
  * Get the internal step multiplier for a workflow.
@@ -337,6 +367,14 @@ export interface ETAState {
   mainSamplerNode?: string;
   /** Max steps from the main sampler node */
   mainSamplerMaxSteps: number;
+
+  // LTX-2 specific tracking for asymmetric phase step counts
+  /** Whether this is an LTX-2 workflow (2-stage with fixed Stage 2) */
+  isLtx2Workflow: boolean;
+  /** Max steps observed in each phase (for LTX-2: [Stage1Steps, 4]) */
+  phaseMaxSteps: number[];
+  /** Steps completed in each phase (for accurate progress calculation) */
+  phaseStepsCompleted: number[];
 }
 
 /**
@@ -380,12 +418,19 @@ export function createETAState(
   // IMPORTANT: For animate workflows, the internal ComfyUI step count is much higher
   // than the user-facing step count (e.g., 6 user steps → ~159 internal steps).
   // We must multiply by the internal step multiplier to get accurate initial ETA.
+  //
+  // IMPORTANT: For LTX-2 workflows, Stage 2 always adds fixed 4 steps.
+  // User's N steps = Stage 1, then Stage 2 adds 4 more.
   let modelLoadMs = 0;
   if (isColdStart && benchmarkStorage) {
     modelLoadMs = benchmarkStorage.getModelLoadEstimate(workflowId, true);
   }
   const internalStepMultiplier = getInternalStepMultiplier(workflowId);
-  const totalInternalSteps = steps * internalStepMultiplier;
+  let totalInternalSteps = steps * internalStepMultiplier;
+  // LTX-2: Add fixed Stage 2 steps to initial ETA calculation
+  if (isLtx2Workflow(workflowId)) {
+    totalInternalSteps = steps + LTX2_STAGE2_FIXED_STEPS;
+  }
   const inferenceMs = totalInternalSteps * baselineMsPerStep;
   let postProcessingMs = 0;
   let uploadMs = 0;
@@ -435,6 +480,10 @@ export function createETAState(
     stepDurationSum: 0,
     // Main sampler node tracking
     mainSamplerMaxSteps: 0,
+    // LTX-2 specific tracking
+    isLtx2Workflow: isLtx2Workflow(workflowId),
+    phaseMaxSteps: [],
+    phaseStepsCompleted: [],
   };
 }
 
@@ -499,8 +548,14 @@ export function getInitialETAEstimate(state: ETAState): {
   // IMPORTANT: For animate workflows, the internal ComfyUI step count is much higher
   // than the user-facing step count (e.g., 6 user steps → ~159 internal steps).
   // We must multiply by the internal step multiplier to get accurate initial ETA.
+  //
+  // IMPORTANT: For LTX-2 workflows, Stage 2 always adds fixed 4 steps.
   const internalStepMultiplier = getInternalStepMultiplier(state.workflowId);
-  const totalInternalSteps = state.jobParams.steps * internalStepMultiplier;
+  let totalInternalSteps = state.jobParams.steps * internalStepMultiplier;
+  // LTX-2: Add fixed Stage 2 steps
+  if (state.isLtx2Workflow) {
+    totalInternalSteps = state.jobParams.steps + LTX2_STAGE2_FIXED_STEPS;
+  }
 
   // Estimate inference time using baseline
   const inferenceMs = totalInternalSteps * state.baselineMsPerStep;
@@ -554,6 +609,10 @@ export function getInitialETAEstimate(state: ETAState): {
  * requested steps (e.g., animate workflows), this scales the progress
  * proportionally so users see "Step 3/6" instead of "Step 79/159".
  *
+ * For LTX-2 workflows, handles asymmetric phases where Stage 1 has N user steps
+ * and Stage 2 has fixed 4 steps. Progress is normalized so users see smooth
+ * progression from 1 to N (their requested steps).
+ *
  * @param state - Current ETA state
  * @returns Object with currentStep (1-indexed when started, 0 before first step) and totalSteps
  */
@@ -569,11 +628,40 @@ export function getTranslatedProgress(state: ETAState): {
     };
   }
 
-  // Scale internal progress to user's requested step count.
+  const userTotalSteps = state.jobParams.steps;
+
+  // LTX-2 special handling: asymmetric phases (Stage 1: N steps, Stage 2: fixed 4 steps)
+  // Normalize progress so users see smooth 1 to N progression
+  if (state.isLtx2Workflow) {
+    // Calculate total internal steps: Stage 1 (user's N) + Stage 2 (fixed 4)
+    const stage1Steps = userTotalSteps; // User-specified steps = Stage 1
+    const stage2Steps = LTX2_STAGE2_FIXED_STEPS; // Always 4
+    const totalInternalSteps = stage1Steps + stage2Steps;
+
+    // Calculate completed internal steps across phases
+    let completedInternalSteps = 0;
+    for (let i = 0; i < state.phaseStepsCompleted.length; i++) {
+      completedInternalSteps += state.phaseStepsCompleted[i];
+    }
+    // Add current phase's progress
+    completedInternalSteps += state.stepsInPhase;
+
+    // Map internal progress to user's requested step count
+    // E.g., for 20 user steps: internal 24 total → at step 12 → user sees 10/20
+    const scaledCurrentStep = Math.round(
+      (completedInternalSteps / totalInternalSteps) * userTotalSteps
+    );
+
+    return {
+      currentStep: Math.min(scaledCurrentStep, userTotalSteps),
+      totalSteps: userTotalSteps,
+    };
+  }
+
+  // Standard handling: Scale internal progress to user's requested step count.
   // E.g., if ComfyUI runs 159 internal steps but user requested 6:
   // internal 26/159 → user 1/6, internal 159/159 → user 6/6
   const internalTotalSteps = state.totalPhases * state.maxStepsInPhase;
-  const userTotalSteps = state.jobParams.steps;
   const scaledCurrentStep = Math.round(
     (state.totalStepsCompleted / internalTotalSteps) * userTotalSteps
   );
@@ -729,6 +817,20 @@ export function updateETAState(
       }
     }
 
+    // Record max steps and completed steps for the phase that just finished
+    // This is critical for LTX-2 where Stage 1 has N steps and Stage 2 has fixed 4 steps
+    const completedPhaseIndex = state.currentPhase - 1; // 0-indexed
+    if (state.phaseMaxSteps.length <= completedPhaseIndex) {
+      state.phaseMaxSteps.push(state.maxStepsInPhase);
+    } else {
+      state.phaseMaxSteps[completedPhaseIndex] = state.maxStepsInPhase;
+    }
+    if (state.phaseStepsCompleted.length <= completedPhaseIndex) {
+      state.phaseStepsCompleted.push(state.lastStepValue);
+    } else {
+      state.phaseStepsCompleted[completedPhaseIndex] = state.lastStepValue;
+    }
+
     // New phase started
     state.currentPhase++;
     state.stepsInPhase = 0;
@@ -812,10 +914,17 @@ export function updateETAState(
 
   // Estimate steps per phase based on current phase's max
   // For dual-model workflows (t2v/i2v), each phase has same step count
+  // For LTX-2, Stage 2 has fixed 4 steps regardless of Stage 1
   const stepsPerPhase = max;
 
-  const totalRemainingSteps =
-    stepsRemainingThisPhase + phasesRemaining * stepsPerPhase;
+  let totalRemainingSteps: number;
+  if (state.isLtx2Workflow && phasesRemaining > 0) {
+    // LTX-2: Stage 2 always has fixed 4 steps
+    // Remaining = steps left in current phase + Stage 2's fixed 4 steps
+    totalRemainingSteps = stepsRemainingThisPhase + LTX2_STAGE2_FIXED_STEPS;
+  } else {
+    totalRemainingSteps = stepsRemainingThisPhase + phasesRemaining * stepsPerPhase;
+  }
 
   // Add phase transition overhead for remaining phases
   // This accounts for model switching time between phases
@@ -848,9 +957,27 @@ export function updateETAState(
   }
 
   // Calculate overall progress as percentage
-  const totalExpectedSteps = state.totalPhases * stepsPerPhase;
-  const overallCompleted =
-    (state.currentPhase - 1) * stepsPerPhase + value;
+  // For LTX-2, use actual phase step counts (Stage 1: N steps, Stage 2: 4 steps)
+  let totalExpectedSteps: number;
+  let overallCompleted: number;
+
+  if (state.isLtx2Workflow) {
+    // LTX-2: Stage 1 = user's requested steps, Stage 2 = fixed 4 steps
+    const stage1Steps = state.jobParams.steps;
+    const stage2Steps = LTX2_STAGE2_FIXED_STEPS;
+    totalExpectedSteps = stage1Steps + stage2Steps;
+
+    // Calculate completed steps across phases
+    let completedFromPreviousPhases = 0;
+    for (const completed of state.phaseStepsCompleted) {
+      completedFromPreviousPhases += completed;
+    }
+    overallCompleted = completedFromPreviousPhases + value;
+  } else {
+    totalExpectedSteps = state.totalPhases * stepsPerPhase;
+    overallCompleted = (state.currentPhase - 1) * stepsPerPhase + value;
+  }
+
   const overallProgress = Math.min(
     100,
     Math.round((overallCompleted / totalExpectedSteps) * 100)
@@ -1133,7 +1260,14 @@ function calculateCurrentETA(state: ETAState): ETAResult {
   const stepsRemainingThisPhase = state.maxStepsInPhase - state.stepsInPhase;
   const phasesRemaining = Math.max(0, state.totalPhases - state.currentPhase);
   const stepsPerPhase = state.maxStepsInPhase || 20;
-  const totalRemainingSteps = stepsRemainingThisPhase + phasesRemaining * stepsPerPhase;
+
+  // Calculate remaining steps (LTX-2 has fixed 4 steps in Stage 2)
+  let totalRemainingSteps: number;
+  if (state.isLtx2Workflow && phasesRemaining > 0) {
+    totalRemainingSteps = stepsRemainingThisPhase + LTX2_STAGE2_FIXED_STEPS;
+  } else {
+    totalRemainingSteps = stepsRemainingThisPhase + phasesRemaining * stepsPerPhase;
+  }
 
   // Include phase transition overhead
   const phaseTransitionOverhead = phasesRemaining > 0 && state.phaseTransitionOverheadMs
@@ -1157,8 +1291,25 @@ function calculateCurrentETA(state: ETAState): ETAResult {
 
   const totalEtaSeconds = inferenceEtaSeconds + postProcessingSeconds + uploadSeconds;
 
-  const totalExpectedSteps = state.totalPhases * stepsPerPhase;
-  const overallCompleted = (state.currentPhase - 1) * stepsPerPhase + state.stepsInPhase;
+  // Calculate overall progress (LTX-2: asymmetric phases)
+  let totalExpectedSteps: number;
+  let overallCompleted: number;
+
+  if (state.isLtx2Workflow) {
+    const stage1Steps = state.jobParams.steps;
+    const stage2Steps = LTX2_STAGE2_FIXED_STEPS;
+    totalExpectedSteps = stage1Steps + stage2Steps;
+
+    let completedFromPreviousPhases = 0;
+    for (const completed of state.phaseStepsCompleted) {
+      completedFromPreviousPhases += completed;
+    }
+    overallCompleted = completedFromPreviousPhases + state.stepsInPhase;
+  } else {
+    totalExpectedSteps = state.totalPhases * stepsPerPhase;
+    overallCompleted = (state.currentPhase - 1) * stepsPerPhase + state.stepsInPhase;
+  }
+
   const overallProgress = Math.min(100, Math.round((overallCompleted / totalExpectedSteps) * 100));
 
   const confidence = state.sampleCount >= 10 ? 'high' : state.sampleCount >= 3 ? 'medium' : 'low';
@@ -1335,4 +1486,3 @@ export async function recordJobCompletion(
     `Historical accuracy: ${stats?.avgPredictionError.toFixed(1) || '?'}% avg error`
   );
 }
-
