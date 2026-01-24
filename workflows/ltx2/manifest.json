@@ -123,11 +123,11 @@
           "fps": 25,
           "steps": 20,
           "cfg": 4.0,
-          "sampler": "euler_ancestral"
+          "sampler": "res_multistep"
         },
         "description": "LTX-2 Text-to-Video with Audio - High quality 2-stage video with synchronized audio generation. Generates at half resolution then upscales 2x with refinement.",
         "tips": [
-          "Uses 2-stage pipeline: Stage 1 (20 steps) generates at input resolution, then 2x upscale + Stage 2 (4 steps) refines",
+          "Uses 2-stage pipeline: Stage 1 (20 steps, CFG 4) at input resolution, then 2x upscale + Stage 2 (4 steps, CFG 1) refines",
           "Final output is 2x input resolution (768x512 -> 1536x1024)",
           "Default ~4s video at half-1080p, duration 4-10s",
           "Width & height must be divisible by 32",
@@ -383,10 +383,10 @@
           "default": 20
         },
         "cfg": {
-          "min": 2.0,
-          "max": 7.0,
+          "min": 1.0,
+          "max": 4.0,
           "step": 0.1,
-          "default": 4.0
+          "default": 1.0
         },
         "strength": {
           "min": 0.5,
@@ -405,14 +405,14 @@
           "frames": 97,
           "fps": 25,
           "steps": 20,
-          "cfg": 4.0,
+          "cfg": 1.0,
           "strength": 0.85,
-          "sampler": "euler_ancestral"
+          "sampler": "res_multistep"
         },
         "description": "LTX-2 Image-to-Video with Audio - Animate a starting image with 2-stage pipeline and synchronized audio.",
         "tips": [
           "Provide a starting image to animate",
-          "Uses 2-stage pipeline: Stage 1 (20 steps) generates at input resolution, then 2x upscale + Stage 2 (4 steps) refines",
+          "Uses 2-stage pipeline: Stage 1 (20 steps, CFG 1) at input resolution, then 2x upscale + Stage 2 (4 steps, CFG 4) refines",
           "Final output is 2x input resolution",
           "Default ~4s video, duration 4-10s",
           "Strength controls motion freedom (lower = more motion, higher = preserve image)",
