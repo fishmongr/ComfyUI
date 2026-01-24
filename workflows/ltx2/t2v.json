@@ -27,7 +27,7 @@
         0
       ],
       "lora_name": "ltx-2-19b-distilled-lora-384.safetensors",
-      "strength_model": 0.6
+      "strength_model": 1.0
     },
     "class_type": "LoraLoaderModelOnly",
     "_meta": {
@@ -245,7 +245,7 @@
   },
   "43": {
     "inputs": {
-      "sampler_name": "res_multistep"
+      "sampler_name": "euler_ancestral"
     },
     "class_type": "KSamplerSelect",
     "_meta": {
@@ -307,7 +307,7 @@
   },
   "66": {
     "inputs": {
-      "sampler_name": "res_multistep"
+      "sampler_name": "euler_ancestral"
     },
     "class_type": "KSamplerSelect",
     "_meta": {

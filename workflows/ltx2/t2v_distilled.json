@@ -29,20 +29,6 @@
       "title": "LTX Video VAE Loader"
     }
   },
-  "13": {
-    "inputs": {
-      "model": [
-        "11",
-        0
-      ],
-      "lora_name": "ltx-2-19b-distilled-lora-384.safetensors",
-      "strength_model": 1.0
-    },
-    "class_type": "LoraLoaderModelOnly",
-    "_meta": {
-      "title": "LTX-2 Distilled LoRA"
-    }
-  },
   "14": {
     "inputs": {
       "ckpt_name": "LTX2_audio_vae_bf16.safetensors"
@@ -119,7 +105,7 @@
   "33": {
     "inputs": {
       "model": [
-        "13",
+        "11",
         0
       ],
       "max_shift": 2.05,
@@ -237,7 +223,7 @@
   },
   "43": {
     "inputs": {
-      "sampler_name": "euler"
+      "sampler_name": "euler_ancestral"
     },
     "class_type": "KSamplerSelect",
     "_meta": {
@@ -299,7 +285,7 @@
   },
   "66": {
     "inputs": {
-      "sampler_name": "euler"
+      "sampler_name": "euler_ancestral"
     },
     "class_type": "KSamplerSelect",
     "_meta": {

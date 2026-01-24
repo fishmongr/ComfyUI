@@ -27,7 +27,7 @@
         0
       ],
       "lora_name": "ltx-2-19b-distilled-lora-384.safetensors",
-      "strength_model": 0.6
+      "strength_model": 1.0
     },
     "class_type": "LoraLoaderModelOnly",
     "_meta": {
@@ -263,7 +263,7 @@
         "32",
         1
       ],
-      "cfg": 1.0
+      "cfg": 4.0
     },
     "class_type": "CFGGuider",
     "_meta": {
@@ -272,7 +272,7 @@
   },
   "43": {
     "inputs": {
-      "sampler_name": "res_multistep"
+      "sampler_name": "euler"
     },
     "class_type": "KSamplerSelect",
     "_meta": {
@@ -334,7 +334,7 @@
   },
   "66": {
     "inputs": {
-      "sampler_name": "res_multistep"
+      "sampler_name": "gradient_estimation"
     },
     "class_type": "KSamplerSelect",
     "_meta": {
@@ -457,7 +457,7 @@
         "81",
         1
       ],
-      "cfg": 4.0
+      "cfg": 1.0
     },
     "class_type": "CFGGuider",
     "_meta": {
