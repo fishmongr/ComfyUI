@@ -20,6 +20,20 @@
       "title": "LTX-2 Model Loader"
     }
   },
+  "11b": {
+    "inputs": {
+      "model": [
+        "11",
+        0
+      ],
+      "lora_name": "ltx-2-19b-distilled-lora-384.safetensors",
+      "strength_model": 0.6
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "LTX-2 Distilled LoRA (0.6 strength)"
+    }
+  },
   "12": {
     "inputs": {
       "vae_name": "ltx-2-vae.safetensors"
@@ -140,7 +154,7 @@
   "33": {
     "inputs": {
       "model": [
-        "11",
+        "11b",
         0
       ],
       "max_shift": 2.05,
