@@ -202,19 +202,17 @@ export async function getVideoMetadata(filePath: string): Promise<{
  * can cause playback issues.
  *
  * @param inputPath - Path to the input video file
- * @param trimStartFrames - Number of frames to trim from the start
- * @param trimEndFrames - Number of frames to trim from the end
+ * @param trimEndFrame - Whether to trim the last frame from the video
  * @param fps - Frame rate of the video (used to calculate time offsets)
  * @returns Path to the trimmed video file (replaces original)
  */
 export async function trimVideoFrames(
   inputPath: string,
-  trimStartFrames: number,
-  trimEndFrames: number,
+  trimEndFrame: boolean,
   fps?: number
 ): Promise<string> {
   // Skip if nothing to trim
-  if (trimStartFrames <= 0 && trimEndFrames <= 0) {
+  if (!trimEndFrame) {
     return inputPath;
   }
 
@@ -226,24 +224,16 @@ export async function trimVideoFrames(
   }
 
   try {
-    // Get video metadata if fps not provided
+    // Get video metadata
     let videoFps = fps;
     let totalFrames = 0;
-    if (!videoFps || trimEndFrames > 0) {
-      const metadata = await getVideoMetadata(inputPath);
-      videoFps = videoFps || metadata.fps;
-      totalFrames = metadata.frameCount;
-    }
+    const metadata = await getVideoMetadata(inputPath);
+    videoFps = videoFps || metadata.fps;
+    totalFrames = metadata.frameCount;
 
-    // Calculate time offsets
-    const startTime = trimStartFrames / videoFps!;
-    let endTime: number | undefined;
-
-    if (trimEndFrames > 0 && totalFrames > 0) {
-      // Calculate end time: total duration minus frames to trim from end
-      const totalDuration = totalFrames / videoFps!;
-      endTime = totalDuration - (trimEndFrames / videoFps!);
-    }
+    // Calculate end time: total duration minus 1 frame
+    const totalDuration = totalFrames / videoFps!;
+    const endTime = totalDuration - (1 / videoFps!);
 
     // Generate temporary output path
     const ext = path.extname(inputPath);
@@ -257,8 +247,7 @@ export async function trimVideoFrames(
       'ffmpeg',
       '-y',
       '-i', `"${inputPath}"`,
-      ...(startTime > 0 ? ['-ss', startTime.toFixed(4)] : []),
-      ...(endTime !== undefined ? ['-to', endTime.toFixed(4)] : []),
+      '-to', endTime.toFixed(4),
       '-c:v', 'libx264',
       '-preset', 'fast',
       '-crf', '18',
@@ -269,7 +258,7 @@ export async function trimVideoFrames(
       `"${tempPath}"`,
     ].join(' ');
 
-    logger.info(`Trimming video: start=${trimStartFrames} frames, end=${trimEndFrames} frames, fps=${videoFps}`);
+    logger.info(`Trimming last frame from video: fps=${videoFps}`);
     const startMs = Date.now();
 
     await execAsync(cmd, { timeout: 300000 }); // 5 minute timeout
