@@ -1038,8 +1038,12 @@ export class JobRunner {
 
       // Start 1-second ETA logging with callback to send jobETA events
       // This runs continuously during model init AND inference, keeping sogni-socket alive
+      // Check cancelled flag to avoid sending updates for jobs that were cancelled
+      // (race condition: interval may fire one more time after stopETALogging is called)
       startETALogging(activeJob.etaState, (etaSeconds) => {
-        this.sogniSocket.jobETA(etaSeconds);
+        if (!activeJob.cancelled) {
+          this.sogniSocket.jobETA(etaSeconds);
+        }
       });
 
       // Queue the prompt with preview streaming enabled when requested
