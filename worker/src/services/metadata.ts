@@ -405,7 +405,10 @@ export function validateMetadata(
       found: metadata.Prompt,
     },
     NegativePrompt: {
-      valid: expected.NegativePrompt !== undefined
+      // Only validate negative prompt if the workflow actually embeds one (non-empty in PNG)
+      // Some workflows use ConditioningZeroOut instead of CLIPTextEncode for negative,
+      // which means the negative prompt isn't embedded in the PNG metadata
+      valid: expected.NegativePrompt !== undefined && metadata.NegativePrompt
         ? normalizeString(metadata.NegativePrompt) === normalizeString(expected.NegativePrompt)
         : true,
       expected: expected.NegativePrompt,

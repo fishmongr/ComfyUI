@@ -1934,7 +1934,7 @@ export class JobRunner {
         if (!validation.valid) {
           const failedChecks = Object.entries(validation.results)
             .filter(([_, r]) => !r.valid)
-            .map(([k, r]) => `${k}: ${r.reason || `expected ${r.expected}, got ${r.found}`}`)
+            .map(([k, r]) => `${k}: ${r.reason || `expected "${r.expected}", got "${r.found}"`}`)
             .join(', ');
 
           logger.warn(`Malformed image detected: ${failedChecks}`);
