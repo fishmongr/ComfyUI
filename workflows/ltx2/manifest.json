@@ -83,13 +83,13 @@
       "limits": {
         "width": {
           "min": 768,
-          "max": 1920,
+          "max": 3840,
           "step": 64,
           "default": 1920
         },
         "height": {
           "min": 768,
-          "max": 1920,
+          "max": 3840,
           "step": 64,
           "default": 1088
         },
@@ -216,13 +216,13 @@
       "limits": {
         "width": {
           "min": 768,
-          "max": 1920,
+          "max": 3840,
           "step": 64,
           "default": 1920
         },
         "height": {
           "min": 768,
-          "max": 1920,
+          "max": 3840,
           "step": 64,
           "default": 1088
         },
@@ -361,13 +361,13 @@
       "limits": {
         "width": {
           "min": 768,
-          "max": 1920,
+          "max": 3840,
           "step": 64,
           "default": 1920
         },
         "height": {
           "min": 768,
-          "max": 1920,
+          "max": 3840,
           "step": 64,
           "default": 1088
         },
@@ -514,13 +514,13 @@
       "limits": {
         "width": {
           "min": 768,
-          "max": 1920,
+          "max": 3840,
           "step": 64,
           "default": 1920
         },
         "height": {
           "min": 768,
-          "max": 1920,
+          "max": 3840,
           "step": 64,
           "default": 1088
         },
