@@ -102,7 +102,7 @@
         0
       ],
       "seed": 477315547380083,
-      "steps": 50,
+      "steps": 20,
       "cfg": 4.0,
       "sampler_name": "euler",
       "scheduler": "simple",
