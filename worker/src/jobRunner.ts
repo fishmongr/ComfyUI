@@ -1416,7 +1416,8 @@ export class JobRunner {
         performedStepCount: activeJob.lastStep,
         lastSeed: activeJob.seed,
         userCanceled,
-        triggeredNSFWFilter: false,
+        // Preserve NSFW flag if job was cancelled due to NSFW detection
+        triggeredNSFWFilter: activeJob.nsfwFailure === true,
         timings: ensureCompleteTimings(activeJob.timings),
       };
 
@@ -1424,7 +1425,17 @@ export class JobRunner {
 
       // ALWAYS send jobError for cancelled jobs so the client knows what happened
       // This prevents the client from waiting indefinitely for a result
-      if (userCanceled) {
+      if (activeJob.nsfwFailure) {
+        // Job was cancelled due to NSFW detection - send sensitiveContent error
+        this.sogniSocket.jobError({
+          error_message: 'Sensitive content detected.',
+          jobID: jobId,
+          error: 'sensitiveContent',
+          isFromWorker: true,
+          imgID: activeJob.job.imageId,
+        });
+        this.sogniSocket.jobCompleted(jobId);
+      } else if (userCanceled) {
         // Artist cancelled - send specific error type
         this.sogniSocket.jobError({
           error_message: 'Job cancelled by artist',
