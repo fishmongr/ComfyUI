@@ -1900,7 +1900,7 @@ export class JobRunner {
         }
       }
 
-      // Run NSFW check on final images (disabled for video)
+      // Run NSFW check on final images (disabled for video, or when disableSafety is true)
       if (!job.disableSafety && !isVideoWorkflow(job.workflowId) && resource === 'image') {
         const base64 = buffer.toString('base64');
 
@@ -1913,8 +1913,12 @@ export class JobRunner {
           this.handleNSFWDetected(activeJob, false);
           return [];
         }
+      }
 
-        // Validate metadata (disabled for video)
+      // Validate metadata for all images (not just when NSFW check is enabled)
+      // Disabled for video workflows which don't embed metadata the same way
+      if (!isVideoWorkflow(job.workflowId) && resource === 'image') {
+        const base64 = buffer.toString('base64');
         const validation = validateMetadata(
           base64,
           {
@@ -1922,6 +1926,7 @@ export class JobRunner {
             Size: `${job.clientParams.width}x${job.clientParams.height}`,
             Seed: activeJob.seed,
             Prompt: job.clientParams.positivePrompt,
+            NegativePrompt: job.clientParams.negativePrompt,
           },
           job.workflowId,
         );

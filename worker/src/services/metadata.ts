@@ -64,6 +64,7 @@ function normalizeString(str: string | undefined): string {
  */
 export interface PngMetadata {
   Prompt: string;
+  NegativePrompt: string;
   Steps: number;
   Size: string;
   ModelHash: string;
@@ -76,6 +77,7 @@ export interface PngMetadata {
 interface ComfyUINode {
   class_type: string;
   inputs: Record<string, any>;
+  _meta?: { title?: string };
 }
 
 /**
@@ -90,7 +92,8 @@ interface ComfyUIWorkflow {
  */
 function extractMetadataFromComfyUIWorkflow(workflow: ComfyUIWorkflow): PngMetadata | null {
   try {
-    let prompt = '';
+    let positivePrompt = '';
+    let negativePrompt = '';
     let steps: number | null = null;
     let width: number | null = null;
     let height: number | null = null;
@@ -135,12 +138,24 @@ function extractMetadataFromComfyUIWorkflow(workflow: ComfyUIWorkflow): PngMetad
         case 'TextEncodeQwenImageEditPlus':
         case 'CLIPTextEncode':
         case 'CLIPTextEncodeFlux':
+          // Determine if this is a positive or negative conditioning node
+          // Negative nodes are identified by title containing "negative" (case-insensitive)
+          const nodeTitle = node._meta?.title?.toLowerCase() ?? '';
+          const isNegative = nodeTitle.includes('negative');
+
           // Extract prompt text (direct values)
+          let promptText = '';
           if (typeof inputs.text === 'string') {
-            prompt += inputs.text + ' ';
+            promptText += inputs.text + ' ';
           }
           if (typeof inputs.prompt === 'string') {
-            prompt += inputs.prompt + ' ';
+            promptText += inputs.prompt + ' ';
+          }
+
+          if (isNegative) {
+            negativePrompt += promptText;
+          } else {
+            positivePrompt += promptText;
           }
           break;
 
@@ -176,8 +191,9 @@ function extractMetadataFromComfyUIWorkflow(workflow: ComfyUIWorkflow): PngMetad
       }
     }
 
-    // Clean up prompt
-    prompt = prompt.trim();
+    // Clean up prompts
+    positivePrompt = positivePrompt.trim();
+    negativePrompt = negativePrompt.trim();
 
     // For ComfyUI, we may not always have dimensions in the workflow
     // Use defaults or skip validation for size if not available
@@ -185,7 +201,7 @@ function extractMetadataFromComfyUIWorkflow(workflow: ComfyUIWorkflow): PngMetad
     const defaultHeight = 512;
 
     // Validate we have the required fields
-    if (!prompt || steps === null || seed === null) {
+    if (!positivePrompt || steps === null || seed === null) {
       return null;
     }
 
@@ -194,7 +210,8 @@ function extractMetadataFromComfyUIWorkflow(workflow: ComfyUIWorkflow): PngMetad
     if (height === null) height = defaultHeight;
 
     return {
-      Prompt: prompt,
+      Prompt: positivePrompt,
+      NegativePrompt: negativePrompt,
       Steps: steps,
       Size: `${width}x${height}`,
       ModelHash: modelName || 'unknown', // Use model name as hash placeholder
@@ -254,9 +271,13 @@ export function extractMetadataFromPng(base64Image: string): PngMetadata | null 
 
     const parametersString = parametersChunk.text;
 
-    // Extract prompt first - it's everything before the first newline
-    const promptMatch = parametersString.match(/^([^\n]+)/);
-    const Prompt = promptMatch ? promptMatch[1] : null;
+    // Extract prompt first - it's everything before "Negative prompt:" or the first newline with parameters
+    const promptMatch = parametersString.match(/^([^\n]+?)(?:\nNegative prompt:|(?=\nSteps:))/s);
+    const Prompt = promptMatch ? promptMatch[1].trim() : null;
+
+    // Extract negative prompt (between "Negative prompt:" and the parameters line)
+    const negativeMatch = parametersString.match(/Negative prompt:\s*([^\n]*?)(?=\n[A-Z])/s);
+    const NegativePrompt = negativeMatch ? negativeMatch[1].trim() : '';
 
     // Use simpler regex patterns but with word boundaries
     const stepsMatch = parametersString.match(/\bSteps:\s*(\d+)/);
@@ -276,6 +297,7 @@ export function extractMetadataFromPng(base64Image: string): PngMetadata | null 
 
     return {
       Prompt,
+      NegativePrompt,
       Steps,
       Size,
       ModelHash,
@@ -296,6 +318,7 @@ export interface ExpectedMetadata {
   Size?: string;
   Seed?: number;
   Prompt?: string;
+  NegativePrompt?: string;
 }
 
 /**
@@ -365,6 +388,7 @@ export function validateMetadata(
       valid: false,
       results: {
         Prompt: { valid: false, reason: 'No metadata found' },
+        NegativePrompt: { valid: false, reason: 'No metadata found' },
         ModelHash: { valid: false, reason: 'No metadata found' },
         Steps: { valid: false, reason: 'No metadata found' },
         Size: { valid: false, reason: 'No metadata found' },
@@ -379,6 +403,13 @@ export function validateMetadata(
       valid: expected.Prompt ? normalizeString(metadata.Prompt) === normalizeString(expected.Prompt) : true,
       expected: expected.Prompt,
       found: metadata.Prompt,
+    },
+    NegativePrompt: {
+      valid: expected.NegativePrompt !== undefined
+        ? normalizeString(metadata.NegativePrompt) === normalizeString(expected.NegativePrompt)
+        : true,
+      expected: expected.NegativePrompt,
+      found: metadata.NegativePrompt,
     },
     ModelHash: {
       valid: expected.ModelHash ? metadata.ModelHash === expected.ModelHash : true,
