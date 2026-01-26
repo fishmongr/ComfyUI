@@ -321,22 +321,25 @@ ensure_gpu() {
       COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
       ;;
     blackwell_workstation)
-      # RTX Pro 6000 (96GB) - can use --gpu-only
+      # RTX Pro 6000 (96GB) - use --normalvram to allow CPU offloading during memory spikes
+      # --gpu-only disables this and causes OOM during LTX-2 audio_to_video_attn even with 96GB
       # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-      COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
       ;;
     blackwell_datacenter)
-      # B100/B200 - massive VRAM
+      # B100/B200 - use --normalvram to allow CPU offloading during memory spikes
+      # --gpu-only disables this and causes OOM during LTX-2 audio_to_video_attn
       # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-      COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
       ;;
     hopper)
-      # H100/H200 - FlashAttention is required (SageAttention doesn't support SM90)
+      # H100/H200 - use --normalvram to allow CPU offloading during memory spikes
+      # --gpu-only disables this and causes OOM during LTX-2 audio_to_video_attn even with 80GB+
       if [ "$has_flash_attn" = true ]; then
-        COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --use-flash-attention"
+        COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --use-flash-attention"
       else
         # SageAttention doesn't have SM90 kernels - must use PyTorch SDPA as fallback
-        COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --use-pytorch-cross-attention"
+        COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --use-pytorch-cross-attention"
         log "WARNING: FlashAttention not available! H100 will use PyTorch SDPA (slower)"
         log "Rebuild image with BUILD_FLASH_ATTN=1 for optimal Hopper performance"
       fi

@@ -106,10 +106,11 @@ CUDA_LAUNCH_BLOCKING=0
 CUDA_MODULE_LOADING=LAZY
 
 # ComfyUI launch flags
-# --gpu-only is safe with 96GB VRAM
+# Use --normalvram to allow CPU offloading during memory spikes (e.g., LTX-2 audio_to_video_attn)
+# --gpu-only disables this and causes OOM even with 96GB VRAM
 # Still use --disable-pinned-memory for Blackwell stability
 # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 
 # PyTorch SDPA (SageAttention kernels not compiled for Blackwell)
 COMFY_ATTENTION=pytorch
@@ -143,9 +144,10 @@ CUDA_LAUNCH_BLOCKING=0
 CUDA_MODULE_LOADING=LAZY
 
 # ComfyUI launch flags
-# --gpu-only with maximum performance settings
+# Use --normalvram to allow CPU offloading during memory spikes (e.g., LTX-2 audio_to_video_attn)
+# --gpu-only disables this and causes OOM even with massive VRAM
 # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 
 COMFY_ATTENTION=pytorch
 COMFY_FP8_COMPUTE=1
@@ -178,8 +180,10 @@ CUDA_LAUNCH_BLOCKING=0
 CUDA_MODULE_LOADING=LAZY
 
 # ComfyUI launch flags
+# Use --normalvram to allow CPU offloading during memory spikes (e.g., LTX-2 audio_to_video_attn)
+# --gpu-only disables this and causes OOM even with massive VRAM
 # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 
 COMFY_ATTENTION=pytorch
 COMFY_FP8_COMPUTE=1
@@ -214,8 +218,9 @@ CUDA_LAUNCH_BLOCKING=0
 CUDA_MODULE_LOADING=LAZY
 
 # ComfyUI launch flags
-# gpu-only is safe with 80GB+ VRAM
-COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --use-flash-attention
+# Use --normalvram to allow CPU offloading during memory spikes (e.g., LTX-2 audio_to_video_attn)
+# --gpu-only disables this and causes OOM even with 80GB+ VRAM
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 4 --cuda-malloc --use-flash-attention
 
 # FlashAttention is optimal for H100 (Hopper has native FP8 tensor cores)
 COMFY_ATTENTION=flash
@@ -250,7 +255,8 @@ CUDA_LAUNCH_BLOCKING=0
 CUDA_MODULE_LOADING=LAZY
 
 # ComfyUI launch flags
-COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --use-flash-attention
+# Use --normalvram to allow CPU offloading during memory spikes (e.g., LTX-2 audio_to_video_attn)
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 4 --cuda-malloc --use-flash-attention
 
 COMFY_ATTENTION=flash
 COMFY_FP8_COMPUTE=1
@@ -410,4 +416,3 @@ COMFY_FP8_COMPUTE=0
 EOF
     ;;
 esac
-
