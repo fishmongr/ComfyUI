@@ -128,7 +128,7 @@
         "description": "LTX-2 Text-to-Video with Audio - High quality 2-stage video with synchronized audio generation. Uses distilled LoRA at 0.6 strength for optimal quality.",
         "tips": [
           "Uses distilled LoRA at 0.6 strength (official Lightricks recommendation)",
-          "Uses 2-stage pipeline: Stage 1 (20 steps, CFG 4) at input resolution, then 2x upscale + Stage 2 (4 steps, CFG 1) refines",
+          "Uses 2-stage pipeline with frame guidance in both stages: Stage 1 (20 steps, CFG 4), then 2x upscale + Stage 2 (4 steps, CFG 1) with re-applied frame guidance to prevent drift",
           "Final output is 2x input resolution (768x512 -> 1536x1024)",
           "Default ~4s video at half-1080p, duration 4-10s",
           "Width & height must be divisible by 32",
@@ -651,14 +651,26 @@
           "node": "70",
           "path": "inputs.filename_prefix"
         },
-        "firstFrameStrength": {
-          "node": "25",
-          "path": "inputs.first_strength"
-        },
-        "lastFrameStrength": {
-          "node": "25",
-          "path": "inputs.last_strength"
-        }
+        "firstFrameStrength": [
+          {
+            "node": "25",
+            "path": "inputs.first_strength"
+          },
+          {
+            "node": "87",
+            "path": "inputs.first_strength"
+          }
+        ],
+        "lastFrameStrength": [
+          {
+            "node": "25",
+            "path": "inputs.last_strength"
+          },
+          {
+            "node": "87",
+            "path": "inputs.last_strength"
+          }
+        ]
       },
       "assets": {
         "referenceImage": {
@@ -739,7 +751,7 @@
           "Requires TTP Toolset custom nodes (Comfyui_TTP_Toolset)",
           "Provide first frame (optional) and last frame (required) images",
           "For last-frame-only mode: set firstFrameStrength=0",
-          "Uses 2-stage pipeline: Stage 1 (20 steps, CFG 4) at input resolution, then 2x upscale + Stage 2 (4 steps, CFG 1) refines",
+          "Uses 2-stage pipeline with frame guidance in both stages: Stage 1 (20 steps, CFG 4), then 2x upscale + Stage 2 (4 steps, CFG 1) with re-applied frame guidance to prevent drift",
           "Final output is 2x input resolution",
           "Default ~4s video, duration 4-10s",
           "Strength controls how strictly frames are matched (higher = more exact)",
@@ -818,14 +830,26 @@
           "node": "70",
           "path": "inputs.filename_prefix"
         },
-        "firstFrameStrength": {
-          "node": "25",
-          "path": "inputs.first_strength"
-        },
-        "lastFrameStrength": {
-          "node": "25",
-          "path": "inputs.last_strength"
-        }
+        "firstFrameStrength": [
+          {
+            "node": "25",
+            "path": "inputs.first_strength"
+          },
+          {
+            "node": "87",
+            "path": "inputs.first_strength"
+          }
+        ],
+        "lastFrameStrength": [
+          {
+            "node": "25",
+            "path": "inputs.last_strength"
+          },
+          {
+            "node": "87",
+            "path": "inputs.last_strength"
+          }
+        ]
       },
       "assets": {
         "referenceImage": {
