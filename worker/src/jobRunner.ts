@@ -643,6 +643,14 @@ export class JobRunner {
       return variant;
     }
 
+    // Check for LTX-2 i2v keyframes variant (requires referenceImageEnd)
+    // When referenceImageEnd is provided, use the keyframes workflow for first/last frame interpolation
+    const isLtx2I2v = workflowId.startsWith('ltx2-') && workflowId.includes('_i2v');
+    if (isLtx2I2v && presentAssets.has('referenceImageEnd')) {
+      logger.info(`Auto-selecting keyframes variant for job ${job.jobID} (LTX-2 i2v with referenceImageEnd)`);
+      return 'keyframes';
+    }
+
     // Check for img2img starting image
     // Workflows that support i2i variant:
     // - z_image_turbo_bf16: Z-Image Turbo

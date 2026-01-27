@@ -247,6 +247,18 @@ RUN git clone --depth 100 https://github.com/welltop-cn/ComfyUI-TeaCache.git cus
     cd custom_nodes/ComfyUI-TeaCache && git checkout $TEACACHE_COMMIT && \
     rm -rf .git
 
+# --- LAYER: TTP Toolset (for LTXVFirstLastFrameControl_TTP node) ---
+# Provides exact first/last frame control for LTX-2 i2v keyframes workflow
+ARG TTP_TOOLSET_COMMIT=981ae40
+RUN git clone --depth 100 https://github.com/TTPlanetPig/Comfyui_TTP_Toolset.git custom_nodes/Comfyui_TTP_Toolset && \
+    cd custom_nodes/Comfyui_TTP_Toolset && git checkout $TTP_TOOLSET_COMMIT && \
+    rm -rf .git && \
+    if [ -f requirements.txt ]; then \
+      pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
+      pip install --no-cache-dir -r requirements.txt; \
+    fi && \
+    rm -rf /root/.cache/pip
+
 # --- LAYER: ComfyUI core Python code (changes more often) ---
 # Now AFTER custom nodes so code changes don't invalidate the heavy layers above
 COPY comfy/ ./comfy/

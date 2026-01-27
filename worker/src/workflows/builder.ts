@@ -214,6 +214,17 @@ export function buildWorkflowPrompt(
     setParam(graph, template.descriptor, 'strength', strength);
   }
 
+  // Handle first/last frame strengths for keyframe workflows (LTX-2 i2v-keyframes)
+  const firstFrameStrength = job.clientParams.firstFrameStrength;
+  const lastFrameStrength = job.clientParams.lastFrameStrength;
+
+  if (firstFrameStrength !== undefined) {
+    setParam(graph, template.descriptor, 'firstFrameStrength', firstFrameStrength);
+  }
+  if (lastFrameStrength !== undefined) {
+    setParam(graph, template.descriptor, 'lastFrameStrength', lastFrameStrength);
+  }
+
   // Handle steps parameter with special logic for 2-pass workflows (i2v and t2v)
   // For 2-pass workflows, we need to:
   // 1. Set steps on both samplers
@@ -392,6 +403,8 @@ export function buildWorkflowPrompt(
     'seed', 'shift', 'fps', 'filenamePrefix', 'prompt', 'text', 'lightning',
     'interpolation', // Handled separately
     'strength', // Handled above (img2img)
+    'firstFrameStrength', // Handled above (keyframe workflows)
+    'lastFrameStrength', // Handled above (keyframe workflows)
     'steps', // Handled above
     'hasStartingImage', // Asset metadata, not workflow params
     'teacacheThreshold', // Handled above (via clientParams or teaCache property)

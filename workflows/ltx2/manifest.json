@@ -577,6 +577,347 @@
           "Audio is generated from the text prompt"
         ]
       }
+    },
+    {
+      "id": "ltx2-i2v-keyframes",
+      "workflowId": "ltx2-19b-fp8_i2v",
+      "variant": "keyframes",
+      "path": "i2v_keyframes.json",
+      "version": "3.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "24",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "24",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": [
+          {
+            "node": "43",
+            "path": "inputs.sampler_name"
+          },
+          {
+            "node": "66",
+            "path": "inputs.sampler_name"
+          }
+        ],
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "firstFrameStrength": {
+          "node": "25",
+          "path": "inputs.first_strength"
+        },
+        "lastFrameStrength": {
+          "node": "25",
+          "path": "inputs.last_strength"
+        }
+      },
+      "assets": {
+        "startingImage": {
+          "node": "15",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": true,
+          "defaultAsset": "image"
+        },
+        "lastFrame": {
+          "node": "16",
+          "path": "inputs.image",
+          "jobKey": "lastFrameImage",
+          "optional": false,
+          "defaultAsset": "image"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 768,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 768,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 97,
+          "max": 257,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 15,
+          "max": 30,
+          "step": 1,
+          "default": 20
+        },
+        "cfg": {
+          "min": 2.0,
+          "max": 7.0,
+          "step": 0.1,
+          "default": 4.0
+        },
+        "firstFrameStrength": {
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.6
+        },
+        "lastFrameStrength": {
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.6
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "requiresCustomNodes": [
+          "Comfyui_TTP_Toolset"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 25,
+          "steps": 20,
+          "cfg": 4.0,
+          "firstFrameStrength": 0.6,
+          "lastFrameStrength": 0.6,
+          "sampler": "euler"
+        },
+        "description": "LTX-2 Keyframe Image-to-Video with Audio - Interpolate between first and last frame images with synchronized audio. Supports first+last or last-only modes. Uses TTP Toolset for exact frame matching.",
+        "tips": [
+          "Requires TTP Toolset custom nodes (Comfyui_TTP_Toolset)",
+          "Provide first frame (optional) and last frame (required) images",
+          "For last-frame-only mode: set firstFrameStrength=0",
+          "Uses 2-stage pipeline: Stage 1 (20 steps, CFG 4) at input resolution, then 2x upscale + Stage 2 (4 steps, CFG 1) refines",
+          "Final output is 2x input resolution",
+          "Default ~4s video, duration 4-10s",
+          "Strength controls how strictly frames are matched (higher = more exact)",
+          "Width & height must be divisible by 32",
+          "Frame count must be divisible by 8 + 1 (4s=97, 6s=153, 8s=201, 10s=257 frames at 25fps)",
+          "Audio is generated from the text prompt"
+        ]
+      }
+    },
+    {
+      "id": "ltx2-i2v-keyframes-distilled",
+      "workflowId": "ltx2-19b-fp8_i2v_distilled",
+      "variant": "keyframes",
+      "path": "i2v_keyframes_distilled.json",
+      "version": "3.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "24",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "24",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": [
+          {
+            "node": "43",
+            "path": "inputs.sampler_name"
+          },
+          {
+            "node": "66",
+            "path": "inputs.sampler_name"
+          }
+        ],
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "firstFrameStrength": {
+          "node": "25",
+          "path": "inputs.first_strength"
+        },
+        "lastFrameStrength": {
+          "node": "25",
+          "path": "inputs.last_strength"
+        }
+      },
+      "assets": {
+        "startingImage": {
+          "node": "15",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": true,
+          "defaultAsset": "image"
+        },
+        "lastFrame": {
+          "node": "16",
+          "path": "inputs.image",
+          "jobKey": "lastFrameImage",
+          "optional": false,
+          "defaultAsset": "image"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 768,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 768,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 97,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "cfg": {
+          "min": 1.0,
+          "max": 2.0,
+          "step": 0.1,
+          "default": 1.0
+        },
+        "firstFrameStrength": {
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.6
+        },
+        "lastFrameStrength": {
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.6
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "requiresCustomNodes": [
+          "Comfyui_TTP_Toolset"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 25,
+          "cfg": 1.0,
+          "firstFrameStrength": 0.6,
+          "lastFrameStrength": 0.6,
+          "sampler": "euler"
+        },
+        "description": "LTX-2 Distilled Keyframe Image-to-Video with Audio - Fast keyframe interpolation using distilled LoRA. Supports first+last or last-only modes.",
+        "tips": [
+          "Requires TTP Toolset custom nodes (Comfyui_TTP_Toolset)",
+          "Uses distilled LoRA for faster Stage 1 generation",
+          "2-stage pipeline: Stage 1 (8 steps, CFG 1.0) then upscale + Stage 2 (4 steps)",
+          "Provide first frame (optional) and last frame (required) images",
+          "For last-frame-only mode: set firstFrameStrength=0",
+          "Uses predefined sigma schedule matching official Lightricks workflow",
+          "Final output is 2x input resolution",
+          "Default ~4s video, duration up to 20s at 25fps",
+          "Strength controls how strictly frames are matched (higher = more exact)",
+          "Width & height must be divisible by 32",
+          "Frame count must be divisible by 8 + 1",
+          "Audio is generated from the text prompt"
+        ]
+      }
     }
   ]
 }
