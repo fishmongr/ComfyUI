@@ -128,8 +128,8 @@
         "16",
         0
       ],
-      "first_strength": 0.6,
-      "last_strength": 0.6
+      "first_strength": 1.0,
+      "last_strength": 1.0
     },
     "class_type": "LTXVFirstLastFrameControl_TTP",
     "_meta": {

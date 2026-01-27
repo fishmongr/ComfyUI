@@ -707,13 +707,13 @@
           "min": 0.0,
           "max": 1.0,
           "step": 0.05,
-          "default": 0.6
+          "default": 1.0
         },
         "lastFrameStrength": {
           "min": 0.0,
           "max": 1.0,
           "step": 0.05,
-          "default": 0.6
+          "default": 1.0
         }
       },
       "metadata": {
@@ -730,8 +730,8 @@
           "fps": 25,
           "steps": 20,
           "cfg": 4.0,
-          "firstFrameStrength": 0.6,
-          "lastFrameStrength": 0.6,
+          "firstFrameStrength": 1.0,
+          "lastFrameStrength": 1.0,
           "sampler": "euler"
         },
         "description": "LTX-2 Keyframe Image-to-Video with Audio - Interpolate between first and last frame images with synchronized audio. Supports first+last or last-only modes. Uses TTP Toolset for exact frame matching.",
@@ -868,13 +868,13 @@
           "min": 0.0,
           "max": 1.0,
           "step": 0.05,
-          "default": 0.6
+          "default": 1.0
         },
         "lastFrameStrength": {
           "min": 0.0,
           "max": 1.0,
           "step": 0.05,
-          "default": 0.6
+          "default": 1.0
         }
       },
       "metadata": {
@@ -890,8 +890,8 @@
           "frames": 97,
           "fps": 25,
           "cfg": 1.0,
-          "firstFrameStrength": 0.6,
-          "lastFrameStrength": 0.6,
+          "firstFrameStrength": 1.0,
+          "lastFrameStrength": 1.0,
           "sampler": "euler"
         },
         "description": "LTX-2 Distilled Keyframe Image-to-Video with Audio - Fast keyframe interpolation using distilled LoRA. Supports first+last or last-only modes.",
