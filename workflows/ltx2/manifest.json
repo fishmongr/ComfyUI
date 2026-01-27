@@ -661,19 +661,15 @@
         }
       },
       "assets": {
-        "startingImage": {
+        "referenceImage": {
           "node": "15",
           "path": "inputs.image",
-          "jobKey": "referenceImage",
-          "optional": true,
-          "defaultAsset": "image"
+          "optional": true
         },
-        "lastFrame": {
+        "referenceImageEnd": {
           "node": "16",
           "path": "inputs.image",
-          "jobKey": "lastFrameImage",
-          "optional": false,
-          "defaultAsset": "image"
+          "optional": false
         }
       },
       "limits": {
@@ -832,19 +828,15 @@
         }
       },
       "assets": {
-        "startingImage": {
+        "referenceImage": {
           "node": "15",
           "path": "inputs.image",
-          "jobKey": "referenceImage",
-          "optional": true,
-          "defaultAsset": "image"
+          "optional": true
         },
-        "lastFrame": {
+        "referenceImageEnd": {
           "node": "16",
           "path": "inputs.image",
-          "jobKey": "lastFrameImage",
-          "optional": false,
-          "defaultAsset": "image"
+          "optional": false
         }
       },
       "limits": {
