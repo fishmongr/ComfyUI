@@ -496,14 +496,34 @@ export function buildWorkflowPrompt(
       } else {
         // Real job with some assets provided - treat missing asset as truly optional
         if (ref.optional) {
-          removeNodeAndReferences(graph, ref.node);
+          // Check if we should bypass a node instead of removing it
+          const bypassNode = (ref as unknown as Record<string, unknown>).bypassNode as string | undefined;
+          if (bypassNode && graph[bypassNode]) {
+            console.log(`[Asset Debug] Bypassing node '${bypassNode}' for missing optional asset '${assetKey}'`);
+            (graph[bypassNode] as Record<string, unknown>).inputs = {
+              ...((graph[bypassNode] as Record<string, unknown>).inputs as Record<string, unknown>),
+              bypass: true
+            };
+          } else {
+            removeNodeAndReferences(graph, ref.node);
+          }
         } else {
           throw new Error(`Missing required asset '${assetKey}' for workflow ${template.descriptor.id}`);
         }
       }
     } else if (ref.optional) {
-      // Remove optional asset node and any references to it
-      removeNodeAndReferences(graph, ref.node);
+      // Check if we should bypass a node instead of removing it
+      const bypassNode = (ref as unknown as Record<string, unknown>).bypassNode as string | undefined;
+      if (bypassNode && graph[bypassNode]) {
+        console.log(`[Asset Debug] Bypassing node '${bypassNode}' for missing optional asset '${assetKey}'`);
+        (graph[bypassNode] as Record<string, unknown>).inputs = {
+          ...((graph[bypassNode] as Record<string, unknown>).inputs as Record<string, unknown>),
+          bypass: true
+        };
+      } else {
+        // Remove optional asset node and any references to it
+        removeNodeAndReferences(graph, ref.node);
+      }
     } else {
       throw new Error(`Missing required asset '${assetKey}' for workflow ${template.descriptor.id}`);
     }

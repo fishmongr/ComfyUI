@@ -1236,8 +1236,8 @@
         "referenceImage": {
           "node": "15",
           "path": "inputs.image",
-          "optional": false,
-          "defaultAsset": "image"
+          "optional": true,
+          "bypassNode": "25"
         }
       },
       "metadata": {
@@ -1257,10 +1257,11 @@
           "cfg": 4.0,
           "sampler": "euler"
         },
-        "description": "LTX-2 Video-to-Video with Pose Control - Transfers motion from reference video to subject in reference image.",
+        "description": "LTX-2 Video-to-Video with Pose Control - Motion from reference video, optional appearance from reference image.",
         "tips": [
           "Uses DWPose for skeleton extraction",
-          "Reference image defines appearance, reference video defines motion",
+          "Optional: Reference image defines appearance (if not provided, generates from prompt)",
+          "Reference video provides motion/pose data",
           "Requires comfyui_controlnet_aux"
         ]
       }
@@ -1351,8 +1352,8 @@
         "referenceImage": {
           "node": "15",
           "path": "inputs.image",
-          "optional": false,
-          "defaultAsset": "image"
+          "optional": true,
+          "bypassNode": "25"
         }
       },
       "metadata": {
@@ -1372,9 +1373,10 @@
           "cfg": 1.0,
           "sampler": "euler"
         },
-        "description": "LTX-2 Distilled Video-to-Video with Pose Control - Fast motion transfer from video to image subject.",
+        "description": "LTX-2 Distilled Video-to-Video with Pose Control - Fast motion transfer, optional appearance from reference image.",
         "tips": [
-          "Reference image defines appearance, reference video defines motion",
+          "Optional: Reference image defines appearance (if not provided, generates from prompt)",
+          "Reference video provides motion/pose data",
           "Uses distilled LoRA for faster generation (8 steps instead of 20)"
         ]
       }
