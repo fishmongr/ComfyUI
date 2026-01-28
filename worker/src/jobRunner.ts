@@ -39,7 +39,7 @@ import {
 /**
  * Video workflow types for Wan 2.2 models.
  */
-type VideoWorkflowType = 't2v' | 'i2v' | 's2v' | 'animate-move' | 'animate-replace' | null;
+type VideoWorkflowType = 't2v' | 'i2v' | 's2v' | 'animate-move' | 'animate-replace' | 'v2v' | null;
 
 /**
  * Get the video workflow type from a workflow ID.
@@ -56,6 +56,7 @@ function getVideoWorkflowType(workflowId: WorkflowId): VideoWorkflowType {
   if (workflowId.includes('_animate-move')) return 'animate-move';
   if (workflowId.includes('_animate-replace')) return 'animate-replace';
   if (workflowId.includes('_t2v')) return 't2v';
+  if (workflowId.includes('_v2v')) return 'v2v';
   return null;
 }
 
@@ -73,6 +74,7 @@ const VIDEO_WORKFLOW_REQUIRED_ASSETS: Record<NonNullable<VideoWorkflowType>, str
   's2v': ['referenceImage', 'audio'],  // Both required
   'animate-move': ['referenceImage', 'video'],  // Both required
   'animate-replace': ['referenceImage', 'video'],  // Both required
+  'v2v': ['referenceVideo'],  // Video required, referenceImage optional (required for pose control, handled by manifest)
 };
 
 /**
@@ -315,6 +317,8 @@ function detectTestJob(job: SogniJobPayload): TestJobDetectionResult {
     } else if (workflowType === 'animate-move' || workflowType === 'animate-replace') {
       substituteAssets.referenceImage = { path: path.join(__dirname, '../test-assets/placeholder.jpg') };
       substituteAssets.video = { path: path.join(__dirname, '../test-assets/placeholder.mp4') };
+    } else if (workflowType === 'v2v') {
+      substituteAssets.referenceVideo = { path: path.join(__dirname, '../test-assets/placeholder.mp4') };
     }
 
     return { isTestJob: true, substituteAssets, validationError: null };
