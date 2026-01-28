@@ -499,11 +499,13 @@ export function buildWorkflowPrompt(
           // Check if we should bypass a node instead of removing it
           const bypassNode = (ref as unknown as Record<string, unknown>).bypassNode as string | undefined;
           if (bypassNode && graph[bypassNode]) {
-            console.log(`[Asset Debug] Bypassing node '${bypassNode}' for missing optional asset '${assetKey}'`);
+            console.log(`[Asset Debug] Bypassing node '${bypassNode}' and removing node '${ref.node}' for missing optional asset '${assetKey}'`);
             (graph[bypassNode] as Record<string, unknown>).inputs = {
               ...((graph[bypassNode] as Record<string, unknown>).inputs as Record<string, unknown>),
               bypass: true
             };
+            // Also remove the asset's node since it would fail validation
+            removeNodeAndReferences(graph, ref.node);
           } else {
             removeNodeAndReferences(graph, ref.node);
           }
@@ -515,11 +517,13 @@ export function buildWorkflowPrompt(
       // Check if we should bypass a node instead of removing it
       const bypassNode = (ref as unknown as Record<string, unknown>).bypassNode as string | undefined;
       if (bypassNode && graph[bypassNode]) {
-        console.log(`[Asset Debug] Bypassing node '${bypassNode}' for missing optional asset '${assetKey}'`);
+        console.log(`[Asset Debug] Bypassing node '${bypassNode}' and removing node '${ref.node}' for missing optional asset '${assetKey}'`);
         (graph[bypassNode] as Record<string, unknown>).inputs = {
           ...((graph[bypassNode] as Record<string, unknown>).inputs as Record<string, unknown>),
           bypass: true
         };
+        // Also remove the asset's node since it would fail validation
+        removeNodeAndReferences(graph, ref.node);
       } else {
         // Remove optional asset node and any references to it
         removeNodeAndReferences(graph, ref.node);
