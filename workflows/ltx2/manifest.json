@@ -1242,7 +1242,14 @@
           "node": "15",
           "path": "inputs.image",
           "optional": true,
-          "defaultAsset": "blackImage"
+          "defaultAsset": "blackImage",
+          "defaultOverrides": [
+            {
+              "node": "25",
+              "path": "inputs.bypass",
+              "value": true
+            }
+          ]
         }
       },
       "limits": {
@@ -1281,7 +1288,7 @@
         "description": "LTX-2 Video-to-Video with Pose Control - Motion from reference video, optional appearance from reference image.",
         "tips": [
           "Uses DWPose for skeleton extraction",
-          "Optional: Reference image defines appearance (if not provided, uses black placeholder)",
+          "Optional: Reference image defines appearance (if not provided, generates from prompt only)",
           "Reference video provides motion/pose data",
           "strength controls pose adherence (0-2), appearanceStrength controls reference image influence (0.5-2)",
           "Try appearanceStrength > 1.0 for stronger appearance preservation",
@@ -1380,7 +1387,14 @@
           "node": "15",
           "path": "inputs.image",
           "optional": true,
-          "defaultAsset": "blackImage"
+          "defaultAsset": "blackImage",
+          "defaultOverrides": [
+            {
+              "node": "25",
+              "path": "inputs.bypass",
+              "value": true
+            }
+          ]
         }
       },
       "limits": {
@@ -1418,7 +1432,7 @@
         },
         "description": "LTX-2 Distilled Video-to-Video with Pose Control - Fast motion transfer, optional appearance from reference image.",
         "tips": [
-          "Optional: Reference image defines appearance (if not provided, uses black placeholder)",
+          "Optional: Reference image defines appearance (if not provided, generates from prompt only)",
           "Reference video provides motion/pose data",
           "strength controls pose adherence (0-2), appearanceStrength controls reference image influence (0.5-2)",
           "Try appearanceStrength > 1.0 for stronger appearance preservation",

@@ -483,6 +483,17 @@ export function buildWorkflowPrompt(
         setNodeValue(graph, ref, defaultPath);
         // Track as provided so validation passes
         lookupKeys.forEach((key) => providedAssetKeys.add(key));
+
+        // Apply any default overrides (e.g., set bypass=true when using placeholder)
+        const defaultOverrides = (ref as unknown as Record<string, unknown>).defaultOverrides as
+          Array<{ node: string; path: string; value: unknown }> | undefined;
+        if (defaultOverrides) {
+          for (const override of defaultOverrides) {
+            if (graph[override.node]) {
+              setNodeValue(graph, { node: override.node, path: override.path }, override.value);
+            }
+          }
+        }
       } else {
         // Real job with some assets provided - treat missing asset as truly optional
         if (ref.optional) {
@@ -511,7 +522,6 @@ export function buildWorkflowPrompt(
       const bypassNode = (ref as unknown as Record<string, unknown>).bypassNode as string | undefined;
       const bypassPassthrough = (ref as unknown as Record<string, unknown>).bypassPassthrough as string | undefined;
       if (bypassNode && graph[bypassNode]) {
-        console.log(`[Asset Debug] Removing bypass node '${bypassNode}' and rewiring for missing optional asset '${assetKey}'`);
         // Remove the asset's loader node since it would fail validation
         removeNodeAndReferences(graph, ref.node);
         // Remove the bypass node and rewire its outputs to its input source
