@@ -387,6 +387,8 @@ export interface ETAState {
   phaseMaxSteps: number[];
   /** Steps completed in each phase (for accurate progress calculation) */
   phaseStepsCompleted: number[];
+  /** Steps missed at start due to catching sampler mid-progress (for display adjustment) */
+  missedInitialSteps: number;
 }
 
 /**
@@ -496,6 +498,8 @@ export function createETAState(
     isLtx2Workflow: isLtx2Workflow(workflowId),
     phaseMaxSteps: [],
     phaseStepsCompleted: [],
+    // Missed initial steps (for fast samplers caught mid-progress)
+    missedInitialSteps: 0,
   };
 }
 
@@ -644,6 +648,10 @@ export function getTranslatedProgress(state: ETAState): {
 
   // LTX-2 special handling: asymmetric phases (Stage 1: N steps, Stage 2: fixed 4 steps)
   // Normalize progress so users see smooth 1 to N progression
+  //
+  // When we catch the sampler mid-progress (missedInitialSteps > 0), we adjust
+  // the calculation so users see smooth progression from step 1 instead of
+  // suddenly jumping to a high step number.
   if (state.isLtx2Workflow) {
     // Calculate total internal steps: Stage 1 (user's N) + Stage 2 (fixed 4)
     const stage1Steps = userTotalSteps; // User-specified steps = Stage 1
@@ -660,9 +668,20 @@ export function getTranslatedProgress(state: ETAState): {
 
     // Map internal progress to user's requested step count
     // E.g., for 20 user steps: internal 24 total → at step 12 → user sees 10/20
-    const scaledCurrentStep = Math.round(
-      (completedInternalSteps / totalInternalSteps) * userTotalSteps
-    );
+    let scaledCurrentStep: number;
+    if (state.missedInitialSteps > 0) {
+      // Offset progress by missed steps so display starts from a lower number
+      const effectiveCompleted = completedInternalSteps - state.missedInitialSteps;
+      const effectiveTotal = totalInternalSteps - state.missedInitialSteps;
+      scaledCurrentStep = Math.max(1, Math.min(
+        userTotalSteps,
+        Math.round((effectiveCompleted / Math.max(1, effectiveTotal)) * userTotalSteps)
+      ));
+    } else {
+      scaledCurrentStep = Math.round(
+        (completedInternalSteps / totalInternalSteps) * userTotalSteps
+      );
+    }
 
     return {
       currentStep: Math.min(scaledCurrentStep, userTotalSteps),
@@ -673,10 +692,26 @@ export function getTranslatedProgress(state: ETAState): {
   // Standard handling: Scale internal progress to user's requested step count.
   // E.g., if ComfyUI runs 159 internal steps but user requested 6:
   // internal 26/159 → user 1/6, internal 159/159 → user 6/6
+  //
+  // When we catch the sampler mid-progress (missedInitialSteps > 0), we adjust
+  // the calculation so users see smooth progression from step 1 instead of
+  // suddenly jumping to a high step number.
   const internalTotalSteps = state.totalPhases * state.maxStepsInPhase;
-  const scaledCurrentStep = Math.round(
-    (state.totalStepsCompleted / internalTotalSteps) * userTotalSteps
-  );
+  let scaledCurrentStep: number;
+
+  if (state.missedInitialSteps > 0) {
+    // Offset progress by missed steps so display starts from a lower number
+    const effectiveCompleted = state.totalStepsCompleted - state.missedInitialSteps;
+    const effectiveTotal = internalTotalSteps - state.missedInitialSteps;
+    scaledCurrentStep = Math.max(1, Math.min(
+      userTotalSteps,
+      Math.round((effectiveCompleted / Math.max(1, effectiveTotal)) * userTotalSteps)
+    ));
+  } else {
+    scaledCurrentStep = Math.round(
+      (state.totalStepsCompleted / internalTotalSteps) * userTotalSteps
+    );
+  }
 
   return {
     currentStep: scaledCurrentStep,
@@ -784,6 +819,14 @@ export function updateETAState(
       state.lastStepTimestamp = now;
       state.sampleCount = 0;
       state.currentPhase = 1;
+
+      // If we're catching the sampler mid-progress (value > 1), we missed earlier events.
+      // Track how many steps we missed so we can adjust the displayed progress.
+      if (value > 1) {
+        state.missedInitialSteps = value - 1;
+      } else {
+        state.missedInitialSteps = 0;
+      }
     } else if (isLikelyFrameProcessor) {
       // This is a frame-processing node (DWPose, etc.) - ignore its progress
       // Return current state without updating
@@ -1084,11 +1127,26 @@ export function updateETAState(
   // Scale internal ComfyUI progress to user's requested step count.
   // E.g., animate workflow: 159 internal steps → 6 user steps
   // Clamp to userTotalSteps to handle post-processing nodes with extra steps
+  //
+  // When we catch the sampler mid-progress (missedInitialSteps > 0), we adjust
+  // the calculation so users see smooth progression from step 1 instead of
+  // suddenly jumping to a high step number.
   const userTotalSteps = state.jobParams.steps;
-  const translatedCurrentStep = Math.min(
-    userTotalSteps,
-    Math.round((overallCompleted / totalExpectedSteps) * userTotalSteps)
-  );
+  let translatedCurrentStep: number;
+  if (state.missedInitialSteps > 0) {
+    // Offset progress by missed steps so display starts from a lower number
+    const effectiveCompleted = overallCompleted - state.missedInitialSteps;
+    const effectiveTotal = totalExpectedSteps - state.missedInitialSteps;
+    translatedCurrentStep = Math.max(1, Math.min(
+      userTotalSteps,
+      Math.round((effectiveCompleted / Math.max(1, effectiveTotal)) * userTotalSteps)
+    ));
+  } else {
+    translatedCurrentStep = Math.min(
+      userTotalSteps,
+      Math.round((overallCompleted / totalExpectedSteps) * userTotalSteps)
+    );
+  }
   const translatedTotalSteps = userTotalSteps;
 
   return {
@@ -1370,11 +1428,26 @@ function calculateCurrentETA(state: ETAState): ETAResult {
 
   // Calculate user-facing step translation (scale internal progress to user's requested steps)
   // Clamp to userTotalSteps to handle post-processing nodes with extra steps
+  //
+  // When we catch the sampler mid-progress (missedInitialSteps > 0), we adjust
+  // the calculation so users see smooth progression from step 1 instead of
+  // suddenly jumping to a high step number.
   const userTotalSteps = state.jobParams.steps;
-  const translatedCurrentStep = Math.min(
-    userTotalSteps,
-    Math.round((overallCompleted / totalExpectedSteps) * userTotalSteps)
-  );
+  let translatedCurrentStep: number;
+  if (state.missedInitialSteps > 0) {
+    // Offset progress by missed steps so display starts from a lower number
+    const effectiveCompleted = overallCompleted - state.missedInitialSteps;
+    const effectiveTotal = totalExpectedSteps - state.missedInitialSteps;
+    translatedCurrentStep = Math.max(1, Math.min(
+      userTotalSteps,
+      Math.round((effectiveCompleted / Math.max(1, effectiveTotal)) * userTotalSteps)
+    ));
+  } else {
+    translatedCurrentStep = Math.min(
+      userTotalSteps,
+      Math.round((overallCompleted / totalExpectedSteps) * userTotalSteps)
+    );
+  }
   const translatedTotalSteps = userTotalSteps;
 
   return {
