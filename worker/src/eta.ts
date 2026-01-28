@@ -882,7 +882,7 @@ export function updateETAState(
           currentPhase: state.currentPhase,
           totalPhases: state.totalPhases,
           overallProgress: totalExpectedSteps > 0
-            ? Math.min(100, Math.round((overallCompleted / totalExpectedSteps) * 100))
+            ? Math.max(0, Math.min(100, Math.round((overallCompleted / totalExpectedSteps) * 100)))
             : 0,
           confidence: state.sampleCount >= 10 ? 'high' : state.sampleCount >= 3 ? 'medium' : 'low',
           avgStepDurationSec: state.ewmaStepDurationMs / 1000,

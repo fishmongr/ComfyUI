@@ -210,7 +210,9 @@ export class SogniClient extends EventEmitter {
     this.send('jobProgress', {
       jobID: jobId,
       imgID: imageId,
-      step: progress.value - 1,  // ComfyUI is 1-indexed, Sogni expects 0-indexed
+      // Original ComfyUI progress is 1-indexed, but translated steps from ETA are 0-indexed.
+      // Clamp to 0 minimum to avoid negative step display.
+      step: Math.max(0, progress.value - 1),
       stepCount: progress.max,
       hasImage,
       ...(etaSeconds !== undefined && { etaSeconds }),
