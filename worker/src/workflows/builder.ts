@@ -496,16 +496,20 @@ export function buildWorkflowPrompt(
       } else {
         // Real job with some assets provided - treat missing asset as truly optional
         if (ref.optional) {
-          // Check if we should bypass a node instead of removing it
+          // Check if we should bypass a node instead of just removing the asset node
           const bypassNode = (ref as unknown as Record<string, unknown>).bypassNode as string | undefined;
+          const bypassPassthrough = (ref as unknown as Record<string, unknown>).bypassPassthrough as string | undefined;
           if (bypassNode && graph[bypassNode]) {
-            console.log(`[Asset Debug] Bypassing node '${bypassNode}' and removing node '${ref.node}' for missing optional asset '${assetKey}'`);
-            (graph[bypassNode] as Record<string, unknown>).inputs = {
-              ...((graph[bypassNode] as Record<string, unknown>).inputs as Record<string, unknown>),
-              bypass: true
-            };
-            // Also remove the asset's node since it would fail validation
+            console.log(`[Asset Debug] Removing bypass node '${bypassNode}' and rewiring for missing optional asset '${assetKey}'`);
+            // Remove the asset's loader node since it would fail validation
             removeNodeAndReferences(graph, ref.node);
+            // Remove the bypass node and rewire its outputs to its input source
+            if (bypassPassthrough) {
+              removeNodeAndRewire(graph, bypassNode, bypassPassthrough);
+            } else {
+              // Fallback: just remove the bypass node and references if no passthrough specified
+              removeNodeAndReferences(graph, bypassNode);
+            }
           } else {
             removeNodeAndReferences(graph, ref.node);
           }
@@ -514,16 +518,20 @@ export function buildWorkflowPrompt(
         }
       }
     } else if (ref.optional) {
-      // Check if we should bypass a node instead of removing it
+      // Check if we should bypass a node instead of just removing the asset node
       const bypassNode = (ref as unknown as Record<string, unknown>).bypassNode as string | undefined;
+      const bypassPassthrough = (ref as unknown as Record<string, unknown>).bypassPassthrough as string | undefined;
       if (bypassNode && graph[bypassNode]) {
-        console.log(`[Asset Debug] Bypassing node '${bypassNode}' and removing node '${ref.node}' for missing optional asset '${assetKey}'`);
-        (graph[bypassNode] as Record<string, unknown>).inputs = {
-          ...((graph[bypassNode] as Record<string, unknown>).inputs as Record<string, unknown>),
-          bypass: true
-        };
-        // Also remove the asset's node since it would fail validation
+        console.log(`[Asset Debug] Removing bypass node '${bypassNode}' and rewiring for missing optional asset '${assetKey}'`);
+        // Remove the asset's loader node since it would fail validation
         removeNodeAndReferences(graph, ref.node);
+        // Remove the bypass node and rewire its outputs to its input source
+        if (bypassPassthrough) {
+          removeNodeAndRewire(graph, bypassNode, bypassPassthrough);
+        } else {
+          // Fallback: just remove the bypass node and references if no passthrough specified
+          removeNodeAndReferences(graph, bypassNode);
+        }
       } else {
         // Remove optional asset node and any references to it
         removeNodeAndReferences(graph, ref.node);
@@ -668,6 +676,73 @@ function removeNodeAndReferences(graph: Record<string, unknown>, nodeId: string)
       }
     }
   }
+}
+
+/**
+ * Remove a node from the graph and rewire its outputs to its input source.
+ *
+ * This is used when we need to skip a processing node (like LTXVImgToVideoInplace)
+ * but maintain the data flow. For example:
+ *
+ * Before: Node24 (latent) → Node25 (process) → Node26 (use latent)
+ * After:  Node24 (latent) → Node26 (use latent)
+ *
+ * @param graph - The workflow graph to modify
+ * @param nodeId - The node to remove
+ * @param inputKeyToPassthrough - Which input of the removed node should be passed through to downstream nodes
+ *                                 (e.g., 'latent' for LTXVImgToVideoInplace)
+ */
+function removeNodeAndRewire(
+  graph: Record<string, unknown>,
+  nodeId: string,
+  inputKeyToPassthrough: string,
+) {
+  const nodeToRemove = graph[nodeId] as Record<string, unknown> | undefined;
+  if (!nodeToRemove) {
+    console.warn(`[Rewire] Node ${nodeId} not found, cannot rewire`);
+    return;
+  }
+
+  const nodeInputs = nodeToRemove.inputs as Record<string, unknown> | undefined;
+  if (!nodeInputs) {
+    console.warn(`[Rewire] Node ${nodeId} has no inputs, cannot rewire`);
+    delete graph[nodeId];
+    return;
+  }
+
+  // Get the source that was feeding into this node's passthrough input
+  const passthroughSource = nodeInputs[inputKeyToPassthrough];
+  if (!Array.isArray(passthroughSource) || passthroughSource.length < 2) {
+    console.warn(`[Rewire] Node ${nodeId} has no valid '${inputKeyToPassthrough}' input to passthrough`);
+    delete graph[nodeId];
+    return;
+  }
+
+  const [sourceNodeId, sourceSlot] = passthroughSource as [string, number];
+  console.log(`[Rewire] Rewiring: outputs from node ${nodeId} will now come from node ${sourceNodeId} slot ${sourceSlot}`);
+
+  // Find all nodes that reference this node's outputs and rewire them
+  for (const [otherNodeId, node] of Object.entries(graph)) {
+    if (otherNodeId === nodeId) continue;
+    if (!node || typeof node !== 'object') continue;
+
+    const otherNodeObj = node as Record<string, unknown>;
+    const otherInputs = otherNodeObj.inputs as Record<string, unknown> | undefined;
+    if (!otherInputs) continue;
+
+    for (const [inputKey, inputValue] of Object.entries(otherInputs)) {
+      // ComfyUI references are arrays like ["nodeId", slotIndex]
+      if (Array.isArray(inputValue) && inputValue[0] === nodeId) {
+        // Rewire this input to use the passthrough source instead
+        console.log(`[Rewire] Rewiring node ${otherNodeId}.${inputKey} from [${nodeId}, ${inputValue[1]}] to [${sourceNodeId}, ${sourceSlot}]`);
+        otherInputs[inputKey] = [sourceNodeId, sourceSlot];
+      }
+    }
+  }
+
+  // Now remove the node
+  delete graph[nodeId];
+  console.log(`[Rewire] Removed node ${nodeId}`);
 }
 
 function pickPrompt(job: SogniJobPayload) {

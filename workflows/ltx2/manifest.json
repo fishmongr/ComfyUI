@@ -1237,7 +1237,8 @@
           "node": "15",
           "path": "inputs.image",
           "optional": true,
-          "bypassNode": "25"
+          "bypassNode": "25",
+          "bypassPassthrough": "latent"
         }
       },
       "metadata": {
@@ -1353,7 +1354,8 @@
           "node": "15",
           "path": "inputs.image",
           "optional": true,
-          "bypassNode": "25"
+          "bypassNode": "25",
+          "bypassPassthrough": "latent"
         }
       },
       "metadata": {
