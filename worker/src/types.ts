@@ -45,6 +45,9 @@ export type WorkflowId =
   | 'ltx2-19b-fp8_t2v_distilled'
   | 'ltx2-19b-fp8_i2v'
   | 'ltx2-19b-fp8_i2v_distilled'
+  // Video: LTX-2 V2V ControlNet (canny, pose, depth, detailer variants)
+  | 'ltx2-19b-fp8_v2v'
+  | 'ltx2-19b-fp8_v2v_distilled'
   // Image: Z-Image Turbo BF16 (16GB+ VRAM)
   // Uses templateVariant='i2i' for image-to-image, default is t2i
   | 'z_image_turbo_bf16'

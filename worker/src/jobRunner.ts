@@ -1746,13 +1746,22 @@ export class JobRunner {
     // Enable preview streaming for both image and video workflows when previewsEnabled is true
     const enablePreviews = activeJob.previewsEnabled;
 
+    // Track last progress from ComfyUI for use in sendProgressUpdate
+    let lastComfyProgress: { value: number; max: number; node: string } | null = null;
+
     /**
      * Helper to send progress update to socket.
      * Called for every step AND after each preview upload.
+     * @param hasImage - Whether a preview image is ready
+     * @param progress - Optional progress from ComfyUI (use lastComfyProgress if not provided)
      */
-    const sendProgressUpdate = (hasImage: boolean) => {
+    const sendProgressUpdate = (
+      hasImage: boolean,
+      progress?: { value: number; max: number; node: string }
+    ) => {
       if (activeJob.etaState) {
-        const currentProgress = {
+        // Use provided progress, or fall back to last known ComfyUI progress
+        const currentProgress = progress || lastComfyProgress || {
           value: activeJob.lastStep,
           max: activeJob.steps,
           node: '',
@@ -1794,12 +1803,13 @@ export class JobRunner {
         // Called for EVERY step from ComfyUI - sends progress to socket immediately
         onProgress: async (progress: { value: number; max: number; node: string }) => {
           activeJob.lastStep = progress.value;
+          lastComfyProgress = progress; // Store for use in sendProgressUpdate
 
           // Check if we have a preview that was uploaded and needs to be notified
           const hasImageToNotify = activeJob.previewUploadedPendingNotification && !activeJob.nsfwFailure;
 
-          // Send progress to socket for EVERY step
-          const etaResult = sendProgressUpdate(hasImageToNotify);
+          // Send progress to socket for EVERY step - pass actual ComfyUI progress
+          const etaResult = sendProgressUpdate(hasImageToNotify, progress);
 
           // Reset the preview notification flag after sending
           if (hasImageToNotify) {

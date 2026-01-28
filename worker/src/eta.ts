@@ -854,29 +854,45 @@ export function updateETAState(
         translatedTotalSteps: userTotalSteps,
       };
     } else if (state.mainSamplerNode && node !== state.mainSamplerNode) {
-      // Progress from a different node with smaller max - ignore it
-      // Return a "no-op" result using current state or initial estimate
-      const stepsPerPhase = state.maxStepsInPhase || state.jobParams.steps;
-      const totalExpectedSteps = state.totalPhases * stepsPerPhase;
-      const overallCompleted = Math.max(0, (state.currentPhase - 1) * stepsPerPhase + state.stepsInPhase);
-      const userTotalSteps = state.jobParams.steps;
-      // Use last calculated ETA, or fall back to initial estimate if we haven't calculated one yet
-      const etaToUse = state.lastProgressETASeconds > 0 ? state.lastProgressETASeconds : state.initialETASeconds;
-      return {
-        etaSeconds: etaToUse,
-        currentPhase: state.currentPhase,
-        totalPhases: state.totalPhases,
-        overallProgress: totalExpectedSteps > 0
-          ? Math.min(100, Math.round((overallCompleted / totalExpectedSteps) * 100))
-          : 0,
-        confidence: state.sampleCount >= 10 ? 'high' : state.sampleCount >= 3 ? 'medium' : 'low',
-        avgStepDurationSec: state.ewmaStepDurationMs / 1000,
-        confidenceInterval: { min: etaToUse, max: etaToUse },
-        breakdown: { inferenceSeconds: 0, postProcessingSeconds: 0, uploadSeconds: 0 },
-        isFirstStep: false,
-        translatedCurrentStep: Math.min(userTotalSteps, Math.round((overallCompleted / Math.max(1, totalExpectedSteps)) * userTotalSteps)),
-        translatedTotalSteps: userTotalSteps,
-      };
+      // Different node with smaller max - could be:
+      // 1. A phase transition (new sampler in Stage 2)
+      // 2. An unrelated node we should ignore
+      //
+      // Check for phase transition: value went backwards OR max changed with low value
+      const looksLikePhaseTransition =
+        value < state.lastStepValue ||
+        (state.maxStepsInPhase > 0 && max !== state.maxStepsInPhase && value <= 2);
+
+      if (looksLikePhaseTransition && !isLikelyFrameProcessor) {
+        // This is a new sampler for a new phase - accept it as the new main sampler
+        state.mainSamplerNode = node;
+        state.mainSamplerMaxSteps = max;
+        // Note: missedInitialSteps stays from previous phase, but phase transition
+        // handling below will record the completed phase and reset tracking
+      } else {
+        // Unrelated node - ignore it
+        const stepsPerPhase = state.maxStepsInPhase || state.jobParams.steps;
+        const totalExpectedSteps = state.totalPhases * stepsPerPhase;
+        const overallCompleted = Math.max(0, (state.currentPhase - 1) * stepsPerPhase + state.stepsInPhase);
+        const userTotalSteps = state.jobParams.steps;
+        // Use last calculated ETA, or fall back to initial estimate if we haven't calculated one yet
+        const etaToUse = state.lastProgressETASeconds > 0 ? state.lastProgressETASeconds : state.initialETASeconds;
+        return {
+          etaSeconds: etaToUse,
+          currentPhase: state.currentPhase,
+          totalPhases: state.totalPhases,
+          overallProgress: totalExpectedSteps > 0
+            ? Math.min(100, Math.round((overallCompleted / totalExpectedSteps) * 100))
+            : 0,
+          confidence: state.sampleCount >= 10 ? 'high' : state.sampleCount >= 3 ? 'medium' : 'low',
+          avgStepDurationSec: state.ewmaStepDurationMs / 1000,
+          confidenceInterval: { min: etaToUse, max: etaToUse },
+          breakdown: { inferenceSeconds: 0, postProcessingSeconds: 0, uploadSeconds: 0 },
+          isFirstStep: false,
+          translatedCurrentStep: Math.min(userTotalSteps, Math.round((overallCompleted / Math.max(1, totalExpectedSteps)) * userTotalSteps)),
+          translatedTotalSteps: userTotalSteps,
+        };
+      }
     }
   }
 
@@ -938,6 +954,10 @@ export function updateETAState(
     // is properly counted. Otherwise, value (1) < lastStepValue (e.g., 4)
     // causes the step to not be counted.
     state.lastStepValue = 0;
+
+    // Reset missedInitialSteps for the new phase - each phase starts fresh
+    // (Stage 2 shouldn't inherit Stage 1's missed step adjustment)
+    state.missedInitialSteps = 0;
   }
 
   // Update phase info
