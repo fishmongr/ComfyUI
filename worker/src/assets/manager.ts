@@ -30,10 +30,12 @@ export class JobAssetManager {
 
     // All explicitly listed assets are required - fail if any cannot be downloaded
     for (const plan of this.buildPlan(job)) {
-      const targetPath = path.join(
-        jobDir,
-        plan.ref.filename || `${plan.key}-${Date.now()}`,
-      );
+      // Generate filename - add extension for video assets if not provided
+      let filename = plan.ref.filename || `${plan.key}-${Date.now()}`;
+      if (plan.ref.type === 'video' && !path.extname(filename)) {
+        filename += '.mp4';  // Default extension for video files
+      }
+      const targetPath = path.join(jobDir, filename);
       const { buffer, error } = await this.resolveBuffer(job, plan.ref);
       if (!buffer) {
         const reason = error ? `: ${error}` : '';
