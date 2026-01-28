@@ -801,10 +801,13 @@ export function updateETAState(
   // but filter out preprocessing nodes (DWPose, SAM2, etc.) which process
   // per-frame and have max = frame count (much larger than sampler steps).
   //
-  // Heuristic: If max is close to the frame count, it's likely a frame processor.
-  // Samplers typically have max <= 50 steps, while frame counts are 73-257+.
-  const frameCount = state.jobParams.frames || 97;
-  const isLikelyFrameProcessor = max > 50 && Math.abs(max - frameCount) <= 10;
+  // Heuristic: Any node with max > 50 is likely a frame processor.
+  // Samplers typically use 4-30 steps (max ~50 for highest quality workflows).
+  // Frame processors use frame counts (typically 73-257+ for video).
+  //
+  // Note: We can't rely on matching job's frame count because workflows may
+  // extract a different number of frames than requested (e.g., template uses 97).
+  const isLikelyFrameProcessor = max > 50;
 
   if (node) {
     if (max > state.mainSamplerMaxSteps && !isLikelyFrameProcessor) {
