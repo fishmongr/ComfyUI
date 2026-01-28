@@ -968,7 +968,14 @@ export class JobRunner {
         const videoPath = assets.referenceVideo.path;
         const metadata = await getVideoMetadata(videoPath);
 
-        if (metadata.frameCount > 0) {
+        // Check if we need to interpolate first - this affects frame count calculation
+        const targetFps = (job.clientParams.fps as number) || 24;
+        const sourceFps = metadata.fps;
+        const willInterpolate = targetFps > sourceFps;
+
+        // Only do pre-interpolation frame adjustment if we're NOT going to interpolate
+        // (if we interpolate, the video will have more frames and we check after)
+        if (metadata.frameCount > 0 && !willInterpolate) {
           const requestedFrames = job.clientParams.frames;
           const frameStep = 8; // LTX-2 requires 1 + 8*n frames
 
@@ -987,10 +994,7 @@ export class JobRunner {
 
         // Interpolate video if target FPS > source FPS
         // This ensures output duration matches input duration when upscaling frame rate
-        const targetFps = (job.clientParams.fps as number) || 24;
-        const sourceFps = metadata.fps;
-
-        if (targetFps > sourceFps) {
+        if (willInterpolate) {
           logger.info(
             `V2V FPS interpolation: target ${targetFps}fps > source ${sourceFps}fps, interpolating video`
           );
@@ -1010,9 +1014,15 @@ export class JobRunner {
             const requestedFrames = job.clientParams.frames as number;
             if (requestedFrames > maxValidFrames) {
               logger.warn(
-                `V2V frame adjustment (post-interpolation): adjusting from ${requestedFrames} to ${maxValidFrames} frames`
+                `V2V frame adjustment (post-interpolation): adjusting from ${requestedFrames} to ${maxValidFrames} frames ` +
+                `(interpolated video has ${interpolatedMetadata.frameCount} frames)`
               );
               job.clientParams.frames = maxValidFrames;
+            } else {
+              logger.info(
+                `V2V post-interpolation: interpolated video has ${interpolatedMetadata.frameCount} frames, ` +
+                `sufficient for requested ${requestedFrames} frames`
+              );
             }
           }
         }
