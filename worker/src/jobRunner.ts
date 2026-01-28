@@ -16,7 +16,7 @@ import { logger, logErrorAndExit } from './logger.js';
 import { checkIfPromptIsNSFW, detectNSFW } from './services/safety.js';
 import { validateMetadata, validateVideoSize, validateImageSize, MIN_VALID_IMAGE_SIZE } from './services/metadata.js';
 import { convertImageFormat } from './services/imageConvert.js';
-import { trimVideoFrames } from './utils/video.js';
+import { trimVideoFrames, getVideoMetadata } from './utils/video.js';
 import {
   ETAState,
   createETAState,
@@ -958,6 +958,30 @@ export class JobRunner {
           const comfyFilename = await activeJob.session.uploadAsset(buffer, filename, assetType);
           // Replace the local path with just the ComfyUI filename
           assets[key] = { path: comfyFilename };
+        }
+      }
+
+      // For v2v workflows, validate that requested frames don't exceed source video frames
+      const isV2V = job.workflowId.includes('_v2v');
+      if (isV2V && assets.referenceVideo) {
+        const videoPath = assets.referenceVideo.path;
+        const metadata = await getVideoMetadata(videoPath);
+
+        if (metadata.frameCount > 0) {
+          const requestedFrames = job.clientParams.frames;
+          const frameStep = 8; // LTX-2 requires 1 + 8*n frames
+
+          // Calculate max valid frame count from source video
+          const maxValidN = Math.floor((metadata.frameCount - 1) / frameStep);
+          const maxValidFrames = maxValidN * frameStep + 1;
+
+          if (requestedFrames > maxValidFrames) {
+            logger.warn(
+              `V2V frame adjustment: requested ${requestedFrames} frames but source video only has ${metadata.frameCount} frames. ` +
+              `Adjusting to ${maxValidFrames} frames (${maxValidN}*8+1).`
+            );
+            job.clientParams.frames = maxValidFrames;
+          }
         }
       }
 
