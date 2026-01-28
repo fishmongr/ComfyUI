@@ -112,6 +112,9 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'ltx2-19b-fp8_t2v_distilled': 2,
   'ltx2-19b-fp8_i2v': 2,
   'ltx2-19b-fp8_i2v_distilled': 2,
+  // LTX-2 V2V ControlNet workflows (canny, pose, depth, detailer variants)
+  'ltx2-19b-fp8_v2v': 2,
+  'ltx2-19b-fp8_v2v_distilled': 2,
 
   // Image workflows: 1 phase (single diffusion pass)
   // Z-Image Turbo: Fast 6B param model (16GB+ VRAM)
@@ -121,6 +124,9 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   // Qwen Image Edit 2511 FP8: 20-step full quality (24GB+ VRAM)
   'qwen_image_edit_2511_fp8': 1,
   'qwen_image_edit_2511_fp8_lightning': 1,
+  // Qwen Image 2512 FP8: Text/image generation (24GB+ VRAM)
+  'qwen_image_2512_fp8': 1,
+  'qwen_image_2512_fp8_lightning': 1,
 
   // FLUX.1 models (migrated from Forge worker): 1 phase each
   'flux1-schnell-fp8': 1,
@@ -158,6 +164,9 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'ltx2-19b-fp8_t2v_distilled': 8,  // Distilled: 8 Stage 1 + 4 Stage 2 = 12 internal
   'ltx2-19b-fp8_i2v': 20,           // Full quality: 20 Stage 1 + 4 Stage 2 = 24 internal
   'ltx2-19b-fp8_i2v_distilled': 8,  // Distilled: 8 Stage 1 + 4 Stage 2 = 12 internal
+  // LTX-2 V2V ControlNet workflows (canny, pose, depth, detailer variants)
+  'ltx2-19b-fp8_v2v': 20,           // Full quality: 20 Stage 1 + 4 Stage 2 = 24 internal
+  'ltx2-19b-fp8_v2v_distilled': 8,  // Distilled: 8 Stage 1 + 4 Stage 2 = 12 internal
 
   // Image workflows
   'z_image_turbo_bf16': 4,  // Turbo model uses fewer steps
@@ -165,6 +174,9 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   // Qwen Image Edit 2511
   'qwen_image_edit_2511_fp8': 20,  // Full quality
   'qwen_image_edit_2511_fp8_lightning': 4,  // Lightning LoRA uses 4 steps
+  // Qwen Image 2512
+  'qwen_image_2512_fp8': 20,  // Full quality
+  'qwen_image_2512_fp8_lightning': 4,  // Lightning LoRA uses 4 steps
 
   // FLUX.1 models (migrated from Forge worker)
   'flux1-schnell-fp8': 4,           // Fast 4-step model
