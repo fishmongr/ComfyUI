@@ -312,9 +312,9 @@ async function tryFilmInterpolation(
   }
 
   try {
-    // Generate output path
-    const ext = path.extname(inputPath);
-    const baseName = path.basename(inputPath, ext);
+    // Generate output path - default to .mp4 if input has no extension
+    const ext = path.extname(inputPath) || '.mp4';
+    const baseName = path.basename(inputPath, path.extname(inputPath));
     const dir = path.dirname(inputPath);
     const outputPath = path.join(dir, `${baseName}_film${ext}`);
 
@@ -370,9 +370,9 @@ async function tryFfmpegInterpolation(
   }
 
   try {
-    // Generate output path
-    const ext = path.extname(inputPath);
-    const baseName = path.basename(inputPath, ext);
+    // Generate output path - default to .mp4 if input has no extension
+    const ext = path.extname(inputPath) || '.mp4';
+    const baseName = path.basename(inputPath, path.extname(inputPath));
     const dir = path.dirname(inputPath);
     const outputPath = path.join(dir, `${baseName}_${targetFps}fps${ext}`);
 
