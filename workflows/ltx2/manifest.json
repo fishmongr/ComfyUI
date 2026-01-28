@@ -2,7 +2,8 @@
   "version": "2025-01-23",
   "defaultAssets": {
     "image": "../../worker/test-assets/placeholder.jpg",
-    "video": "../../worker/test-assets/placeholder.mp4"
+    "video": "../../worker/test-assets/placeholder.mp4",
+    "blackImage": "../../worker/test-assets/placeholder_black.png"
   },
   "templates": [
     {
@@ -1224,6 +1225,10 @@
         "strength": {
           "node": "26",
           "path": "inputs.strength"
+        },
+        "appearanceStrength": {
+          "node": "25",
+          "path": "inputs.strength"
         }
       },
       "assets": {
@@ -1237,8 +1242,21 @@
           "node": "15",
           "path": "inputs.image",
           "optional": true,
-          "bypassNode": "25",
-          "bypassPassthrough": "latent"
+          "defaultAsset": "blackImage"
+        }
+      },
+      "limits": {
+        "strength": {
+          "min": 0.0,
+          "max": 2.0,
+          "step": 0.05,
+          "default": 1.0
+        },
+        "appearanceStrength": {
+          "min": 0.5,
+          "max": 2.0,
+          "step": 0.05,
+          "default": 1.0
         }
       },
       "metadata": {
@@ -1256,13 +1274,17 @@
           "fps": 25,
           "steps": 20,
           "cfg": 4.0,
-          "sampler": "euler"
+          "sampler": "euler",
+          "strength": 1.0,
+          "appearanceStrength": 1.0
         },
         "description": "LTX-2 Video-to-Video with Pose Control - Motion from reference video, optional appearance from reference image.",
         "tips": [
           "Uses DWPose for skeleton extraction",
-          "Optional: Reference image defines appearance (if not provided, generates from prompt)",
+          "Optional: Reference image defines appearance (if not provided, uses black placeholder)",
           "Reference video provides motion/pose data",
+          "strength controls pose adherence (0-2), appearanceStrength controls reference image influence (0.5-2)",
+          "Try appearanceStrength > 1.0 for stronger appearance preservation",
           "Requires comfyui_controlnet_aux"
         ]
       }
@@ -1341,6 +1363,10 @@
         "strength": {
           "node": "26",
           "path": "inputs.strength"
+        },
+        "appearanceStrength": {
+          "node": "25",
+          "path": "inputs.strength"
         }
       },
       "assets": {
@@ -1354,8 +1380,21 @@
           "node": "15",
           "path": "inputs.image",
           "optional": true,
-          "bypassNode": "25",
-          "bypassPassthrough": "latent"
+          "defaultAsset": "blackImage"
+        }
+      },
+      "limits": {
+        "strength": {
+          "min": 0.0,
+          "max": 2.0,
+          "step": 0.05,
+          "default": 1.0
+        },
+        "appearanceStrength": {
+          "min": 0.5,
+          "max": 2.0,
+          "step": 0.05,
+          "default": 1.0
         }
       },
       "metadata": {
@@ -1373,12 +1412,16 @@
           "fps": 25,
           "steps": 8,
           "cfg": 1.0,
-          "sampler": "euler"
+          "sampler": "euler",
+          "strength": 1.0,
+          "appearanceStrength": 1.0
         },
         "description": "LTX-2 Distilled Video-to-Video with Pose Control - Fast motion transfer, optional appearance from reference image.",
         "tips": [
-          "Optional: Reference image defines appearance (if not provided, generates from prompt)",
+          "Optional: Reference image defines appearance (if not provided, uses black placeholder)",
           "Reference video provides motion/pose data",
+          "strength controls pose adherence (0-2), appearanceStrength controls reference image influence (0.5-2)",
+          "Try appearanceStrength > 1.0 for stronger appearance preservation",
           "Uses distilled LoRA for faster generation (8 steps instead of 20)"
         ]
       }
