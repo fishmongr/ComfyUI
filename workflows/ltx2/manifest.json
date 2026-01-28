@@ -1015,7 +1015,7 @@
       "assets": {
         "referenceVideo": {
           "node": "14",
-          "path": "inputs.video",
+          "path": "inputs.file",
           "optional": false,
           "defaultAsset": "video"
         }
@@ -1124,7 +1124,7 @@
       "assets": {
         "referenceVideo": {
           "node": "14",
-          "path": "inputs.video",
+          "path": "inputs.file",
           "optional": false,
           "defaultAsset": "video"
         }
@@ -1229,7 +1229,7 @@
       "assets": {
         "referenceVideo": {
           "node": "14",
-          "path": "inputs.video",
+          "path": "inputs.file",
           "optional": false,
           "defaultAsset": "video"
         }
@@ -1338,7 +1338,7 @@
       "assets": {
         "referenceVideo": {
           "node": "14",
-          "path": "inputs.video",
+          "path": "inputs.file",
           "optional": false,
           "defaultAsset": "video"
         }
@@ -1446,7 +1446,7 @@
       "assets": {
         "referenceVideo": {
           "node": "14",
-          "path": "inputs.video",
+          "path": "inputs.file",
           "optional": false,
           "defaultAsset": "video"
         }
@@ -1555,7 +1555,7 @@
       "assets": {
         "referenceVideo": {
           "node": "14",
-          "path": "inputs.video",
+          "path": "inputs.file",
           "optional": false,
           "defaultAsset": "video"
         }
@@ -1663,7 +1663,7 @@
       "assets": {
         "referenceVideo": {
           "node": "14",
-          "path": "inputs.video",
+          "path": "inputs.file",
           "optional": false,
           "defaultAsset": "video"
         }
@@ -1769,7 +1769,7 @@
       "assets": {
         "referenceVideo": {
           "node": "14",
-          "path": "inputs.video",
+          "path": "inputs.file",
           "optional": false,
           "defaultAsset": "video"
         }

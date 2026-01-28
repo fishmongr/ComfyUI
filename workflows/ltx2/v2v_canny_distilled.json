@@ -68,7 +68,7 @@
   },
   "14": {
     "inputs": {
-      "video": "placeholder.mp4"
+      "file": "placeholder.mp4"
     },
     "class_type": "LoadVideo",
     "_meta": {
