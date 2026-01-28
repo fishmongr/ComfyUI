@@ -422,6 +422,14 @@ export function buildWorkflowPrompt(
   const providedAssetKeys = new Set<string>();
   const defaultAssets = template.defaultAssets ?? {};
 
+  // Debug: Log incoming assets
+  console.log(`[Asset Debug] Template: ${template.descriptor.id}, variant: ${template.descriptor.variant}`);
+  console.log(`[Asset Debug] Manifest assets: ${Object.keys(template.descriptor.assets ?? {}).join(', ') || 'none'}`);
+  console.log(`[Asset Debug] Provided assets: ${Object.keys(assets).join(', ') || 'none'}`);
+  Object.entries(assets).forEach(([key, val]) => {
+    console.log(`[Asset Debug]   ${key}: ${(val as { path?: string }).path ?? 'no path'}`);
+  });
+
   // Check if this is a real job (not a test job) by seeing if any requireAtLeastOneOf assets are provided
   // If any asset from that constraint group is present, we know it's a real job and should NOT use
   // defaultAsset fallbacks for the other assets in that group
@@ -470,6 +478,7 @@ export function buildWorkflowPrompt(
           providedAssetKeys.add(key);
         }
       });
+      console.log(`[Asset Debug] Injecting asset '${assetKey}' (lookup: ${lookupKeys.join(', ')}): ${asset.path}`);
       setNodeValue(graph, ref, asset.path);
     } else if (ref.defaultAsset && defaultAssets[ref.defaultAsset]) {
       // Only use defaultAsset fallback if:
@@ -480,6 +489,7 @@ export function buildWorkflowPrompt(
       if (shouldUseDefault) {
         // Use default asset from manifest (for test jobs only)
         const defaultPath = defaultAssets[ref.defaultAsset];
+        console.log(`[Asset Debug] Using default for '${assetKey}' (lookup: ${lookupKeys.join(', ')}): ${defaultPath}`);
         setNodeValue(graph, ref, defaultPath);
         // Track as provided so validation passes
         lookupKeys.forEach((key) => providedAssetKeys.add(key));
