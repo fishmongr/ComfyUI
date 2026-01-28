@@ -762,12 +762,18 @@ export function updateETAState(
   const now = Date.now();
   const { value, max, node } = progress;
 
-  // Track the main sampler node - the one with the largest max steps.
-  // This filters out preprocessing nodes (SAM2, DWPose, etc.) which have
-  // smaller step counts than the main diffusion sampler.
+  // Track the main sampler node - the one with the largest max steps,
+  // but filter out preprocessing nodes (DWPose, SAM2, etc.) which process
+  // per-frame and have max = frame count (much larger than sampler steps).
+  //
+  // Heuristic: If max is close to the frame count, it's likely a frame processor.
+  // Samplers typically have max <= 50 steps, while frame counts are 73-257+.
+  const frameCount = state.jobParams.frames || 97;
+  const isLikelyFrameProcessor = max > 50 && Math.abs(max - frameCount) <= 10;
+
   if (node) {
-    if (max > state.mainSamplerMaxSteps) {
-      // New node with larger max - this is likely the main sampler
+    if (max > state.mainSamplerMaxSteps && !isLikelyFrameProcessor) {
+      // New node with larger max (and not a frame processor) - this is likely the main sampler
       state.mainSamplerNode = node;
       state.mainSamplerMaxSteps = max;
       // Reset progress tracking for the new main sampler
@@ -778,6 +784,29 @@ export function updateETAState(
       state.lastStepTimestamp = now;
       state.sampleCount = 0;
       state.currentPhase = 1;
+    } else if (isLikelyFrameProcessor) {
+      // This is a frame-processing node (DWPose, etc.) - ignore its progress
+      // Return current state without updating
+      const stepsPerPhase = state.maxStepsInPhase || state.jobParams.steps;
+      const totalExpectedSteps = state.totalPhases * stepsPerPhase;
+      const overallCompleted = Math.max(0, (state.currentPhase - 1) * stepsPerPhase + state.stepsInPhase);
+      const userTotalSteps = state.jobParams.steps;
+      const etaToUse = state.lastProgressETASeconds > 0 ? state.lastProgressETASeconds : state.initialETASeconds;
+      return {
+        etaSeconds: etaToUse,
+        currentPhase: state.currentPhase,
+        totalPhases: state.totalPhases,
+        overallProgress: totalExpectedSteps > 0
+          ? Math.min(100, Math.round((overallCompleted / totalExpectedSteps) * 100))
+          : 0,
+        confidence: state.sampleCount >= 10 ? 'high' : state.sampleCount >= 3 ? 'medium' : 'low',
+        avgStepDurationSec: state.ewmaStepDurationMs / 1000,
+        confidenceInterval: { min: etaToUse, max: etaToUse },
+        breakdown: { inferenceSeconds: 0, postProcessingSeconds: 0, uploadSeconds: 0 },
+        isFirstStep: false,
+        translatedCurrentStep: Math.min(userTotalSteps, Math.round((overallCompleted / Math.max(1, totalExpectedSteps)) * userTotalSteps)),
+        translatedTotalSteps: userTotalSteps,
+      };
     } else if (state.mainSamplerNode && node !== state.mainSamplerNode) {
       // Progress from a different node with smaller max - ignore it
       // Return a "no-op" result using current state or initial estimate
