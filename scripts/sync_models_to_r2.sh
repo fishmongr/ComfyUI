@@ -144,10 +144,32 @@ sync_angles_lora() {
 }
 
 # =============================================================================
+# LTX-2 IC-LoRAs for Video-to-Video Control (NEW)
+# =============================================================================
+sync_ltx2_ic_loras() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing LTX-2 IC-LoRAs (NEW)"
+    echo "=========================================="
+
+    # Canny Control IC-LoRA (~686 MB)
+    sync_file "models/loras/ltx-2-19b-ic-lora-canny-control.safetensors" "models/loras"
+
+    # Pose Control IC-LoRA (~686 MB)
+    sync_file "models/loras/ltx-2-19b-ic-lora-pose-control.safetensors" "models/loras"
+
+    # Depth Control IC-LoRA (~686 MB)
+    sync_file "models/loras/ltx-2-19b-ic-lora-depth-control.safetensors" "models/loras"
+
+    # Detailer IC-LoRA (~686 MB)
+    sync_file "models/loras/ltx-2-19b-ic-lora-detailer.safetensors" "models/loras"
+}
+
+# =============================================================================
 # Main
 # =============================================================================
 print_usage() {
-    echo "Usage: $0 [--all|--ltx2|--qwen-image-2512|--angles-lora]"
+    echo "Usage: $0 [--all|--ltx2|--qwen-image-2512|--angles-lora|--ltx2-ic-loras]"
     echo ""
     echo "Syncs NEW models to R2 (models not already in the bucket)"
     echo ""
@@ -156,6 +178,7 @@ print_usage() {
     echo "  --ltx2              Sync LTX-2 19B models (diffusion, text encoder, VAE, distilled LoRA)"
     echo "  --qwen-image-2512   Sync Qwen Image 2512 models (diffusion, lightning LoRA)"
     echo "  --angles-lora       Sync Multiple Angles LoRA for Qwen Image Edit 2511"
+    echo "  --ltx2-ic-loras     Sync LTX-2 IC-LoRAs (canny, pose, depth, detailer)"
     echo ""
     echo "Already in R2 (from qwen_image_edit_2511_fp8 - no need to re-upload):"
     echo "  - qwen_2.5_vl_7b_fp8_scaled.safetensors (text encoder)"
@@ -177,6 +200,7 @@ case "$1" in
         sync_ltx2
         sync_qwen_image_2512
         sync_angles_lora
+        sync_ltx2_ic_loras
         ;;
     --ltx2)
         sync_ltx2
@@ -186,6 +210,9 @@ case "$1" in
         ;;
     --angles-lora)
         sync_angles_lora
+        ;;
+    --ltx2-ic-loras)
+        sync_ltx2_ic_loras
         ;;
     --help|-h)
         print_usage

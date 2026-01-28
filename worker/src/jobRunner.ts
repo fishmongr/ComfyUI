@@ -651,6 +651,17 @@ export class JobRunner {
       return 'keyframes';
     }
 
+    // Check for LTX-2 v2v ControlNet variants (canny, pose, depth, detailer)
+    // When controlNetType is specified, use the corresponding control workflow
+    const isLtx2V2v = workflowId.startsWith('ltx2-') && workflowId.includes('_v2v');
+    if (isLtx2V2v && clientParams.controlNetType) {
+      const controlType = clientParams.controlNetType as string;
+      if (['canny', 'pose', 'depth', 'detailer'].includes(controlType)) {
+        logger.info(`Auto-selecting ${controlType} variant for job ${job.jobID} (LTX-2 v2v with controlNetType=${controlType})`);
+        return controlType;
+      }
+    }
+
     // Check for img2img starting image
     // Workflows that support i2i variant:
     // - z_image_turbo_bf16: Z-Image Turbo

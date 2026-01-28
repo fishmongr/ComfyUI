@@ -128,7 +128,7 @@
         "description": "LTX-2 Text-to-Video with Audio - High quality 2-stage video with synchronized audio generation. Uses distilled LoRA at 0.6 strength for optimal quality.",
         "tips": [
           "Uses distilled LoRA at 0.6 strength (official Lightricks recommendation)",
-          "Uses 2-stage pipeline: Stage 1 (20 steps, CFG 4) at input resolution, then 2x upscale + Stage 2 (4 steps, CFG 1) refines",
+          "Uses 2-stage pipeline with frame guidance in both stages: Stage 1 (20 steps, CFG 4), then 2x upscale + Stage 2 (4 steps, CFG 1) with re-applied frame guidance to prevent drift",
           "Final output is 2x input resolution (768x512 -> 1536x1024)",
           "Default ~4s video at half-1080p, duration 4-10s",
           "Width & height must be divisible by 32",
@@ -651,29 +651,37 @@
           "node": "70",
           "path": "inputs.filename_prefix"
         },
-        "firstFrameStrength": {
-          "node": "25",
-          "path": "inputs.first_strength"
-        },
-        "lastFrameStrength": {
-          "node": "25",
-          "path": "inputs.last_strength"
-        }
+        "firstFrameStrength": [
+          {
+            "node": "25",
+            "path": "inputs.first_strength"
+          },
+          {
+            "node": "87",
+            "path": "inputs.first_strength"
+          }
+        ],
+        "lastFrameStrength": [
+          {
+            "node": "25",
+            "path": "inputs.last_strength"
+          },
+          {
+            "node": "87",
+            "path": "inputs.last_strength"
+          }
+        ]
       },
       "assets": {
-        "startingImage": {
+        "referenceImage": {
           "node": "15",
           "path": "inputs.image",
-          "jobKey": "referenceImage",
-          "optional": true,
-          "defaultAsset": "image"
+          "optional": true
         },
-        "lastFrame": {
+        "referenceImageEnd": {
           "node": "16",
           "path": "inputs.image",
-          "jobKey": "lastFrameImage",
-          "optional": false,
-          "defaultAsset": "image"
+          "optional": false
         }
       },
       "limits": {
@@ -711,13 +719,13 @@
           "min": 0.0,
           "max": 1.0,
           "step": 0.05,
-          "default": 0.6
+          "default": 1.0
         },
         "lastFrameStrength": {
           "min": 0.0,
           "max": 1.0,
           "step": 0.05,
-          "default": 0.6
+          "default": 1.0
         }
       },
       "metadata": {
@@ -734,8 +742,8 @@
           "fps": 25,
           "steps": 20,
           "cfg": 4.0,
-          "firstFrameStrength": 0.6,
-          "lastFrameStrength": 0.6,
+          "firstFrameStrength": 1.0,
+          "lastFrameStrength": 1.0,
           "sampler": "euler"
         },
         "description": "LTX-2 Keyframe Image-to-Video with Audio - Interpolate between first and last frame images with synchronized audio. Supports first+last or last-only modes. Uses TTP Toolset for exact frame matching.",
@@ -743,7 +751,7 @@
           "Requires TTP Toolset custom nodes (Comfyui_TTP_Toolset)",
           "Provide first frame (optional) and last frame (required) images",
           "For last-frame-only mode: set firstFrameStrength=0",
-          "Uses 2-stage pipeline: Stage 1 (20 steps, CFG 4) at input resolution, then 2x upscale + Stage 2 (4 steps, CFG 1) refines",
+          "Uses 2-stage pipeline with frame guidance in both stages: Stage 1 (20 steps, CFG 4), then 2x upscale + Stage 2 (4 steps, CFG 1) with re-applied frame guidance to prevent drift",
           "Final output is 2x input resolution",
           "Default ~4s video, duration 4-10s",
           "Strength controls how strictly frames are matched (higher = more exact)",
@@ -822,29 +830,37 @@
           "node": "70",
           "path": "inputs.filename_prefix"
         },
-        "firstFrameStrength": {
-          "node": "25",
-          "path": "inputs.first_strength"
-        },
-        "lastFrameStrength": {
-          "node": "25",
-          "path": "inputs.last_strength"
-        }
+        "firstFrameStrength": [
+          {
+            "node": "25",
+            "path": "inputs.first_strength"
+          },
+          {
+            "node": "87",
+            "path": "inputs.first_strength"
+          }
+        ],
+        "lastFrameStrength": [
+          {
+            "node": "25",
+            "path": "inputs.last_strength"
+          },
+          {
+            "node": "87",
+            "path": "inputs.last_strength"
+          }
+        ]
       },
       "assets": {
-        "startingImage": {
+        "referenceImage": {
           "node": "15",
           "path": "inputs.image",
-          "jobKey": "referenceImage",
-          "optional": true,
-          "defaultAsset": "image"
+          "optional": true
         },
-        "lastFrame": {
+        "referenceImageEnd": {
           "node": "16",
           "path": "inputs.image",
-          "jobKey": "lastFrameImage",
-          "optional": false,
-          "defaultAsset": "image"
+          "optional": false
         }
       },
       "limits": {
@@ -876,13 +892,13 @@
           "min": 0.0,
           "max": 1.0,
           "step": 0.05,
-          "default": 0.6
+          "default": 1.0
         },
         "lastFrameStrength": {
           "min": 0.0,
           "max": 1.0,
           "step": 0.05,
-          "default": 0.6
+          "default": 1.0
         }
       },
       "metadata": {
@@ -898,8 +914,8 @@
           "frames": 97,
           "fps": 25,
           "cfg": 1.0,
-          "firstFrameStrength": 0.6,
-          "lastFrameStrength": 0.6,
+          "firstFrameStrength": 1.0,
+          "lastFrameStrength": 1.0,
           "sampler": "euler"
         },
         "description": "LTX-2 Distilled Keyframe Image-to-Video with Audio - Fast keyframe interpolation using distilled LoRA. Supports first+last or last-only modes.",
@@ -916,6 +932,858 @@
           "Width & height must be divisible by 32",
           "Frame count must be divisible by 8 + 1",
           "Audio is generated from the text prompt"
+        ]
+      }
+    },
+    {
+      "id": "ltx2-v2v-canny",
+      "workflowId": "ltx2-19b-fp8_v2v",
+      "variant": "canny",
+      "isDefault": true,
+      "path": "v2v_canny.json",
+      "version": "3.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "24",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "24",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "14b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "26",
+          "path": "inputs.strength"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "14",
+          "path": "inputs.video",
+          "optional": false
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "controlNetType": "canny",
+        "defaults": {
+          "width": 768,
+          "height": 512,
+          "frames": 97,
+          "fps": 25,
+          "steps": 20,
+          "cfg": 4.0,
+          "sampler": "euler"
+        },
+        "description": "LTX-2 Video-to-Video with Canny Edge Control - Generates video following canny edge structure from reference video.",
+        "tips": [
+          "Provide a reference video - canny edges are extracted automatically",
+          "Uses canny control LoRA for edge-guided generation",
+          "2-stage pipeline with 2x upscaling",
+          "Prompt describes the desired output appearance",
+          "Edge detection thresholds: 0.4-0.8"
+        ]
+      }
+    },
+    {
+      "id": "ltx2-v2v-canny-distilled",
+      "workflowId": "ltx2-19b-fp8_v2v_distilled",
+      "variant": "canny",
+      "isDefault": true,
+      "path": "v2v_canny_distilled.json",
+      "version": "3.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "24",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "24",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "14b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "26",
+          "path": "inputs.strength"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "14",
+          "path": "inputs.video",
+          "optional": false
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "controlNetType": "canny",
+        "defaults": {
+          "width": 768,
+          "height": 512,
+          "frames": 97,
+          "fps": 25,
+          "steps": 8,
+          "cfg": 1.0,
+          "sampler": "euler"
+        },
+        "description": "LTX-2 Distilled Video-to-Video with Canny Edge Control - Fast edge-guided video generation.",
+        "tips": [
+          "Uses distilled LoRA for faster generation",
+          "8 steps Stage 1 instead of 20"
+        ]
+      }
+    },
+    {
+      "id": "ltx2-v2v-pose",
+      "workflowId": "ltx2-19b-fp8_v2v",
+      "variant": "pose",
+      "path": "v2v_pose.json",
+      "version": "3.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "24",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "24",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "14b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "26",
+          "path": "inputs.strength"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "14",
+          "path": "inputs.video",
+          "optional": false
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "controlNetType": "pose",
+        "requiresCustomNodes": [
+          "comfyui_controlnet_aux"
+        ],
+        "defaults": {
+          "width": 768,
+          "height": 512,
+          "frames": 97,
+          "fps": 25,
+          "steps": 20,
+          "cfg": 4.0,
+          "sampler": "euler"
+        },
+        "description": "LTX-2 Video-to-Video with Pose Control - Generates video following pose/skeleton from reference video.",
+        "tips": [
+          "Uses DWPose for skeleton extraction",
+          "Best for human motion transfer",
+          "Requires comfyui_controlnet_aux"
+        ]
+      }
+    },
+    {
+      "id": "ltx2-v2v-pose-distilled",
+      "workflowId": "ltx2-19b-fp8_v2v_distilled",
+      "variant": "pose",
+      "path": "v2v_pose_distilled.json",
+      "version": "3.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "24",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "24",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "14b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "26",
+          "path": "inputs.strength"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "14",
+          "path": "inputs.video",
+          "optional": false
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "controlNetType": "pose",
+        "requiresCustomNodes": [
+          "comfyui_controlnet_aux"
+        ],
+        "defaults": {
+          "width": 768,
+          "height": 512,
+          "frames": 97,
+          "fps": 25,
+          "steps": 8,
+          "cfg": 1.0,
+          "sampler": "euler"
+        },
+        "description": "LTX-2 Distilled Video-to-Video with Pose Control - Fast pose-guided video generation.",
+        "tips": [
+          "Uses distilled LoRA for faster generation",
+          "8 steps Stage 1 instead of 20"
+        ]
+      }
+    },
+    {
+      "id": "ltx2-v2v-depth",
+      "workflowId": "ltx2-19b-fp8_v2v",
+      "variant": "depth",
+      "path": "v2v_depth.json",
+      "version": "3.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "24",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "24",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "14b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "26",
+          "path": "inputs.strength"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "14",
+          "path": "inputs.video",
+          "optional": false
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "controlNetType": "depth",
+        "requiresCustomNodes": [
+          "comfyui_controlnet_aux"
+        ],
+        "defaults": {
+          "width": 768,
+          "height": 512,
+          "frames": 97,
+          "fps": 25,
+          "steps": 20,
+          "cfg": 4.0,
+          "sampler": "euler"
+        },
+        "description": "LTX-2 Video-to-Video with Depth Control - Generates video following depth structure from reference video.",
+        "tips": [
+          "Uses MiDaS for depth estimation",
+          "Best for maintaining spatial structure",
+          "Requires comfyui_controlnet_aux"
+        ]
+      }
+    },
+    {
+      "id": "ltx2-v2v-depth-distilled",
+      "workflowId": "ltx2-19b-fp8_v2v_distilled",
+      "variant": "depth",
+      "path": "v2v_depth_distilled.json",
+      "version": "3.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "24",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "24",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "14b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "26",
+          "path": "inputs.strength"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "14",
+          "path": "inputs.video",
+          "optional": false
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "controlNetType": "depth",
+        "requiresCustomNodes": [
+          "comfyui_controlnet_aux"
+        ],
+        "defaults": {
+          "width": 768,
+          "height": 512,
+          "frames": 97,
+          "fps": 25,
+          "steps": 8,
+          "cfg": 1.0,
+          "sampler": "euler"
+        },
+        "description": "LTX-2 Distilled Video-to-Video with Depth Control - Fast depth-guided video generation.",
+        "tips": [
+          "Uses distilled LoRA for faster generation",
+          "8 steps Stage 1 instead of 20"
+        ]
+      }
+    },
+    {
+      "id": "ltx2-v2v-detailer",
+      "workflowId": "ltx2-19b-fp8_v2v",
+      "variant": "detailer",
+      "path": "v2v_detailer.json",
+      "version": "3.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "24",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "24",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "14b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "26",
+          "path": "inputs.strength"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "14",
+          "path": "inputs.video",
+          "optional": false
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "controlNetType": "detailer",
+        "defaults": {
+          "width": 768,
+          "height": 512,
+          "frames": 97,
+          "fps": 25,
+          "steps": 20,
+          "cfg": 4.0,
+          "sampler": "euler"
+        },
+        "description": "LTX-2 Video-to-Video with Detailer - Enhances detail, quality, and resolution in video generation workflows.",
+        "tips": [
+          "Video frames are used directly as reference",
+          "Best for quality enhancement and upscaling",
+          "No preprocessing required - uses raw video frames"
+        ]
+      }
+    },
+    {
+      "id": "ltx2-v2v-detailer-distilled",
+      "workflowId": "ltx2-19b-fp8_v2v_distilled",
+      "variant": "detailer",
+      "path": "v2v_detailer_distilled.json",
+      "version": "3.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "24",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "24",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "14b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "26",
+          "path": "inputs.strength"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "14",
+          "path": "inputs.video",
+          "optional": false
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "controlNetType": "detailer",
+        "defaults": {
+          "width": 768,
+          "height": 512,
+          "frames": 97,
+          "fps": 25,
+          "steps": 8,
+          "cfg": 1.0,
+          "sampler": "euler"
+        },
+        "description": "LTX-2 Distilled Video-to-Video with Detailer - Fast quality enhancement for video.",
+        "tips": [
+          "Uses distilled LoRA for faster generation",
+          "8 steps Stage 1 instead of 20"
         ]
       }
     }

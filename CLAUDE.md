@@ -132,6 +132,25 @@ The worker in this repo (`worker/`) connects to Sogni Socket to receive jobs and
 - **Main branch**: `master`
 - **Remotes**: `origin` (Sogni-AI fork), `upstream` (comfyanonymous/ComfyUI)
 - Upstream releases weekly; this fork syncs while adding video features
+- **IMPORTANT**: Never git commit without explicit user request. Always assume the user wants to test changes before committing.
+
+## Adding Models and LoRAs
+
+When adding new models or LoRAs to the platform, follow this process:
+
+1. **Add to download scripts** in this repo:
+   - `download_models.py` - Add download entry with HuggingFace source URL
+   - `sync_models_to_r2.sh` - Add sync entry to upload to Cloudflare R2
+
+2. **Run scripts on test machine**:
+   - Run `download_models.py` to fetch assets from HuggingFace
+   - Run `sync_models_to_r2.sh` to upload to Cloudflare R2
+
+3. **Update Sogni API config** (`../sogni-api/src/data/`):
+   - Models: `comfy-worker-config.json` - Use R2 URLs, never HuggingFace
+   - LoRAs: `comfy-loras-config.json` - Runtime downloadable LoRAs with R2 URLs
+
+**R2 URL format**: `https://models.sogni.ai/{path}` (always use this, never HuggingFace URLs in production configs)
 
 ## Model Paths
 

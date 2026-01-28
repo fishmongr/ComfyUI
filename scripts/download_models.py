@@ -454,6 +454,37 @@ MODELS = {
             "size": "1.5 GB",
         },
     ],
+    # LTX-2 IC-LoRAs for video-to-video control
+    "ltx2-ic-loras": [
+        {
+            "name": "LTX-2 19B Canny Control IC-LoRA",
+            "repo": "Lightricks/LTX-2-19b-IC-LoRA-Canny-Control",
+            "filename": "ltx-2-19b-ic-lora-canny-control.safetensors",
+            "local_path": "models/loras/ltx-2-19b-ic-lora-canny-control.safetensors",
+            "size": "686 MB",
+        },
+        {
+            "name": "LTX-2 19B Pose Control IC-LoRA",
+            "repo": "Lightricks/LTX-2-19b-IC-LoRA-Pose-Control",
+            "filename": "ltx-2-19b-ic-lora-pose-control.safetensors",
+            "local_path": "models/loras/ltx-2-19b-ic-lora-pose-control.safetensors",
+            "size": "686 MB",
+        },
+        {
+            "name": "LTX-2 19B Depth Control IC-LoRA",
+            "repo": "Lightricks/LTX-2-19b-IC-LoRA-Depth-Control",
+            "filename": "ltx-2-19b-ic-lora-depth-control.safetensors",
+            "local_path": "models/loras/ltx-2-19b-ic-lora-depth-control.safetensors",
+            "size": "686 MB",
+        },
+        {
+            "name": "LTX-2 19B Detailer IC-LoRA",
+            "repo": "Lightricks/LTX-2-19b-IC-LoRA-Detailer",
+            "filename": "ltx-2-19b-ic-lora-detailer.safetensors",
+            "local_path": "models/loras/ltx-2-19b-ic-lora-detailer.safetensors",
+            "size": "686 MB",
+        },
+    ],
     # LTX-2 spatial upscaler for 2-stage generation
     "ltx2-upscaler": [
         {
@@ -518,7 +549,14 @@ WORKFLOW_MODELS = {
     # Video workflows (LTX-2 19B)
     "ltx2": ["ltx2-shared", "ltx2"],
     "ltx2-distilled": ["ltx2-shared", "ltx2", "ltx2-distilled"],
-    "ltx2-all": ["ltx2-shared", "ltx2", "ltx2-distilled", "ltx2-upscaler"],
+    "ltx2-ic-loras": ["ltx2-ic-loras"],
+    "ltx2-all": [
+        "ltx2-shared",
+        "ltx2",
+        "ltx2-distilled",
+        "ltx2-upscaler",
+        "ltx2-ic-loras",
+    ],
     # Image workflows
     "z-image-turbo": ["z-image-turbo"],
     "flux2-dev": ["flux2-dev"],
@@ -567,6 +605,7 @@ WORKFLOW_MODELS = {
         "ltx2",
         "ltx2-distilled",
         "ltx2-upscaler",
+        "ltx2-ic-loras",
     ],
     "all-image": [
         "z-image-turbo",
@@ -588,6 +627,7 @@ WORKFLOW_MODELS = {
         "ltx2",
         "ltx2-distilled",
         "ltx2-upscaler",
+        "ltx2-ic-loras",
         "z-image-turbo",
         "flux2-dev",
         "qwen-image-edit-shared",
