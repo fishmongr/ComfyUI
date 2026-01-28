@@ -16,7 +16,7 @@ import { logger, logErrorAndExit } from './logger.js';
 import { checkIfPromptIsNSFW, detectNSFW } from './services/safety.js';
 import { validateMetadata, validateVideoSize, validateImageSize, MIN_VALID_IMAGE_SIZE } from './services/metadata.js';
 import { convertImageFormat } from './services/imageConvert.js';
-import { trimVideoFrames, getVideoMetadata } from './utils/video.js';
+import { trimVideoFrames, getVideoMetadata, interpolateVideoToFps } from './utils/video.js';
 import {
   ETAState,
   createETAState,
@@ -962,6 +962,7 @@ export class JobRunner {
       }
 
       // For v2v workflows, validate that requested frames don't exceed source video frames
+      // and interpolate video if target FPS > source FPS
       const isV2V = job.workflowId.includes('_v2v');
       if (isV2V && assets.referenceVideo) {
         const videoPath = assets.referenceVideo.path;
@@ -981,6 +982,38 @@ export class JobRunner {
               `Adjusting to ${maxValidFrames} frames (${maxValidN}*8+1).`
             );
             job.clientParams.frames = maxValidFrames;
+          }
+        }
+
+        // Interpolate video if target FPS > source FPS
+        // This ensures output duration matches input duration when upscaling frame rate
+        const targetFps = (job.clientParams.fps as number) || 24;
+        const sourceFps = metadata.fps;
+
+        if (targetFps > sourceFps) {
+          logger.info(
+            `V2V FPS interpolation: target ${targetFps}fps > source ${sourceFps}fps, interpolating video`
+          );
+          // ComfyUI root is two levels up from worker/dist/
+          const comfyRoot = path.resolve(__dirname, '../..');
+          const interpolatedPath = await interpolateVideoToFps(videoPath, targetFps, sourceFps, comfyRoot);
+          assets.referenceVideo.path = interpolatedPath;
+
+          // Re-calculate frames based on interpolated video (it now has more frames)
+          const interpolatedMetadata = await getVideoMetadata(interpolatedPath);
+          if (interpolatedMetadata.frameCount > 0) {
+            const frameStep = 8;
+            const maxValidN = Math.floor((interpolatedMetadata.frameCount - 1) / frameStep);
+            const maxValidFrames = maxValidN * frameStep + 1;
+
+            // Use interpolated frame count for frame adjustment
+            const requestedFrames = job.clientParams.frames as number;
+            if (requestedFrames > maxValidFrames) {
+              logger.warn(
+                `V2V frame adjustment (post-interpolation): adjusting from ${requestedFrames} to ${maxValidFrames} frames`
+              );
+              job.clientParams.frames = maxValidFrames;
+            }
           }
         }
       }
