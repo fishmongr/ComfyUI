@@ -708,7 +708,6 @@ function removeNodeAndRewire(
   }
 
   const [sourceNodeId, sourceSlot] = passthroughSource as [string, number];
-  console.log(`[Rewire] Rewiring: outputs from node ${nodeId} will now come from node ${sourceNodeId} slot ${sourceSlot}`);
 
   // Find all nodes that reference this node's outputs and rewire them
   for (const [otherNodeId, node] of Object.entries(graph)) {
@@ -723,7 +722,6 @@ function removeNodeAndRewire(
       // ComfyUI references are arrays like ["nodeId", slotIndex]
       if (Array.isArray(inputValue) && inputValue[0] === nodeId) {
         // Rewire this input to use the passthrough source instead
-        console.log(`[Rewire] Rewiring node ${otherNodeId}.${inputKey} from [${nodeId}, ${inputValue[1]}] to [${sourceNodeId}, ${sourceSlot}]`);
         otherInputs[inputKey] = [sourceNodeId, sourceSlot];
       }
     }
@@ -731,7 +729,6 @@ function removeNodeAndRewire(
 
   // Now remove the node
   delete graph[nodeId];
-  console.log(`[Rewire] Removed node ${nodeId}`);
 }
 
 function pickPrompt(job: SogniJobPayload) {
