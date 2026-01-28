@@ -708,6 +708,7 @@ export class JobRunner {
       // Detect workflow type for appropriate warmup configuration
       const isI2V = workflowId.includes('_i2v');
       const isS2V = workflowId.includes('_s2v');
+      const isV2V = workflowId.includes('_v2v');
       const isAnimateMove = workflowId.includes('_animate-move');
       const isAnimateReplace = workflowId.includes('_animate-replace');
       const isAnimate = isAnimateMove || isAnimateReplace;
@@ -730,6 +731,12 @@ export class JobRunner {
         warmupFrames = 49;  // ~3s video (default for animate workflows)
         warmupSteps = 6;    // Animate uses 6 steps for lightning
         warmupPrompt = 'A person moving naturally, smooth motion';
+      } else if (isV2V) {
+        warmupWidth = 768;
+        warmupHeight = 768;
+        warmupFrames = 97;  // ~4s video at 24fps
+        warmupSteps = 8;    // Distilled uses 8 steps
+        warmupPrompt = 'A person dancing with smooth natural movement';
       }
 
       // Create warmup job with appropriate parameters based on workflow type
@@ -763,6 +770,11 @@ export class JobRunner {
         assets.referenceImage = { path: testImagePath };
         assets.video = { path: testVideoPath };
         logger.info(`Using animate warmup assets: image=${testImagePath}, video=${testVideoPath}`);
+      } else if (isV2V) {
+        // V2V workflows need a reference video
+        const testVideoPath = path.join(__dirname, '../test-assets/placeholder.mp4');
+        assets.referenceVideo = { path: testVideoPath };
+        logger.info(`Using V2V warmup assets: video=${testVideoPath}`);
       } else if (isI2V) {
         // Use test fixture image for i2v warmup
         // __dirname is worker/dist/ at runtime, so go up one level to worker/

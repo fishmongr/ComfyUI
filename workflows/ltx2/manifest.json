@@ -1016,7 +1016,8 @@
         "referenceVideo": {
           "node": "14",
           "path": "inputs.video",
-          "optional": false
+          "optional": false,
+          "defaultAsset": "video"
         }
       },
       "metadata": {
@@ -1124,7 +1125,8 @@
         "referenceVideo": {
           "node": "14",
           "path": "inputs.video",
-          "optional": false
+          "optional": false,
+          "defaultAsset": "video"
         }
       },
       "metadata": {
@@ -1228,7 +1230,8 @@
         "referenceVideo": {
           "node": "14",
           "path": "inputs.video",
-          "optional": false
+          "optional": false,
+          "defaultAsset": "video"
         }
       },
       "metadata": {
@@ -1336,7 +1339,8 @@
         "referenceVideo": {
           "node": "14",
           "path": "inputs.video",
-          "optional": false
+          "optional": false,
+          "defaultAsset": "video"
         }
       },
       "metadata": {
@@ -1443,7 +1447,8 @@
         "referenceVideo": {
           "node": "14",
           "path": "inputs.video",
-          "optional": false
+          "optional": false,
+          "defaultAsset": "video"
         }
       },
       "metadata": {
@@ -1551,7 +1556,8 @@
         "referenceVideo": {
           "node": "14",
           "path": "inputs.video",
-          "optional": false
+          "optional": false,
+          "defaultAsset": "video"
         }
       },
       "metadata": {
@@ -1658,7 +1664,8 @@
         "referenceVideo": {
           "node": "14",
           "path": "inputs.video",
-          "optional": false
+          "optional": false,
+          "defaultAsset": "video"
         }
       },
       "metadata": {
@@ -1763,7 +1770,8 @@
         "referenceVideo": {
           "node": "14",
           "path": "inputs.video",
-          "optional": false
+          "optional": false,
+          "defaultAsset": "video"
         }
       },
       "metadata": {
