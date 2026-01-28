@@ -184,10 +184,20 @@ export class WorkflowTemplateManager {
       : path.join(templateBaseDir, descriptor.path);
     const graph = await this.loadGraph(templatePath);
 
-    // Get default assets from the appropriate manifest
-    const defaultAssets = sourceManifest
+    // Get default assets from the appropriate manifest and resolve paths
+    const rawDefaultAssets = sourceManifest
       ? this.manifestDefaultAssets.get(sourceManifest) || this.manifest.defaultAssets
       : this.manifest.defaultAssets;
+
+    // Resolve default asset paths relative to the manifest base directory
+    const defaultAssets: Record<string, string> | undefined = rawDefaultAssets
+      ? Object.fromEntries(
+          Object.entries(rawDefaultAssets).map(([key, assetPath]) => [
+            key,
+            path.isAbsolute(assetPath) ? assetPath : path.join(templateBaseDir, assetPath),
+          ]),
+        )
+      : undefined;
 
     return {
       descriptor,
