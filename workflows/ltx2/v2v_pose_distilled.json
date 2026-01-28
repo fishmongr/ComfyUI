@@ -121,16 +121,11 @@
   },
   "15": {
     "inputs": {
-      "image": [
-        "14b",
-        0
-      ],
-      "batch_index": 0,
-      "length": 1
+      "image": "placeholder.png"
     },
-    "class_type": "ImageFromBatch",
+    "class_type": "LoadImage",
     "_meta": {
-      "title": "Extract First Frame"
+      "title": "Load Reference Image (Appearance)"
     }
   },
   "20": {

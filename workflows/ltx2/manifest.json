@@ -1232,6 +1232,12 @@
           "path": "inputs.file",
           "optional": false,
           "defaultAsset": "video"
+        },
+        "referenceImage": {
+          "node": "15",
+          "path": "inputs.image",
+          "optional": false,
+          "defaultAsset": "image"
         }
       },
       "metadata": {
@@ -1251,10 +1257,10 @@
           "cfg": 4.0,
           "sampler": "euler"
         },
-        "description": "LTX-2 Video-to-Video with Pose Control - Generates video following pose/skeleton from reference video.",
+        "description": "LTX-2 Video-to-Video with Pose Control - Transfers motion from reference video to subject in reference image.",
         "tips": [
           "Uses DWPose for skeleton extraction",
-          "Best for human motion transfer",
+          "Reference image defines appearance, reference video defines motion",
           "Requires comfyui_controlnet_aux"
         ]
       }
@@ -1341,6 +1347,12 @@
           "path": "inputs.file",
           "optional": false,
           "defaultAsset": "video"
+        },
+        "referenceImage": {
+          "node": "15",
+          "path": "inputs.image",
+          "optional": false,
+          "defaultAsset": "image"
         }
       },
       "metadata": {
@@ -1360,10 +1372,10 @@
           "cfg": 1.0,
           "sampler": "euler"
         },
-        "description": "LTX-2 Distilled Video-to-Video with Pose Control - Fast pose-guided video generation.",
+        "description": "LTX-2 Distilled Video-to-Video with Pose Control - Fast motion transfer from video to image subject.",
         "tips": [
-          "Uses distilled LoRA for faster generation",
-          "8 steps Stage 1 instead of 20"
+          "Reference image defines appearance, reference video defines motion",
+          "Uses distilled LoRA for faster generation (8 steps instead of 20)"
         ]
       }
     },
