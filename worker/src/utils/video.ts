@@ -288,14 +288,15 @@ export async function trimVideoFrames(
 }
 
 /**
- * Try to interpolate video using RIFE via Python script.
- * RIFE provides neural network-based interpolation with much better quality than FFmpeg.
+ * Try to interpolate video using FILM via Python script.
+ * FILM (Frame Interpolation for Large Motion) provides neural network-based
+ * interpolation with excellent quality, especially for complex motion.
  *
  * @param inputPath - Path to the input video file
  * @param comfyRoot - Path to ComfyUI root directory
- * @returns Path to interpolated video, or null if RIFE unavailable/failed
+ * @returns Path to interpolated video, or null if FILM unavailable/failed
  */
-async function tryRifeInterpolation(
+async function tryFilmInterpolation(
   inputPath: string,
   comfyRoot: string
 ): Promise<string | null> {
@@ -304,8 +305,9 @@ async function tryRifeInterpolation(
   // Check if script exists
   try {
     await fs.access(scriptPath);
+    logger.info(`FILM script found: ${scriptPath}`);
   } catch {
-    logger.debug('RIFE interpolation script not found');
+    logger.warn(`FILM interpolation script not found at: ${scriptPath}`);
     return null;
   }
 
@@ -314,18 +316,22 @@ async function tryRifeInterpolation(
     const ext = path.extname(inputPath);
     const baseName = path.basename(inputPath, ext);
     const dir = path.dirname(inputPath);
-    const outputPath = path.join(dir, `${baseName}_rife${ext}`);
+    const outputPath = path.join(dir, `${baseName}_film${ext}`);
 
-    // Call Python script with RIFE method
-    const cmd = `python "${scriptPath}" "${inputPath}" --method rife --output "${outputPath}"`;
+    // Call Python script with FILM method (RIFE is not implemented in the script)
+    const cmd = `python "${scriptPath}" "${inputPath}" --method film --output "${outputPath}"`;
 
-    logger.info(`Running RIFE interpolation: ${inputPath}`);
+    logger.info(`Running FILM interpolation: ${inputPath} -> ${outputPath}`);
     const startTime = Date.now();
 
-    await execAsync(cmd, {
+    const { stdout, stderr } = await execAsync(cmd, {
       timeout: 600000, // 10 minute timeout
       cwd: comfyRoot,
     });
+
+    // Log script output for debugging
+    if (stdout) logger.debug(`FILM stdout: ${stdout}`);
+    if (stderr) logger.debug(`FILM stderr: ${stderr}`);
 
     const duration = ((Date.now() - startTime) / 1000).toFixed(1);
 
@@ -333,14 +339,14 @@ async function tryRifeInterpolation(
     const stats = await fs.stat(outputPath);
     if (stats.size < 1000) {
       await fs.unlink(outputPath).catch(() => {});
-      throw new Error(`RIFE output file is suspiciously small (${stats.size} bytes)`);
+      throw new Error(`FILM output file is suspiciously small (${stats.size} bytes)`);
     }
 
-    logger.info(`RIFE interpolation completed in ${duration}s: ${outputPath}`);
+    logger.info(`FILM interpolation completed in ${duration}s: ${outputPath}`);
     return outputPath;
   } catch (error) {
     const errorMessage = (error as Error).message || String(error);
-    logger.warn(`RIFE interpolation failed: ${errorMessage}`);
+    logger.warn(`FILM interpolation failed: ${errorMessage}`);
     return null;
   }
 }
@@ -438,52 +444,57 @@ export async function interpolateVideoToFps(
 ): Promise<string> {
   // No interpolation needed if target FPS is same or lower than source
   if (targetFps <= sourceFps) {
+    logger.info(`No interpolation needed: target ${targetFps}fps <= source ${sourceFps}fps`);
     return inputPath;
   }
 
   logger.info(`Interpolating video from ${sourceFps}fps to ${targetFps}fps`);
 
-  // Calculate how many 2x passes RIFE needs (RIFE does 2x per pass)
+  // Calculate how many 2x passes FILM needs (FILM does 2x per pass)
   const multiplierNeeded = targetFps / sourceFps;
   const passesNeeded = Math.ceil(Math.log2(multiplierNeeded));
 
   let currentPath = inputPath;
   let currentFps = sourceFps;
 
-  // Try RIFE first (if comfyRoot provided and script exists)
+  // Try FILM first (if comfyRoot provided and script exists)
+  // FILM provides excellent quality neural network interpolation
   if (comfyRoot && passesNeeded > 0) {
-    logger.info(`RIFE: need ${passesNeeded} pass(es) for ${multiplierNeeded.toFixed(2)}x interpolation`);
+    logger.info(`FILM: need ${passesNeeded} pass(es) for ${multiplierNeeded.toFixed(2)}x interpolation`);
 
     for (let pass = 0; pass < passesNeeded; pass++) {
-      const rifeResult = await tryRifeInterpolation(currentPath, comfyRoot);
+      logger.info(`FILM pass ${pass + 1}/${passesNeeded} starting...`);
+      const filmResult = await tryFilmInterpolation(currentPath, comfyRoot);
 
-      if (rifeResult) {
+      if (filmResult) {
         // Clean up previous intermediate file (but not the original input)
         if (currentPath !== inputPath) {
           await fs.unlink(currentPath).catch(() => {});
         }
-        currentPath = rifeResult;
+        currentPath = filmResult;
         currentFps *= 2;
-        logger.info(`RIFE pass ${pass + 1}/${passesNeeded} complete: now at ${currentFps}fps`);
+        logger.info(`FILM pass ${pass + 1}/${passesNeeded} complete: now at ${currentFps}fps`);
       } else {
-        // RIFE failed, break and try FFmpeg fallback
-        logger.warn(`RIFE pass ${pass + 1} failed, falling back to FFmpeg`);
+        // FILM failed, break and try FFmpeg fallback
+        logger.warn(`FILM pass ${pass + 1} failed, falling back to FFmpeg`);
         break;
       }
     }
 
-    // If we achieved target FPS (or higher) with RIFE, we're done
+    // If we achieved target FPS (or higher) with FILM, we're done
     if (currentFps >= targetFps) {
       // Clean up original if we created a new file
       if (currentPath !== inputPath) {
         await fs.unlink(inputPath).catch(() => {});
       }
+      logger.info(`FILM interpolation complete: achieved ${currentFps}fps (target: ${targetFps}fps)`);
       return currentPath;
     }
   }
 
   // Fall back to FFmpeg minterpolate for remaining interpolation (or all of it)
   if (currentFps < targetFps) {
+    logger.info(`FFmpeg fallback: interpolating from ${currentFps}fps to ${targetFps}fps`);
     const ffmpegResult = await tryFfmpegInterpolation(currentPath, targetFps);
 
     if (ffmpegResult) {
@@ -492,7 +503,10 @@ export async function interpolateVideoToFps(
         await fs.unlink(currentPath).catch(() => {});
       }
       await fs.unlink(inputPath).catch(() => {});
+      logger.info(`FFmpeg interpolation complete: ${ffmpegResult}`);
       return ffmpegResult;
+    } else {
+      logger.error('FFmpeg interpolation also failed');
     }
   }
 
@@ -500,11 +514,12 @@ export async function interpolateVideoToFps(
   if (currentPath !== inputPath) {
     // We have a partially interpolated file, use it
     await fs.unlink(inputPath).catch(() => {});
+    logger.warn(`Using partially interpolated video at ${currentFps}fps`);
     return currentPath;
   }
 
   // Complete failure - return original
-  logger.error('All interpolation methods failed, using original video');
+  logger.error('All interpolation methods failed, using original video (duration will be wrong!)');
   return inputPath;
 }
 
