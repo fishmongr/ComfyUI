@@ -92,11 +92,19 @@
   },
   "31": {
     "inputs": {
-      "sigmas": "1., 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0"
+      "steps": 8,
+      "max_shift": 2.05,
+      "base_shift": 0.95,
+      "stretch": true,
+      "terminal": 0.1,
+      "latent": [
+        "30",
+        0
+      ]
     },
-    "class_type": "ManualSigmas",
+    "class_type": "LTXVScheduler",
     "_meta": {
-      "title": "Manual Sigmas (Stage 1 - 8 steps)"
+      "title": "LTX-V Scheduler (Stage 1)"
     }
   },
   "32": {

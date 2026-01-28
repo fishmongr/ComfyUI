@@ -176,6 +176,10 @@
           "node": "41",
           "path": "inputs.noise_seed"
         },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
         "cfg": {
           "node": "42",
           "path": "inputs.cfg"
@@ -227,6 +231,12 @@
           "max": 505,
           "step": 8,
           "default": 97
+        },
+        "steps": {
+          "min": 4,
+          "max": 12,
+          "step": 1,
+          "default": 8
         },
         "cfg": {
           "min": 1.0,
@@ -451,6 +461,10 @@
           "node": "41",
           "path": "inputs.noise_seed"
         },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
         "cfg": {
           "node": "42",
           "path": "inputs.cfg"
@@ -515,6 +529,12 @@
           "max": 505,
           "step": 8,
           "default": 97
+        },
+        "steps": {
+          "min": 4,
+          "max": 12,
+          "step": 1,
+          "default": 8
         },
         "cfg": {
           "min": 1.0,
