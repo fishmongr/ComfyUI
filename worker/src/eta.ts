@@ -673,13 +673,14 @@ export function getTranslatedProgress(state: ETAState): {
       // Offset progress by missed steps so display starts from a lower number
       const effectiveCompleted = completedInternalSteps - state.missedInitialSteps;
       const effectiveTotal = totalInternalSteps - state.missedInitialSteps;
-      scaledCurrentStep = Math.max(0, Math.min(
+      scaledCurrentStep = Math.max(1, Math.min(
         userTotalSteps,
         Math.round((effectiveCompleted / Math.max(1, effectiveTotal)) * userTotalSteps)
       ));
     } else {
-      scaledCurrentStep = Math.max(0, Math.round(
-        (completedInternalSteps / totalInternalSteps) * userTotalSteps
+      scaledCurrentStep = Math.max(1, Math.min(
+        userTotalSteps,
+        Math.round((completedInternalSteps / totalInternalSteps) * userTotalSteps)
       ));
     }
 
@@ -703,13 +704,14 @@ export function getTranslatedProgress(state: ETAState): {
     // Offset progress by missed steps so display starts from a lower number
     const effectiveCompleted = state.totalStepsCompleted - state.missedInitialSteps;
     const effectiveTotal = internalTotalSteps - state.missedInitialSteps;
-    scaledCurrentStep = Math.max(0, Math.min(
+    scaledCurrentStep = Math.max(1, Math.min(
       userTotalSteps,
       Math.round((effectiveCompleted / Math.max(1, effectiveTotal)) * userTotalSteps)
     ));
   } else {
-    scaledCurrentStep = Math.max(0, Math.round(
-      (state.totalStepsCompleted / internalTotalSteps) * userTotalSteps
+    scaledCurrentStep = Math.max(1, Math.min(
+      userTotalSteps,
+      Math.round((state.totalStepsCompleted / internalTotalSteps) * userTotalSteps)
     ));
   }
 
@@ -850,7 +852,7 @@ export function updateETAState(
         confidenceInterval: { min: etaToUse, max: etaToUse },
         breakdown: { inferenceSeconds: 0, postProcessingSeconds: 0, uploadSeconds: 0 },
         isFirstStep: false,
-        translatedCurrentStep: Math.max(0, Math.min(userTotalSteps, Math.round((overallCompleted / Math.max(1, totalExpectedSteps)) * userTotalSteps))),
+        translatedCurrentStep: Math.max(1, Math.min(userTotalSteps, Math.round((overallCompleted / Math.max(1, totalExpectedSteps)) * userTotalSteps))),
         translatedTotalSteps: userTotalSteps,
       };
     } else if (state.mainSamplerNode && node !== state.mainSamplerNode) {
@@ -889,7 +891,7 @@ export function updateETAState(
           confidenceInterval: { min: etaToUse, max: etaToUse },
           breakdown: { inferenceSeconds: 0, postProcessingSeconds: 0, uploadSeconds: 0 },
           isFirstStep: false,
-          translatedCurrentStep: Math.max(0, Math.min(userTotalSteps, Math.round((overallCompleted / Math.max(1, totalExpectedSteps)) * userTotalSteps))),
+          translatedCurrentStep: Math.max(1, Math.min(userTotalSteps, Math.round((overallCompleted / Math.max(1, totalExpectedSteps)) * userTotalSteps))),
           translatedTotalSteps: userTotalSteps,
         };
       }
@@ -1160,12 +1162,12 @@ export function updateETAState(
     // Offset progress by missed steps so display starts from a lower number
     const effectiveCompleted = overallCompleted - state.missedInitialSteps;
     const effectiveTotal = totalExpectedSteps - state.missedInitialSteps;
-    translatedCurrentStep = Math.max(0, Math.min(
+    translatedCurrentStep = Math.max(1, Math.min(
       userTotalSteps,
       Math.round((effectiveCompleted / Math.max(1, effectiveTotal)) * userTotalSteps)
     ));
   } else {
-    translatedCurrentStep = Math.max(0, Math.min(
+    translatedCurrentStep = Math.max(1, Math.min(
       userTotalSteps,
       Math.round((overallCompleted / totalExpectedSteps) * userTotalSteps)
     ));
@@ -1461,12 +1463,12 @@ function calculateCurrentETA(state: ETAState): ETAResult {
     // Offset progress by missed steps so display starts from a lower number
     const effectiveCompleted = overallCompleted - state.missedInitialSteps;
     const effectiveTotal = totalExpectedSteps - state.missedInitialSteps;
-    translatedCurrentStep = Math.max(0, Math.min(
+    translatedCurrentStep = Math.max(1, Math.min(
       userTotalSteps,
       Math.round((effectiveCompleted / Math.max(1, effectiveTotal)) * userTotalSteps)
     ));
   } else {
-    translatedCurrentStep = Math.max(0, Math.min(
+    translatedCurrentStep = Math.max(1, Math.min(
       userTotalSteps,
       Math.round((overallCompleted / totalExpectedSteps) * userTotalSteps)
     ));

@@ -207,12 +207,13 @@ export class SogniClient extends EventEmitter {
     etaSeconds?: number,
     etaRange?: { min: number; max: number },
   ) {
+    // Convert from 1-indexed (ComfyUI/ETA convention) to 0-indexed (Sogni convention)
+    // Clamp to valid range: 0 to max-1
+    const step = Math.max(0, Math.min(progress.max - 1, progress.value - 1));
     this.send('jobProgress', {
       jobID: jobId,
       imgID: imageId,
-      // Original ComfyUI progress is 1-indexed, but translated steps from ETA are 0-indexed.
-      // Clamp to 0 minimum to avoid negative step display.
-      step: Math.max(0, progress.value - 1),
+      step,
       stepCount: progress.max,
       hasImage,
       ...(etaSeconds !== undefined && { etaSeconds }),
