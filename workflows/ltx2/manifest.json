@@ -952,14 +952,26 @@
           "node": "21",
           "path": "inputs.text"
         },
-        "width": {
-          "node": "24",
-          "path": "inputs.width"
-        },
-        "height": {
-          "node": "24",
-          "path": "inputs.height"
-        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "14s",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "14s",
+            "path": "inputs.height"
+          }
+        ],
         "frames": [
           {
             "node": "24",
@@ -1061,14 +1073,26 @@
           "node": "21",
           "path": "inputs.text"
         },
-        "width": {
-          "node": "24",
-          "path": "inputs.width"
-        },
-        "height": {
-          "node": "24",
-          "path": "inputs.height"
-        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "14s",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "14s",
+            "path": "inputs.height"
+          }
+        ],
         "frames": [
           {
             "node": "24",
@@ -1166,14 +1190,34 @@
           "node": "21",
           "path": "inputs.text"
         },
-        "width": {
-          "node": "24",
-          "path": "inputs.width"
-        },
-        "height": {
-          "node": "24",
-          "path": "inputs.height"
-        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "14s",
+            "path": "inputs.width"
+          },
+          {
+            "node": "15a",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "14s",
+            "path": "inputs.height"
+          },
+          {
+            "node": "15a",
+            "path": "inputs.height"
+          }
+        ],
         "frames": [
           {
             "node": "24",
@@ -1311,14 +1355,34 @@
           "node": "21",
           "path": "inputs.text"
         },
-        "width": {
-          "node": "24",
-          "path": "inputs.width"
-        },
-        "height": {
-          "node": "24",
-          "path": "inputs.height"
-        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "14s",
+            "path": "inputs.width"
+          },
+          {
+            "node": "15a",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "14s",
+            "path": "inputs.height"
+          },
+          {
+            "node": "15a",
+            "path": "inputs.height"
+          }
+        ],
         "frames": [
           {
             "node": "24",
@@ -1455,14 +1519,26 @@
           "node": "21",
           "path": "inputs.text"
         },
-        "width": {
-          "node": "24",
-          "path": "inputs.width"
-        },
-        "height": {
-          "node": "24",
-          "path": "inputs.height"
-        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "14s",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "14s",
+            "path": "inputs.height"
+          }
+        ],
         "frames": [
           {
             "node": "24",
@@ -1564,14 +1640,26 @@
           "node": "21",
           "path": "inputs.text"
         },
-        "width": {
-          "node": "24",
-          "path": "inputs.width"
-        },
-        "height": {
-          "node": "24",
-          "path": "inputs.height"
-        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "14s",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "14s",
+            "path": "inputs.height"
+          }
+        ],
         "frames": [
           {
             "node": "24",
@@ -1672,14 +1760,26 @@
           "node": "21",
           "path": "inputs.text"
         },
-        "width": {
-          "node": "24",
-          "path": "inputs.width"
-        },
-        "height": {
-          "node": "24",
-          "path": "inputs.height"
-        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "14c",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "14c",
+            "path": "inputs.height"
+          }
+        ],
         "frames": [
           {
             "node": "24",
@@ -1778,14 +1878,26 @@
           "node": "21",
           "path": "inputs.text"
         },
-        "width": {
-          "node": "24",
-          "path": "inputs.width"
-        },
-        "height": {
-          "node": "24",
-          "path": "inputs.height"
-        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "14c",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "14c",
+            "path": "inputs.height"
+          }
+        ],
         "frames": [
           {
             "node": "24",

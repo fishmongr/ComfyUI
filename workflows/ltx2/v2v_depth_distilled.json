@@ -101,10 +101,39 @@
       "title": "Extract Video Frames"
     }
   },
-  "14c": {
+  "14s": {
     "inputs": {
       "image": [
         "14b",
+        0
+      ],
+      "upscale_method": "bicubic",
+      "width": 768,
+      "height": 512,
+      "crop": "center"
+    },
+    "class_type": "ImageScale",
+    "_meta": {
+      "title": "Scale Video Frames"
+    }
+  },
+  "14p": {
+    "inputs": {
+      "image": [
+        "14s",
+        0
+      ],
+      "img_compression": 33
+    },
+    "class_type": "LTXVPreprocess",
+    "_meta": {
+      "title": "Preprocess Video Frames"
+    }
+  },
+  "14c": {
+    "inputs": {
+      "image": [
+        "14p",
         0
       ],
       "a": 6.283185307179586,
@@ -119,7 +148,7 @@
   "15": {
     "inputs": {
       "image": [
-        "14b",
+        "14p",
         0
       ],
       "batch_index": 0,
@@ -437,7 +466,7 @@
   },
   "66": {
     "inputs": {
-      "sampler_name": "gradient_estimation"
+      "sampler_name": "euler"
     },
     "class_type": "KSamplerSelect",
     "_meta": {

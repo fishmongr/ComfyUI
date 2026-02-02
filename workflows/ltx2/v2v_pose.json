@@ -101,10 +101,39 @@
       "title": "Extract Video Frames"
     }
   },
-  "14c": {
+  "14s": {
     "inputs": {
       "image": [
         "14b",
+        0
+      ],
+      "upscale_method": "bicubic",
+      "width": 768,
+      "height": 512,
+      "crop": "center"
+    },
+    "class_type": "ImageScale",
+    "_meta": {
+      "title": "Scale Video Frames"
+    }
+  },
+  "14p": {
+    "inputs": {
+      "image": [
+        "14s",
+        0
+      ],
+      "img_compression": 33
+    },
+    "class_type": "LTXVPreprocess",
+    "_meta": {
+      "title": "Preprocess Video Frames"
+    }
+  },
+  "14c": {
+    "inputs": {
+      "image": [
+        "14p",
         0
       ],
       "detect_hand": "enable",
@@ -126,6 +155,35 @@
     "class_type": "LoadImage",
     "_meta": {
       "title": "Load Reference Image (Appearance)"
+    }
+  },
+  "15a": {
+    "inputs": {
+      "image": [
+        "15",
+        0
+      ],
+      "upscale_method": "bicubic",
+      "width": 768,
+      "height": 512,
+      "crop": "center"
+    },
+    "class_type": "ImageScale",
+    "_meta": {
+      "title": "Scale Appearance Image"
+    }
+  },
+  "15b": {
+    "inputs": {
+      "image": [
+        "15a",
+        0
+      ],
+      "img_compression": 33
+    },
+    "class_type": "LTXVPreprocess",
+    "_meta": {
+      "title": "Preprocess Appearance Image"
     }
   },
   "20": {
@@ -173,7 +231,7 @@
         0
       ],
       "image": [
-        "15",
+        "15b",
         0
       ],
       "latent": [
@@ -435,7 +493,7 @@
   },
   "66": {
     "inputs": {
-      "sampler_name": "gradient_estimation"
+      "sampler_name": "euler"
     },
     "class_type": "KSamplerSelect",
     "_meta": {
