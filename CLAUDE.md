@@ -127,6 +127,32 @@ Related codebases are available for reference when building features and integra
 
 The worker in this repo (`worker/`) connects to Sogni Socket to receive jobs and reports results back. It queries Sogni API for model configurations on startup.
 
+## Video Model FPS Handling (IMPORTANT)
+
+WAN and LTX-2 video models handle fps completely differently in `worker/src/workflows/builder.ts`:
+
+**WAN 2.2 models** (native 16fps):
+- `getNativeFps()` returns 16 for `wan_*` workflow IDs
+- When `requestedFps > nativeFps` (e.g., 32 > 16), auto-enables FILM interpolation
+- Generates at 16fps, then `injectFrameInterpolation()` adds FILM VFI node to double framerate
+- Video duration preserved: 81 frames @ 16fps = 5s → ~161 frames @ 32fps = 5s
+
+**LTX-2 models** (native 25fps):
+- `getNativeFps()` returns 25 for `ltx2-*` workflow IDs
+- `isLtx2Workflow()` check explicitly disables interpolation
+- fps passed directly to workflow; natively supports 25fps and 50fps
+- `frames / fps = duration` (e.g., 97 frames / 25fps = ~4s)
+
+**Key Code Locations:**
+- `builder.ts:70-83` - `getNativeFps()` and `isLtx2Workflow()` functions
+- `builder.ts:157-197` - Interpolation decision logic
+- `builder.ts:844-888` - `injectFrameInterpolation()` for FILM/RIFE injection
+
+**Sogni Socket Dependency:**
+- fps comes from `job.clientParams.fps` (set by Sogni Socket's `buildComfyWorkerJobPayload()`)
+- Sogni Socket validates fps using `allowedValues` for WAN (array) or `min/max` for LTX-2 (range)
+- If Sogni Socket sends invalid fps (e.g., NaN), the `requestedFps > nativeFps` check fails silently
+
 ## Git Workflow
 
 - **Main branch**: `master`
