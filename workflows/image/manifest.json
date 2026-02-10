@@ -257,6 +257,260 @@
       }
     },
     {
+      "id": "z-image-bf16-t2i",
+      "workflowId": "z_image_bf16",
+      "variant": "t2i",
+      "isDefault": true,
+      "path": "z_image_t2i.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "45",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "41",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "41",
+          "path": "inputs.height"
+        },
+        "seed": {
+          "node": "44",
+          "path": "inputs.seed"
+        },
+        "steps": {
+          "node": "44",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "44",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "44",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "44",
+          "path": "inputs.scheduler"
+        },
+        "shift": {
+          "node": "47",
+          "path": "inputs.shift"
+        },
+        "filenamePrefix": {
+          "node": "9",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 256,
+          "max": 2560,
+          "step": 16,
+          "default": 1024
+        },
+        "height": {
+          "min": 256,
+          "max": 2560,
+          "step": 16,
+          "default": 1024
+        },
+        "steps": {
+          "min": 10,
+          "max": 30,
+          "step": 1,
+          "default": 20
+        },
+        "cfg": {
+          "min": 1.0,
+          "max": 3.0,
+          "step": 0.1,
+          "default": 1.0
+        },
+        "shift": {
+          "min": 1.0,
+          "max": 6.0,
+          "step": 0.5,
+          "default": 3.0
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "res_multistep",
+          "res_multistep_cfg_pp",
+          "euler",
+          "euler_ancestral",
+          "dpmpp_2m",
+          "dpmpp_2m_sde"
+        ],
+        "scheduler": [
+          "simple",
+          "normal",
+          "sgm_uniform",
+          "beta"
+        ]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 16,
+        "defaults": {
+          "width": 1024,
+          "height": 1024,
+          "steps": 20,
+          "cfg": 1.0,
+          "shift": 3.0,
+          "sampler": "res_multistep",
+          "scheduler": "simple"
+        },
+        "description": "Z-Image - High-quality text-to-image generation (~20 steps). Supports English & Chinese prompts.",
+        "tips": [
+          "Use 20 steps for optimal quality (higher quality than turbo variant)",
+          "CFG of 1.0 works best - higher values may cause artifacts",
+          "res_multistep sampler is optimized for this model",
+          "Supports both English and Chinese text prompts"
+        ]
+      }
+    },
+    {
+      "id": "z-image-bf16-i2i",
+      "workflowId": "z_image_bf16",
+      "variant": "i2i",
+      "path": "z_image_i2i.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "45",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "49",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "49",
+          "path": "inputs.height"
+        },
+        "seed": {
+          "node": "44",
+          "path": "inputs.seed"
+        },
+        "steps": {
+          "node": "44",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "44",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "44",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "44",
+          "path": "inputs.scheduler"
+        },
+        "strength": {
+          "node": "44",
+          "path": "inputs.denoise"
+        },
+        "shift": {
+          "node": "47",
+          "path": "inputs.shift"
+        },
+        "filenamePrefix": {
+          "node": "9",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "assets": {
+        "startingImage": {
+          "node": "41",
+          "path": "inputs.image",
+          "jobKey": "startingImage",
+          "optional": true
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 256,
+          "max": 2560,
+          "step": 16,
+          "default": 1024
+        },
+        "height": {
+          "min": 256,
+          "max": 2560,
+          "step": 16,
+          "default": 1024
+        },
+        "steps": {
+          "min": 10,
+          "max": 30,
+          "step": 1,
+          "default": 20
+        },
+        "cfg": {
+          "min": 1.0,
+          "max": 3.0,
+          "step": 0.1,
+          "default": 1.0
+        },
+        "denoise": {
+          "min": 0.1,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.7
+        },
+        "shift": {
+          "min": 1.0,
+          "max": 6.0,
+          "step": 0.5,
+          "default": 3.0
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "res_multistep",
+          "res_multistep_cfg_pp",
+          "euler",
+          "euler_ancestral",
+          "dpmpp_2m",
+          "dpmpp_2m_sde"
+        ],
+        "scheduler": [
+          "simple",
+          "normal",
+          "sgm_uniform",
+          "beta"
+        ]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 16,
+        "defaults": {
+          "width": 1024,
+          "height": 1024,
+          "steps": 20,
+          "cfg": 1.0,
+          "denoise": 0.7,
+          "shift": 3.0,
+          "sampler": "res_multistep",
+          "scheduler": "simple"
+        },
+        "description": "Z-Image - Image-to-image generation with guide image. Higher quality than turbo variant.",
+        "tips": [
+          "denoise 0.3-0.5: Subtle changes, preserve most of original",
+          "denoise 0.5-0.7: Moderate transformation (default)",
+          "denoise 0.7-0.9: Major changes, less of original preserved",
+          "denoise 1.0: Ignore guide image completely (same as t2i)"
+        ]
+      }
+    },
+    {
       "id": "flux2-dev-t2i",
       "workflowId": "flux2_dev_fp8",
       "variant": "t2i",

@@ -24,6 +24,7 @@ import comfy.text_encoders.hunyuan_image
 import comfy.text_encoders.kandinsky5
 import comfy.text_encoders.z_image
 import comfy.text_encoders.anima
+import comfy.text_encoders.ace15
 
 from . import supported_models_base
 from . import latent_formats
@@ -1224,7 +1225,7 @@ class CosmosT2IPredict2(supported_models_base.BASE):
 
     memory_usage_factor = 1.0
 
-    supported_inference_dtypes = [torch.bfloat16, torch.float32]
+    supported_inference_dtypes = [torch.bfloat16, torch.float16, torch.float32]
 
     def __init__(self, unet_config):
         super().__init__(unet_config)
@@ -1262,13 +1263,7 @@ class Anima(supported_models_base.BASE):
 
     memory_usage_factor = 1.0
 
-    supported_inference_dtypes = [torch.bfloat16, torch.float32]
-
-    def __init__(self, unet_config):
-        super().__init__(unet_config)
-        self.memory_usage_factor = (
-            unet_config.get("model_channels", 2048) / 2048
-        ) * 0.95
+    supported_inference_dtypes = [torch.bfloat16, torch.float16, torch.float32]
 
     def get_model(self, state_dict, prefix="", device=None):
         out = model_base.Anima(self, device=device)
@@ -1283,6 +1278,14 @@ class Anima(supported_models_base.BASE):
             comfy.text_encoders.anima.AnimaTokenizer,
             comfy.text_encoders.anima.te(**detect),
         )
+
+    def set_inference_dtype(self, dtype, manual_cast_dtype, **kwargs):
+        self.memory_usage_factor = (
+            self.unet_config.get("model_channels", 2048) / 2048
+        ) * 0.95
+        if dtype is torch.float16:
+            self.memory_usage_factor *= 1.4
+        return super().set_inference_dtype(dtype, manual_cast_dtype, **kwargs)
 
 
 class CosmosI2VPredict2(CosmosT2IPredict2):
@@ -1925,6 +1928,52 @@ class Kandinsky5Image(Kandinsky5):
         )
 
 
+class ACEStep15(supported_models_base.BASE):
+    unet_config = {
+        "audio_model": "ace1.5",
+    }
+
+    unet_extra_config = {}
+
+    sampling_settings = {
+        "multiplier": 1.0,
+        "shift": 3.0,
+    }
+
+    latent_format = comfy.latent_formats.ACEAudio15
+
+    memory_usage_factor = 4.7
+
+    supported_inference_dtypes = [torch.bfloat16, torch.float32]
+
+    vae_key_prefix = ["vae."]
+    text_encoder_key_prefix = ["text_encoders."]
+
+    def get_model(self, state_dict, prefix="", device=None):
+        out = model_base.ACEStep15(self, device=device)
+        return out
+
+    def clip_target(self, state_dict={}):
+        pref = self.text_encoder_key_prefix[0]
+        detect_2b = comfy.text_encoders.hunyuan_video.llama_detect(
+            state_dict, "{}qwen3_2b.transformer.".format(pref)
+        )
+        detect_4b = comfy.text_encoders.hunyuan_video.llama_detect(
+            state_dict, "{}qwen3_4b.transformer.".format(pref)
+        )
+        if "dtype_llama" in detect_2b:
+            detect = detect_2b
+            detect["lm_model"] = "qwen3_2b"
+        elif "dtype_llama" in detect_4b:
+            detect = detect_4b
+            detect["lm_model"] = "qwen3_4b"
+
+        return supported_models_base.ClipTarget(
+            comfy.text_encoders.ace15.ACE15Tokenizer,
+            comfy.text_encoders.ace15.te(**detect),
+        )
+
+
 models = [
     LotusD,
     Stable_Zero123,
@@ -1988,6 +2037,7 @@ models = [
     Chroma,
     ChromaRadiance,
     ACEStep,
+    ACEStep15,
     Omnigen2,
     QwenImage,
     Flux2,

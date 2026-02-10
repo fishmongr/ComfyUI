@@ -144,6 +144,41 @@ sync_angles_lora() {
 }
 
 # =============================================================================
+# Z-Image Non-Turbo (NEW - diffusion model only, shares text encoder + VAE)
+# =============================================================================
+sync_z_image() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing Z-Image (Non-Turbo) Models"
+    echo "=========================================="
+    echo_skip "Text encoder (qwen_3_4b.safetensors) - already in R2 from z-image-turbo"
+    echo_skip "VAE (ae.safetensors) - already in R2 from z-image-turbo"
+
+    # Diffusion model (~12.3 GB) - NEW
+    sync_file "models/diffusion_models/z_image_bf16.safetensors" "models/diffusion_models"
+}
+
+# =============================================================================
+# ACE-Step 1.5 Music Generation - Split Files with 4B LM
+# =============================================================================
+sync_ace_step() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing ACE-Step 1.5 Models (Split Files)"
+    echo "=========================================="
+
+    # DiT (Diffusion Model) - ~4.79 GB
+    sync_file "models/diffusion_models/acestep_v1.5_turbo.safetensors" "models/diffusion_models"
+
+    # 4B Language Model (Qwen3) - ~8.38 GB
+    # Provides stronger audio understanding and composition than 1.7B
+    sync_file "models/clip/qwen_4b_ace15.safetensors" "models/clip"
+
+    # Audio VAE - ~337 MB
+    sync_file "models/vae/ace_1.5_vae.safetensors" "models/vae"
+}
+
+# =============================================================================
 # LTX-2 IC-LoRAs for Video-to-Video Control (NEW)
 # =============================================================================
 sync_ltx2_ic_loras() {
@@ -169,7 +204,7 @@ sync_ltx2_ic_loras() {
 # Main
 # =============================================================================
 print_usage() {
-    echo "Usage: $0 [--all|--ltx2|--qwen-image-2512|--angles-lora|--ltx2-ic-loras]"
+    echo "Usage: $0 [--all|--ltx2|--qwen-image-2512|--angles-lora|--ltx2-ic-loras|--z-image|--ace-step]"
     echo ""
     echo "Syncs NEW models to R2 (models not already in the bucket)"
     echo ""
@@ -179,12 +214,18 @@ print_usage() {
     echo "  --qwen-image-2512   Sync Qwen Image 2512 models (diffusion, lightning LoRA)"
     echo "  --angles-lora       Sync Multiple Angles LoRA for Qwen Image Edit 2511"
     echo "  --ltx2-ic-loras     Sync LTX-2 IC-LoRAs (canny, pose, depth, detailer)"
+    echo "  --z-image           Sync Z-Image non-turbo diffusion model"
+    echo "  --ace-step          Sync ACE-Step 1.5 music generation models"
     echo ""
     echo "Already in R2 (from qwen_image_edit_2511_fp8 - no need to re-upload):"
     echo "  - qwen_2.5_vl_7b_fp8_scaled.safetensors (text encoder)"
     echo "  - qwen_image_vae.safetensors (VAE)"
     echo "  - qwen_image_edit_2511_fp8mixed.safetensors (diffusion model)"
     echo "  - Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors (lightning LoRA)"
+    echo ""
+    echo "Shared with Z-Image Turbo (already in R2):"
+    echo "  - qwen_3_4b.safetensors (text encoder)"
+    echo "  - ae.safetensors (VAE)"
     echo ""
     echo "R2 Bucket: $R2_BUCKET"
     echo "Local Root: $COMFY_ROOT"
@@ -201,6 +242,8 @@ case "$1" in
         sync_qwen_image_2512
         sync_angles_lora
         sync_ltx2_ic_loras
+        sync_z_image
+        sync_ace_step
         ;;
     --ltx2)
         sync_ltx2
@@ -213,6 +256,12 @@ case "$1" in
         ;;
     --ltx2-ic-loras)
         sync_ltx2_ic_loras
+        ;;
+    --z-image)
+        sync_z_image
+        ;;
+    --ace-step)
+        sync_ace_step
         ;;
     --help|-h)
         print_usage

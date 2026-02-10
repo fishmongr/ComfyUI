@@ -238,7 +238,14 @@ import comfy_aimdo.control
 import comfy_aimdo.torch
 
 if enables_dynamic_vram():
-    if comfy_aimdo.control.init_device(comfy.model_management.get_torch_device().index):
+    if comfy.model_management.torch_version_numeric < (2, 8):
+        logging.warning(
+            "Unsupported Pytorch detected. DynamicVRAM support requires Pytorch version 2.8 or later. Falling back to legacy ModelPatcher. VRAM estimates may be unreliable especially on Windows"
+        )
+        comfy.memory_management.aimdo_allocator = None
+    elif comfy_aimdo.control.init_device(
+        comfy.model_management.get_torch_device().index
+    ):
         if args.verbose == "DEBUG":
             comfy_aimdo.control.set_log_debug()
         elif args.verbose == "CRITICAL":
@@ -256,7 +263,7 @@ if enables_dynamic_vram():
         )
         logging.info("DynamicVRAM support detected and enabled")
     else:
-        logging.info(
+        logging.warning(
             "No working comfy-aimdo install detected. DynamicVRAM support disabled. Falling back to legacy ModelPatcher. VRAM estimates may be unreliable especially on Windows"
         )
         comfy.memory_management.aimdo_allocator = None

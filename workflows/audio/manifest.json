@@ -1,0 +1,100 @@
+{
+  "version": "2025-02-04",
+  "templates": [
+    {
+      "id": "ace-step-1.5-turbo-t2a",
+      "workflowId": "ace_step_1.5_turbo",
+      "variant": "t2a",
+      "isDefault": true,
+      "path": "ace_step_1.5_t2a.json",
+      "version": "1.1.0",
+      "parameters": {
+        "tags": {
+          "node": "5",
+          "path": "inputs.tags"
+        },
+        "lyrics": {
+          "node": "5",
+          "path": "inputs.lyrics"
+        },
+        "lyricsStrength": {
+          "node": "5",
+          "path": "inputs.lyrics_strength"
+        },
+        "duration": {
+          "node": "7",
+          "path": "inputs.seconds"
+        },
+        "seed": {
+          "node": "8",
+          "path": "inputs.seed"
+        },
+        "steps": {
+          "node": "8",
+          "path": "inputs.steps"
+        },
+        "sampler": {
+          "node": "8",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "8",
+          "path": "inputs.scheduler"
+        },
+        "filenamePrefix": {
+          "node": "10",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "limits": {
+        "duration": {
+          "min": 10,
+          "max": 600,
+          "step": 1,
+          "default": 30
+        },
+        "steps": {
+          "min": 4,
+          "max": 16,
+          "step": 1,
+          "default": 8
+        },
+        "lyricsStrength": {
+          "min": 0.0,
+          "max": 10.0,
+          "step": 0.1,
+          "default": 1.0
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler",
+          "euler_ancestral"
+        ],
+        "scheduler": [
+          "simple"
+        ]
+      },
+      "metadata": {
+        "type": "audio",
+        "minVramGB": 8,
+        "defaults": {
+          "duration": 30,
+          "steps": 8,
+          "lyricsStrength": 1.0,
+          "sampler": "euler",
+          "scheduler": "simple"
+        },
+        "description": "ACE-Step 1.5 Turbo with 4B LM - High-quality music generation with stronger audio understanding and composition.",
+        "tips": [
+          "Uses 4B Language Model for better audio understanding and composition",
+          "Use tags to describe genre, instruments, tempo (e.g., 'rock, electric guitar, drums, 120 bpm')",
+          "Structure lyrics with [verse], [chorus], [bridge] tags",
+          "lyrics_strength controls how closely the output follows the lyrics",
+          "8 steps is optimal for the turbo model",
+          "Supports songs up to 10 minutes (600 seconds)"
+        ]
+      }
+    }
+  ]
+}

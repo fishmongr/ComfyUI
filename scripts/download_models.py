@@ -6,9 +6,11 @@ This script downloads models for:
 - Wan 2.2 video workflows (T2V, I2V, S2V, Animate)
 - LTX-2 19B video workflows (T2V, I2V, 23GB+ VRAM)
 - Z-Image Turbo (fast text-to-image, 16GB+ VRAM)
+- Z-Image (high-quality text-to-image, 16GB+ VRAM)
 - Flux.2 Dev (high-quality text/image-to-image, 32GB+ VRAM)
 - Qwen Image 2512 (text-to-image, 16GB+ VRAM)
 - Qwen Image Edit 2511 (image editing, 16GB+ VRAM)
+- ACE-Step 1.5 (music generation, 8GB+ VRAM)
 
 Requires: huggingface_hub package and HF_TOKEN environment variable or login.
 
@@ -23,9 +25,11 @@ Usage:
     python scripts/download_models.py --workflow t2v
     python scripts/download_models.py --workflow ltx2
     python scripts/download_models.py --workflow z-image-turbo
+    python scripts/download_models.py --workflow z-image
     python scripts/download_models.py --workflow flux2-dev
     python scripts/download_models.py --workflow qwen-image-2512
     python scripts/download_models.py --workflow qwen-image-edit-2511
+    python scripts/download_models.py --workflow ace-step-1.5
 
     # Download to custom directory
     python scripts/download_models.py --models-dir /path/to/models
@@ -273,7 +277,8 @@ MODELS = {
     # ==========================================================================
     # IMAGE WORKFLOWS
     # ==========================================================================
-    # Z-Image Turbo models (fast text-to-image, 16GB+ VRAM)
+    # Z-Image models (text-to-image, 16GB+ VRAM)
+    # Z-Image Turbo - fast 4-step generation
     "z-image-turbo": [
         {
             "name": "Z-Image Turbo Diffusion Model",
@@ -291,6 +296,37 @@ MODELS = {
         },
         {
             "name": "Z-Image Turbo VAE",
+            "repo": "Comfy-Org/z_image_turbo",
+            "filename": "split_files/vae/ae.safetensors",
+            "local_path": "models/vae/ae.safetensors",
+            "size": "168 MB",
+        },
+    ],
+    # Z-Image (non-turbo) - higher quality, more steps
+    # Note: Shares text encoder (qwen_3_4b) and VAE (ae) with z-image-turbo
+    # Workflow templates: workflows/image/z_image_t2i.json, z_image_i2i.json
+    "z-image": [
+        {
+            "name": "Z-Image Diffusion Model",
+            "repo": "Comfy-Org/z_image",
+            "filename": "split_files/diffusion_models/z_image_bf16.safetensors",
+            "local_path": "models/diffusion_models/z_image_bf16.safetensors",
+            "size": "12.3 GB",
+            "size_bytes": 13206016000,
+            "sha256": "996a67d3ff666946b1c25cbc16d1b1918b6cc0ac166309e23fe3b3d830263dee",
+        },
+    ],
+    # Shared Z-Image models (used by both turbo and non-turbo)
+    "z-image-shared": [
+        {
+            "name": "Z-Image Text Encoder (Qwen 3 4B)",
+            "repo": "Comfy-Org/z_image_turbo",
+            "filename": "split_files/text_encoders/qwen_3_4b.safetensors",
+            "local_path": "models/text_encoders/qwen_3_4b.safetensors",
+            "size": "9.4 GB",
+        },
+        {
+            "name": "Z-Image VAE",
             "repo": "Comfy-Org/z_image_turbo",
             "filename": "split_files/vae/ae.safetensors",
             "local_path": "models/vae/ae.safetensors",
@@ -522,6 +558,40 @@ MODELS = {
         },
     ],
     # ==========================================================================
+    # ACE-STEP 1.5 AUDIO/MUSIC GENERATION (Split Files with 4B LM)
+    # ==========================================================================
+    # ACE-Step 1.5 turbo music generation model - split files approach
+    # Uses 4B Language Model for stronger audio understanding and composition
+    # Repo: https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files
+    # Workflow templates: workflows/audio/ace_step_1.5_t2a.json
+    # NOTE: Turbo model has NO CFG support - do not add guidance parameters
+    "ace-step-1.5": [
+        {
+            "name": "ACE-Step 1.5 Turbo DiT (Diffusion Model)",
+            "repo": "Comfy-Org/ace_step_1.5_ComfyUI_files",
+            "filename": "split_files/diffusion_models/acestep_v1.5_turbo.safetensors",
+            "local_path": "models/diffusion_models/acestep_v1.5_turbo.safetensors",
+            "size": "4.79 GB",
+            "size_bytes": 4787825604,
+        },
+        {
+            "name": "ACE-Step 1.5 Language Model (4B - Qwen3)",
+            "repo": "Comfy-Org/ace_step_1.5_ComfyUI_files",
+            "filename": "split_files/text_encoders/qwen_4b_ace15.safetensors",
+            "local_path": "models/clip/qwen_4b_ace15.safetensors",
+            "size": "8.38 GB",
+            "size_bytes": 8379154232,
+        },
+        {
+            "name": "ACE-Step 1.5 VAE (Audio Decoder)",
+            "repo": "Comfy-Org/ace_step_1.5_ComfyUI_files",
+            "filename": "split_files/vae/ace_1.5_vae.safetensors",
+            "local_path": "models/vae/ace_1.5_vae.safetensors",
+            "size": "337 MB",
+            "size_bytes": 337431732,
+        },
+    ],
+    # ==========================================================================
     # QWEN IMAGE EDIT 2511 ADDITIONAL LORAS
     # ==========================================================================
     # Multiple Angles LoRA for Qwen Image Edit 2511
@@ -559,6 +629,7 @@ WORKFLOW_MODELS = {
     ],
     # Image workflows
     "z-image-turbo": ["z-image-turbo"],
+    "z-image": ["z-image-shared", "z-image"],  # Shares text encoder and VAE with turbo
     "flux2-dev": ["flux2-dev"],
     # Qwen Image 2512 (text-to-image)
     # Note: Shares text encoder and VAE with Qwen Image Edit 2511
@@ -593,6 +664,8 @@ WORKFLOW_MODELS = {
         "qwen-image-edit-2511",
         "qwen-image-edit-2511-loras",
     ],
+    # Audio workflows
+    "ace-step-1.5": ["ace-step-1.5"],
     # Aggregate workflows
     "all-video": [
         "shared",
@@ -609,12 +682,17 @@ WORKFLOW_MODELS = {
     ],
     "all-image": [
         "z-image-turbo",
+        "z-image-shared",
+        "z-image",
         "flux2-dev",
         "qwen-image-edit-shared",
         "qwen-image-2512",
         "qwen-image-2512-lightning",
         "qwen-image-edit-2511",
         "qwen-image-edit-2511-loras",
+    ],
+    "all-audio": [
+        "ace-step-1.5",
     ],
     "all": [
         "shared",
@@ -629,12 +707,15 @@ WORKFLOW_MODELS = {
         "ltx2-upscaler",
         "ltx2-ic-loras",
         "z-image-turbo",
+        "z-image-shared",
+        "z-image",
         "flux2-dev",
         "qwen-image-edit-shared",
         "qwen-image-2512",
         "qwen-image-2512-lightning",
         "qwen-image-edit-2511",
         "qwen-image-edit-2511-loras",
+        "ace-step-1.5",
     ],
 }
 
