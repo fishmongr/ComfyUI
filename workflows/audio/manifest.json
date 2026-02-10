@@ -1,5 +1,5 @@
 {
-  "version": "2025-02-04",
+  "version": "2025-02-09",
   "templates": [
     {
       "id": "ace-step-1.5-turbo-t2a",
@@ -7,7 +7,7 @@
       "variant": "t2a",
       "isDefault": true,
       "path": "ace_step_1.5_t2a.json",
-      "version": "1.1.0",
+      "version": "2.0.0",
       "parameters": {
         "tags": {
           "node": "5",
@@ -17,17 +17,45 @@
           "node": "5",
           "path": "inputs.lyrics"
         },
-        "lyricsStrength": {
+        "bpm": {
           "node": "5",
-          "path": "inputs.lyrics_strength"
+          "path": "inputs.bpm"
         },
         "duration": {
-          "node": "7",
-          "path": "inputs.seconds"
+          "node": "5",
+          "path": "inputs.duration",
+          "sync": [
+            {
+              "node": "7",
+              "path": "inputs.seconds"
+            }
+          ]
+        },
+        "timesignature": {
+          "node": "5",
+          "path": "inputs.timesignature"
+        },
+        "language": {
+          "node": "5",
+          "path": "inputs.language"
+        },
+        "keyscale": {
+          "node": "5",
+          "path": "inputs.keyscale"
+        },
+        "generateAudioCodes": {
+          "node": "5",
+          "path": "inputs.generate_audio_codes"
         },
         "seed": {
-          "node": "8",
-          "path": "inputs.seed"
+          "node": "5",
+          "path": "inputs.seed",
+          "sync": [
+            {
+              "node": "8",
+              "path": "inputs.seed"
+            }
+          ]
         },
         "steps": {
           "node": "8",
@@ -53,17 +81,17 @@
           "step": 1,
           "default": 30
         },
+        "bpm": {
+          "min": 10,
+          "max": 300,
+          "step": 1,
+          "default": 120
+        },
         "steps": {
           "min": 4,
           "max": 16,
           "step": 1,
           "default": 8
-        },
-        "lyricsStrength": {
-          "min": 0.0,
-          "max": 10.0,
-          "step": 0.1,
-          "default": 1.0
         }
       },
       "allowedValues": {
@@ -73,6 +101,37 @@
         ],
         "scheduler": [
           "simple"
+        ],
+        "timesignature": [
+          "2",
+          "3",
+          "4",
+          "6"
+        ],
+        "language": [
+          "en",
+          "ja",
+          "zh",
+          "es",
+          "de",
+          "fr",
+          "pt",
+          "ru",
+          "it",
+          "nl",
+          "pl",
+          "tr",
+          "vi",
+          "cs",
+          "fa",
+          "id",
+          "ko",
+          "uk",
+          "hu",
+          "ar",
+          "sv",
+          "ro",
+          "el"
         ]
       },
       "metadata": {
@@ -80,17 +139,25 @@
         "minVramGB": 8,
         "defaults": {
           "duration": 30,
+          "bpm": 120,
           "steps": 8,
-          "lyricsStrength": 1.0,
+          "timesignature": "4",
+          "language": "en",
+          "keyscale": "C major",
+          "generateAudioCodes": true,
           "sampler": "euler",
           "scheduler": "simple"
         },
         "description": "ACE-Step 1.5 Turbo with 4B LM - High-quality music generation with stronger audio understanding and composition.",
         "tips": [
           "Uses 4B Language Model for better audio understanding and composition",
-          "Use tags to describe genre, instruments, tempo (e.g., 'rock, electric guitar, drums, 120 bpm')",
-          "Structure lyrics with [verse], [chorus], [bridge] tags",
-          "lyrics_strength controls how closely the output follows the lyrics",
+          "Use tags to describe genre, instruments, tempo (e.g., 'rock, electric guitar, drums')",
+          "Structure lyrics with [verse], [chorus], [bridge], [instrumental] tags",
+          "bpm sets the tempo (beats per minute)",
+          "timesignature: 4 = 4/4 time, 3 = 3/4 waltz, etc.",
+          "language: set to match your lyrics language for better pronunciation",
+          "keyscale: sets the musical key (e.g., 'C major', 'A minor')",
+          "generate_audio_codes: enables LLM for higher quality (disable for faster generation or when using reference audio)",
           "8 steps is optimal for the turbo model",
           "Supports songs up to 10 minutes (600 seconds)"
         ]
