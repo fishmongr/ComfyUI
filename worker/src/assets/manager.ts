@@ -67,7 +67,7 @@ export class JobAssetManager {
   /**
    * Resolve an asset reference to a buffer.
    * Returns { buffer, error } where buffer is null on failure and error contains the reason.
-   * Automatically retries once after waiting 2 seconds if download fails.
+   * Retries up to 3 times with exponential backoff (2s, 5s, 10s) if download fails.
    */
   private async resolveBuffer(
     job: SogniJobPayload,
@@ -114,32 +114,36 @@ export class JobAssetManager {
       }
     };
 
+    const retryDelays = [2000, 5000, 10000]; // Exponential backoff: 2s, 5s, 10s
+    const maxAttempts = retryDelays.length + 1; // 4 total attempts
+
     // First attempt
-    const firstAttempt = await attemptDownload();
-    if (firstAttempt.buffer) {
-      return firstAttempt;
+    let lastResult = await attemptDownload();
+    if (lastResult.buffer) {
+      return lastResult;
     }
 
-    // Log retry attempt
-    logger.info(`Asset download failed for ${ref.jobField || ref.type}, retrying after 2 seconds...`, {
-      jobId: job.jobID,
-      error: firstAttempt.error,
-    });
-
-    // Wait 2 seconds before retry
-    await new Promise(resolve => setTimeout(resolve, 2000));
-
-    // Second attempt
-    const secondAttempt = await attemptDownload();
-    if (secondAttempt.buffer) {
-      logger.info(`Asset download succeeded on retry for ${ref.jobField || ref.type}`, {
+    // Retry with exponential backoff
+    for (let attempt = 1; attempt < maxAttempts; attempt++) {
+      const delay = retryDelays[attempt - 1];
+      logger.info(`Asset download failed for ${ref.jobField || ref.type}, retrying after ${delay / 1000}s (attempt ${attempt + 1}/${maxAttempts})...`, {
         jobId: job.jobID,
+        error: lastResult.error,
       });
-      return secondAttempt;
+
+      await new Promise(resolve => setTimeout(resolve, delay));
+
+      lastResult = await attemptDownload();
+      if (lastResult.buffer) {
+        logger.info(`Asset download succeeded on attempt ${attempt + 1} for ${ref.jobField || ref.type}`, {
+          jobId: job.jobID,
+        });
+        return lastResult;
+      }
     }
 
-    // Both attempts failed
-    return secondAttempt;
+    // All attempts failed
+    return lastResult;
   }
 
   /**

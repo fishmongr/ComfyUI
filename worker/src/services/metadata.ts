@@ -341,7 +341,7 @@ export interface MetadataValidationResult {
 export const MIN_VALID_IMAGE_SIZE = 20000;
 const MIN_VALID_IMAGE_BASE64_SIZE = Math.ceil(MIN_VALID_IMAGE_SIZE * 1.37); // ~37% larger for base64
 
-// Videos: 30KB minimum normally, 10KB for very short videos (< 2 frames)
+// Videos: 30KB minimum normally, 10KB for short videos (<= 33 frames, ~2s at 16fps)
 const MIN_VALID_VIDEO_SIZE = 30000;
 const MIN_VALID_VIDEO_SIZE_SHORT = 10000;
 
@@ -451,7 +451,7 @@ export function validateMetadata(
  * @returns true if the video size is valid, false otherwise
  */
 export function validateVideoSize(buffer: Buffer, requestedFrames?: number): boolean {
-  const minSize = requestedFrames !== undefined && requestedFrames < 2
+  const minSize = requestedFrames !== undefined && requestedFrames <= 33
     ? MIN_VALID_VIDEO_SIZE_SHORT
     : MIN_VALID_VIDEO_SIZE;
   return buffer.length >= minSize;

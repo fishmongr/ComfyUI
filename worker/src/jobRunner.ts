@@ -451,11 +451,54 @@ export class JobRunner {
       return false;
     }
 
+    // Don't match ONNX CUDA errors - those get retry-then-restart handling
+    if (this.isONNXCUDAError(errorMessage)) {
+      return false;
+    }
+
     // Match ANY "CUDA error:" that we haven't already handled above
     // This is a catch-all for context corruption, driver issues, device problems, etc.
     // Examples: invalid argument, invalid device ordinal, initialization error,
     // device-side assert, driver shutdown, unknown error, etc.
     return errorMessage.includes('CUDA error:');
+  }
+
+  /**
+   * Check if an error indicates an ONNXRuntime CUDA failure.
+   * These errors wrap CUDA failures in the ONNX runtime format and may be transient
+   * (e.g., cudaErrorJitCompilerNotFound after driver update, temporary CUDA failures).
+   * Strategy: retry once with OOM-style recovery, then restart if retry fails.
+   *
+   * Common patterns:
+   * - "[ONNXRuntimeError] : CUDA failure 719"
+   * - "ONNXRuntimeError ... CUDA error"
+   * - "ONNXRuntimeError ... cudaErrorJitCompilerNotFound"
+   */
+  private isONNXCUDAError(errorMessage: string): boolean {
+    if (!errorMessage.includes('ONNXRuntimeError')) {
+      return false;
+    }
+    return (
+      errorMessage.includes('CUDA failure') ||
+      errorMessage.includes('CUDA error') ||
+      errorMessage.includes('cudaError')
+    );
+  }
+
+  /**
+   * Check if an error is transient and may succeed on retry.
+   * These errors typically occur when a downloaded asset is corrupt or incomplete,
+   * and re-downloading (via full job re-execution) may resolve the issue.
+   *
+   * Common patterns:
+   * - "cannot identify image file" - PIL can't open a corrupt/incomplete download
+   * - "Truncated File Read" - File was incompletely downloaded
+   */
+  private isTransientError(errorMessage: string): boolean {
+    return (
+      errorMessage.includes('cannot identify image file') ||
+      errorMessage.includes('Truncated File Read')
+    );
   }
 
   /**
@@ -1288,6 +1331,8 @@ export class JobRunner {
         const isOOM = this.isOOMError(detailedMessage);
         const isCorruption = this.isAllocatorCorruption(detailedMessage);
         const isCUDAContextCorrupt = this.isCUDAContextCorruption(detailedMessage);
+        const isONNXCUDA = this.isONNXCUDAError(detailedMessage);
+        const isTransient = this.isTransientError(detailedMessage);
 
         // Allocator corruption is always fatal - requires restart
         if (isCorruption) {
@@ -1342,6 +1387,49 @@ export class JobRunner {
           });
 
           await logErrorAndExit('Exiting process due to CUDA context corruption (container will restart)', 1);
+        }
+
+        // ONNXRuntime CUDA errors: retry once with OOM-style recovery, then restart
+        // These can be transient (e.g., after driver updates) but corrupt GPU state if persistent
+        if (isONNXCUDA && oomRetryCount === 0) {
+          logger.warn(`ONNXRuntime CUDA error on job ${job.jobID} - attempting recovery before restart`);
+
+          this.activeJobs.delete(job.jobID);
+          stopETALogging(activeJob.etaState);
+
+          const recoverySuccess = await this.attemptOOMRecovery(job.jobID, 0);
+          if (recoverySuccess) {
+            logger.info(`Retrying job ${job.jobID} after ONNX CUDA recovery`);
+            await this.run(job, 1); // Use oomRetryCount=1 to prevent further ONNX retries
+            return;
+          }
+
+          logger.error('ONNX CUDA recovery failed - triggering restart');
+        }
+
+        if (isONNXCUDA) {
+          logger.error('ONNXRuntime CUDA error not recoverable - triggering restart', {
+            jobID: job.jobID,
+          });
+
+          this.sogniSocket.jobResult({
+            jobID: job.jobID,
+            imgID: job.imageId,
+            performedStepCount: activeJob.lastStep,
+            lastSeed: activeJob.seed,
+            userCanceled: false,
+            triggeredNSFWFilter: false,
+            timings: ensureCompleteTimings(activeJob.timings),
+          });
+          this.sogniSocket.jobError({
+            error_message: detailedMessage,
+            jobID: job.jobID,
+            error: 'genfailure',
+            isFromWorker: true,
+            imgID: job.imageId,
+          });
+
+          await logErrorAndExit('Exiting process due to ONNXRuntime CUDA error (container will restart)', 1);
         }
 
         // OOM errors are potentially recoverable - try cleanup and retry with progressive waits
@@ -1401,6 +1489,23 @@ export class JobRunner {
           });
 
           await logErrorAndExit('Exiting process due to unrecoverable OOM (container will restart)', 1);
+        }
+
+        // Transient errors (corrupt downloads) - retry once, then fall through to Tier 3
+        // Re-executing the job re-downloads assets, which may fix corrupt/incomplete files
+        if (isTransient && oomRetryCount === 0) {
+          logger.warn(`Transient error on job ${job.jobID} - retrying after 3s delay`, {
+            error: detailedMessage,
+          });
+
+          this.activeJobs.delete(job.jobID);
+          stopETALogging(activeJob.etaState);
+
+          await new Promise(resolve => setTimeout(resolve, 3000));
+
+          logger.info(`Retrying job ${job.jobID} after transient error`);
+          await this.run(job, 1); // Use oomRetryCount=1 to prevent further transient retries
+          return;
         }
 
         // Send error result with timings
@@ -2061,7 +2166,7 @@ export class JobRunner {
             .join(', ');
 
           logger.warn(`Malformed image detected: ${failedChecks}`);
-          throw new Error('Malformed image');
+          throw new Error(`Malformed image: ${failedChecks}`);
         }
       }
 
