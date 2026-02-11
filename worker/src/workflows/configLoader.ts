@@ -45,6 +45,14 @@ const WORKFLOW_VRAM_REQUIREMENTS: Record<string, { minVramGB: number; label: str
 };
 
 /**
+ * Workflows that should only be available in non-production environments.
+ * These are experimental or beta features that need testing before production rollout.
+ */
+const NON_PRODUCTION_ONLY_WORKFLOWS: string[] = [
+  'ace_step_1.5_turbo', // ACE-Step 1.5 audio generation - testing in staging first
+];
+
+/**
  * VRAM requirements for different model sizes (in GB).
  * Workflows with these patterns in their ID require the specified VRAM.
  */
@@ -281,13 +289,24 @@ export class WorkflowConfigLoader {
   }
 
   /**
-   * Get the list of workflows to support (preferred or all), filtered by VRAM requirements.
+   * Get the list of workflows to support (preferred or all), filtered by VRAM requirements
+   * and environment restrictions.
    */
   getTargetWorkflows(): WorkflowId[] {
     if (!this.config) {
       return [];
     }
-    const baseWorkflows = this.preferredWorkflows || Object.keys(this.config.workflowDependencies) as WorkflowId[];
+    let baseWorkflows = this.preferredWorkflows || Object.keys(this.config.workflowDependencies) as WorkflowId[];
+
+    // Filter out non-production workflows in production environment
+    if (this.workerConfig.sogniEnv === 'production') {
+      const filtered = baseWorkflows.filter(id => !NON_PRODUCTION_ONLY_WORKFLOWS.includes(id));
+      const excluded = baseWorkflows.filter(id => NON_PRODUCTION_ONLY_WORKFLOWS.includes(id));
+      if (excluded.length > 0) {
+        logger.info(`Skipping non-production workflows in production: ${excluded.join(', ')}`);
+      }
+      baseWorkflows = filtered;
+    }
 
     // Apply VRAM filtering
     return this.filterWorkflowsByVram(baseWorkflows);
@@ -855,7 +874,7 @@ export class WorkflowConfigLoader {
    * 2. priorityWorkflowId (if provided, e.g., from last completed workflow)
    * 3. z_image_turbo_bf16 (fastest, smallest - good for quick warmup)
    * 4. Other workflows (all files for each workflow grouped together)
-   * 
+   *
    * This ensures:
    * - The prioritized workflow becomes available as quickly as possible
    * - All files for one workflow download before starting another workflow
@@ -867,7 +886,7 @@ export class WorkflowConfigLoader {
 
     // Determine which workflow to prioritize
     let workflowToPrioritize: WorkflowId | null = null;
-    
+
     // 1. Use DEFAULT_WORKFLOW_ID if set and in target workflows
     if (this.defaultWorkflowId && targetWorkflows.includes(this.defaultWorkflowId)) {
       workflowToPrioritize = this.defaultWorkflowId;
@@ -901,14 +920,14 @@ export class WorkflowConfigLoader {
     for (const workflowId of orderedWorkflows) {
       const files = this.getRequiredFilesForWorkflow(workflowId);
       const missingForWorkflow: ModelFileDescriptor[] = [];
-      
+
       for (const file of files) {
         if (!seen.has(file.tensorFile) && !downloadedModels.get(file.tensorFile)) {
           seen.add(file.tensorFile);
           missingForWorkflow.push(file);
         }
       }
-      
+
       if (missingForWorkflow.length > 0) {
         filesByWorkflow.set(workflowId, missingForWorkflow);
       }
