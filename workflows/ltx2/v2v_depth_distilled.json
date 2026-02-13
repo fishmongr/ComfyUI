@@ -431,20 +431,18 @@
       "title": "VAE Decode Tiled"
     }
   },
-  "51": {
+  "14e": {
     "inputs": {
-      "samples": [
-        "80",
+      "audio": [
+        "14a",
         1
       ],
-      "audio_vae": [
-        "13",
-        0
-      ]
+      "start_index": 0.0,
+      "duration": 3.88
     },
-    "class_type": "LTXVAudioVAEDecode",
+    "class_type": "TrimAudioDuration",
     "_meta": {
-      "title": "Audio VAE Decode"
+      "title": "Trim Original Audio"
     }
   },
   "60": {
@@ -455,7 +453,7 @@
       ],
       "fps": 25,
       "audio": [
-        "51",
+        "14e",
         0
       ]
     },

@@ -377,6 +377,14 @@ export function buildWorkflowPrompt(
     console.log(`S2V workflow: audioDuration=${audioDuration}s (video: ${outputFrames} frames at ${videoFps}fps = ${videoDurationSeconds.toFixed(2)}s), audioStart=${audioStart}s`);
   }
 
+  // Handle LTX-2 v2v workflows - compute audio trim duration to match output video
+  const isLtx2V2V = isLtx2 && job.workflowId.includes('_v2v');
+  if (isLtx2V2V) {
+    const audioDuration = frames / requestedFps;
+    setParam(graph, template.descriptor, 'audioDuration', audioDuration);
+    console.log(`LTX-2 v2v workflow: audioDuration=${audioDuration}s (${frames} frames at ${requestedFps}fps)`);
+  }
+
   // Handle S2V workflows with dynamic batching
   // The S2V model is optimized for 77-frame batches. For longer videos, we inject
   // WanSoundImageToVideoExtend nodes dynamically to generate additional batches.
@@ -409,6 +417,7 @@ export function buildWorkflowPrompt(
     'hasStartingImage', // Asset metadata, not workflow params
     'teacacheThreshold', // Handled above (via clientParams or teaCache property)
     'videoStart', // Handled above (converted to videoFrameOffset)
+    'audioDuration', // Handled above (animate, S2V, and LTX-2 v2v workflows)
   ]);
   for (const [key, ref] of Object.entries(template.descriptor.parameters ?? {})) {
     if (handledParams.has(key)) continue;

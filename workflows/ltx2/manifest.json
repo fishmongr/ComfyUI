@@ -1023,6 +1023,10 @@
         "strength": {
           "node": "26",
           "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "14e",
+          "path": "inputs.duration"
         }
       },
       "assets": {
@@ -1144,6 +1148,10 @@
         "strength": {
           "node": "26",
           "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "14e",
+          "path": "inputs.duration"
         }
       },
       "assets": {
@@ -1273,6 +1281,10 @@
         "appearanceStrength": {
           "node": "25",
           "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "14e",
+          "path": "inputs.duration"
         }
       },
       "assets": {
@@ -1438,6 +1450,10 @@
         "appearanceStrength": {
           "node": "25",
           "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "14e",
+          "path": "inputs.duration"
         }
       },
       "assets": {
@@ -1590,6 +1606,10 @@
         "strength": {
           "node": "26",
           "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "14e",
+          "path": "inputs.duration"
         }
       },
       "assets": {
@@ -1711,6 +1731,10 @@
         "strength": {
           "node": "26",
           "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "14e",
+          "path": "inputs.duration"
         }
       },
       "assets": {
@@ -1831,6 +1855,10 @@
         "strength": {
           "node": "26",
           "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "14e",
+          "path": "inputs.duration"
         }
       },
       "assets": {
@@ -1839,6 +1867,14 @@
           "path": "inputs.file",
           "optional": false,
           "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "strength": {
+          "min": 0.5,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.95
         }
       },
       "metadata": {
@@ -1853,7 +1889,8 @@
           "fps": 25,
           "steps": 20,
           "cfg": 4.0,
-          "sampler": "euler"
+          "sampler": "euler",
+          "strength": 0.95
         },
         "description": "LTX-2 Video-to-Video with Detailer - Enhances detail, quality, and resolution in video generation workflows.",
         "tips": [
@@ -1949,6 +1986,10 @@
         "strength": {
           "node": "26",
           "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "14e",
+          "path": "inputs.duration"
         }
       },
       "assets": {
@@ -1957,6 +1998,14 @@
           "path": "inputs.file",
           "optional": false,
           "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "strength": {
+          "min": 0.5,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.95
         }
       },
       "metadata": {
@@ -1971,7 +2020,8 @@
           "fps": 25,
           "steps": 8,
           "cfg": 1.0,
-          "sampler": "euler"
+          "sampler": "euler",
+          "strength": 0.95
         },
         "description": "LTX-2 Distilled Video-to-Video with Detailer - Fast quality enhancement for video.",
         "tips": [

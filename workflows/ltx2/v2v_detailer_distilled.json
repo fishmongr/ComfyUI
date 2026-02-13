@@ -123,7 +123,7 @@
         "14c",
         0
       ],
-      "img_compression": 33
+      "img_compression": 25
     },
     "class_type": "LTXVPreprocess",
     "_meta": {
@@ -163,7 +163,7 @@
         "10",
         0
       ],
-      "text": "blurry, low quality, still frame, frames, watermark, overlay, titles, has blurbox, has subtitles"
+      "text": "blurry, low quality, still frame, frames, watermark, overlay, titles, has blurbox, has subtitles, distorted face, deformed features"
     },
     "class_type": "CLIPTextEncode",
     "_meta": {
@@ -227,7 +227,7 @@
         0
       ],
       "frame_idx": 0,
-      "strength": 0.85
+      "strength": 0.95
     },
     "class_type": "LTXVAddGuide",
     "_meta": {
@@ -416,20 +416,18 @@
       "title": "VAE Decode Tiled"
     }
   },
-  "51": {
+  "14e": {
     "inputs": {
-      "samples": [
-        "80",
+      "audio": [
+        "14a",
         1
       ],
-      "audio_vae": [
-        "13",
-        0
-      ]
+      "start_index": 0.0,
+      "duration": 3.88
     },
-    "class_type": "LTXVAudioVAEDecode",
+    "class_type": "TrimAudioDuration",
     "_meta": {
-      "title": "Audio VAE Decode"
+      "title": "Trim Original Audio"
     }
   },
   "60": {
@@ -440,7 +438,7 @@
       ],
       "fps": 25,
       "audio": [
-        "51",
+        "14e",
         0
       ]
     },
