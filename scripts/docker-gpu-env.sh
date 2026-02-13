@@ -144,10 +144,9 @@ CUDA_LAUNCH_BLOCKING=0
 CUDA_MODULE_LOADING=LAZY
 
 # ComfyUI launch flags
-# Use --normalvram to allow CPU offloading during memory spikes (e.g., LTX-2 audio_to_video_attn)
-# --gpu-only disables this and causes OOM even with massive VRAM
+# --gpu-only: 180GB VRAM is sufficient to keep everything on GPU
 # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-COMFY_EXTRA_ARGS=--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
+COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 
 COMFY_ATTENTION=pytorch
 COMFY_FP8_COMPUTE=1
@@ -180,10 +179,9 @@ CUDA_LAUNCH_BLOCKING=0
 CUDA_MODULE_LOADING=LAZY
 
 # ComfyUI launch flags
-# Use --normalvram to allow CPU offloading during memory spikes (e.g., LTX-2 audio_to_video_attn)
-# --gpu-only disables this and causes OOM even with massive VRAM
+# --gpu-only: 192GB VRAM is sufficient to keep everything on GPU
 # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-COMFY_EXTRA_ARGS=--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
+COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 
 COMFY_ATTENTION=pytorch
 COMFY_FP8_COMPUTE=1

@@ -327,10 +327,9 @@ ensure_gpu() {
       COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
       ;;
     blackwell_datacenter)
-      # B100/B200 - use --normalvram to allow CPU offloading during memory spikes
-      # --gpu-only disables this and causes OOM during LTX-2 audio_to_video_attn
+      # B100/B200 - 180-192GB VRAM is sufficient to keep everything on GPU
       # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
+      COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
       ;;
     hopper)
       # H100/H200 - use --normalvram to allow CPU offloading during memory spikes
