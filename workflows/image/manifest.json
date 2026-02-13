@@ -16,6 +16,10 @@
           "node": "45",
           "path": "inputs.text"
         },
+        "negativePrompt": {
+          "node": "42",
+          "path": "inputs.text"
+        },
         "width": {
           "node": "41",
           "path": "inputs.width"
@@ -130,6 +134,10 @@
       "parameters": {
         "positivePrompt": {
           "node": "45",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "42",
           "path": "inputs.text"
         },
         "width": {
@@ -268,6 +276,10 @@
           "node": "45",
           "path": "inputs.text"
         },
+        "negativePrompt": {
+          "node": "42",
+          "path": "inputs.text"
+        },
         "width": {
           "node": "41",
           "path": "inputs.width"
@@ -319,16 +331,16 @@
           "default": 1024
         },
         "steps": {
-          "min": 10,
-          "max": 30,
+          "min": 20,
+          "max": 50,
           "step": 1,
-          "default": 20
+          "default": 25
         },
         "cfg": {
           "min": 1.0,
-          "max": 3.0,
+          "max": 7.0,
           "step": 0.1,
-          "default": 1.0
+          "default": 4.0
         },
         "shift": {
           "min": 1.0,
@@ -359,16 +371,16 @@
         "defaults": {
           "width": 1024,
           "height": 1024,
-          "steps": 20,
-          "cfg": 1.0,
+          "steps": 25,
+          "cfg": 4.0,
           "shift": 3.0,
           "sampler": "res_multistep",
           "scheduler": "simple"
         },
-        "description": "Z-Image - High-quality text-to-image generation (~20 steps). Supports English & Chinese prompts.",
+        "description": "Z-Image - High-quality text-to-image generation (~25 steps). Supports English & Chinese prompts.",
         "tips": [
-          "Use 20 steps for optimal quality (higher quality than turbo variant)",
-          "CFG of 1.0 works best - higher values may cause artifacts",
+          "Use 25-50 steps for optimal quality (higher quality than turbo variant)",
+          "CFG of 3-5 works best (default 4)",
           "res_multistep sampler is optimized for this model",
           "Supports both English and Chinese text prompts"
         ]
@@ -383,6 +395,10 @@
       "parameters": {
         "positivePrompt": {
           "node": "45",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "42",
           "path": "inputs.text"
         },
         "width": {
@@ -448,16 +464,16 @@
           "default": 1024
         },
         "steps": {
-          "min": 10,
-          "max": 30,
+          "min": 20,
+          "max": 50,
           "step": 1,
-          "default": 20
+          "default": 25
         },
         "cfg": {
           "min": 1.0,
-          "max": 3.0,
+          "max": 7.0,
           "step": 0.1,
-          "default": 1.0
+          "default": 4.0
         },
         "denoise": {
           "min": 0.1,
@@ -494,8 +510,8 @@
         "defaults": {
           "width": 1024,
           "height": 1024,
-          "steps": 20,
-          "cfg": 1.0,
+          "steps": 25,
+          "cfg": 4.0,
           "denoise": 0.7,
           "shift": 3.0,
           "sampler": "res_multistep",
@@ -503,6 +519,7 @@
         },
         "description": "Z-Image - Image-to-image generation with guide image. Higher quality than turbo variant.",
         "tips": [
+          "CFG of 3-5 works best (default 4)",
           "denoise 0.3-0.5: Subtle changes, preserve most of original",
           "denoise 0.5-0.7: Moderate transformation (default)",
           "denoise 0.7-0.9: Major changes, less of original preserved",

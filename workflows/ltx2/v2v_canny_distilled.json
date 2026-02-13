@@ -430,18 +430,31 @@
       "title": "VAE Decode Tiled"
     }
   },
-  "14e": {
+  "14vs": {
     "inputs": {
-      "audio": [
-        "14a",
-        1
+      "video": [
+        "14",
+        0
       ],
-      "start_index": 0.0,
-      "duration": 3.88
+      "start_time": 0.0,
+      "duration": 3.88,
+      "strict_duration": false
     },
-    "class_type": "TrimAudioDuration",
+    "class_type": "Video Slice",
     "_meta": {
-      "title": "Trim Original Audio"
+      "title": "Slice Video for Audio"
+    }
+  },
+  "14vc": {
+    "inputs": {
+      "video": [
+        "14vs",
+        0
+      ]
+    },
+    "class_type": "GetVideoComponents",
+    "_meta": {
+      "title": "Extract Original Audio"
     }
   },
   "60": {
@@ -452,8 +465,8 @@
       ],
       "fps": 25,
       "audio": [
-        "14e",
-        0
+        "14vc",
+        1
       ]
     },
     "class_type": "CreateVideo",

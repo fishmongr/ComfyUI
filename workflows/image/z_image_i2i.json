@@ -30,12 +30,13 @@
     }
   },
   "42": {
-    "class_type": "ConditioningZeroOut",
+    "class_type": "CLIPTextEncode",
     "inputs": {
-      "conditioning": [
-        "45",
+      "clip": [
+        "39",
         0
-      ]
+      ],
+      "text": ""
     }
   },
   "43": {
@@ -71,8 +72,8 @@
         0
       ],
       "seed": 0,
-      "steps": 20,
-      "cfg": 1,
+      "steps": 25,
+      "cfg": 4,
       "sampler_name": "res_multistep",
       "scheduler": "simple",
       "denoise": 0.7

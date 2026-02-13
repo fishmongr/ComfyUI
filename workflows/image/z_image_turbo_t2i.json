@@ -3,7 +3,10 @@
     "class_type": "SaveImage",
     "inputs": {
       "filename_prefix": "z-image",
-      "images": ["43", 0]
+      "images": [
+        "43",
+        0
+      ]
     }
   },
   "39": {
@@ -29,25 +32,47 @@
     }
   },
   "42": {
-    "class_type": "ConditioningZeroOut",
+    "class_type": "CLIPTextEncode",
     "inputs": {
-      "conditioning": ["45", 0]
+      "clip": [
+        "39",
+        0
+      ],
+      "text": ""
     }
   },
   "43": {
     "class_type": "VAEDecode",
     "inputs": {
-      "samples": ["44", 0],
-      "vae": ["40", 0]
+      "samples": [
+        "44",
+        0
+      ],
+      "vae": [
+        "40",
+        0
+      ]
     }
   },
   "44": {
     "class_type": "KSampler",
     "inputs": {
-      "model": ["47", 0],
-      "positive": ["45", 0],
-      "negative": ["42", 0],
-      "latent_image": ["41", 0],
+      "model": [
+        "47",
+        0
+      ],
+      "positive": [
+        "45",
+        0
+      ],
+      "negative": [
+        "42",
+        0
+      ],
+      "latent_image": [
+        "41",
+        0
+      ],
       "seed": 410513707389275,
       "steps": 4,
       "cfg": 1,
@@ -59,7 +84,10 @@
   "45": {
     "class_type": "CLIPTextEncode",
     "inputs": {
-      "clip": ["39", 0],
+      "clip": [
+        "39",
+        0
+      ],
       "text": "A beautiful landscape"
     }
   },
@@ -73,9 +101,11 @@
   "47": {
     "class_type": "ModelSamplingAuraFlow",
     "inputs": {
-      "model": ["46", 0],
+      "model": [
+        "46",
+        0
+      ],
       "shift": 3
     }
   }
 }
-
