@@ -146,7 +146,7 @@ CUDA_MODULE_LOADING=LAZY
 # ComfyUI launch flags
 # --gpu-only: 180GB VRAM is sufficient to keep everything on GPU
 # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
+COMFY_EXTRA_ARGS=--gpu-only --reserve-vram 1 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 
 COMFY_ATTENTION=pytorch
 COMFY_FP8_COMPUTE=1
@@ -181,7 +181,7 @@ CUDA_MODULE_LOADING=LAZY
 # ComfyUI launch flags
 # --gpu-only: 192GB VRAM is sufficient to keep everything on GPU
 # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
+COMFY_EXTRA_ARGS=--gpu-only --reserve-vram 1 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 
 COMFY_ATTENTION=pytorch
 COMFY_FP8_COMPUTE=1

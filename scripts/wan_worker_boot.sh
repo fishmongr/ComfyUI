@@ -329,7 +329,7 @@ ensure_gpu() {
     blackwell_datacenter)
       # B100/B200 - 180-192GB VRAM is sufficient to keep everything on GPU
       # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-      COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
+      COMFY_EXTRA_ARGS="--gpu-only --reserve-vram 1 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
       ;;
     hopper)
       # H100/H200 - use --normalvram to allow CPU offloading during memory spikes
