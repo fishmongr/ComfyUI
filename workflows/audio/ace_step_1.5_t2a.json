@@ -9,7 +9,7 @@
   "2": {
     "class_type": "DualCLIPLoader",
     "inputs": {
-      "clip_name1": "qwen_1.7b_ace15.safetensors",
+      "clip_name1": "qwen_4b_ace15.safetensors",
       "clip_name2": "qwen_4b_ace15.safetensors",
       "type": "ace"
     }
