@@ -585,6 +585,14 @@ MODELS = {
             "size_bytes": 4787825604,
         },
         {
+            "name": "ACE-Step 1.5 Base Text Encoder (0.6B - Qwen3)",
+            "repo": "Comfy-Org/ace_step_1.5_ComfyUI_files",
+            "filename": "split_files/text_encoders/qwen_0.6b_ace15.safetensors",
+            "local_path": "models/clip/qwen_0.6b_ace15.safetensors",
+            "size": "1.19 GB",
+            "size_bytes": 1190000000,
+        },
+        {
             "name": "ACE-Step 1.5 Language Model (4B - Qwen3)",
             "repo": "Comfy-Org/ace_step_1.5_ComfyUI_files",
             "filename": "split_files/text_encoders/qwen_4b_ace15.safetensors",
