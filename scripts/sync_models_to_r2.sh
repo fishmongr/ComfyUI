@@ -164,7 +164,7 @@ sync_z_image() {
 sync_ace_step() {
     echo ""
     echo "=========================================="
-    echo "Syncing ACE-Step 1.5 Models (Split Files)"
+    echo "Syncing ACE-Step 1.5 Models (Split Files - Base/SFT)"
     echo "=========================================="
 
     # Remove deprecated 0.6B and 1.7B text encoders from R2 and local
@@ -178,8 +178,17 @@ sync_ace_step() {
         rclone delete "$R2_BUCKET/models/clip/$old_name" 2>/dev/null || true
     done
 
-    # DiT (Diffusion Model) - ~4.79 GB
-    sync_file "models/diffusion_models/acestep_v1.5_turbo.safetensors" "models/diffusion_models"
+    # Remove deprecated turbo DiT from R2 and local (replaced by base/SFT)
+    local old_turbo="$COMFY_ROOT/models/diffusion_models/acestep_v1.5_turbo.safetensors"
+    if [ -f "$old_turbo" ]; then
+        echo_info "Removing deprecated turbo DiT (local): acestep_v1.5_turbo.safetensors"
+        rm -f "$old_turbo"
+    fi
+    echo_info "Removing deprecated turbo DiT (R2): models/diffusion_models/acestep_v1.5_turbo.safetensors"
+    rclone delete "$R2_BUCKET/models/diffusion_models/acestep_v1.5_turbo.safetensors" 2>/dev/null || true
+
+    # Base/SFT DiT (Diffusion Model) - ~4.79 GB
+    sync_file "models/diffusion_models/acestep_v1.5_base.safetensors" "models/diffusion_models"
 
     # 4B Text Encoder (Qwen3) - ~8.38 GB (used for both DualCLIPLoader slots)
     sync_file "models/clip/qwen_4b_ace15.safetensors" "models/clip"

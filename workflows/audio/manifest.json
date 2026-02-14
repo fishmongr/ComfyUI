@@ -2,8 +2,8 @@
   "version": "2025-02-09",
   "templates": [
     {
-      "id": "ace-step-1.5-turbo-t2a",
-      "workflowId": "ace_step_1.5_turbo",
+      "id": "ace-step-1.5-sft-t2a",
+      "workflowId": "ace_step_1.5_sft",
       "variant": "t2a",
       "isDefault": true,
       "path": "ace_step_1.5_t2a.json",
@@ -61,6 +61,10 @@
           "node": "8",
           "path": "inputs.steps"
         },
+        "guidance": {
+          "node": "8",
+          "path": "inputs.cfg"
+        },
         "sampler": {
           "node": "8",
           "path": "inputs.sampler_name"
@@ -88,10 +92,16 @@
           "default": 120
         },
         "steps": {
-          "min": 4,
-          "max": 16,
+          "min": 10,
+          "max": 200,
           "step": 1,
-          "default": 8
+          "default": 50
+        },
+        "guidance": {
+          "min": 1.0,
+          "max": 15.0,
+          "step": 0.5,
+          "default": 7.0
         }
       },
       "allowedValues": {
@@ -140,7 +150,8 @@
         "defaults": {
           "duration": 30,
           "bpm": 120,
-          "steps": 8,
+          "steps": 50,
+          "guidance": 7.0,
           "timesignature": "4",
           "language": "en",
           "keyscale": "C major",
@@ -148,7 +159,7 @@
           "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "ACE-Step 1.5 Turbo with 4B LM - High-quality music generation with stronger audio understanding and composition.",
+        "description": "ACE-Step 1.5 SFT with 4B LM - High-fidelity music generation with CFG guidance for precise prompt adherence.",
         "tips": [
           "Uses 4B Language Model for better audio understanding and composition",
           "Use tags to describe genre, instruments, tempo (e.g., 'rock, electric guitar, drums')",
@@ -158,7 +169,8 @@
           "language: set to match your lyrics language for better pronunciation",
           "keyscale: sets the musical key (e.g., 'C major', 'A minor')",
           "generate_audio_codes: enables LLM for higher quality (disable for faster generation or when using reference audio)",
-          "8 steps is optimal for the turbo model",
+          "50 steps is the default for the base/SFT model (higher fidelity than turbo)",
+          "guidance (CFG) controls prompt adherence - default 7.0, higher = stricter",
           "Supports songs up to 10 minutes (600 seconds)"
         ]
       }

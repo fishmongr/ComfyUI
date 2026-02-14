@@ -570,19 +570,20 @@ MODELS = {
     # ==========================================================================
     # ACE-STEP 1.5 AUDIO/MUSIC GENERATION (Split Files with 4B LM)
     # ==========================================================================
-    # ACE-Step 1.5 turbo music generation model - split files approach
+    # ACE-Step 1.5 SFT/base music generation model - split files approach
     # Uses Qwen3-4B for both text encoder slots in DualCLIPLoader
     # Repo: https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files
     # Workflow templates: workflows/audio/ace_step_1.5_t2a.json
-    # NOTE: Turbo model has NO CFG support - do not add guidance parameters
+    # Base/SFT model supports CFG guidance (default 7.0) and uses 50 steps
     "ace-step-1.5": [
         {
-            "name": "ACE-Step 1.5 Turbo DiT (Diffusion Model)",
+            "name": "ACE-Step 1.5 Base/SFT DiT (Diffusion Model)",
             "repo": "Comfy-Org/ace_step_1.5_ComfyUI_files",
-            "filename": "split_files/diffusion_models/acestep_v1.5_turbo.safetensors",
-            "local_path": "models/diffusion_models/acestep_v1.5_turbo.safetensors",
+            "filename": "split_files/diffusion_models/acestep_v1.5_base.safetensors",
+            "local_path": "models/diffusion_models/acestep_v1.5_base.safetensors",
             "size": "4.79 GB",
             "size_bytes": 4787825604,
+            "cleanup_files": ["models/diffusion_models/acestep_v1.5_turbo.safetensors"],
         },
         {
             "name": "ACE-Step 1.5 Text Encoder (4B - Qwen3)",

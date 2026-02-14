@@ -2,7 +2,7 @@
   "1": {
     "class_type": "UNETLoader",
     "inputs": {
-      "unet_name": "acestep_v1.5_turbo.safetensors",
+      "unet_name": "acestep_v1.5_base.safetensors",
       "weight_dtype": "default"
     }
   },
@@ -89,8 +89,8 @@
         0
       ],
       "seed": 0,
-      "steps": 8,
-      "cfg": 1,
+      "steps": 50,
+      "cfg": 7,
       "sampler_name": "euler",
       "scheduler": "simple",
       "denoise": 1
