@@ -3,7 +3,8 @@
   "defaultAssets": {
     "image": "../../worker/test-assets/placeholder.jpg",
     "video": "../../worker/test-assets/placeholder.mp4",
-    "blackImage": "../../worker/test-assets/placeholder_black.png"
+    "blackImage": "../../worker/test-assets/placeholder_black.png",
+    "audio": "../../worker/test-assets/placeholder.m4a"
   },
   "templates": [
     {
@@ -576,6 +577,304 @@
           "Width & height must be divisible by 32",
           "Frame count must be divisible by 8 + 1",
           "Audio is generated from the text prompt"
+        ]
+      }
+    },
+    {
+      "id": "ltx2-ia2v-distilled",
+      "workflowId": "ltx2-19b-fp8_ia2v_distilled",
+      "variant": "ia2v-distilled",
+      "path": "ia2v_distilled.json",
+      "version": "3.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "25",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "25",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "25",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": [
+          {
+            "node": "43",
+            "path": "inputs.sampler_name"
+          },
+          {
+            "node": "66",
+            "path": "inputs.sampler_name"
+          }
+        ],
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
+        },
+        "audioStart": {
+          "node": "91",
+          "path": "inputs.start_index"
+        },
+        "audioDuration": {
+          "node": "91",
+          "path": "inputs.duration"
+        }
+      },
+      "assets": {
+        "startingImage": {
+          "node": "15",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": false,
+          "defaultAsset": "image"
+        },
+        "audio": {
+          "node": "90",
+          "path": "inputs.audio",
+          "jobKey": "audio",
+          "optional": false,
+          "defaultAsset": "audio"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 768,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 768,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 97,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 4,
+          "max": 12,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1.0,
+          "max": 2.0,
+          "step": 0.1,
+          "default": 1.0
+        },
+        "strength": {
+          "min": 0.5,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "audioSource": "file",
+        "minVramGB": 24,
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 25,
+          "steps": 8,
+          "cfg": 1.0,
+          "strength": 0.6,
+          "sampler": "euler"
+        },
+        "description": "LTX-2 Distilled Image+Audio-to-Video - Animate a starting image synchronized to an audio file input. Uses camera-static and detailer LoRAs.",
+        "tips": [
+          "Provide a starting image AND an audio file",
+          "Audio is encoded into latent space and processed alongside video",
+          "Uses distilled LoRA + camera-control-static + detailer LoRAs",
+          "2-stage pipeline: Stage 1 (8 steps, CFG 1.0) then upscale + Stage 2 (4 steps)",
+          "Final output is 2x input resolution",
+          "Default ~4s video, duration up to 20s at 25fps",
+          "Strength controls motion freedom (lower = more motion, higher = preserve image)",
+          "Audio duration is automatically calculated from frames/fps"
+        ]
+      }
+    },
+    {
+      "id": "ltx2-a2v-distilled",
+      "workflowId": "ltx2-19b-fp8_a2v_distilled",
+      "variant": "a2v-distilled",
+      "path": "a2v_distilled.json",
+      "version": "3.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "30",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "30",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "30",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": [
+          {
+            "node": "43",
+            "path": "inputs.sampler_name"
+          },
+          {
+            "node": "66",
+            "path": "inputs.sampler_name"
+          }
+        ],
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "audioStart": {
+          "node": "91",
+          "path": "inputs.start_index"
+        },
+        "audioDuration": {
+          "node": "91",
+          "path": "inputs.duration"
+        }
+      },
+      "assets": {
+        "audio": {
+          "node": "90",
+          "path": "inputs.audio",
+          "jobKey": "audio",
+          "optional": false,
+          "defaultAsset": "audio"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 768,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 768,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 97,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 4,
+          "max": 12,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1.0,
+          "max": 2.0,
+          "step": 0.1,
+          "default": 1.0
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "audioSource": "file",
+        "minVramGB": 24,
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 25,
+          "steps": 8,
+          "cfg": 1.0,
+          "sampler": "euler"
+        },
+        "description": "LTX-2 Distilled Audio-to-Video - Generate video from text prompt synchronized to an audio file input. Uses camera-static and detailer LoRAs.",
+        "tips": [
+          "Provide an audio file - video is generated synced to the audio",
+          "Audio is encoded into latent space and processed alongside video",
+          "Uses distilled LoRA + camera-control-static + detailer LoRAs",
+          "2-stage pipeline: Stage 1 (8 steps, CFG 1.0) then upscale + Stage 2 (4 steps)",
+          "Final output is 2x input resolution",
+          "Default ~4s video, duration up to 20s at 25fps",
+          "Describe visual content in the prompt - audio provides the sound",
+          "Audio duration is automatically calculated from frames/fps"
         ]
       }
     },

@@ -15,7 +15,7 @@
 #   - Models already downloaded locally via download_models.py
 #
 # Usage:
-#   ./scripts/sync_models_to_r2.sh [--all|--ltx2|--qwen-image-2512|--angles-lora]
+#   ./scripts/sync_models_to_r2.sh [--all|--ltx2|--qwen-image-2512|--angles-lora|--ltx2-camera-static]
 #
 # Examples:
 #   ./scripts/sync_models_to_r2.sh --all              # Sync all new models
@@ -201,21 +201,35 @@ sync_ltx2_ic_loras() {
 }
 
 # =============================================================================
+# LTX-2 Camera Control Static LoRA (NEW)
+# =============================================================================
+sync_ltx2_camera_static() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing LTX-2 Camera Control Static LoRA (NEW)"
+    echo "=========================================="
+
+    # Camera Control Static LoRA (~2.21 GB)
+    sync_file "models/loras/ltx-2-19b-lora-camera-control-static.safetensors" "models/loras"
+}
+
+# =============================================================================
 # Main
 # =============================================================================
 print_usage() {
-    echo "Usage: $0 [--all|--ltx2|--qwen-image-2512|--angles-lora|--ltx2-ic-loras|--z-image|--ace-step]"
+    echo "Usage: $0 [--all|--ltx2|--qwen-image-2512|--angles-lora|--ltx2-ic-loras|--ltx2-camera-static|--z-image|--ace-step]"
     echo ""
     echo "Syncs NEW models to R2 (models not already in the bucket)"
     echo ""
     echo "Options:"
-    echo "  --all               Sync all new models"
-    echo "  --ltx2              Sync LTX-2 19B models (diffusion, text encoder, VAE, distilled LoRA)"
-    echo "  --qwen-image-2512   Sync Qwen Image 2512 models (diffusion, lightning LoRA)"
-    echo "  --angles-lora       Sync Multiple Angles LoRA for Qwen Image Edit 2511"
-    echo "  --ltx2-ic-loras     Sync LTX-2 IC-LoRAs (canny, pose, depth, detailer)"
-    echo "  --z-image           Sync Z-Image non-turbo diffusion model"
-    echo "  --ace-step          Sync ACE-Step 1.5 music generation models"
+    echo "  --all                  Sync all new models"
+    echo "  --ltx2                 Sync LTX-2 19B models (diffusion, text encoder, VAE, distilled LoRA)"
+    echo "  --qwen-image-2512      Sync Qwen Image 2512 models (diffusion, lightning LoRA)"
+    echo "  --angles-lora          Sync Multiple Angles LoRA for Qwen Image Edit 2511"
+    echo "  --ltx2-ic-loras        Sync LTX-2 IC-LoRAs (canny, pose, depth, detailer)"
+    echo "  --ltx2-camera-static   Sync LTX-2 Camera Control Static LoRA"
+    echo "  --z-image              Sync Z-Image non-turbo diffusion model"
+    echo "  --ace-step             Sync ACE-Step 1.5 music generation models"
     echo ""
     echo "Already in R2 (from qwen_image_edit_2511_fp8 - no need to re-upload):"
     echo "  - qwen_2.5_vl_7b_fp8_scaled.safetensors (text encoder)"
@@ -242,6 +256,7 @@ case "$1" in
         sync_qwen_image_2512
         sync_angles_lora
         sync_ltx2_ic_loras
+        sync_ltx2_camera_static
         sync_z_image
         sync_ace_step
         ;;
@@ -256,6 +271,9 @@ case "$1" in
         ;;
     --ltx2-ic-loras)
         sync_ltx2_ic_loras
+        ;;
+    --ltx2-camera-static)
+        sync_ltx2_camera_static
         ;;
     --z-image)
         sync_z_image

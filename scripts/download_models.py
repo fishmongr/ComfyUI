@@ -534,6 +534,16 @@ MODELS = {
             "size_bytes": 1044000000,
         },
     ],
+    # LTX-2 Camera Control Static LoRA for audio-to-video workflows
+    "ltx2-camera-static": [
+        {
+            "name": "LTX-2 19B Camera Control Static LoRA",
+            "repo": "Lightricks/LTX-2-19b-LoRA-Camera-Control-Static",
+            "filename": "ltx-2-19b-lora-camera-control-static.safetensors",
+            "local_path": "models/loras/ltx-2-19b-lora-camera-control-static.safetensors",
+            "size": "2.21 GB",
+        },
+    ],
     # ==========================================================================
     # QWEN IMAGE 2512 (text-to-image, 16GB+ VRAM)
     # ==========================================================================
@@ -620,12 +630,27 @@ WORKFLOW_MODELS = {
     "ltx2": ["ltx2-shared", "ltx2"],
     "ltx2-distilled": ["ltx2-shared", "ltx2", "ltx2-distilled"],
     "ltx2-ic-loras": ["ltx2-ic-loras"],
+    "ltx2-a2v": [
+        "ltx2-shared",
+        "ltx2",
+        "ltx2-distilled",
+        "ltx2-camera-static",
+        "ltx2-ic-loras",
+    ],
+    "ltx2-ia2v": [
+        "ltx2-shared",
+        "ltx2",
+        "ltx2-distilled",
+        "ltx2-camera-static",
+        "ltx2-ic-loras",
+    ],
     "ltx2-all": [
         "ltx2-shared",
         "ltx2",
         "ltx2-distilled",
         "ltx2-upscaler",
         "ltx2-ic-loras",
+        "ltx2-camera-static",
     ],
     # Image workflows
     "z-image-turbo": ["z-image-turbo"],
@@ -679,6 +704,7 @@ WORKFLOW_MODELS = {
         "ltx2-distilled",
         "ltx2-upscaler",
         "ltx2-ic-loras",
+        "ltx2-camera-static",
     ],
     "all-image": [
         "z-image-turbo",
@@ -706,6 +732,7 @@ WORKFLOW_MODELS = {
         "ltx2-distilled",
         "ltx2-upscaler",
         "ltx2-ic-loras",
+        "ltx2-camera-static",
         "z-image-turbo",
         "z-image-shared",
         "z-image",

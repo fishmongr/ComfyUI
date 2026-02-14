@@ -83,6 +83,14 @@ function isLtx2Workflow(workflowId: string): boolean {
 }
 
 /**
+ * Check if a workflow is an LTX-2 audio-input workflow (ia2v or a2v).
+ * These workflows accept audio file input and generate video synchronized to the audio.
+ */
+function isLtx2AudioWorkflow(workflowId: string): boolean {
+  return workflowId.includes('_ia2v') || workflowId.includes('_a2v');
+}
+
+/**
  * LoRA specification for injection.
  */
 export interface LoraSpec {
@@ -385,6 +393,16 @@ export function buildWorkflowPrompt(
     console.log(`LTX-2 v2v workflow: audioDuration=${audioDuration}s (${frames} frames at ${requestedFps}fps)`);
   }
 
+  // Handle LTX-2 audio-input workflows (ia2v, a2v) - compute audio trim duration to match output video
+  const isLtx2Audio = isLtx2 && isLtx2AudioWorkflow(job.workflowId);
+  if (isLtx2Audio) {
+    const audioDuration = frames / requestedFps;
+    setParam(graph, template.descriptor, 'audioDuration', audioDuration);
+    const audioStart = (job.clientParams.audioStart as number) ?? 0;
+    setParam(graph, template.descriptor, 'audioStart', audioStart);
+    console.log(`LTX-2 audio workflow: audioDuration=${audioDuration}s (${frames} frames at ${requestedFps}fps), audioStart=${audioStart}s`);
+  }
+
   // Handle S2V workflows with dynamic batching
   // The S2V model is optimized for 77-frame batches. For longer videos, we inject
   // WanSoundImageToVideoExtend nodes dynamically to generate additional batches.
@@ -417,7 +435,8 @@ export function buildWorkflowPrompt(
     'hasStartingImage', // Asset metadata, not workflow params
     'teacacheThreshold', // Handled above (via clientParams or teaCache property)
     'videoStart', // Handled above (converted to videoFrameOffset)
-    'audioDuration', // Handled above (animate, S2V, and LTX-2 v2v workflows)
+    'audioStart', // Handled above (S2V and LTX-2 audio workflows)
+    'audioDuration', // Handled above (animate, S2V, LTX-2 v2v, and LTX-2 audio workflows)
   ]);
   for (const [key, ref] of Object.entries(template.descriptor.parameters ?? {})) {
     if (handledParams.has(key)) continue;
