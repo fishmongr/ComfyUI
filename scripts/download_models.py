@@ -571,7 +571,9 @@ MODELS = {
     # ACE-STEP 1.5 AUDIO/MUSIC GENERATION (Split Files with 4B LM)
     # ==========================================================================
     # ACE-Step 1.5 SFT/base music generation model - split files approach
-    # Uses Qwen3-4B for both text encoder slots in DualCLIPLoader
+    # DualCLIPLoader: clip_name1=0.6B (caption encoder), clip_name2=4B (LM/composer)
+    # The 0.6B model is ALWAYS required as the caption encoder (dim=1024).
+    # The 4B model is the LM that generates audio codes.
     # Repo: https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files
     # Workflow templates: workflows/audio/ace_step_1.5_t2a.json
     # Base/SFT model supports CFG guidance (default 7.0) and uses 50 steps
@@ -586,14 +588,21 @@ MODELS = {
             "cleanup_files": ["models/diffusion_models/acestep_v1.5_turbo.safetensors"],
         },
         {
-            "name": "ACE-Step 1.5 Text Encoder (4B - Qwen3)",
+            "name": "ACE-Step 1.5 Caption Encoder (0.6B - Qwen3)",
+            "repo": "Comfy-Org/ace_step_1.5_ComfyUI_files",
+            "filename": "split_files/text_encoders/qwen_0.6b_ace15.safetensors",
+            "local_path": "models/clip/qwen_0.6b_ace15.safetensors",
+            "size": "1.19 GB",
+            "size_bytes": 1191588248,
+        },
+        {
+            "name": "ACE-Step 1.5 Language Model (4B - Qwen3)",
             "repo": "Comfy-Org/ace_step_1.5_ComfyUI_files",
             "filename": "split_files/text_encoders/qwen_4b_ace15.safetensors",
             "local_path": "models/clip/qwen_4b_ace15.safetensors",
             "size": "8.38 GB",
             "size_bytes": 8379154232,
             "cleanup_files": [
-                "models/clip/qwen_0.6b_ace15.safetensors",
                 "models/clip/qwen_1.7b_ace15.safetensors",
             ],
         },

@@ -107,10 +107,12 @@
       "allowedValues": {
         "sampler": [
           "euler",
-          "euler_ancestral"
+          "euler_ancestral",
+          "er_sde"
         ],
         "scheduler": [
-          "simple"
+          "simple",
+          "linear_quadratic"
         ],
         "timesignature": [
           "2",
