@@ -601,7 +601,7 @@ export class ComfySession extends EventEmitter {
     const outputs = record.outputs || {};
     Object.entries(outputs).forEach(([nodeId, output]) => {
       const payload = output as any;
-      const buckets = ['videos', 'files', 'images'];
+      const buckets = ['videos', 'files', 'images', 'audio'];
       buckets.forEach((bucket) => {
         const items = payload[bucket];
         if (!Array.isArray(items)) {
