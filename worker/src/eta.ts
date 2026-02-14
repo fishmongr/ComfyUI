@@ -133,6 +133,11 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'chroma-v.46-flash_fp8': 1,
   'chroma-v48-detail-svd_fp8': 1,
   'flux1-krea-dev_fp8_scaled': 1,
+
+  // ACE-Step audio workflows: 2 phases (LM text encoding + KSampler diffusion)
+  // Phase 1: LM generates audio codes (variable steps based on duration, typically 100-300+)
+  // Phase 2: KSampler diffusion (user's requested steps, typically 4-16)
+  'ace_step_1.5_turbo': 2,
 };
 
 /**
@@ -183,6 +188,9 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'chroma-v.46-flash_fp8': 10,      // Fast 10-step model
   'chroma-v48-detail-svd_fp8': 20,  // High-detail 20-step model
   'flux1-krea-dev_fp8_scaled': 20,  // Premium 20-step model
+
+  // ACE-Step audio workflows
+  'ace_step_1.5_turbo': 8,          // Turbo model default (KSampler steps)
 };
 
 /**
@@ -218,6 +226,16 @@ const LTX2_STAGE2_FIXED_STEPS = 4;
  */
 export function isLtx2Workflow(workflowId: WorkflowId): boolean {
   return workflowId.startsWith('ltx2-');
+}
+
+/**
+ * Check if a workflow is an ACE-Step audio workflow.
+ * ACE-Step workflows have 2 phases: LM text encoding + KSampler diffusion.
+ * The LM phase reports progress with high step counts (100+) that should
+ * NOT be filtered as frame processors.
+ */
+export function isAceStepWorkflow(workflowId: WorkflowId): boolean {
+  return workflowId.startsWith('ace_step_');
 }
 
 /**
@@ -383,6 +401,8 @@ export interface ETAState {
   // LTX-2 specific tracking for asymmetric phase step counts
   /** Whether this is an LTX-2 workflow (2-stage with fixed Stage 2) */
   isLtx2Workflow: boolean;
+  /** Whether this is an ACE-Step audio workflow (LM text encoding + KSampler diffusion) */
+  isAceStepWorkflow: boolean;
   /** Max steps observed in each phase (for LTX-2: [Stage1Steps, 4]) */
   phaseMaxSteps: number[];
   /** Steps completed in each phase (for accurate progress calculation) */
@@ -496,6 +516,8 @@ export function createETAState(
     mainSamplerMaxSteps: 0,
     // LTX-2 specific tracking
     isLtx2Workflow: isLtx2Workflow(workflowId),
+    // ACE-Step audio workflow tracking
+    isAceStepWorkflow: isAceStepWorkflow(workflowId),
     phaseMaxSteps: [],
     phaseStepsCompleted: [],
     // Missed initial steps (for fast samplers caught mid-progress)
@@ -690,6 +712,37 @@ export function getTranslatedProgress(state: ETAState): {
     };
   }
 
+  // ACE-Step handling: Phase 1 (LM) has variable steps, Phase 2 (KSampler) has user's steps
+  // Scale progress across both phases using actual per-phase step counts
+  if (state.isAceStepWorkflow) {
+    let completedFromPreviousPhases = 0;
+    for (const completed of state.phaseStepsCompleted) {
+      completedFromPreviousPhases += completed;
+    }
+    const overallCompleted = completedFromPreviousPhases + state.stepsInPhase;
+
+    // Total = completed phases' actual max + current max + future phases' expected steps
+    let totalFromCompletedPhases = 0;
+    for (const phaseMax of state.phaseMaxSteps) {
+      totalFromCompletedPhases += phaseMax;
+    }
+    let totalExpected = totalFromCompletedPhases + state.maxStepsInPhase;
+    const futurePhases = Math.max(0, state.totalPhases - state.currentPhase);
+    if (futurePhases > 0) {
+      totalExpected += userTotalSteps;
+    }
+
+    const scaledCurrentStep = Math.max(1, Math.min(
+      userTotalSteps,
+      Math.round((overallCompleted / Math.max(1, totalExpected)) * userTotalSteps)
+    ));
+
+    return {
+      currentStep: scaledCurrentStep,
+      totalSteps: userTotalSteps,
+    };
+  }
+
   // Standard handling: Scale internal progress to user's requested step count.
   // E.g., if ComfyUI runs 159 internal steps but user requested 6:
   // internal 26/159 → user 1/6, internal 159/159 → user 6/6
@@ -809,7 +862,10 @@ export function updateETAState(
   //
   // Note: We can't rely on matching job's frame count because workflows may
   // extract a different number of frames than requested (e.g., template uses 97).
-  const isLikelyFrameProcessor = max > 50;
+  // ACE-Step audio workflows have LM nodes with high step counts (100+) that
+  // are NOT frame processors - they are the LM text encoding phase.
+  // Audio workflows don't have frame processors (DWPose, SAM2, etc.).
+  const isLikelyFrameProcessor = max > 50 && !state.isAceStepWorkflow;
 
   if (node) {
     if (max > state.mainSamplerMaxSteps && !isLikelyFrameProcessor) {
@@ -1031,6 +1087,10 @@ export function updateETAState(
     // LTX-2: Stage 2 always has fixed 4 steps
     // Remaining = steps left in current phase + Stage 2's fixed 4 steps
     totalRemainingSteps = stepsRemainingThisPhase + LTX2_STAGE2_FIXED_STEPS;
+  } else if (state.isAceStepWorkflow && phasesRemaining > 0) {
+    // ACE-Step: Phase 2 (KSampler) uses user's requested step count
+    // Remaining = LM steps left + KSampler's user-requested steps
+    totalRemainingSteps = stepsRemainingThisPhase + state.jobParams.steps;
   } else {
     totalRemainingSteps = stepsRemainingThisPhase + phasesRemaining * stepsPerPhase;
   }
@@ -1082,6 +1142,26 @@ export function updateETAState(
       completedFromPreviousPhases += completed;
     }
     overallCompleted = completedFromPreviousPhases + value;
+  } else if (state.isAceStepWorkflow) {
+    // ACE-Step: Phase 1 (LM) has variable steps, Phase 2 (KSampler) has user's steps
+    // Use actual per-phase step counts for accurate progress across asymmetric phases
+    let completedFromPreviousPhases = 0;
+    for (const completed of state.phaseStepsCompleted) {
+      completedFromPreviousPhases += completed;
+    }
+    overallCompleted = completedFromPreviousPhases + value;
+
+    // Total = completed phases' actual max + current phase max + future phases' expected steps
+    let totalFromCompletedPhases = 0;
+    for (const phaseMax of state.phaseMaxSteps) {
+      totalFromCompletedPhases += phaseMax;
+    }
+    totalExpectedSteps = totalFromCompletedPhases + max;
+    // If still in LM phase, add expected KSampler steps for remaining phases
+    const futurePhases = Math.max(0, state.totalPhases - state.currentPhase);
+    if (futurePhases > 0) {
+      totalExpectedSteps += state.jobParams.steps;
+    }
   } else {
     totalExpectedSteps = state.totalPhases * stepsPerPhase;
     overallCompleted = (state.currentPhase - 1) * stepsPerPhase + value;
@@ -1385,10 +1465,13 @@ function calculateCurrentETA(state: ETAState): ETAResult {
   const phasesRemaining = Math.max(0, state.totalPhases - state.currentPhase);
   const stepsPerPhase = state.maxStepsInPhase || 20;
 
-  // Calculate remaining steps (LTX-2 has fixed 4 steps in Stage 2)
+  // Calculate remaining steps (LTX-2 has fixed 4 steps in Stage 2, ACE-Step has user steps in Phase 2)
   let totalRemainingSteps: number;
   if (state.isLtx2Workflow && phasesRemaining > 0) {
     totalRemainingSteps = stepsRemainingThisPhase + LTX2_STAGE2_FIXED_STEPS;
+  } else if (state.isAceStepWorkflow && phasesRemaining > 0) {
+    // ACE-Step: Phase 2 (KSampler) uses user's requested step count
+    totalRemainingSteps = stepsRemainingThisPhase + state.jobParams.steps;
   } else {
     totalRemainingSteps = stepsRemainingThisPhase + phasesRemaining * stepsPerPhase;
   }
@@ -1415,7 +1498,7 @@ function calculateCurrentETA(state: ETAState): ETAResult {
 
   const totalEtaSeconds = inferenceEtaSeconds + postProcessingSeconds + uploadSeconds;
 
-  // Calculate overall progress (LTX-2: asymmetric phases)
+  // Calculate overall progress (LTX-2 and ACE-Step: asymmetric phases)
   let totalExpectedSteps: number;
   let overallCompleted: number;
 
@@ -1429,6 +1512,23 @@ function calculateCurrentETA(state: ETAState): ETAResult {
       completedFromPreviousPhases += completed;
     }
     overallCompleted = completedFromPreviousPhases + state.stepsInPhase;
+  } else if (state.isAceStepWorkflow) {
+    // ACE-Step: Phase 1 (LM) has variable steps, Phase 2 (KSampler) has user's steps
+    let completedFromPreviousPhases = 0;
+    for (const completed of state.phaseStepsCompleted) {
+      completedFromPreviousPhases += completed;
+    }
+    overallCompleted = completedFromPreviousPhases + state.stepsInPhase;
+
+    let totalFromCompletedPhases = 0;
+    for (const phaseMax of state.phaseMaxSteps) {
+      totalFromCompletedPhases += phaseMax;
+    }
+    totalExpectedSteps = totalFromCompletedPhases + (state.maxStepsInPhase || state.jobParams.steps);
+    const futurePhases = Math.max(0, state.totalPhases - state.currentPhase);
+    if (futurePhases > 0) {
+      totalExpectedSteps += state.jobParams.steps;
+    }
   } else {
     totalExpectedSteps = state.totalPhases * stepsPerPhase;
     overallCompleted = (state.currentPhase - 1) * stepsPerPhase + state.stepsInPhase;
