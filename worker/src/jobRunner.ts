@@ -136,7 +136,7 @@ function detectImageWorkflowTestJob(job: SogniJobPayload): TestJobDetectionResul
   const expectsContextImage5 = !isQwenWorkflow && clientParams.hasContextImage5 === true;
   const expectsContextImage6 = !isQwenWorkflow && clientParams.hasContextImage6 === true;
 
-  // Check for starting image (used by Z-Image Turbo i2i)
+  // Check for starting image (used by Z-Image i2i)
   const expectsStartingImage = clientParams.hasStartingImage === true;
 
   // Check which expected assets are actually provided
@@ -607,7 +607,7 @@ export class JobRunner {
    * 1. If contextImage1+2+3 are provided → 'context-3ref' or 'edit-3ref'
    * 2. If contextImage1+2 are provided → 'context-2ref' or 'edit-2ref'
    * 3. If only contextImage1 is provided → 'context-1ref' or 'edit'
-   * 4. If startingImage is provided AND workflow is z_image_turbo_bf16 → 'i2i'
+   * 4. If startingImage is provided AND workflow supports i2i → 'i2i'
    * 5. Otherwise → undefined (use default t2i)
    */
   private autoSelectTemplateVariant(job: SogniJobPayload): string | undefined {
@@ -718,6 +718,7 @@ export class JobRunner {
     // - qwen_image_2512_fp8: Qwen Image 2512
     // - qwen_image_2512_fp8_lightning: Qwen Image 2512 Lightning
     const i2iWorkflows = [
+      'z_image_bf16',
       'z_image_turbo_bf16',
       'chroma-v.46-flash_fp8',
       'chroma-v48-detail-svd_fp8',
