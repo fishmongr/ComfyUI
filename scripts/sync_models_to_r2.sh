@@ -167,14 +167,22 @@ sync_ace_step() {
     echo "Syncing ACE-Step 1.5 Models (Split Files)"
     echo "=========================================="
 
+    # Remove deprecated 0.6B text encoder from R2 and local
+    local old_clip="$COMFY_ROOT/models/clip/qwen_0.6b_ace15.safetensors"
+    if [ -f "$old_clip" ]; then
+        echo_info "Removing deprecated 0.6B text encoder (local): qwen_0.6b_ace15.safetensors"
+        rm -f "$old_clip"
+    fi
+    echo_info "Removing deprecated 0.6B text encoder (R2): models/clip/qwen_0.6b_ace15.safetensors"
+    rclone delete "$R2_BUCKET/models/clip/qwen_0.6b_ace15.safetensors" 2>/dev/null || true
+
     # DiT (Diffusion Model) - ~4.79 GB
     sync_file "models/diffusion_models/acestep_v1.5_turbo.safetensors" "models/diffusion_models"
 
-    # 0.6B Base Text Encoder (Qwen3) - ~1.19 GB
-    sync_file "models/clip/qwen_0.6b_ace15.safetensors" "models/clip"
+    # 1.7B Base Text Encoder (Qwen3) - ~3.71 GB (replaces 0.6B)
+    sync_file "models/clip/qwen_1.7b_ace15.safetensors" "models/clip"
 
     # 4B Language Model (Qwen3) - ~8.38 GB
-    # Provides stronger audio understanding and composition than 1.7B
     sync_file "models/clip/qwen_4b_ace15.safetensors" "models/clip"
 
     # Audio VAE - ~337 MB
