@@ -117,23 +117,10 @@
       "title": "Scale Video Frames"
     }
   },
-  "14p": {
-    "inputs": {
-      "image": [
-        "14s",
-        0
-      ],
-      "img_compression": 33
-    },
-    "class_type": "LTXVPreprocess",
-    "_meta": {
-      "title": "Preprocess Video Frames"
-    }
-  },
   "14c": {
     "inputs": {
       "image": [
-        "14p",
+        "14s",
         0
       ],
       "detect_hand": "enable",
@@ -414,19 +401,14 @@
         "33",
         0
       ],
-      "positive": [
+      "conditioning": [
         "32",
         0
-      ],
-      "negative": [
-        "32",
-        1
-      ],
-      "cfg": 1.0
+      ]
     },
-    "class_type": "CFGGuider",
+    "class_type": "BasicGuider",
     "_meta": {
-      "title": "CFG Guider (Stage 1)"
+      "title": "Basic Guider (Stage 1)"
     }
   },
   "43": {
@@ -651,19 +633,14 @@
         "33b",
         0
       ],
-      "positive": [
+      "conditioning": [
         "81",
         0
-      ],
-      "negative": [
-        "81",
-        1
-      ],
-      "cfg": 1.0
+      ]
     },
-    "class_type": "CFGGuider",
+    "class_type": "BasicGuider",
     "_meta": {
-      "title": "CFG Guider (Stage 2)"
+      "title": "Basic Guider (Stage 2)"
     }
   },
   "83": {

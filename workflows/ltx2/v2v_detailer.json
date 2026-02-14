@@ -372,19 +372,14 @@
         "33",
         0
       ],
-      "positive": [
+      "conditioning": [
         "32",
         0
-      ],
-      "negative": [
-        "32",
-        1
-      ],
-      "cfg": 4.0
+      ]
     },
-    "class_type": "CFGGuider",
+    "class_type": "BasicGuider",
     "_meta": {
-      "title": "CFG Guider (Stage 1)"
+      "title": "Basic Guider (Stage 1)"
     }
   },
   "43": {
@@ -609,19 +604,14 @@
         "33b",
         0
       ],
-      "positive": [
+      "conditioning": [
         "81",
         0
-      ],
-      "negative": [
-        "81",
-        1
-      ],
-      "cfg": 1.0
+      ]
     },
-    "class_type": "CFGGuider",
+    "class_type": "BasicGuider",
     "_meta": {
-      "title": "CFG Guider (Stage 2)"
+      "title": "Basic Guider (Stage 2)"
     }
   },
   "83": {

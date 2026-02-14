@@ -401,7 +401,12 @@ class BaseModel(torch.nn.Module):
             logging.warning("unet missing: {}".format(m))
 
         if len(u) > 0:
-            logging.warning("unet unexpected: {}".format(u))
+            if len(u) <= 5:
+                logging.warning("unet unexpected: {}".format(u))
+            else:
+                logging.warning(
+                    "unet unexpected: {} keys (first 3: {})".format(len(u), u[:3])
+                )
         del to_load
         return self
 
