@@ -21,16 +21,16 @@
           "node": "5",
           "path": "inputs.bpm"
         },
-        "duration": {
-          "node": "5",
-          "path": "inputs.duration",
-          "sync": [
-            {
-              "node": "7",
-              "path": "inputs.seconds"
-            }
-          ]
-        },
+        "duration": [
+          {
+            "node": "5",
+            "path": "inputs.duration"
+          },
+          {
+            "node": "7",
+            "path": "inputs.seconds"
+          }
+        ],
         "timesignature": {
           "node": "5",
           "path": "inputs.timesignature"
@@ -47,16 +47,16 @@
           "node": "5",
           "path": "inputs.generate_audio_codes"
         },
-        "seed": {
-          "node": "5",
-          "path": "inputs.seed",
-          "sync": [
-            {
-              "node": "8",
-              "path": "inputs.seed"
-            }
-          ]
-        },
+        "seed": [
+          {
+            "node": "5",
+            "path": "inputs.seed"
+          },
+          {
+            "node": "8",
+            "path": "inputs.seed"
+          }
+        ],
         "steps": {
           "node": "8",
           "path": "inputs.steps"
