@@ -231,7 +231,7 @@
         0
       ],
       "image": [
-        "14c",
+        "15b",
         0
       ],
       "latent": [
@@ -243,7 +243,7 @@
     },
     "class_type": "LTXVImgToVideoInplace",
     "_meta": {
-      "title": "Inject Pose Control"
+      "title": "Inject Reference Image (Appearance)"
     }
   },
   "26": {
@@ -265,15 +265,15 @@
         0
       ],
       "image": [
-        "15b",
+        "14c",
         0
       ],
       "frame_idx": 0,
-      "strength": 0.85
+      "strength": 0.6
     },
     "class_type": "LTXVAddGuide",
     "_meta": {
-      "title": "Add Appearance Guide"
+      "title": "Add Pose Control Guide"
     }
   },
   "31": {
