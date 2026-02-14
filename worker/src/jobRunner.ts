@@ -2221,7 +2221,10 @@ export class JobRunner {
 
   private detectResource(filePath: string) {
     const ext = path.extname(filePath).toLowerCase();
-    if (ext === '.mp4' || ext === '.mov') {
+    if (['.mp4', '.mov'].includes(ext)) {
+      return 'media' as const;
+    }
+    if (['.wav', '.flac', '.mp3', '.ogg', '.m4a'].includes(ext)) {
       return 'media' as const;
     }
     if (['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) {
@@ -2271,6 +2274,16 @@ export class JobRunner {
         return 'image/jpeg';
       case '.webp':
         return 'image/webp';
+      case '.wav':
+        return 'audio/wav';
+      case '.flac':
+        return 'audio/flac';
+      case '.mp3':
+        return 'audio/mpeg';
+      case '.ogg':
+        return 'audio/ogg';
+      case '.m4a':
+        return 'audio/mp4';
       default:
         return 'application/octet-stream';
     }
