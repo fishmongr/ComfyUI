@@ -586,10 +586,42 @@
       "title": "Crop Guides"
     }
   },
+  "11c": {
+    "inputs": {
+      "model": [
+        "11",
+        0
+      ],
+      "lora_name": "ltx-2-19b-distilled-lora-384.safetensors",
+      "strength_model": 1.0
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "LTX-2 Distilled LoRA (Stage 2 - No IC LoRA)"
+    }
+  },
+  "33b": {
+    "inputs": {
+      "model": [
+        "11c",
+        0
+      ],
+      "max_shift": 2.05,
+      "base_shift": 0.95,
+      "latent": [
+        "35",
+        0
+      ]
+    },
+    "class_type": "ModelSamplingLTXV",
+    "_meta": {
+      "title": "Model Sampling LTX-V (Stage 2)"
+    }
+  },
   "82": {
     "inputs": {
       "model": [
-        "33",
+        "33b",
         0
       ],
       "positive": [

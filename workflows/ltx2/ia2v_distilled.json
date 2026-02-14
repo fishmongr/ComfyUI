@@ -428,10 +428,28 @@
       "title": "Crop Guides"
     }
   },
+  "33b": {
+    "inputs": {
+      "model": [
+        "93",
+        0
+      ],
+      "max_shift": 2.05,
+      "base_shift": 0.95,
+      "latent": [
+        "35",
+        0
+      ]
+    },
+    "class_type": "ModelSamplingLTXV",
+    "_meta": {
+      "title": "Model Sampling LTX-V (Stage 2 - No IC LoRA)"
+    }
+  },
   "82": {
     "inputs": {
       "model": [
-        "33",
+        "33b",
         0
       ],
       "positive": [
