@@ -136,8 +136,8 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
 
   // ACE-Step audio workflows: 2 phases (LM text encoding + KSampler diffusion)
   // Phase 1: LM generates audio codes (variable steps based on duration, typically 100-300+)
-  // Phase 2: KSampler diffusion (user's requested steps, typically 4-16)
-  'ace_step_1.5_turbo': 2,
+  // Phase 2: KSampler diffusion (user's requested steps, typically 10-200)
+  'ace_step_1.5_sft': 2,
 };
 
 /**
@@ -190,7 +190,7 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'flux1-krea-dev_fp8_scaled': 20,  // Premium 20-step model
 
   // ACE-Step audio workflows
-  'ace_step_1.5_turbo': 8,          // Turbo model default (KSampler steps)
+  'ace_step_1.5_sft': 50,           // Base/SFT model default (KSampler steps)
 };
 
 /**

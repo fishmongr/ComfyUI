@@ -49,7 +49,7 @@ const WORKFLOW_VRAM_REQUIREMENTS: Record<string, { minVramGB: number; label: str
  * These are experimental or beta features that need testing before production rollout.
  */
 const NON_PRODUCTION_ONLY_WORKFLOWS: string[] = [
-  'ace_step_1.5_turbo', // ACE-Step 1.5 audio generation - testing in staging first
+  'ace_step_1.5_sft', // ACE-Step 1.5 audio generation - testing in staging first
 ];
 
 /**
