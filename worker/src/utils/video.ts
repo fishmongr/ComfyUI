@@ -548,3 +548,94 @@ export async function processVideoAsset(filePath: string): Promise<string> {
   logger.info(`Detected WebM video, transcoding to MP4 for metadata compatibility: ${filePath}`);
   return transcodeWebMToMP4(filePath);
 }
+
+/**
+ * Audio format MIME types for conversion.
+ */
+const AUDIO_FORMAT_MIME: Record<string, string> = {
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  flac: 'audio/flac',
+};
+
+/**
+ * Convert an audio file to a different format using ffmpeg.
+ *
+ * @param inputBuffer - Buffer containing the source audio
+ * @param inputPath - Original file path (used to determine source format)
+ * @param targetFormat - Target format: 'mp3', 'wav', or 'flac'
+ * @returns Object with converted buffer and MIME content type
+ */
+export async function convertAudioFormat(
+  inputBuffer: Buffer,
+  inputPath: string,
+  targetFormat: string
+): Promise<{ buffer: Buffer; contentType: string }> {
+  const srcExt = path.extname(inputPath).toLowerCase().replace('.', '');
+  if (srcExt === targetFormat) {
+    // Already in the requested format
+    return {
+      buffer: inputBuffer,
+      contentType: AUDIO_FORMAT_MIME[targetFormat] || `audio/${targetFormat}`,
+    };
+  }
+
+  const ffmpegAvailable = await isFFmpegAvailable();
+  if (!ffmpegAvailable) {
+    logger.warn('ffmpeg not available for audio conversion, uploading as-is');
+    return {
+      buffer: inputBuffer,
+      contentType: AUDIO_FORMAT_MIME[srcExt] || `audio/${srcExt}`,
+    };
+  }
+
+  const tempDir = path.join(__dirname, '../../temp');
+  await fs.mkdir(tempDir, { recursive: true });
+
+  const id = `audio_${Date.now()}`;
+  const tempInput = path.join(tempDir, `${id}.${srcExt}`);
+  const tempOutput = path.join(tempDir, `${id}.${targetFormat}`);
+
+  try {
+    await fs.writeFile(tempInput, inputBuffer);
+
+    const codecArgs: string[] = [];
+    switch (targetFormat) {
+      case 'mp3':
+        codecArgs.push('-c:a', 'libmp3lame', '-q:a', '0');
+        break;
+      case 'wav':
+        codecArgs.push('-c:a', 'pcm_s16le');
+        break;
+      case 'flac':
+        codecArgs.push('-c:a', 'flac');
+        break;
+      default:
+        throw new Error(`Unsupported audio target format: ${targetFormat}`);
+    }
+
+    const cmd = [
+      'ffmpeg', '-y',
+      '-i', `"${tempInput}"`,
+      ...codecArgs,
+      `"${tempOutput}"`,
+    ].join(' ');
+
+    logger.info(`Converting audio ${srcExt} -> ${targetFormat}`);
+    const startTime = Date.now();
+
+    await execAsync(cmd, { timeout: 120000 });
+
+    const duration = ((Date.now() - startTime) / 1000).toFixed(1);
+    logger.info(`Audio conversion completed in ${duration}s`);
+
+    const outputBuffer = await fs.readFile(tempOutput);
+    return {
+      buffer: outputBuffer,
+      contentType: AUDIO_FORMAT_MIME[targetFormat] || `audio/${targetFormat}`,
+    };
+  } finally {
+    await fs.unlink(tempInput).catch(() => {});
+    await fs.unlink(tempOutput).catch(() => {});
+  }
+}

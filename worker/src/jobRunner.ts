@@ -16,7 +16,7 @@ import { logger, logErrorAndExit } from './logger.js';
 import { checkIfPromptIsNSFW, detectNSFW } from './services/safety.js';
 import { validateMetadata, validateVideoSize, validateImageSize, MIN_VALID_IMAGE_SIZE } from './services/metadata.js';
 import { convertImageFormat } from './services/imageConvert.js';
-import { trimVideoFrames, getVideoMetadata, interpolateVideoToFps } from './utils/video.js';
+import { trimVideoFrames, getVideoMetadata, interpolateVideoToFps, convertAudioFormat } from './utils/video.js';
 import {
   ETAState,
   createETAState,
@@ -2178,6 +2178,13 @@ export class JobRunner {
       if (resource === 'image' && job.outputFormat === 'jpg') {
         const sourceFormat = path.extname(artifact.path).toLowerCase().replace('.', '');
         const converted = await convertImageFormat(buffer, 'jpg', sourceFormat);
+        uploadBuffer = converted.buffer;
+        contentType = converted.contentType;
+      }
+
+      // Convert audio format if requested (e.g., FLAC → MP3 for smaller file size)
+      if (resource === 'media' && job.outputFormat && ['mp3', 'wav', 'flac'].includes(job.outputFormat)) {
+        const converted = await convertAudioFormat(buffer, artifact.path, job.outputFormat);
         uploadBuffer = converted.buffer;
         contentType = converted.contentType;
       }
