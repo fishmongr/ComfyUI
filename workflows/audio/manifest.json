@@ -43,9 +43,17 @@
           "node": "5",
           "path": "inputs.keyscale"
         },
-        "generateAudioCodes": {
+        "composerMode": {
           "node": "5",
           "path": "inputs.generate_audio_codes"
+        },
+        "promptStrength": {
+          "node": "5",
+          "path": "inputs.cfg_scale"
+        },
+        "creativity": {
+          "node": "5",
+          "path": "inputs.temperature"
         },
         "seed": [
           {
@@ -102,6 +110,18 @@
           "max": 15.0,
           "step": 0.5,
           "default": 4.0
+        },
+        "promptStrength": {
+          "min": 0.0,
+          "max": 10.0,
+          "step": 0.1,
+          "default": 2.0
+        },
+        "creativity": {
+          "min": 0.0,
+          "max": 2.0,
+          "step": 0.01,
+          "default": 0.85
         }
       },
       "allowedValues": {
@@ -157,7 +177,9 @@
           "timesignature": "4",
           "language": "en",
           "keyscale": "C major",
-          "generateAudioCodes": true,
+          "composerMode": true,
+          "promptStrength": 2.0,
+          "creativity": 0.85,
           "sampler": "er_sde",
           "scheduler": "linear_quadratic"
         },
@@ -170,9 +192,11 @@
           "timesignature: 4 = 4/4 time, 3 = 3/4 waltz, etc.",
           "language: set to match your lyrics language for better pronunciation",
           "keyscale: sets the musical key (e.g., 'C major', 'A minor')",
-          "generate_audio_codes: enables LLM for higher quality (disable for faster generation or when using reference audio)",
+          "composerMode: enables AI composer for higher quality (disable for faster generation or when using reference audio)",
+          "promptStrength: how closely the composer follows your prompt (default 2.0, higher = stricter)",
+          "creativity: controls variation in compositions (default 0.85, higher = more creative, lower = more predictable)",
           "50 steps is the default for the base/SFT model (higher fidelity than turbo)",
-          "guidance (CFG) controls prompt adherence - default 7.0, higher = stricter",
+          "guidance (CFG) controls diffusion prompt adherence - default 4.0, higher = stricter",
           "Supports songs up to 10 minutes (600 seconds)"
         ]
       }
