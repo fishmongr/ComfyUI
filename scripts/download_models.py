@@ -568,6 +568,25 @@ MODELS = {
         },
     ],
     # ==========================================================================
+    # ACE-STEP 1.5 TURBO AUDIO/MUSIC GENERATION (All-in-One Checkpoint)
+    # ==========================================================================
+    # ACE-Step 1.5 Turbo music generation model - single all-in-one checkpoint
+    # Uses CheckpointLoaderSimple (loads MODEL + CLIP + VAE from one file)
+    # Repo: https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files
+    # Workflow template: workflows/audio/ace_step_1.5_turbo_t2a.json
+    # Official ComfyUI template: audio_ace_step_1_5_checkpoint.json
+    # Turbo variant: 8 steps, cfg=1, euler/simple, shift=3
+    "ace-step-1.5-turbo": [
+        {
+            "name": "ACE-Step 1.5 Turbo All-in-One Checkpoint",
+            "repo": "Comfy-Org/ace_step_1.5_ComfyUI_files",
+            "filename": "checkpoints/ace_step_1.5_turbo_aio.safetensors",
+            "local_path": "models/checkpoints/ace_step_1.5_turbo_aio.safetensors",
+            "size": "10.03 GB",
+            "size_bytes": 10025478736,
+        },
+    ],
+    # ==========================================================================
     # ACE-STEP 1.5 AUDIO/MUSIC GENERATION (Split Files with 4B LM)
     # ==========================================================================
     # ACE-Step 1.5 SFT/base music generation model - split files approach
@@ -704,6 +723,7 @@ WORKFLOW_MODELS = {
         "qwen-image-edit-2511-loras",
     ],
     # Audio workflows
+    "ace-step-1.5-turbo": ["ace-step-1.5-turbo"],
     "ace-step-1.5": ["ace-step-1.5"],
     # Aggregate workflows
     "all-video": [
@@ -732,6 +752,7 @@ WORKFLOW_MODELS = {
         "qwen-image-edit-2511-loras",
     ],
     "all-audio": [
+        "ace-step-1.5-turbo",
         "ace-step-1.5",
     ],
     "all": [
@@ -756,6 +777,7 @@ WORKFLOW_MODELS = {
         "qwen-image-2512-lightning",
         "qwen-image-edit-2511",
         "qwen-image-edit-2511-loras",
+        "ace-step-1.5-turbo",
         "ace-step-1.5",
     ],
 }

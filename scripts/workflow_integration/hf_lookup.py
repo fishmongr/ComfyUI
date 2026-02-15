@@ -9,7 +9,12 @@ from typing import Optional
 # Known model filename patterns to HuggingFace repos
 # Format: prefix -> (repo_id, path_in_repo_prefix)
 KNOWN_REPOS: dict[str, tuple[str, str]] = {
-    # ACE-Step models (split files from Comfy-Org with 4B LM)
+    # ACE-Step 1.5 Turbo model (all-in-one checkpoint from Comfy-Org)
+    "ace_step_1.5_turbo_aio": (
+        "Comfy-Org/ace_step_1.5_ComfyUI_files",
+        "checkpoints/ace_step_1.5_turbo_aio.safetensors",
+    ),
+    # ACE-Step 1.5 models (split files from Comfy-Org with 4B LM)
     "acestep_v1.5_turbo": (
         "Comfy-Org/ace_step_1.5_ComfyUI_files",
         "split_files/diffusion_models/acestep_v1.5_turbo.safetensors",
