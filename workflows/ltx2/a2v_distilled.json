@@ -276,7 +276,7 @@
       ],
       "fps": 25,
       "audio": [
-        "51",
+        "91",
         0
       ]
     },
@@ -437,8 +437,8 @@
         0
       ],
       "audio_latent": [
-        "36",
-        1
+        "92",
+        0
       ]
     },
     "class_type": "LTXVConcatAVLatent",
