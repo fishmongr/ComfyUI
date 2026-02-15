@@ -73,7 +73,7 @@
     "class_type": "KSampler",
     "inputs": {
       "model": [
-        "12",
+        "4",
         0
       ],
       "positive": [
@@ -94,25 +94,6 @@
       "sampler_name": "er_sde",
       "scheduler": "linear_quadratic",
       "denoise": 1
-    }
-  },
-  "11": {
-    "class_type": "LatentOperationTonemapReinhard",
-    "inputs": {
-      "multiplier": 1.15
-    }
-  },
-  "12": {
-    "class_type": "LatentApplyOperationCFG",
-    "inputs": {
-      "model": [
-        "4",
-        0
-      ],
-      "operation": [
-        "11",
-        0
-      ]
     }
   },
   "9": {
