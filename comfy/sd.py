@@ -1090,7 +1090,12 @@ class VAE:
                 self.upscale_ratio = 4096
                 self.downscale_ratio = 4096
                 self.latent_dim = 2
-                self.process_output = lambda audio: audio
+                # Anti-clipping normalization: ACE-Step 1.5 VAE has final_tanh=False so
+                # decoded audio can exceed [-1,1]. Upstream ACE-Step pipeline applies peak
+                # normalization after decode. This prevents clipping while preserving dynamics.
+                self.process_output = lambda audio: audio / audio.abs().amax(
+                    dim=-1, keepdim=True
+                ).clamp(min=1.0)
                 self.process_input = lambda audio: audio
                 self.working_dtypes = [torch.bfloat16, torch.float16, torch.float32]
                 self.disable_offload = True
