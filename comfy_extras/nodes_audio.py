@@ -120,9 +120,11 @@ def vae_decode_audio(vae, samples, tile=None, overlap=None):
     else:
         audio = vae.decode(samples["samples"]).movedim(-1, 1)
 
-    std = torch.std(audio, dim=[1, 2], keepdim=True) * 5.0
-    std[std < 1.0] = 1.0
-    audio /= std
+    # Peak normalization: only attenuate if audio would clip, preserving full dynamics.
+    # Previous std*5.0 approach aggressively compressed dynamic range.
+    peak = torch.amax(torch.abs(audio), dim=(-1, -2), keepdim=True)
+    peak = torch.clamp(peak, min=1.0)
+    audio /= peak
     vae_sample_rate = getattr(vae, "audio_sample_rate", 44100)
     return {
         "waveform": audio,
