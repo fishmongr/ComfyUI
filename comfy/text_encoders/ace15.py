@@ -477,7 +477,7 @@ class ACE15TEModel(torch.nn.Module):
             token_weight_pairs_lyrics
         )
 
-        out = {"conditioning_lyrics": lyrics_embeds}
+        out = {"conditioning_lyrics": lyrics_embeds[:, 0]}
 
         lm_metadata = token_weight_pairs["lm_metadata"]
         if lm_metadata["generate_audio_codes"]:
