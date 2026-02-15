@@ -27,7 +27,7 @@
         "1",
         0
       ],
-      "shift": 5
+      "shift": 3
     }
   },
   "5": {
@@ -89,10 +89,10 @@
         0
       ],
       "seed": 0,
-      "steps": 65,
-      "cfg": 4,
-      "sampler_name": "er_sde",
-      "scheduler": "linear_quadratic",
+      "steps": 50,
+      "cfg": 7,
+      "sampler_name": "euler",
+      "scheduler": "simple",
       "denoise": 1
     }
   },
