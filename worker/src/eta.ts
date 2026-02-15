@@ -190,7 +190,7 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'flux1-krea-dev_fp8_scaled': 20,  // Premium 20-step model
 
   // ACE-Step audio workflows
-  'ace_step_1.5_sft': 50,           // Base/SFT model default (KSampler steps)
+  'ace_step_1.5_sft': 65,           // Base/SFT model default (KSampler steps)
 };
 
 /**

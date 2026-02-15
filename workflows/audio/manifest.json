@@ -1,5 +1,5 @@
 {
-  "version": "2025-02-09",
+  "version": "2025-02-14",
   "templates": [
     {
       "id": "ace-step-1.5-sft-t2a",
@@ -7,7 +7,7 @@
       "variant": "t2a",
       "isDefault": true,
       "path": "ace_step_1.5_t2a.json",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "parameters": {
         "tags": {
           "node": "5",
@@ -81,6 +81,10 @@
           "node": "8",
           "path": "inputs.scheduler"
         },
+        "shift": {
+          "node": "4",
+          "path": "inputs.shift"
+        },
         "filenamePrefix": {
           "node": "10",
           "path": "inputs.filename_prefix"
@@ -103,13 +107,19 @@
           "min": 10,
           "max": 200,
           "step": 1,
-          "default": 50
+          "default": 65
         },
         "guidance": {
           "min": 1.0,
-          "max": 15.0,
+          "max": 10.0,
           "step": 0.5,
           "default": 4.0
+        },
+        "shift": {
+          "min": 1.0,
+          "max": 6.0,
+          "step": 0.5,
+          "default": 6.0
         },
         "promptStrength": {
           "min": 0.0,
@@ -164,16 +174,58 @@
           "sv",
           "ro",
           "el"
+        ],
+        "keyscale": [
+          "C major",
+          "C minor",
+          "C# major",
+          "C# minor",
+          "Db major",
+          "Db minor",
+          "D major",
+          "D minor",
+          "D# major",
+          "D# minor",
+          "Eb major",
+          "Eb minor",
+          "E major",
+          "E minor",
+          "F major",
+          "F minor",
+          "F# major",
+          "F# minor",
+          "Gb major",
+          "Gb minor",
+          "G major",
+          "G minor",
+          "G# major",
+          "G# minor",
+          "Ab major",
+          "Ab minor",
+          "A major",
+          "A minor",
+          "A# major",
+          "A# minor",
+          "Bb major",
+          "Bb minor",
+          "B major",
+          "B minor"
+        ],
+        "composerMode": [
+          true,
+          false
         ]
       },
       "metadata": {
         "type": "audio",
+        "sampleRate": 48000,
         "minVramGB": 8,
         "defaults": {
           "duration": 30,
           "bpm": 120,
-          "steps": 50,
+          "steps": 65,
           "guidance": 4.0,
+          "shift": 6.0,
           "timesignature": "4",
           "language": "en",
           "keyscale": "C major",
@@ -195,8 +247,10 @@
           "composerMode: enables AI composer for higher quality (disable for faster generation or when using reference audio)",
           "promptStrength: how closely the composer follows your prompt (default 2.0, higher = stricter)",
           "creativity: controls variation in compositions (default 0.85, higher = more creative, lower = more predictable)",
-          "50 steps is the default for the base/SFT model (higher fidelity than turbo)",
-          "guidance (CFG) controls diffusion prompt adherence - default 4.0, higher = stricter",
+          "65 steps provides optimal quality for the SFT model with er_sde sampler",
+          "guidance (CFG) controls diffusion prompt adherence - default 4.0; values above 6.0 may degrade quality",
+          "shift controls noise schedule bias - higher values favor structure, lower values favor detail (official range 1-5, default 6 for er_sde)",
+          "Output sample rate is 48000 Hz (48kHz) lossless FLAC",
           "Supports songs up to 10 minutes (600 seconds)"
         ]
       }

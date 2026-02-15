@@ -69,7 +69,10 @@ export type WorkflowId =
   | 'flux1-schnell-fp8'
   | 'chroma-v.46-flash_fp8'
   | 'chroma-v48-detail-svd_fp8'
-  | 'flux1-krea-dev_fp8_scaled';
+  | 'flux1-krea-dev_fp8_scaled'
+  // Audio: ACE-Step 1.5 SFT (8GB+ VRAM)
+  // High-fidelity music generation with 4B LM composer
+  | 'ace_step_1.5_sft';
 
 export interface AssetReference {
   type: 'image' | 'video' | 'audio';
@@ -147,8 +150,11 @@ export interface JobTimings {
   other: number;
 }
 
-/** Output format for images (png or jpg) */
-export type ImageOutputFormat = 'png' | 'jpg';
+/** Output format for generated media */
+export type OutputFormat = 'png' | 'jpg' | 'mp3' | 'wav' | 'flac';
+
+/** @deprecated Use OutputFormat instead */
+export type ImageOutputFormat = OutputFormat;
 
 export interface SogniJobPayload {
   jobID: string;
@@ -243,6 +249,13 @@ export function isImageWorkflow(workflowId: WorkflowId): boolean {
     workflowId === 'chroma-v.46-flash_fp8' ||
     workflowId === 'chroma-v48-detail-svd_fp8' ||
     workflowId === 'flux1-krea-dev_fp8_scaled';
+}
+
+/**
+ * Checks if a workflow produces audio output.
+ */
+export function isAudioWorkflow(workflowId: WorkflowId): boolean {
+  return workflowId === 'ace_step_1.5_sft';
 }
 
 /**
