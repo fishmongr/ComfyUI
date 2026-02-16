@@ -32,6 +32,9 @@
     }
   },
   "42": {
+    "_meta": {
+      "title": "CLIP Text Encode (Negative)"
+    },
     "class_type": "CLIPTextEncode",
     "inputs": {
       "clip": [
@@ -82,6 +85,9 @@
     }
   },
   "45": {
+    "_meta": {
+      "title": "CLIP Text Encode (Positive)"
+    },
     "class_type": "CLIPTextEncode",
     "inputs": {
       "clip": [
