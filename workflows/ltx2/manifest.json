@@ -1320,7 +1320,7 @@
           "path": "inputs.filename_prefix"
         },
         "strength": {
-          "node": "26",
+          "node": "25",
           "path": "inputs.strength"
         },
         "audioDuration": {
@@ -1340,6 +1340,14 @@
           "defaultAsset": "video"
         }
       },
+      "limits": {
+        "strength": {
+          "min": 0.3,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
       "metadata": {
         "type": "video",
         "hasAudio": true,
@@ -1355,7 +1363,8 @@
           "fps": 25,
           "steps": 20,
           "cfg": 3.0,
-          "sampler": "euler"
+          "sampler": "euler",
+          "strength": 0.85
         },
         "description": "LTX-2 Video-to-Video with Canny Edge Control - Generates video following canny edge structure from reference video.",
         "tips": [
@@ -1364,6 +1373,7 @@
           "2-stage pipeline with 2x upscaling",
           "Prompt describes the desired output appearance",
           "Edge detection thresholds: 100-200 (CannyEdgePreprocessor)",
+          "strength controls canny edge injection (lower values = more creative freedom)",
           "Requires comfyui_controlnet_aux"
         ]
       }
@@ -1453,7 +1463,7 @@
           "path": "inputs.filename_prefix"
         },
         "strength": {
-          "node": "26",
+          "node": "25",
           "path": "inputs.strength"
         },
         "audioDuration": {
@@ -1473,6 +1483,14 @@
           "defaultAsset": "video"
         }
       },
+      "limits": {
+        "strength": {
+          "min": 0.3,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
       "metadata": {
         "type": "video",
         "hasAudio": true,
@@ -1488,12 +1506,14 @@
           "fps": 25,
           "steps": 8,
           "cfg": 1.0,
-          "sampler": "euler"
+          "sampler": "euler",
+          "strength": 0.85
         },
         "description": "LTX-2 Distilled Video-to-Video with Canny Edge Control - Fast edge-guided video generation.",
         "tips": [
           "Uses distilled LoRA for faster generation",
           "8 steps Stage 1 instead of 20",
+          "strength controls canny edge injection (lower values = more creative freedom)",
           "Includes detailer LoRA for quality enhancement"
         ]
       }
@@ -1929,7 +1949,7 @@
           "path": "inputs.filename_prefix"
         },
         "strength": {
-          "node": "26",
+          "node": "25",
           "path": "inputs.strength"
         },
         "audioDuration": {
@@ -1949,6 +1969,14 @@
           "defaultAsset": "video"
         }
       },
+      "limits": {
+        "strength": {
+          "min": 0.3,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
       "metadata": {
         "type": "video",
         "hasAudio": true,
@@ -1964,13 +1992,15 @@
           "fps": 25,
           "steps": 20,
           "cfg": 3.0,
-          "sampler": "euler"
+          "sampler": "euler",
+          "strength": 0.85
         },
         "description": "LTX-2 Video-to-Video with Depth Control - Generates video following depth structure from reference video.",
         "tips": [
           "Uses DepthAnythingV2 for depth estimation",
           "Best for maintaining spatial structure",
           "Uses depth control LoRA + detailer LoRA",
+          "strength controls depth map injection (lower values = more creative freedom)",
           "Requires comfyui_controlnet_aux"
         ]
       }
@@ -2059,7 +2089,7 @@
           "path": "inputs.filename_prefix"
         },
         "strength": {
-          "node": "26",
+          "node": "25",
           "path": "inputs.strength"
         },
         "audioDuration": {
@@ -2079,6 +2109,14 @@
           "defaultAsset": "video"
         }
       },
+      "limits": {
+        "strength": {
+          "min": 0.3,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
       "metadata": {
         "type": "video",
         "hasAudio": true,
@@ -2094,12 +2132,14 @@
           "fps": 25,
           "steps": 8,
           "cfg": 1.0,
-          "sampler": "euler"
+          "sampler": "euler",
+          "strength": 0.85
         },
         "description": "LTX-2 Distilled Video-to-Video with Depth Control - Fast depth-guided video generation.",
         "tips": [
           "Uses distilled LoRA for faster generation",
           "8 steps Stage 1 instead of 20",
+          "strength controls depth map injection (lower values = more creative freedom)",
           "Includes detailer LoRA for quality enhancement"
         ]
       }
@@ -2188,7 +2228,7 @@
           "path": "inputs.filename_prefix"
         },
         "strength": {
-          "node": "26",
+          "node": "25",
           "path": "inputs.strength"
         },
         "audioDuration": {
@@ -2209,7 +2249,7 @@
           "min": 0.5,
           "max": 1.0,
           "step": 0.05,
-          "default": 0.95
+          "default": 1.0
         }
       },
       "metadata": {
@@ -2225,13 +2265,14 @@
           "steps": 20,
           "cfg": 4.0,
           "sampler": "euler",
-          "strength": 0.95
+          "strength": 1.0
         },
         "description": "LTX-2 Video-to-Video with Detailer - Enhances detail, quality, and resolution in video generation workflows.",
         "tips": [
           "Video frames are used directly as reference",
           "Best for quality enhancement and upscaling",
-          "No preprocessing required - uses raw video frames"
+          "No preprocessing required - uses raw video frames",
+          "strength controls how closely the output follows the original video (0.5-1.0)"
         ]
       }
     },
@@ -2319,7 +2360,7 @@
           "path": "inputs.filename_prefix"
         },
         "strength": {
-          "node": "26",
+          "node": "25",
           "path": "inputs.strength"
         },
         "audioDuration": {
@@ -2340,7 +2381,7 @@
           "min": 0.5,
           "max": 1.0,
           "step": 0.05,
-          "default": 0.95
+          "default": 1.0
         }
       },
       "metadata": {
@@ -2356,12 +2397,13 @@
           "steps": 8,
           "cfg": 1.0,
           "sampler": "euler",
-          "strength": 0.95
+          "strength": 1.0
         },
         "description": "LTX-2 Distilled Video-to-Video with Detailer - Fast quality enhancement for video.",
         "tips": [
           "Uses distilled LoRA for faster generation",
-          "8 steps Stage 1 instead of 20"
+          "8 steps Stage 1 instead of 20",
+          "strength controls how closely the output follows the original video (0.5-1.0)"
         ]
       }
     }

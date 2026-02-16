@@ -225,7 +225,7 @@
         "24",
         0
       ],
-      "strength": 1.0,
+      "strength": 0.85,
       "bypass": false
     },
     "class_type": "LTXVImgToVideoInplace",
