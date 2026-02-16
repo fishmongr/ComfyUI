@@ -48,9 +48,7 @@ const WORKFLOW_VRAM_REQUIREMENTS: Record<string, { minVramGB: number; label: str
  * Workflows that should only be available in non-production environments.
  * These are experimental or beta features that need testing before production rollout.
  */
-const NON_PRODUCTION_ONLY_WORKFLOWS: string[] = [
-  'ace_step_1.5_sft', // ACE-Step 1.5 audio generation - testing in staging first
-];
+const NON_PRODUCTION_ONLY_WORKFLOWS: string[] = [];
 
 /**
  * VRAM requirements for different model sizes (in GB).
