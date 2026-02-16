@@ -159,12 +159,13 @@ sync_z_image() {
 }
 
 # =============================================================================
-# ACE-Step 1.5 Music Generation - Split Files with 4B LM
+# ACE-Step 1.5 Music Generation
+# - SFT: Split files with 4B LM (UNETLoader + DualCLIPLoader, 50+ steps)
 # =============================================================================
 sync_ace_step() {
     echo ""
     echo "=========================================="
-    echo "Syncing ACE-Step 1.5 Models (Split Files - Base/SFT)"
+    echo "Syncing ACE-Step 1.5 Models (SFT Split)"
     echo "=========================================="
 
     # Remove deprecated 1.7B text encoder from R2 and local (replaced by 0.6B + 4B split)
@@ -176,7 +177,7 @@ sync_ace_step() {
     echo_info "Removing deprecated text encoder (R2): models/clip/qwen_1.7b_ace15.safetensors"
     rclone delete "$R2_BUCKET/models/clip/qwen_1.7b_ace15.safetensors" 2>/dev/null || true
 
-    # Remove deprecated turbo DiT from R2 and local (replaced by base/SFT)
+    # Remove deprecated turbo DiT from R2 and local (replaced by AIO checkpoint)
     local old_turbo="$COMFY_ROOT/models/diffusion_models/acestep_v1.5_turbo.safetensors"
     if [ -f "$old_turbo" ]; then
         echo_info "Removing deprecated turbo DiT (local): acestep_v1.5_turbo.safetensors"
@@ -184,6 +185,18 @@ sync_ace_step() {
     fi
     echo_info "Removing deprecated turbo DiT (R2): models/diffusion_models/acestep_v1.5_turbo.safetensors"
     rclone delete "$R2_BUCKET/models/diffusion_models/acestep_v1.5_turbo.safetensors" 2>/dev/null || true
+
+    # Remove deprecated turbo AIO checkpoint from R2 and local (turbo model removed)
+    local old_turbo_aio="$COMFY_ROOT/models/checkpoints/ace_step_1.5_turbo_aio.safetensors"
+    if [ -f "$old_turbo_aio" ]; then
+        echo_info "Removing deprecated turbo AIO checkpoint (local): ace_step_1.5_turbo_aio.safetensors"
+        rm -f "$old_turbo_aio"
+    fi
+    echo_info "Removing deprecated turbo AIO checkpoint (R2): models/checkpoints/ace_step_1.5_turbo_aio.safetensors"
+    rclone delete "$R2_BUCKET/models/checkpoints/ace_step_1.5_turbo_aio.safetensors" 2>/dev/null || true
+
+    # --- SFT Split Files (separate DiT + CLIP + VAE) ---
+    # Used by ace_step_1.5_sft workflow via UNETLoader + DualCLIPLoader + VAELoader
 
     # Base/SFT DiT (Diffusion Model) - ~4.79 GB
     sync_file "models/diffusion_models/acestep_v1.5_base.safetensors" "models/diffusion_models"

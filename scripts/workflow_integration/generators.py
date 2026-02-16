@@ -154,7 +154,7 @@ def generate_comfy_worker_config(
     Generate a download group entry for comfy-worker-config.json.
 
     Args:
-        group_id: The download group identifier (e.g., "ace_step_1.5_turbo")
+        group_id: The download group identifier (e.g., "ace_step_1.5_sft")
         models: List of ModelFile objects
         description: Description of the model group
 

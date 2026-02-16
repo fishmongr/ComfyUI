@@ -26,7 +26,7 @@ lint.select = [
 lint.ignore = ["E501", "E722", "E731", "E712", "E402", "E741"]
 
 # Per-file ignores: CLI scripts can use print statements
-lint.per-file-ignores = {"scripts/download_models.py" = ["T201"]}
+lint.per-file-ignores = {"scripts/download_models.py" = ["T201"], "scripts/add_workflow.py" = ["T201"]}
 
 exclude = ["*.ipynb", "**/generated/*.pyi"]
 

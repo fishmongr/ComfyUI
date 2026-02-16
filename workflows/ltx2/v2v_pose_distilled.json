@@ -34,10 +34,24 @@
       "title": "Pose Control LoRA"
     }
   },
-  "11b": {
+  "11d": {
     "inputs": {
       "model": [
         "11a",
+        0
+      ],
+      "lora_name": "ltx-2-19b-ic-lora-detailer.safetensors",
+      "strength_model": 0.6
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "Detailer LoRA"
+    }
+  },
+  "11b": {
+    "inputs": {
+      "model": [
+        "11d",
         0
       ],
       "lora_name": "ltx-2-19b-distilled-lora-384.safetensors",

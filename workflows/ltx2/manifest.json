@@ -1326,6 +1326,10 @@
         "audioDuration": {
           "node": "14vs",
           "path": "inputs.duration"
+        },
+        "detailerStrength": {
+          "node": "11d",
+          "path": "inputs.strength_model"
         }
       },
       "assets": {
@@ -1341,22 +1345,26 @@
         "hasAudio": true,
         "minVramGB": 24,
         "controlNetType": "canny",
+        "requiresCustomNodes": [
+          "comfyui_controlnet_aux"
+        ],
         "defaults": {
           "width": 768,
           "height": 512,
           "frames": 97,
           "fps": 25,
           "steps": 20,
-          "cfg": 4.0,
+          "cfg": 3.0,
           "sampler": "euler"
         },
         "description": "LTX-2 Video-to-Video with Canny Edge Control - Generates video following canny edge structure from reference video.",
         "tips": [
           "Provide a reference video - canny edges are extracted automatically",
-          "Uses canny control LoRA for edge-guided generation",
+          "Uses canny control LoRA + detailer LoRA for edge-guided generation",
           "2-stage pipeline with 2x upscaling",
           "Prompt describes the desired output appearance",
-          "Edge detection thresholds: 0.4-0.8"
+          "Edge detection thresholds: 100-200 (CannyEdgePreprocessor)",
+          "Requires comfyui_controlnet_aux"
         ]
       }
     },
@@ -1451,6 +1459,10 @@
         "audioDuration": {
           "node": "14vs",
           "path": "inputs.duration"
+        },
+        "detailerStrength": {
+          "node": "11d",
+          "path": "inputs.strength_model"
         }
       },
       "assets": {
@@ -1466,6 +1478,9 @@
         "hasAudio": true,
         "minVramGB": 24,
         "controlNetType": "canny",
+        "requiresCustomNodes": [
+          "comfyui_controlnet_aux"
+        ],
         "defaults": {
           "width": 768,
           "height": 512,
@@ -1478,7 +1493,8 @@
         "description": "LTX-2 Distilled Video-to-Video with Canny Edge Control - Fast edge-guided video generation.",
         "tips": [
           "Uses distilled LoRA for faster generation",
-          "8 steps Stage 1 instead of 20"
+          "8 steps Stage 1 instead of 20",
+          "Includes detailer LoRA for quality enhancement"
         ]
       }
     },
@@ -1584,6 +1600,10 @@
         "audioDuration": {
           "node": "14vs",
           "path": "inputs.duration"
+        },
+        "detailerStrength": {
+          "node": "11d",
+          "path": "inputs.strength_model"
         }
       },
       "assets": {
@@ -1635,7 +1655,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 20,
-          "cfg": 4.0,
+          "cfg": 3.0,
           "sampler": "euler",
           "strength": 1.0,
           "appearanceStrength": 1.0
@@ -1643,6 +1663,7 @@
         "description": "LTX-2 Video-to-Video with Pose Control - Motion from reference video, optional appearance from reference image.",
         "tips": [
           "Uses DWPose for skeleton extraction",
+          "Uses pose control LoRA + detailer LoRA",
           "Optional: Reference image defines appearance (if not provided, generates from prompt only)",
           "Reference video provides motion/pose data",
           "strength controls pose adherence (0-2), appearanceStrength controls reference image influence (0.5-2)",
@@ -1753,6 +1774,10 @@
         "audioDuration": {
           "node": "14vs",
           "path": "inputs.duration"
+        },
+        "detailerStrength": {
+          "node": "11d",
+          "path": "inputs.strength_model"
         }
       },
       "assets": {
@@ -1815,7 +1840,8 @@
           "Reference video provides motion/pose data",
           "strength controls pose adherence (0-2), appearanceStrength controls reference image influence (0.5-2)",
           "Try appearanceStrength > 1.0 for stronger appearance preservation",
-          "Uses distilled LoRA for faster generation (8 steps instead of 20)"
+          "Uses distilled LoRA for faster generation (8 steps instead of 20)",
+          "Includes detailer LoRA for quality enhancement"
         ]
       }
     },
@@ -1909,6 +1935,10 @@
         "audioDuration": {
           "node": "14vs",
           "path": "inputs.duration"
+        },
+        "detailerStrength": {
+          "node": "11d",
+          "path": "inputs.strength_model"
         }
       },
       "assets": {
@@ -1933,13 +1963,14 @@
           "frames": 97,
           "fps": 25,
           "steps": 20,
-          "cfg": 4.0,
+          "cfg": 3.0,
           "sampler": "euler"
         },
         "description": "LTX-2 Video-to-Video with Depth Control - Generates video following depth structure from reference video.",
         "tips": [
-          "Uses MiDaS for depth estimation",
+          "Uses DepthAnythingV2 for depth estimation",
           "Best for maintaining spatial structure",
+          "Uses depth control LoRA + detailer LoRA",
           "Requires comfyui_controlnet_aux"
         ]
       }
@@ -2034,6 +2065,10 @@
         "audioDuration": {
           "node": "14vs",
           "path": "inputs.duration"
+        },
+        "detailerStrength": {
+          "node": "11d",
+          "path": "inputs.strength_model"
         }
       },
       "assets": {
@@ -2064,7 +2099,8 @@
         "description": "LTX-2 Distilled Video-to-Video with Depth Control - Fast depth-guided video generation.",
         "tips": [
           "Uses distilled LoRA for faster generation",
-          "8 steps Stage 1 instead of 20"
+          "8 steps Stage 1 instead of 20",
+          "Includes detailer LoRA for quality enhancement"
         ]
       }
     },

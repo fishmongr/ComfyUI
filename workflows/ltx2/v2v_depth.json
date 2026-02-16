@@ -34,10 +34,24 @@
       "title": "Depth Control LoRA"
     }
   },
-  "11b": {
+  "11d": {
     "inputs": {
       "model": [
         "11a",
+        0
+      ],
+      "lora_name": "ltx-2-19b-ic-lora-detailer.safetensors",
+      "strength_model": 0.6
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "Detailer LoRA"
+    }
+  },
+  "11b": {
+    "inputs": {
+      "model": [
+        "11d",
         0
       ],
       "lora_name": "ltx-2-19b-distilled-lora-384.safetensors",
@@ -136,13 +150,12 @@
         "14p",
         0
       ],
-      "a": 6.283185307179586,
-      "bg_threshold": 0.1,
-      "resolution": 512
+      "ckpt_name": "depth_anything_v2_vitl.pth",
+      "resolution": 1024
     },
-    "class_type": "MiDaS-DepthMapPreprocessor",
+    "class_type": "DepthAnythingV2Preprocessor",
     "_meta": {
-      "title": "MiDaS Depth Estimation"
+      "title": "Depth Estimation (DepthAnythingV2)"
     }
   },
   "15": {

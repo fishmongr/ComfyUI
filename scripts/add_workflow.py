@@ -29,7 +29,7 @@ Usage:
 
 Examples:
     # Add ACE-Step music generation
-    python scripts/add_workflow.py --manual --id ace-step-1.5 --type audio_turbo
+    python scripts/add_workflow.py --manual --id ace-step-1.5 --type audio
 
     # Add Z-Image non-turbo
     python scripts/add_workflow.py --manual --id z-image --type image
@@ -73,9 +73,7 @@ def interactive_add_model() -> ModelFile:
     """Interactively add a model file."""
     print("\n--- Add Model File ---")
 
-    filename = input(
-        "Model filename (e.g., ace_step_1.5_turbo_aio.safetensors): "
-    ).strip()
+    filename = input("Model filename (e.g., acestep_v1.5_base.safetensors): ").strip()
     if not filename:
         raise ValueError("Filename is required")
 
