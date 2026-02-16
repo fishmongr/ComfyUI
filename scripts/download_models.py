@@ -570,22 +570,25 @@ MODELS = {
     # ==========================================================================
     # ACE-STEP 1.5 AUDIO/MUSIC GENERATION (Split Files with 4B LM)
     # ==========================================================================
-    # ACE-Step 1.5 SFT/base music generation model - split files approach
+    # ACE-Step 1.5 SFT music generation model - split files approach
     # DualCLIPLoader: clip_name1=0.6B (caption encoder), clip_name2=4B (LM/composer)
     # The 0.6B model is ALWAYS required as the caption encoder (dim=1024).
     # The 4B model is the LM that generates audio codes.
-    # Repo: https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files
+    # DiT: https://huggingface.co/ACE-Step/acestep-v15-sft (SFT fine-tuned variant)
+    # Text encoders + VAE: https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files
     # Workflow templates: workflows/audio/ace_step_1.5_t2a.json
-    # Base/SFT model supports CFG guidance (default 7.0) and uses 50 steps
+    # SFT model supports CFG guidance (default 5.0) and uses 50+ steps
     "ace-step-1.5": [
         {
-            "name": "ACE-Step 1.5 Base/SFT DiT (Diffusion Model)",
-            "repo": "Comfy-Org/ace_step_1.5_ComfyUI_files",
-            "filename": "split_files/diffusion_models/acestep_v1.5_base.safetensors",
-            "local_path": "models/diffusion_models/acestep_v1.5_base.safetensors",
+            "name": "ACE-Step 1.5 SFT DiT (Diffusion Model)",
+            "repo": "ACE-Step/acestep-v15-sft",
+            "filename": "model.safetensors",
+            "local_path": "models/diffusion_models/acestep_v1.5_sft.safetensors",
             "size": "4.79 GB",
             "size_bytes": 4787825604,
+            "sha256": "d4dd3a93870f06720027965b90771f529ab02094b3d29e2518f1d5e097e1af7e",
             "cleanup_files": [
+                "models/diffusion_models/acestep_v1.5_base.safetensors",
                 "models/diffusion_models/acestep_v1.5_turbo.safetensors",
                 "models/checkpoints/ace_step_1.5_turbo_aio.safetensors",
             ],

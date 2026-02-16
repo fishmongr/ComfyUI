@@ -177,7 +177,16 @@ sync_ace_step() {
     echo_info "Removing deprecated text encoder (R2): models/clip/qwen_1.7b_ace15.safetensors"
     rclone delete "$R2_BUCKET/models/clip/qwen_1.7b_ace15.safetensors" 2>/dev/null || true
 
-    # Remove deprecated turbo DiT from R2 and local (replaced by AIO checkpoint)
+    # Remove deprecated base DiT from R2 and local (replaced by SFT variant)
+    local old_base="$COMFY_ROOT/models/diffusion_models/acestep_v1.5_base.safetensors"
+    if [ -f "$old_base" ]; then
+        echo_info "Removing deprecated base DiT (local): acestep_v1.5_base.safetensors"
+        rm -f "$old_base"
+    fi
+    echo_info "Removing deprecated base DiT (R2): models/diffusion_models/acestep_v1.5_base.safetensors"
+    rclone delete "$R2_BUCKET/models/diffusion_models/acestep_v1.5_base.safetensors" 2>/dev/null || true
+
+    # Remove deprecated turbo DiT from R2 and local
     local old_turbo="$COMFY_ROOT/models/diffusion_models/acestep_v1.5_turbo.safetensors"
     if [ -f "$old_turbo" ]; then
         echo_info "Removing deprecated turbo DiT (local): acestep_v1.5_turbo.safetensors"
@@ -186,7 +195,7 @@ sync_ace_step() {
     echo_info "Removing deprecated turbo DiT (R2): models/diffusion_models/acestep_v1.5_turbo.safetensors"
     rclone delete "$R2_BUCKET/models/diffusion_models/acestep_v1.5_turbo.safetensors" 2>/dev/null || true
 
-    # Remove deprecated turbo AIO checkpoint from R2 and local (turbo model removed)
+    # Remove deprecated turbo AIO checkpoint from R2 and local
     local old_turbo_aio="$COMFY_ROOT/models/checkpoints/ace_step_1.5_turbo_aio.safetensors"
     if [ -f "$old_turbo_aio" ]; then
         echo_info "Removing deprecated turbo AIO checkpoint (local): ace_step_1.5_turbo_aio.safetensors"
@@ -198,8 +207,8 @@ sync_ace_step() {
     # --- SFT Split Files (separate DiT + CLIP + VAE) ---
     # Used by ace_step_1.5_sft workflow via UNETLoader + DualCLIPLoader + VAELoader
 
-    # Base/SFT DiT (Diffusion Model) - ~4.79 GB
-    sync_file "models/diffusion_models/acestep_v1.5_base.safetensors" "models/diffusion_models"
+    # SFT DiT (Diffusion Model) - ~4.79 GB (from ACE-Step/acestep-v15-sft)
+    sync_file "models/diffusion_models/acestep_v1.5_sft.safetensors" "models/diffusion_models"
 
     # 0.6B Caption Encoder (Qwen3) - ~1.24 GB (DualCLIPLoader clip_name1)
     sync_file "models/clip/qwen_0.6b_ace15.safetensors" "models/clip"
