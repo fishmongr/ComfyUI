@@ -186,15 +186,6 @@ sync_ace_step() {
     echo_info "Removing deprecated base DiT (R2): models/diffusion_models/acestep_v1.5_base.safetensors"
     rclone delete "$R2_BUCKET/models/diffusion_models/acestep_v1.5_base.safetensors" 2>/dev/null || true
 
-    # Remove deprecated turbo DiT from R2 and local
-    local old_turbo="$COMFY_ROOT/models/diffusion_models/acestep_v1.5_turbo.safetensors"
-    if [ -f "$old_turbo" ]; then
-        echo_info "Removing deprecated turbo DiT (local): acestep_v1.5_turbo.safetensors"
-        rm -f "$old_turbo"
-    fi
-    echo_info "Removing deprecated turbo DiT (R2): models/diffusion_models/acestep_v1.5_turbo.safetensors"
-    rclone delete "$R2_BUCKET/models/diffusion_models/acestep_v1.5_turbo.safetensors" 2>/dev/null || true
-
     # Remove deprecated turbo AIO checkpoint from R2 and local
     local old_turbo_aio="$COMFY_ROOT/models/checkpoints/ace_step_1.5_turbo_aio.safetensors"
     if [ -f "$old_turbo_aio" ]; then
@@ -218,6 +209,20 @@ sync_ace_step() {
 
     # Audio VAE - ~337 MB
     sync_file "models/vae/ace_1.5_vae.safetensors" "models/vae"
+}
+
+# =============================================================================
+# ACE-Step 1.5 Turbo DiT (fast generation, no CFG)
+# =============================================================================
+sync_ace_step_turbo() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing ACE-Step 1.5 Turbo DiT"
+    echo "=========================================="
+    echo_skip "Shared models (0.6B, 4B, VAE) - synced via --ace-step"
+
+    # Turbo DiT (Diffusion Model) - ~4.79 GB
+    sync_file "models/diffusion_models/acestep_v1.5_turbo.safetensors" "models/diffusion_models"
 }
 
 # =============================================================================
@@ -259,7 +264,7 @@ sync_ltx2_camera_static() {
 # Main
 # =============================================================================
 print_usage() {
-    echo "Usage: $0 [--all|--ltx2|--qwen-image-2512|--angles-lora|--ltx2-ic-loras|--ltx2-camera-static|--z-image|--ace-step]"
+    echo "Usage: $0 [--all|--ltx2|--qwen-image-2512|--angles-lora|--ltx2-ic-loras|--ltx2-camera-static|--z-image|--ace-step|--ace-step-turbo]"
     echo ""
     echo "Syncs NEW models to R2 (models not already in the bucket)"
     echo ""
@@ -271,7 +276,8 @@ print_usage() {
     echo "  --ltx2-ic-loras        Sync LTX-2 IC-LoRAs (canny, pose, depth, detailer)"
     echo "  --ltx2-camera-static   Sync LTX-2 Camera Control Static LoRA"
     echo "  --z-image              Sync Z-Image non-turbo diffusion model"
-    echo "  --ace-step             Sync ACE-Step 1.5 music generation models"
+    echo "  --ace-step             Sync ACE-Step 1.5 music generation models (SFT + shared)"
+    echo "  --ace-step-turbo       Sync ACE-Step 1.5 Turbo DiT only"
     echo ""
     echo "Already in R2 (from qwen_image_edit_2511_fp8 - no need to re-upload):"
     echo "  - qwen_2.5_vl_7b_fp8_scaled.safetensors (text encoder)"
@@ -301,6 +307,7 @@ case "$1" in
         sync_ltx2_camera_static
         sync_z_image
         sync_ace_step
+        sync_ace_step_turbo
         ;;
     --ltx2)
         sync_ltx2
@@ -322,6 +329,9 @@ case "$1" in
         ;;
     --ace-step)
         sync_ace_step
+        ;;
+    --ace-step-turbo)
+        sync_ace_step_turbo
         ;;
     --help|-h)
         print_usage

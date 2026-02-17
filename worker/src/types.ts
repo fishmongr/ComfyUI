@@ -70,9 +70,12 @@ export type WorkflowId =
   | 'chroma-v.46-flash_fp8'
   | 'chroma-v48-detail-svd_fp8'
   | 'flux1-krea-dev_fp8_scaled'
-  // Audio: ACE-Step 1.5 SFT (8GB+ VRAM)
+  // Audio: ACE-Step 1.5 (8GB+ VRAM)
   // High-fidelity music generation with 4B LM composer
-  | 'ace_step_1.5_sft';
+  | 'ace_step_1.5_sft'
+  // Audio: ACE-Step 1.5 Turbo (8GB+ VRAM)
+  // Fast music generation in 4-16 steps, no CFG support
+  | 'ace_step_1.5_turbo';
 
 export interface AssetReference {
   type: 'image' | 'video' | 'audio';
@@ -255,7 +258,7 @@ export function isImageWorkflow(workflowId: WorkflowId): boolean {
  * Checks if a workflow produces audio output.
  */
 export function isAudioWorkflow(workflowId: WorkflowId): boolean {
-  return workflowId === 'ace_step_1.5_sft';
+  return workflowId.startsWith('ace_step_');
 }
 
 /**

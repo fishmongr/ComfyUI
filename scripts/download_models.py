@@ -10,7 +10,7 @@ This script downloads models for:
 - Flux.2 Dev (high-quality text/image-to-image, 32GB+ VRAM)
 - Qwen Image 2512 (text-to-image, 16GB+ VRAM)
 - Qwen Image Edit 2511 (image editing, 16GB+ VRAM)
-- ACE-Step 1.5 (music generation, 8GB+ VRAM)
+- ACE-Step 1.5 SFT/Turbo (music generation, 8GB+ VRAM)
 
 Requires: huggingface_hub package and HF_TOKEN environment variable or login.
 
@@ -30,6 +30,7 @@ Usage:
     python scripts/download_models.py --workflow qwen-image-2512
     python scripts/download_models.py --workflow qwen-image-edit-2511
     python scripts/download_models.py --workflow ace-step-1.5
+    python scripts/download_models.py --workflow ace-step-1.5-turbo
 
     # Download to custom directory
     python scripts/download_models.py --models-dir /path/to/models
@@ -570,29 +571,12 @@ MODELS = {
     # ==========================================================================
     # ACE-STEP 1.5 AUDIO/MUSIC GENERATION (Split Files with 4B LM)
     # ==========================================================================
-    # ACE-Step 1.5 SFT music generation model - split files approach
+    # ACE-Step 1.5 shared models (used by both SFT and Turbo variants)
     # DualCLIPLoader: clip_name1=0.6B (caption encoder), clip_name2=4B (LM/composer)
     # The 0.6B model is ALWAYS required as the caption encoder (dim=1024).
     # The 4B model is the LM that generates audio codes.
-    # DiT: https://huggingface.co/ACE-Step/acestep-v15-sft (SFT fine-tuned variant)
     # Text encoders + VAE: https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files
-    # Workflow templates: workflows/audio/ace_step_1.5_t2a.json
-    # SFT model supports CFG guidance (default 5.0) and uses 50+ steps
-    "ace-step-1.5": [
-        {
-            "name": "ACE-Step 1.5 SFT DiT (Diffusion Model)",
-            "repo": "ACE-Step/acestep-v15-sft",
-            "filename": "model.safetensors",
-            "local_path": "models/diffusion_models/acestep_v1.5_sft.safetensors",
-            "size": "4.79 GB",
-            "size_bytes": 4787825604,
-            "sha256": "d4dd3a93870f06720027965b90771f529ab02094b3d29e2518f1d5e097e1af7e",
-            "cleanup_files": [
-                "models/diffusion_models/acestep_v1.5_base.safetensors",
-                "models/diffusion_models/acestep_v1.5_turbo.safetensors",
-                "models/checkpoints/ace_step_1.5_turbo_aio.safetensors",
-            ],
-        },
+    "ace-step-1.5-shared": [
         {
             "name": "ACE-Step 1.5 Caption Encoder (0.6B - Qwen3)",
             "repo": "Comfy-Org/ace_step_1.5_ComfyUI_files",
@@ -619,6 +603,37 @@ MODELS = {
             "local_path": "models/vae/ace_1.5_vae.safetensors",
             "size": "337 MB",
             "size_bytes": 337431732,
+        },
+    ],
+    # ACE-Step 1.5 SFT DiT only
+    # DiT: https://huggingface.co/ACE-Step/acestep-v15-sft (SFT fine-tuned variant)
+    # SFT model supports CFG guidance (default 5.0) and uses 50+ steps
+    # Workflow templates: workflows/audio/ace_step_1.5_t2a.json
+    "ace-step-1.5": [
+        {
+            "name": "ACE-Step 1.5 SFT DiT (Diffusion Model)",
+            "repo": "ACE-Step/acestep-v15-sft",
+            "filename": "model.safetensors",
+            "local_path": "models/diffusion_models/acestep_v1.5_sft.safetensors",
+            "size": "4.79 GB",
+            "size_bytes": 4787825604,
+            "sha256": "d4dd3a93870f06720027965b90771f529ab02094b3d29e2518f1d5e097e1af7e",
+            "cleanup_files": [
+                "models/diffusion_models/acestep_v1.5_base.safetensors",
+                "models/checkpoints/ace_step_1.5_turbo_aio.safetensors",
+            ],
+        },
+    ],
+    # ACE-Step 1.5 Turbo DiT - fast generation in 4-16 steps, no CFG support
+    # DiT: https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files
+    # Workflow templates: workflows/audio/ace_step_1.5_turbo_t2a.json
+    "ace-step-1.5-turbo": [
+        {
+            "name": "ACE-Step 1.5 Turbo DiT (Diffusion Model)",
+            "repo": "Comfy-Org/ace_step_1.5_ComfyUI_files",
+            "filename": "split_files/diffusion_models/acestep_v1.5_turbo.safetensors",
+            "local_path": "models/diffusion_models/acestep_v1.5_turbo.safetensors",
+            "size": "4.79 GB",
         },
     ],
     # ==========================================================================
@@ -710,7 +725,8 @@ WORKFLOW_MODELS = {
         "qwen-image-edit-2511-loras",
     ],
     # Audio workflows
-    "ace-step-1.5": ["ace-step-1.5"],
+    "ace-step-1.5": ["ace-step-1.5-shared", "ace-step-1.5"],
+    "ace-step-1.5-turbo": ["ace-step-1.5-shared", "ace-step-1.5-turbo"],
     # Aggregate workflows
     "all-video": [
         "shared",
@@ -738,7 +754,9 @@ WORKFLOW_MODELS = {
         "qwen-image-edit-2511-loras",
     ],
     "all-audio": [
+        "ace-step-1.5-shared",
         "ace-step-1.5",
+        "ace-step-1.5-turbo",
     ],
     "all": [
         "shared",
@@ -762,7 +780,9 @@ WORKFLOW_MODELS = {
         "qwen-image-2512-lightning",
         "qwen-image-edit-2511",
         "qwen-image-edit-2511-loras",
+        "ace-step-1.5-shared",
         "ace-step-1.5",
+        "ace-step-1.5-turbo",
     ],
 }
 

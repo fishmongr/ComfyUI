@@ -138,6 +138,7 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   // Phase 1: LM generates audio codes (variable steps based on duration, typically 100-300+)
   // Phase 2: KSampler diffusion (user's requested steps)
   'ace_step_1.5_sft': 2,    // SFT split: 65 steps default
+  'ace_step_1.5_turbo': 2,  // Turbo: 8 steps default
 };
 
 /**
@@ -191,6 +192,7 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
 
   // ACE-Step audio workflows
   'ace_step_1.5_sft': 65,           // SFT split: 65-step high quality
+  'ace_step_1.5_turbo': 8,          // Turbo: 8-step fast generation
 };
 
 /**
