@@ -84,13 +84,13 @@
       },
       "limits": {
         "width": {
-          "min": 768,
+          "min": 640,
           "max": 3840,
           "step": 64,
           "default": 1920
         },
         "height": {
-          "min": 768,
+          "min": 640,
           "max": 3840,
           "step": 64,
           "default": 1088
@@ -217,13 +217,13 @@
       },
       "limits": {
         "width": {
-          "min": 768,
+          "min": 640,
           "max": 3840,
           "step": 64,
           "default": 1920
         },
         "height": {
-          "min": 768,
+          "min": 640,
           "max": 3840,
           "step": 64,
           "default": 1088
@@ -362,13 +362,13 @@
       },
       "limits": {
         "width": {
-          "min": 768,
+          "min": 640,
           "max": 3840,
           "step": 64,
           "default": 1920
         },
         "height": {
-          "min": 768,
+          "min": 640,
           "max": 3840,
           "step": 64,
           "default": 1088
@@ -515,13 +515,13 @@
       },
       "limits": {
         "width": {
-          "min": 768,
+          "min": 640,
           "max": 3840,
           "step": 64,
           "default": 1920
         },
         "height": {
-          "min": 768,
+          "min": 640,
           "max": 3840,
           "step": 64,
           "default": 1088
@@ -674,13 +674,13 @@
       },
       "limits": {
         "width": {
-          "min": 768,
+          "min": 640,
           "max": 3840,
           "step": 64,
           "default": 1920
         },
         "height": {
-          "min": 768,
+          "min": 640,
           "max": 3840,
           "step": 64,
           "default": 1088
@@ -821,13 +821,13 @@
       },
       "limits": {
         "width": {
-          "min": 768,
+          "min": 640,
           "max": 3840,
           "step": 64,
           "default": 1920
         },
         "height": {
-          "min": 768,
+          "min": 640,
           "max": 3840,
           "step": 64,
           "default": 1088
@@ -986,13 +986,13 @@
       },
       "limits": {
         "width": {
-          "min": 768,
+          "min": 640,
           "max": 3840,
           "step": 64,
           "default": 1920
         },
         "height": {
-          "min": 768,
+          "min": 640,
           "max": 3840,
           "step": 64,
           "default": 1088
@@ -1165,13 +1165,13 @@
       },
       "limits": {
         "width": {
-          "min": 768,
+          "min": 640,
           "max": 3840,
           "step": 64,
           "default": 1920
         },
         "height": {
-          "min": 768,
+          "min": 640,
           "max": 3840,
           "step": 64,
           "default": 1088
