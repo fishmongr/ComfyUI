@@ -221,10 +221,7 @@ class BaseModel(torch.nn.Module):
             )
 
         context = c_crossattn
-        dtype = self.get_dtype()
-
-        if self.manual_cast_dtype is not None:
-            dtype = self.manual_cast_dtype
+        dtype = self.get_dtype_inference()
 
         xc = xc.to(dtype)
         device = xc.device
@@ -267,6 +264,13 @@ class BaseModel(torch.nn.Module):
 
     def get_dtype(self):
         return self.diffusion_model.dtype
+
+    def get_dtype_inference(self):
+        dtype = self.get_dtype()
+
+        if self.manual_cast_dtype is not None:
+            dtype = self.manual_cast_dtype
+        return dtype
 
     def encode_adm(self, **kwargs):
         return None
@@ -488,9 +492,7 @@ class BaseModel(torch.nn.Module):
             comfy.model_management.xformers_enabled()
             or comfy.model_management.pytorch_attention_flash_attention()
         ):
-            dtype = self.get_dtype()
-            if self.manual_cast_dtype is not None:
-                dtype = self.manual_cast_dtype
+            dtype = self.get_dtype_inference()
             # TODO: this needs to be tweaked
             area = sum(
                 map(
@@ -1608,10 +1610,10 @@ class Anima(BaseModel):
 
                 if torch.is_inference_mode_enabled():  # if not we are training
                     cross_attn = self.diffusion_model.preprocess_text_embeds(
-                        cross_attn.to(device=device, dtype=self.get_dtype()),
+                        cross_attn.to(device=device, dtype=self.get_dtype_inference()),
                         t5xxl_ids.to(device=device),
                         t5xxl_weights=t5xxl_weights.to(
-                            device=device, dtype=self.get_dtype()
+                            device=device, dtype=self.get_dtype_inference()
                         ),
                     )
                 else:
