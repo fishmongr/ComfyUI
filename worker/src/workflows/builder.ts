@@ -1031,15 +1031,17 @@ function injectTeaCacheNodes(
  * Inject additional context images into Qwen Image Edit workflows.
  *
  * Qwen's TextEncodeQwenImageEditPlus node supports optional image2 and image3 inputs.
- * This function dynamically adds the LoadImage and FluxKontextImageScale nodes
- * when additional context images are provided, wiring them to the TextEncode nodes.
+ * This function dynamically adds LoadImage nodes when additional context images are
+ * provided, wiring them directly to the TextEncode nodes.
+ *
+ * TextEncodeQwenImageEditPlus handles its own internal resizing (384x384 for VL,
+ * 1024x1024 area for VAE latents), so no external scaling node is needed.
  *
  * This allows us to use a single base template instead of separate 1ref/2ref/3ref files.
  * Note: Qwen Image Edit only supports up to 3 context images total.
  *
  * Node structure added for each image:
  * - LoadImage (79 for image2, 80 for image3)
- * - FluxKontextImageScale (391 for image2, 392 for image3)
  * - Wire to TextEncode nodes 110 and 111
  *
  * @param graph - The workflow graph to modify
@@ -1053,12 +1055,10 @@ export function injectQwenContextImage(
   imagePath: string,
 ): boolean {
   // Node IDs following the existing convention from hardcoded templates
-  // image2 -> loadImage 79, scale 391
-  // image3 -> loadImage 80, scale 392
+  // image2 -> loadImage 79
+  // image3 -> loadImage 80
   const loadImageIdMap: Record<number, string> = { 2: '79', 3: '80' };
-  const scaleIdMap: Record<number, string> = { 2: '391', 3: '392' };
   const loadImageId = loadImageIdMap[imageNum];
-  const scaleId = scaleIdMap[imageNum];
   const inputKey = `image${imageNum}`;
 
   // Find the TextEncode nodes (110 = negative, 111 = positive)
@@ -1086,20 +1086,12 @@ export function injectQwenContextImage(
     },
   };
 
-  // Inject FluxKontextImageScale node (scales image for Qwen processing)
-  graph[scaleId] = {
-    class_type: 'FluxKontextImageScale',
-    inputs: {
-      image: [loadImageId, 0],
-    },
-  };
-
-  // Wire the scaled image to both TextEncode nodes
+  // Wire the loaded image directly to both TextEncode nodes
   const inputs110 = textEncode110.inputs as Record<string, unknown>;
   const inputs111 = textEncode111.inputs as Record<string, unknown>;
 
-  inputs110[inputKey] = [scaleId, 0];
-  inputs111[inputKey] = [scaleId, 0];
+  inputs110[inputKey] = [loadImageId, 0];
+  inputs111[inputKey] = [loadImageId, 0];
 
   return true;
 }
@@ -1120,6 +1112,11 @@ function isFlux2DevWorkflowId(workflowId: string): boolean {
 
 /**
  * Inject additional context images (4, 5, 6) into Flux.2 Dev workflows.
+ *
+ * TODO: FluxKontextImageScale snaps to Flux-specific resolution buckets (~1.05MP, div-by-16).
+ * When requested dimensions don't match a preferred Kontext resolution, the same aspect ratio
+ * distortion that affected Qwen workflows can occur here. Investigate whether Flux.2 Dev
+ * needs its own resolution handling or if FluxKontextImageScale is correct for this model.
  *
  * Flux.2 Dev supports up to 6 context images for multi-reference generation.
  * The base workflow (flux2_dev_context_triple.json) has nodes for images 1-3.
