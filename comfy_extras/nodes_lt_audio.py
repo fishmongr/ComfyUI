@@ -153,7 +153,9 @@ class LTXVEmptyLatentAudio(io.ComfyNode):
         audio_freq = audio_vae.latent_frequency_bins
         sampling_rate = int(audio_vae.sample_rate)
 
-        num_audio_latents = audio_vae.num_of_latents_from_frames(frames_number, frame_rate)
+        num_audio_latents = audio_vae.num_of_latents_from_frames(
+            frames_number, frame_rate
+        )
 
         audio_latents = torch.zeros(
             (batch_size, z_channels, num_audio_latents, audio_freq),
@@ -191,7 +193,8 @@ class LTXAVTextEncoderLoader(io.ComfyNode):
                 io.Combo.Input(
                     "device",
                     options=["default", "cpu"],
-                )
+                    advanced=True,
+                ),
             ],
             outputs=[io.Clip.Output()],
         )
@@ -201,13 +204,22 @@ class LTXAVTextEncoderLoader(io.ComfyNode):
         clip_type = comfy.sd.CLIPType.LTXV
 
         clip_path1 = folder_paths.get_full_path_or_raise("text_encoders", text_encoder)
-        clip_path2 = folder_paths.get_full_path_or_raise("text_encoders", embeddings_connector)
+        clip_path2 = folder_paths.get_full_path_or_raise(
+            "text_encoders", embeddings_connector
+        )
 
         model_options = {}
         if device == "cpu":
-            model_options["load_device"] = model_options["offload_device"] = torch.device("cpu")
+            model_options["load_device"] = model_options["offload_device"] = (
+                torch.device("cpu")
+            )
 
-        clip = comfy.sd.load_clip(ckpt_paths=[clip_path1, clip_path2], embedding_directory=folder_paths.get_folder_paths("embeddings"), clip_type=clip_type, model_options=model_options)
+        clip = comfy.sd.load_clip(
+            ckpt_paths=[clip_path1, clip_path2],
+            embedding_directory=folder_paths.get_folder_paths("embeddings"),
+            clip_type=clip_type,
+            model_options=model_options,
+        )
         return io.NodeOutput(clip)
 
 

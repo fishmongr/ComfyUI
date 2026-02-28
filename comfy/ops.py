@@ -19,7 +19,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import torch
 import logging
 import comfy.model_management
-from comfy.cli_args import args, PerformanceFeature, enables_dynamic_vram
+from comfy.cli_args import args, PerformanceFeature
 import comfy.float
 import json
 import comfy.memory_management
@@ -379,7 +379,10 @@ class disable_weight_init:
         def __init__(
             self, in_features, out_features, bias=True, device=None, dtype=None
         ):
-            if not comfy.model_management.WINDOWS or not enables_dynamic_vram():
+            if (
+                not comfy.model_management.WINDOWS
+                or not comfy.memory_management.aimdo_enabled
+            ):
                 super().__init__(in_features, out_features, bias, device, dtype)
                 return
 
@@ -407,7 +410,10 @@ class disable_weight_init:
             unexpected_keys,
             error_msgs,
         ):
-            if not comfy.model_management.WINDOWS or not enables_dynamic_vram():
+            if (
+                not comfy.model_management.WINDOWS
+                or not comfy.memory_management.aimdo_enabled
+            ):
                 return super()._load_from_state_dict(
                     state_dict,
                     prefix,
@@ -1126,6 +1132,12 @@ def mixed_precision_ops(
                     sd = destination
                 else:
                     sd = {}
+
+                if not hasattr(self, "weight"):
+                    logging.warning(
+                        "Warning: state dict on uninitialized op {}".format(prefix)
+                    )
+                    return sd
 
                 if self.bias is not None:
                     sd["{}bias".format(prefix)] = self.bias
