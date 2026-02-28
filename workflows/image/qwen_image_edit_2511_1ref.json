@@ -23,29 +23,42 @@
   "66": {
     "class_type": "ModelSamplingAuraFlow",
     "inputs": {
-      "model": ["37", 0],
+      "model": [
+        "37",
+        0
+      ],
       "shift": 3
     }
   },
   "75": {
     "class_type": "CFGNorm",
     "inputs": {
-      "model": ["66", 0],
+      "model": [
+        "66",
+        0
+      ],
       "strength": 1
     }
   },
   "78": {
-    "_meta": { "title": "Load Context Image 1" },
+    "_meta": {
+      "title": "Load Context Image 1"
+    },
     "class_type": "LoadImage",
     "inputs": {
       "image": "placeholder.jpg"
     }
   },
   "381": {
-    "_meta": { "title": "Pre-crop Image 1 to Target Aspect" },
+    "_meta": {
+      "title": "Pre-crop Image 1 to Target Aspect"
+    },
     "class_type": "ImageScale",
     "inputs": {
-      "image": ["78", 0],
+      "image": [
+        "78",
+        0
+      ],
       "upscale_method": "lanczos",
       "width": 1024,
       "height": 1024,
@@ -53,47 +66,94 @@
     }
   },
   "390": {
-    "_meta": { "title": "Scale Image 1 to Optimal Size" },
+    "_meta": {
+      "title": "Scale Image 1 to Optimal Size"
+    },
     "class_type": "FluxKontextImageScale",
     "inputs": {
-      "image": ["381", 0]
+      "image": [
+        "381",
+        0
+      ]
     }
   },
   "88": {
-    "_meta": { "title": "Encode Image 1 to Latent" },
+    "_meta": {
+      "title": "Encode Image 1 to Latent"
+    },
     "class_type": "VAEEncode",
     "inputs": {
-      "pixels": ["390", 0],
-      "vae": ["39", 0]
+      "pixels": [
+        "390",
+        0
+      ],
+      "vae": [
+        "39",
+        0
+      ]
     }
   },
   "110": {
-    "_meta": { "title": "Negative Conditioning" },
+    "_meta": {
+      "title": "Negative Conditioning"
+    },
     "class_type": "TextEncodeQwenImageEditPlus",
     "inputs": {
-      "clip": ["38", 0],
-      "vae": ["39", 0],
-      "image1": ["390", 0],
+      "clip": [
+        "38",
+        0
+      ],
+      "vae": [
+        "39",
+        0
+      ],
+      "image1": [
+        "390",
+        0
+      ],
       "prompt": ""
     }
   },
   "111": {
-    "_meta": { "title": "Positive Conditioning" },
+    "_meta": {
+      "title": "Positive Conditioning"
+    },
     "class_type": "TextEncodeQwenImageEditPlus",
     "inputs": {
-      "clip": ["38", 0],
-      "vae": ["39", 0],
-      "image1": ["390", 0],
+      "clip": [
+        "38",
+        0
+      ],
+      "vae": [
+        "39",
+        0
+      ],
+      "image1": [
+        "390",
+        0
+      ],
       "prompt": "Replace the cat with a dalmatian"
     }
   },
   "3": {
     "class_type": "KSampler",
     "inputs": {
-      "model": ["75", 0],
-      "positive": ["111", 0],
-      "negative": ["110", 0],
-      "latent_image": ["88", 0],
+      "model": [
+        "75",
+        0
+      ],
+      "positive": [
+        "111",
+        0
+      ],
+      "negative": [
+        "110",
+        0
+      ],
+      "latent_image": [
+        "88",
+        0
+      ],
       "seed": 477315547380083,
       "steps": 20,
       "cfg": 4.0,
@@ -105,27 +165,40 @@
   "8": {
     "class_type": "VAEDecode",
     "inputs": {
-      "samples": ["3", 0],
-      "vae": ["39", 0]
+      "samples": [
+        "3",
+        0
+      ],
+      "vae": [
+        "39",
+        0
+      ]
     }
   },
   "100": {
-    "_meta": { "title": "Scale Output to Exact Size" },
+    "_meta": {
+      "title": "Scale Output to Exact Size"
+    },
     "class_type": "ImageScale",
     "inputs": {
-      "image": ["8", 0],
+      "image": [
+        "8",
+        0
+      ],
       "upscale_method": "lanczos",
       "width": 1024,
       "height": 1024,
-      "crop": "disabled"
+      "crop": "center"
     }
   },
   "60": {
     "class_type": "SaveImage",
     "inputs": {
       "filename_prefix": "qwen-image-edit-2511",
-      "images": ["100", 0]
+      "images": [
+        "100",
+        0
+      ]
     }
   }
 }
-
