@@ -1065,19 +1065,6 @@ class LTXAV(LTXV):
         out = model_base.LTXAV(self, device=device)
         return out
 
-    def process_unet_state_dict(self, state_dict):
-        # Filter out audio/video embeddings connector keys and quantization metadata
-        # These are handled separately by the text encoder loader
-        keys_to_remove = []
-        for k in state_dict.keys():
-            if "audio_embeddings_connector" in k or "video_embeddings_connector" in k:
-                keys_to_remove.append(k)
-            elif k.endswith(".comfy_quant"):
-                keys_to_remove.append(k)
-        for k in keys_to_remove:
-            del state_dict[k]
-        return state_dict
-
 
 class HunyuanVideo(supported_models_base.BASE):
     unet_config = {
