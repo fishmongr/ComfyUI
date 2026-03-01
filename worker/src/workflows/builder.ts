@@ -385,11 +385,27 @@ export function buildWorkflowPrompt(
     console.log(`S2V workflow: audioDuration=${audioDuration}s (video: ${outputFrames} frames at ${videoFps}fps = ${videoDurationSeconds.toFixed(2)}s), audioStart=${audioStart}s`);
   }
 
-  // Handle LTX-2 v2v workflows - compute audio trim duration to match output video
+  // Handle LTX-2 v2v workflows - compute audio trim duration and video start offset
   const isLtx2V2V = isLtx2 && job.workflowId.includes('_v2v');
   if (isLtx2V2V) {
     const audioDuration = frames / requestedFps;
     setParam(graph, template.descriptor, 'audioDuration', audioDuration);
+
+    // Handle videoStart if provided - converts seconds to frame offset
+    // Unlike animate workflows (which use hardcoded 16fps), V2V uses the actual requested fps
+    // since LoadVideo extracts raw frames at the source video's native fps
+    if (job.clientParams.videoStart !== undefined) {
+      const videoStartSeconds = job.clientParams.videoStart as number;
+      const videoFrameOffset = Math.round(videoStartSeconds * requestedFps);
+      setParam(graph, template.descriptor, 'videoFrameOffset', videoFrameOffset);
+
+      // Set audio start to match video offset (in seconds for Video Slice node)
+      // No frame skip adjustment needed for V2V (batch_index defaults to 0, unlike animate which starts at 1)
+      setParam(graph, template.descriptor, 'audioStart', videoStartSeconds);
+
+      console.log(`LTX-2 v2v workflow: videoStart=${videoStartSeconds}s → videoFrameOffset=${videoFrameOffset} frames (at ${requestedFps}fps), audioStart=${videoStartSeconds}s`);
+    }
+
     console.log(`LTX-2 v2v workflow: audioDuration=${audioDuration}s (${frames} frames at ${requestedFps}fps)`);
   }
 
