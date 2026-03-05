@@ -139,7 +139,7 @@
       ],
       "detect_hand": "enable",
       "detect_body": "enable",
-      "detect_face": "enable",
+      "detect_face": "disable",
       "resolution": 512,
       "bbox_detector": "yolox_l.onnx",
       "pose_estimator": "dw-ll_ucoco_384_bs5.torchscript.pt"
@@ -180,7 +180,7 @@
         "15a",
         0
       ],
-      "img_compression": 33
+      "img_compression": 23
     },
     "class_type": "LTXVPreprocess",
     "_meta": {
