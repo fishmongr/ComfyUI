@@ -30,25 +30,30 @@ export class JobAssetManager {
 
     // All explicitly listed assets are required - fail if any cannot be downloaded
     for (const plan of this.buildPlan(job)) {
-      // Generate filename - add extension for video assets if not provided
+      // Generate filename - add extension if not provided
       let filename = plan.ref.filename || `${plan.key}-${Date.now()}`;
-      if (plan.ref.type === 'video' && !path.extname(filename)) {
-        filename += '.mp4';  // Default extension for video files
-      }
       const targetPath = path.join(jobDir, filename);
       const { buffer, error } = await this.resolveBuffer(job, plan.ref);
       if (!buffer) {
         const reason = error ? `: ${error}` : '';
         throw new Error(`Asset '${plan.key}' could not be downloaded${reason}`);
       }
-      await fs.writeFile(targetPath, buffer);
+
+      // Detect file extension from magic bytes if missing
+      // PIL's Image.open() can fail on extensionless files with certain formats
+      let finalTargetPath = targetPath;
+      if (!path.extname(filename)) {
+        const ext = detectExtensionFromBuffer(buffer, plan.ref.type);
+        finalTargetPath = targetPath + ext;
+      }
+      await fs.writeFile(finalTargetPath, buffer);
 
       // Process video assets to handle WebM transcoding
       // WebM videos often have missing/incomplete metadata that breaks ComfyUI's
       // LoadVideo and GetVideoComponents nodes (used in animate-move/replace workflows)
-      let finalPath = targetPath;
+      let finalPath = finalTargetPath;
       if (plan.ref.type === 'video') {
-        finalPath = await processVideoAsset(targetPath);
+        finalPath = await processVideoAsset(finalTargetPath);
       }
 
       assets[plan.key] = { path: finalPath };
@@ -308,5 +313,44 @@ export class JobAssetManager {
       const sizeMB = (totalSizeFreed / 1024 / 1024).toFixed(1);
       logger.info(`Cleaned up ${totalCleaned} stale output files (freed ${sizeMB}MB)`);
     }
+  }
+}
+
+/**
+ * Detect file extension from buffer magic bytes.
+ * Returns the appropriate extension (with dot) for the detected format,
+ * or a sensible default based on asset type.
+ */
+function detectExtensionFromBuffer(buffer: Buffer, assetType: string): string {
+  if (buffer.length >= 4) {
+    // PNG: 89 50 4E 47
+    if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47) {
+      return '.png';
+    }
+    // JPEG: FF D8 FF
+    if (buffer[0] === 0xFF && buffer[1] === 0xD8 && buffer[2] === 0xFF) {
+      return '.jpg';
+    }
+    // WebP: RIFF....WEBP
+    if (buffer.length >= 12 &&
+        buffer[0] === 0x52 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x46 &&
+        buffer[8] === 0x57 && buffer[9] === 0x45 && buffer[10] === 0x42 && buffer[11] === 0x50) {
+      return '.webp';
+    }
+    // GIF: GIF8
+    if (buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x38) {
+      return '.gif';
+    }
+    // BMP: BM
+    if (buffer[0] === 0x42 && buffer[1] === 0x4D) {
+      return '.bmp';
+    }
+  }
+
+  // Fallback by asset type
+  switch (assetType) {
+    case 'video': return '.mp4';
+    case 'audio': return '.m4a';
+    default: return '.png';
   }
 }
