@@ -446,6 +446,9 @@ def model_lora_keys_unet(model, key_map={}):
                 key_map["base_model.model.{}".format(key_lora)] = (
                     k  # Official base model loras
                 )
+                key_map["lycoris_{}".format(key_lora.replace(".", "_"))] = (
+                    k  # LyCORIS/LoKR format
+                )
 
     return key_map
 

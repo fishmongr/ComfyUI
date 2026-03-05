@@ -395,6 +395,11 @@ parser.add_argument(
     action="store_true",
     help="Disable async weight offloading.",
 )
+parser.add_argument(
+    "--disable-dynamic-vram",
+    action="store_true",
+    help="Disable dynamic VRAM and use estimate based model loading.",
+)
 
 parser.add_argument(
     "--force-non-blocking",
@@ -427,7 +432,6 @@ class PerformanceFeature(enum.Enum):
     Fp8MatrixMultiplication = "fp8_matrix_mult"
     CublasOps = "cublas_ops"
     AutoTune = "autotune"
-    DynamicVRAM = "dynamic_vram"
 
 
 parser.add_argument(
@@ -609,7 +613,9 @@ else:
 
 def enables_dynamic_vram():
     return (
-        PerformanceFeature.DynamicVRAM in args.fast
+        not args.disable_dynamic_vram
         and not args.highvram
         and not args.gpu_only
+        and not args.novram
+        and not args.cpu
     )

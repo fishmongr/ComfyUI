@@ -60,6 +60,7 @@ import comfy.text_encoders.jina_clip_2
 import comfy.text_encoders.newbie
 import comfy.text_encoders.anima
 import comfy.text_encoders.ace15
+import comfy.text_encoders.longcat_image
 
 import comfy.model_patcher
 import comfy.lora
@@ -217,6 +218,7 @@ class CLIP:
         parameters=0,
         state_dict=[],
         model_options={},
+        disable_dynamic=False,
     ):
         if no_init:
             return
@@ -259,7 +261,12 @@ class CLIP:
         self.tokenizer = tokenizer(
             embedding_directory=embedding_directory, tokenizer_data=tokenizer_data
         )
-        self.patcher = comfy.model_patcher.CoreModelPatcher(
+        ModelPatcher = (
+            comfy.model_patcher.ModelPatcher
+            if disable_dynamic
+            else comfy.model_patcher.CoreModelPatcher
+        )
+        self.patcher = ModelPatcher(
             self.cond_stage_model,
             load_device=load_device,
             offload_device=offload_device,
@@ -307,9 +314,9 @@ class CLIP:
         )
         self.tokenizer_options = {}
 
-    def clone(self):
+    def clone(self, disable_dynamic=False):
         n = CLIP(no_init=True)
-        n.patcher = self.patcher.clone()
+        n.patcher = self.patcher.clone(disable_dynamic=disable_dynamic)
         n.cond_stage_model = self.cond_stage_model
         n.tokenizer = self.tokenizer
         n.layer_idx = self.layer_idx
@@ -490,7 +497,7 @@ class CLIP:
     ):
         self.cond_stage_model.reset_clip_options()
 
-        self.load_model()
+        self.load_model(tokens)
         self.cond_stage_model.set_clip_options({"layer": None})
         self.cond_stage_model.set_clip_options(
             {"execution_device": self.patcher.load_device}
@@ -1040,6 +1047,7 @@ class VAE:
                     self.latent_dim = 3
                     self.latent_channels = 16
                     self.output_channels = sd["encoder.conv1.weight"].shape[1]
+                    self.conv_out_channels = sd["decoder.head.2.weight"].shape[0]
                     self.pad_channel_value = 1.0
                     ddconfig = {
                         "dim": dim,
@@ -1049,6 +1057,7 @@ class VAE:
                         "attn_scales": [],
                         "temperal_downsample": [False, True, True],
                         "image_channels": self.output_channels,
+                        "conv_out_channels": self.conv_out_channels,
                         "dropout": 0.0,
                     }
                     self.first_stage_model = comfy.ldm.wan.vae.WanVAE(**ddconfig)
@@ -1864,6 +1873,20 @@ class CLIPType(Enum):
     KANDINSKY5_IMAGE = 23
     NEWBIE = 24
     FLUX2 = 25
+    LONGCAT_IMAGE = 26
+
+
+def load_clip_model_patcher(
+    ckpt_paths,
+    embedding_directory=None,
+    clip_type=CLIPType.STABLE_DIFFUSION,
+    model_options={},
+    disable_dynamic=False,
+):
+    clip = load_clip(
+        ckpt_paths, embedding_directory, clip_type, model_options, disable_dynamic
+    )
+    return clip.patcher
 
 
 def load_clip(
@@ -1871,6 +1894,7 @@ def load_clip(
     embedding_directory=None,
     clip_type=CLIPType.STABLE_DIFFUSION,
     model_options={},
+    disable_dynamic=False,
 ):
     clip_data = []
     for p in ckpt_paths:
@@ -1882,12 +1906,18 @@ def load_clip(
                 sd, model_prefix="", metadata=metadata
             )
         clip_data.append(sd)
-    return load_text_encoder_state_dicts(
+    clip = load_text_encoder_state_dicts(
         clip_data,
         embedding_directory=embedding_directory,
         clip_type=clip_type,
         model_options=model_options,
+        disable_dynamic=disable_dynamic,
     )
+    clip.patcher.cached_patcher_init = (
+        load_clip_model_patcher,
+        (ckpt_paths, embedding_directory, clip_type, model_options),
+    )
+    return clip
 
 
 class TEModel(Enum):
@@ -1999,6 +2029,7 @@ def load_text_encoder_state_dicts(
     embedding_directory=None,
     clip_type=CLIPType.STABLE_DIFFUSION,
     model_options={},
+    disable_dynamic=False,
 ):
     clip_data = state_dicts
 
@@ -2144,6 +2175,13 @@ def load_text_encoder_state_dicts(
                 clip_target.tokenizer = (
                     comfy.text_encoders.hunyuan_image.HunyuanImageTokenizer
                 )
+            elif clip_type == CLIPType.LONGCAT_IMAGE:
+                clip_target.clip = comfy.text_encoders.longcat_image.te(
+                    **llama_detect(clip_data)
+                )
+                clip_target.tokenizer = (
+                    comfy.text_encoders.longcat_image.LongCatImageTokenizer
+                )
             else:
                 clip_target.clip = comfy.text_encoders.qwen_image.te(
                     **llama_detect(clip_data)
@@ -2286,7 +2324,7 @@ def load_text_encoder_state_dicts(
             )
         elif clip_type == CLIPType.LTXV:
             clip_target.clip = comfy.text_encoders.lt.ltxav_te(
-                **llama_detect(clip_data)
+                **llama_detect(clip_data), **comfy.text_encoders.lt.sd_detect(clip_data)
             )
             clip_target.tokenizer = comfy.text_encoders.lt.LTXAVGemmaTokenizer
             tokenizer_data["spiece_model"] = clip_data[0].get("spiece_model", None)
@@ -2345,6 +2383,7 @@ def load_text_encoder_state_dicts(
         tokenizer_data=tokenizer_data,
         state_dict=clip_data,
         model_options=model_options,
+        disable_dynamic=disable_dynamic,
     )
     return clip
 
@@ -2447,9 +2486,14 @@ def load_checkpoint_guess_config(
                 ckpt_path, model_detection_error_hint(ckpt_path, sd)
             )
         )
-    if output_model:
+    if output_model and out[0] is not None:
         out[0].cached_patcher_init = (
             load_checkpoint_guess_config_model_only,
+            (ckpt_path, embedding_directory, model_options, te_model_options),
+        )
+    if output_clip and out[1] is not None:
+        out[1].patcher.cached_patcher_init = (
+            load_checkpoint_guess_config_clip_only,
             (ckpt_path, embedding_directory, model_options, te_model_options),
         )
     return out
@@ -2473,6 +2517,27 @@ def load_checkpoint_guess_config_model_only(
         disable_dynamic=disable_dynamic,
     )
     return model
+
+
+def load_checkpoint_guess_config_clip_only(
+    ckpt_path,
+    embedding_directory=None,
+    model_options={},
+    te_model_options={},
+    disable_dynamic=False,
+):
+    _, clip, *_ = load_checkpoint_guess_config(
+        ckpt_path,
+        False,
+        True,
+        False,
+        embedding_directory=embedding_directory,
+        output_model=False,
+        model_options=model_options,
+        te_model_options=te_model_options,
+        disable_dynamic=disable_dynamic,
+    )
+    return clip.patcher
 
 
 def load_state_dict_guess_config(
@@ -2617,6 +2682,7 @@ def load_state_dict_guess_config(
                     parameters=parameters,
                     state_dict=clip_sd,
                     model_options=te_model_options,
+                    disable_dynamic=disable_dynamic,
                 )
             else:
                 logging.warning(
