@@ -11,6 +11,7 @@ This script downloads models for:
 - Qwen Image 2512 (text-to-image, 16GB+ VRAM)
 - Qwen Image Edit 2511 (image editing, 16GB+ VRAM)
 - ACE-Step 1.5 SFT/Turbo (music generation, 8GB+ VRAM)
+- LTX-2.3 22B video workflows (T2V, I2V, 24GB+ VRAM)
 
 Requires: huggingface_hub package and HF_TOKEN environment variable or login.
 
@@ -24,6 +25,7 @@ Usage:
     # Download specific workflow models only
     python scripts/download_models.py --workflow t2v
     python scripts/download_models.py --workflow ltx2
+    python scripts/download_models.py --workflow ltx23
     python scripts/download_models.py --workflow z-image-turbo
     python scripts/download_models.py --workflow z-image
     python scripts/download_models.py --workflow flux2-dev
@@ -61,6 +63,8 @@ WORKFLOW_VRAM_REQUIREMENTS: Dict[str, int] = {
     "ltx2": 23,  # LTX-2 19B requires 24GB GPU (23GB usable)
     "ltx2-distilled": 23,  # LTX-2 19B distilled also requires 24GB GPU (23GB usable)
     "ltx2-all": 23,  # LTX-2 all workflows require 24GB GPU (23GB usable)
+    "ltx23": 23,  # LTX-2.3 22B requires 24GB GPU (23GB usable)
+    "ltx23-all": 23,  # LTX-2.3 all workflows require 24GB GPU (23GB usable)
 }
 
 DEFAULT_MIN_VRAM_GB = 16
@@ -546,6 +550,67 @@ MODELS = {
         },
     ],
     # ==========================================================================
+    # LTX-2.3 22B VIDEO (text-to-video, image-to-video with audio, 24GB+ VRAM)
+    # Uses distilled fp8 model from Kijai (distillation baked in, no LoRA needed)
+    # Shares Gemma 3 text encoder with LTX-2
+    # ==========================================================================
+    "ltx23-shared": [
+        {
+            # Gemma 3 text encoder - shared with LTX-2
+            "name": "LTX-2.3 Text Encoder (Gemma 3 12B FP4, shared)",
+            "repo": "Comfy-Org/ltx-2",
+            "filename": "split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors",
+            "local_path": "models/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors",
+            "size": "6.5 GB",
+            "size_bytes": 6735906897,
+        },
+        {
+            # DualLinearProjection text projection for 2.3
+            "name": "LTX-2.3 Text Projection",
+            "repo": "Kijai/LTX2.3_comfy",
+            "filename": "text_encoders/ltx-2.3_text_projection_bf16.safetensors",
+            "local_path": "models/text_encoders/ltx-2.3_text_projection_bf16.safetensors",
+            "size": "2.31 GB",
+            "size_bytes": 2480000000,
+        },
+        {
+            "name": "LTX-2.3 Video VAE",
+            "repo": "Kijai/LTX2.3_comfy",
+            "filename": "vae/LTX23_video_vae_bf16.safetensors",
+            "local_path": "models/vae/LTX23_video_vae_bf16.safetensors",
+            "size": "1.45 GB",
+            "size_bytes": 1557000000,
+        },
+        {
+            "name": "LTX-2.3 Audio VAE",
+            "repo": "Kijai/LTX2.3_comfy",
+            "filename": "vae/LTX23_audio_vae_bf16.safetensors",
+            "local_path": "models/checkpoints/LTX23_audio_vae_bf16.safetensors",
+            "size": "365 MB",
+            "size_bytes": 383000000,
+        },
+    ],
+    "ltx23": [
+        {
+            "name": "LTX-2.3 22B Distilled Diffusion Model (FP8)",
+            "repo": "Kijai/LTX2.3_comfy",
+            "filename": "diffusion_models/ltx-2.3-22b-distilled_transformer_only_fp8_scaled.safetensors",
+            "local_path": "models/diffusion_models/ltx-2.3-22b-distilled_transformer_only_fp8_scaled.safetensors",
+            "size": "23.5 GB",
+            "size_bytes": 25200000000,
+        },
+    ],
+    "ltx23-upscaler": [
+        {
+            "name": "LTX-2.3 Spatial Upscaler (2x)",
+            "repo": "Lightricks/LTX-2.3",
+            "filename": "ltx-2.3-spatial-upscaler-x2-1.0.safetensors",
+            "local_path": "models/latent_upscale_models/ltx-2.3-spatial-upscaler-x2-1.0.safetensors",
+            "size": "996 MB",
+            "size_bytes": 1044000000,
+        },
+    ],
+    # ==========================================================================
     # QWEN IMAGE 2512 (text-to-image, 16GB+ VRAM)
     # ==========================================================================
     # Qwen Image 2512 diffusion model
@@ -687,6 +752,9 @@ WORKFLOW_MODELS = {
         "ltx2-ic-loras",
         "ltx2-camera-static",
     ],
+    # Video workflows (LTX-2.3 22B)
+    "ltx23": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
+    "ltx23-all": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
     # Image workflows
     "z-image-turbo": ["z-image-turbo"],
     "z-image": ["z-image-shared", "z-image"],  # Shares text encoder and VAE with turbo
@@ -741,6 +809,9 @@ WORKFLOW_MODELS = {
         "ltx2-upscaler",
         "ltx2-ic-loras",
         "ltx2-camera-static",
+        "ltx23-shared",
+        "ltx23",
+        "ltx23-upscaler",
     ],
     "all-image": [
         "z-image-turbo",
@@ -771,6 +842,9 @@ WORKFLOW_MODELS = {
         "ltx2-upscaler",
         "ltx2-ic-loras",
         "ltx2-camera-static",
+        "ltx23-shared",
+        "ltx23",
+        "ltx23-upscaler",
         "z-image-turbo",
         "z-image-shared",
         "z-image",
@@ -790,7 +864,14 @@ WORKFLOW_MODELS = {
 AUTO_DOWNLOAD_WORKFLOWS = ["z-image-turbo"]
 
 # Workflows that require explicit opt-in or sufficient VRAM
-VRAM_GATED_WORKFLOWS = ["flux2-dev", "ltx2", "ltx2-distilled", "ltx2-all"]
+VRAM_GATED_WORKFLOWS = [
+    "flux2-dev",
+    "ltx2",
+    "ltx2-distilled",
+    "ltx2-all",
+    "ltx23",
+    "ltx23-all",
+]
 
 
 def get_models_for_workflow(workflow: str) -> List[Dict]:

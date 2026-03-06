@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 # Backward compatibility shim for custom nodes (e.g., ComfyUI-TeaCache)
 # that import precompute_freqs_cis from this module
+from comfy.text_encoders.llama import precompute_freqs_cis  # noqa: F401
 
 
 def _log_base(x, base):

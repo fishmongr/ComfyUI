@@ -15,7 +15,7 @@
 #   - Models already downloaded locally via download_models.py
 #
 # Usage:
-#   ./scripts/sync_models_to_r2.sh [--all|--ltx2|--qwen-image-2512|--angles-lora|--ltx2-camera-static]
+#   ./scripts/sync_models_to_r2.sh [--all|--ltx2|--ltx23|--qwen-image-2512|--angles-lora|--ltx2-camera-static]
 #
 # Examples:
 #   ./scripts/sync_models_to_r2.sh --all              # Sync all new models
@@ -261,16 +261,44 @@ sync_ltx2_camera_static() {
 }
 
 # =============================================================================
+# LTX-2.3 22B Models (NEW - distilled fp8)
+# NOTE: Gemma 3 text encoder already in R2 from LTX-2
+# =============================================================================
+sync_ltx23() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing LTX-2.3 22B Models (NEW)"
+    echo "=========================================="
+    echo_skip "Text encoder (gemma_3_12B_it_fp4_mixed.safetensors) - already in R2 from LTX-2"
+
+    # Distilled diffusion model fp8 (~23.5 GB)
+    sync_file "models/diffusion_models/ltx-2.3-22b-distilled_transformer_only_fp8_scaled.safetensors" "models/diffusion_models"
+
+    # Text projection for 2.3 (~2.31 GB)
+    sync_file "models/text_encoders/ltx-2.3_text_projection_bf16.safetensors" "models/text_encoders"
+
+    # Video VAE (~1.45 GB)
+    sync_file "models/vae/LTX23_video_vae_bf16.safetensors" "models/vae"
+
+    # Audio VAE (~365 MB) - stored in checkpoints/ for LTXVAudioVAELoader
+    sync_file "models/checkpoints/LTX23_audio_vae_bf16.safetensors" "models/checkpoints"
+
+    # Spatial Upscaler 2x (~996 MB)
+    sync_file "models/latent_upscale_models/ltx-2.3-spatial-upscaler-x2-1.0.safetensors" "models/latent_upscale_models"
+}
+
+# =============================================================================
 # Main
 # =============================================================================
 print_usage() {
-    echo "Usage: $0 [--all|--ltx2|--qwen-image-2512|--angles-lora|--ltx2-ic-loras|--ltx2-camera-static|--z-image|--ace-step|--ace-step-turbo]"
+    echo "Usage: $0 [--all|--ltx2|--ltx23|--qwen-image-2512|--angles-lora|--ltx2-ic-loras|--ltx2-camera-static|--z-image|--ace-step|--ace-step-turbo]"
     echo ""
     echo "Syncs NEW models to R2 (models not already in the bucket)"
     echo ""
     echo "Options:"
     echo "  --all                  Sync all new models"
     echo "  --ltx2                 Sync LTX-2 19B models (diffusion, text encoder, VAE, distilled LoRA)"
+    echo "  --ltx23                Sync LTX-2.3 22B models (distilled fp8, text proj, VAE, upscaler)"
     echo "  --qwen-image-2512      Sync Qwen Image 2512 models (diffusion, lightning LoRA)"
     echo "  --angles-lora          Sync Multiple Angles LoRA for Qwen Image Edit 2511"
     echo "  --ltx2-ic-loras        Sync LTX-2 IC-LoRAs (canny, pose, depth, detailer)"
@@ -301,6 +329,7 @@ fi
 case "$1" in
     --all)
         sync_ltx2
+        sync_ltx23
         sync_qwen_image_2512
         sync_angles_lora
         sync_ltx2_ic_loras
@@ -311,6 +340,9 @@ case "$1" in
         ;;
     --ltx2)
         sync_ltx2
+        ;;
+    --ltx23)
+        sync_ltx23
         ;;
     --qwen-image-2512)
         sync_qwen_image_2512

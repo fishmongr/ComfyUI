@@ -1,0 +1,291 @@
+{
+  "version": "2025-03-05",
+  "defaultAssets": {
+    "image": "../../worker/test-assets/placeholder.jpg",
+    "video": "../../worker/test-assets/placeholder.mp4",
+    "blackImage": "../../worker/test-assets/placeholder_black.png",
+    "audio": "../../worker/test-assets/placeholder.m4a"
+  },
+  "templates": [
+    {
+      "id": "ltx23-t2v",
+      "workflowId": "ltx23-22b-fp8_t2v",
+      "variant": "t2v",
+      "isDefault": true,
+      "path": "t2v.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "30",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "30",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "30",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": [
+          {
+            "node": "43",
+            "path": "inputs.sampler_name"
+          },
+          {
+            "node": "66",
+            "path": "inputs.sampler_name"
+          }
+        ],
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 97,
+          "max": 257,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 4,
+          "max": 12,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1.0,
+          "max": 2.0,
+          "step": 0.1,
+          "default": 1.0
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 25,
+          "steps": 8,
+          "cfg": 1.0,
+          "sampler": "euler_ancestral"
+        },
+        "description": "LTX-2.3 Text-to-Video with Audio - 22B parameter model with 2-stage generation pipeline. Distilled fp8 for fast inference.",
+        "tips": [
+          "Uses baked-in distilled fp8 model (no separate LoRA needed)",
+          "2-stage pipeline: Stage 1 (8 steps, CFG 1.0) then 2x spatial upscale + Stage 2 (4 steps, CFG 1.0)",
+          "Final output is 2x the input resolution (e.g., 960x544 -> 1920x1088)",
+          "Default ~4s video at half-1080p, duration 4-10s",
+          "Width & height must be divisible by 32",
+          "Frame count must be divisible by 8 + 1 (4s=97, 6s=153, 8s=201, 10s=257 frames at 25fps)",
+          "25fps default, 50fps available (native, not interpolated)",
+          "22B model requires ~24GB+ VRAM",
+          "Audio is generated from the text prompt (dialogue, SFX, music)"
+        ]
+      }
+    },
+    {
+      "id": "ltx23-i2v",
+      "workflowId": "ltx23-22b-fp8_i2v",
+      "variant": "i2v",
+      "path": "i2v.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "30",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "30",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "30",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "30b",
+          "path": "inputs.strength"
+        }
+      },
+      "assets": {
+        "image": {
+          "node": "15",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": false,
+          "defaultAsset": "image"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 97,
+          "max": 257,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 4,
+          "max": 12,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1.0,
+          "max": 2.0,
+          "step": 0.1,
+          "default": 1.0
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.6
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 25,
+          "steps": 8,
+          "cfg": 1.0,
+          "strength": 0.6,
+          "sampler": "euler"
+        },
+        "description": "LTX-2.3 Image-to-Video with Audio - Animate a starting image using the 22B parameter model with 2-stage pipeline and audio generation.",
+        "tips": [
+          "Uses baked-in distilled fp8 model (no separate LoRA needed)",
+          "Stage 1 uses euler sampler, Stage 2 uses gradient_estimation (hardcoded)",
+          "LTXVImgToVideoInplace injects the image into both stages for coherence",
+          "LTXVPreprocess applies JPEG compression to improve model compatibility",
+          "Final output is 2x the input resolution",
+          "Strength controls how much the video deviates from the starting image",
+          "22B model requires ~24GB+ VRAM",
+          "Audio is generated from the text prompt"
+        ]
+      }
+    }
+  ]
+}
