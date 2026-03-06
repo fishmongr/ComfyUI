@@ -96,8 +96,8 @@
           "default": 1088
         },
         "frames": {
-          "min": 97,
-          "max": 257,
+          "min": 25,
+          "max": 505,
           "step": 8,
           "default": 97
         },
@@ -122,7 +122,7 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 8,
           "cfg": 1.0,
           "sampler": "euler_ancestral"
@@ -236,8 +236,8 @@
           "default": 1088
         },
         "frames": {
-          "min": 97,
-          "max": 257,
+          "min": 25,
+          "max": 505,
           "step": 8,
           "default": 97
         },
@@ -268,7 +268,7 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 8,
           "cfg": 1.0,
           "strength": 0.6,
