@@ -9,7 +9,7 @@
   "templates": [
     {
       "id": "ltx23-t2v",
-      "workflowId": "ltx23-22b-fp8_t2v",
+      "workflowId": "ltx23-22b-fp8_t2v_distilled",
       "variant": "t2v",
       "isDefault": true,
       "path": "t2v.json",
@@ -143,7 +143,7 @@
     },
     {
       "id": "ltx23-i2v",
-      "workflowId": "ltx23-22b-fp8_i2v",
+      "workflowId": "ltx23-22b-fp8_i2v_distilled",
       "variant": "i2v",
       "path": "i2v.json",
       "version": "1.0.0",
