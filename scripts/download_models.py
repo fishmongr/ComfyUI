@@ -754,6 +754,8 @@ WORKFLOW_MODELS = {
     ],
     # Video workflows (LTX-2.3 22B)
     "ltx23": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
+    "ltx23-a2v": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
+    "ltx23-ia2v": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
     "ltx23-all": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
     # Image workflows
     "z-image-turbo": ["z-image-turbo"],

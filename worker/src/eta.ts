@@ -116,9 +116,15 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'ltx2-19b-fp8_v2v': 2,
   'ltx2-19b-fp8_v2v_distilled': 2,
 
+  // LTX-2 Audio workflows (audio file input)
+  'ltx2-19b-fp8_a2v_distilled': 2,
+  'ltx2-19b-fp8_ia2v_distilled': 2,
+
   // LTX-2.3 workflows: 2 phases (Stage 1 + Stage 2 after 2x upscale)
   'ltx23-22b-fp8_t2v_distilled': 2,
   'ltx23-22b-fp8_i2v_distilled': 2,
+  'ltx23-22b-fp8_a2v_distilled': 2,
+  'ltx23-22b-fp8_ia2v_distilled': 2,
 
   // Image workflows: 1 phase (single diffusion pass)
   // Z-Image Turbo: Fast 6B param model (16GB+ VRAM)
@@ -178,9 +184,15 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'ltx2-19b-fp8_v2v': 20,           // Full quality: 20 Stage 1 + 4 Stage 2 = 24 internal
   'ltx2-19b-fp8_v2v_distilled': 8,  // Distilled: 8 Stage 1 + 4 Stage 2 = 12 internal
 
+  // LTX-2 Audio workflows (audio file input, distilled)
+  'ltx2-19b-fp8_a2v_distilled': 8,
+  'ltx2-19b-fp8_ia2v_distilled': 8,
+
   // LTX-2.3 workflows: distilled fp8 (distillation baked in, 8 Stage 1 + 4 Stage 2)
   'ltx23-22b-fp8_t2v_distilled': 8,
   'ltx23-22b-fp8_i2v_distilled': 8,
+  'ltx23-22b-fp8_a2v_distilled': 8,
+  'ltx23-22b-fp8_ia2v_distilled': 8,
 
   // Image workflows
   'z_image_turbo_bf16': 4,  // Turbo model uses fewer steps
