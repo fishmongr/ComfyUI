@@ -60,6 +60,7 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   // Using 23GB threshold to accommodate GPUs that report slightly less than 24GB
   { pattern: /14b/i, minVramGB: 23, label: '14B' },
   { pattern: /19b/i, minVramGB: 23, label: '19B' },  // LTX2 models
+  { pattern: /22b/i, minVramGB: 23, label: '22B' },  // LTX2.3 models
   { pattern: /6b/i, minVramGB: 16, label: '6B' },
   // Image models (workflow IDs use underscore format from Sogni API)
   // Flux.2 Dev FP8 requires 32GB+ VRAM in production (RTX 5090 level)
