@@ -957,13 +957,12 @@ export class JobRunner {
     this.activeJobs.set(job.jobID, activeJob);
 
     try {
-      // Check NSFW prompt (disabled for video)
-      if (!job.disableSafety && !isVideoWorkflow(job.workflowId)) {
+      // Check NSFW prompt
+      if (!job.disableSafety) {
         const isNSFWPrompt = checkIfPromptIsNSFW(
           job.clientParams.positivePrompt || '',
           job.clientParams.negativePrompt || '',
           '',
-          job.workflowId,
         );
 
         if (isNSFWPrompt) {
