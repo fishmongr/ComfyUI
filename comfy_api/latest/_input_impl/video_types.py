@@ -505,6 +505,12 @@ class VideoFromComponents(VideoInput):
             output.mux(packet)
 
             if audio_stream and self.__components.audio:
+                # Sanitize audio: replace NaN/Inf with silence, clamp to valid range.
+                # Audio VAE decoders (e.g. LTX AudioVAE) can produce NaN/Inf values
+                # from numerical instability in vocoder/denormalization, which crashes
+                # the AAC encoder.
+                waveform = torch.nan_to_num(waveform, nan=0.0, posinf=1.0, neginf=-1.0)
+                waveform = waveform.clamp(-1.0, 1.0)
                 frame = av.AudioFrame.from_ndarray(
                     waveform.float().cpu().contiguous().numpy(),
                     format="fltp",
