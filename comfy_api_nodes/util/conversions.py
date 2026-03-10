@@ -304,7 +304,7 @@ def audio_input_to_mp3(audio: Input.Audio) -> BytesIO:
     frame = av.AudioFrame.from_ndarray(
         waveform.movedim(0, 1).reshape(1, -1).float().numpy(),
         format="flt",
-        layout="mono" if waveform.shape[0] == 1 else "stereo",
+        layout="mono" if waveform.shape[1] == 1 else "stereo",
     )
     frame.sample_rate = audio["sample_rate"]
     frame.pts = 0
