@@ -122,7 +122,7 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 24,
+          "fps": 25,
           "steps": 8,
           "cfg": 1.0,
           "sampler": "euler_ancestral"
@@ -268,7 +268,7 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 24,
+          "fps": 25,
           "steps": 8,
           "cfg": 1.0,
           "strength": 0.6,
@@ -282,6 +282,195 @@
           "LTXVPreprocess applies JPEG compression to improve model compatibility",
           "Final output is 2x the input resolution",
           "Strength controls how much the video deviates from the starting image",
+          "22B model requires ~24GB+ VRAM",
+          "Audio is generated from the text prompt"
+        ]
+      }
+    },
+    {
+      "id": "ltx23-i2v-keyframes",
+      "workflowId": "ltx23-22b-fp8_i2v_distilled",
+      "variant": "keyframes",
+      "path": "i2v_keyframes.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "24",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "24",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "firstFrameStrength": [
+          {
+            "node": "25",
+            "path": "inputs.first_strength"
+          },
+          {
+            "node": "87",
+            "path": "inputs.first_strength"
+          }
+        ],
+        "lastFrameStrength": [
+          {
+            "node": "25",
+            "path": "inputs.last_strength"
+          },
+          {
+            "node": "87",
+            "path": "inputs.last_strength"
+          }
+        ]
+      },
+      "assets": {
+        "referenceImage": {
+          "node": "15",
+          "path": "inputs.image",
+          "optional": true,
+          "defaultAsset": "blackImage",
+          "defaultOverrides": [
+            {
+              "node": "25",
+              "path": "inputs.first_strength",
+              "value": 0.0
+            },
+            {
+              "node": "87",
+              "path": "inputs.first_strength",
+              "value": 0.0
+            }
+          ]
+        },
+        "referenceImageEnd": {
+          "node": "16",
+          "path": "inputs.image",
+          "optional": false
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 4,
+          "max": 12,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1.0,
+          "max": 2.0,
+          "step": 0.1,
+          "default": 1.0
+        },
+        "firstFrameStrength": {
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 1.0
+        },
+        "lastFrameStrength": {
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 1.0
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "requiresCustomNodes": [
+          "Comfyui_TTP_Toolset"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 25,
+          "steps": 8,
+          "cfg": 1.0,
+          "firstFrameStrength": 1.0,
+          "lastFrameStrength": 1.0,
+          "sampler": "euler"
+        },
+        "description": "LTX-2.3 Keyframe Image-to-Video with Audio - Interpolate between first and last frame images with synchronized audio. Supports first+last or last-only modes.",
+        "tips": [
+          "Requires TTP Toolset custom nodes (Comfyui_TTP_Toolset)",
+          "Uses baked-in distilled fp8 model (no separate LoRA needed)",
+          "Provide first frame (optional) and last frame (required) images",
+          "For last-frame-only mode: omit first frame or set firstFrameStrength=0",
+          "When first frame is omitted, a black placeholder is used with strength=0",
+          "2-stage pipeline: Stage 1 (8 steps, CFG 1.0) then 2x spatial upscale + Stage 2 (4 steps, CFG 1.0)",
+          "Final output is 2x the input resolution",
           "22B model requires ~24GB+ VRAM",
           "Audio is generated from the text prompt"
         ]
@@ -409,7 +598,7 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 24,
+          "fps": 25,
           "steps": 8,
           "cfg": 1.0,
           "sampler": "euler_ancestral"
@@ -560,7 +749,7 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 24,
+          "fps": 25,
           "steps": 8,
           "cfg": 1.0,
           "strength": 0.6,

@@ -48,8 +48,8 @@ type VideoWorkflowType = 't2v' | 'i2v' | 's2v' | 'animate-move' | 'animate-repla
  */
 function getVideoWorkflowType(workflowId: WorkflowId): VideoWorkflowType {
   if (!workflowId) return null;
-  // Check for video workflow prefixes (wan_ for WAN 2.2, ltx2- for LTX-2)
-  const isVideoWorkflow = workflowId.startsWith('wan_') || workflowId.startsWith('ltx2-');
+  // Check for video workflow prefixes (wan_ for WAN 2.2, ltx2- for LTX-2, ltx23- for LTX-2.3)
+  const isVideoWorkflow = workflowId.startsWith('wan_') || workflowId.startsWith('ltx2-') || workflowId.startsWith('ltx23-');
   if (!isVideoWorkflow) return null;
   if (workflowId.includes('_i2v')) return 'i2v';
   if (workflowId.includes('_s2v')) return 's2v';
@@ -690,17 +690,17 @@ export class JobRunner {
       return variant;
     }
 
-    // Check for LTX-2 i2v keyframes variant (requires referenceImageEnd)
+    // Check for LTX-2/LTX-2.3 i2v keyframes variant (requires referenceImageEnd)
     // When referenceImageEnd is provided, use the keyframes workflow for first/last frame interpolation
-    const isLtx2I2v = workflowId.startsWith('ltx2-') && workflowId.includes('_i2v');
+    const isLtx2I2v = (workflowId.startsWith('ltx2-') || workflowId.startsWith('ltx23-')) && workflowId.includes('_i2v');
     if (isLtx2I2v && presentAssets.has('referenceImageEnd')) {
-      logger.info(`Auto-selecting keyframes variant for job ${job.jobID} (LTX-2 i2v with referenceImageEnd)`);
+      logger.info(`Auto-selecting keyframes variant for job ${job.jobID} (LTX i2v with referenceImageEnd)`);
       return 'keyframes';
     }
 
-    // Check for LTX-2 v2v ControlNet variants (canny, pose, depth, detailer)
+    // Check for LTX-2/LTX-2.3 v2v ControlNet variants (canny, pose, depth, detailer)
     // When controlNetType is specified, use the corresponding control workflow
-    const isLtx2V2v = workflowId.startsWith('ltx2-') && workflowId.includes('_v2v');
+    const isLtx2V2v = (workflowId.startsWith('ltx2-') || workflowId.startsWith('ltx23-')) && workflowId.includes('_v2v');
     if (isLtx2V2v && clientParams.controlNetType) {
       const controlType = clientParams.controlNetType as string;
       if (['canny', 'pose', 'depth', 'detailer'].includes(controlType)) {

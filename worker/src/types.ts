@@ -236,8 +236,8 @@ export interface JobResultPayload {
  * Used to disable image-specific features like NSFW detection.
  */
 export function isVideoWorkflow(workflowId: WorkflowId): boolean {
-  // All WAN and LTX-2 workflows produce video
-  return workflowId.startsWith('wan_') || workflowId.startsWith('ltx2-');
+  // All WAN, LTX-2, and LTX-2.3 workflows produce video
+  return workflowId.startsWith('wan_') || workflowId.startsWith('ltx2-') || workflowId.startsWith('ltx23-');
 }
 
 /**
