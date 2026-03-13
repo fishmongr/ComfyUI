@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import sharp from 'sharp';
 import { SogniJobPayload, AssetReference } from '../types.js';
 import { SogniAssetClient, AssetResource } from '../sogni/assets.js';
 import { AssetMap } from '../workflows/builder.js';
@@ -46,7 +47,37 @@ export class JobAssetManager {
         const ext = detectExtensionFromBuffer(buffer, plan.ref.type);
         finalTargetPath = targetPath + ext;
       }
-      await fs.writeFile(finalTargetPath, buffer);
+
+      // Normalize image assets to PIL-compatible format (PNG)
+      // Users may upload AVIF, HEIC, or other formats that PIL cannot open,
+      // causing "cannot identify image file" errors in ComfyUI's LoadImage node.
+      // sharp supports these formats and can convert them to PNG.
+      let finalBuffer = buffer;
+      const isImageAsset = this.mapResource(plan.ref.type) === 'image';
+      if (isImageAsset && !isPilCompatible(buffer)) {
+        const format = detectFormatName(buffer);
+        logger.info(`Normalizing ${format} image to PNG for PIL compatibility`, {
+          jobId: job.jobID,
+          asset: plan.key,
+          originalFormat: format,
+          originalSize: buffer.length,
+        });
+        try {
+          finalBuffer = await sharp(buffer).png().toBuffer();
+          // Ensure the file has .png extension after conversion
+          finalTargetPath = finalTargetPath.replace(/\.[^.]+$/, '.png');
+          if (!finalTargetPath.endsWith('.png')) {
+            finalTargetPath += '.png';
+          }
+        } catch (err) {
+          throw new Error(
+            `Asset '${plan.key}' is not a valid image (detected as ${format}, ` +
+            `${buffer.length} bytes): ${(err as Error).message}`
+          );
+        }
+      }
+
+      await fs.writeFile(finalTargetPath, finalBuffer);
 
       // Process video assets to handle WebM transcoding
       // WebM videos often have missing/incomplete metadata that breaks ComfyUI's
@@ -345,6 +376,13 @@ function detectExtensionFromBuffer(buffer: Buffer, assetType: string): string {
     if (buffer[0] === 0x42 && buffer[1] === 0x4D) {
       return '.bmp';
     }
+    // AVIF/HEIC: ISO BMFF container with 'ftyp' at offset 4
+    if (buffer.length >= 12 &&
+        buffer[4] === 0x66 && buffer[5] === 0x74 && buffer[6] === 0x79 && buffer[7] === 0x70) {
+      const brand = buffer.subarray(8, 12).toString('ascii');
+      if (brand === 'avif' || brand === 'avis') return '.avif';
+      if (brand === 'heic' || brand === 'heix' || brand === 'mif1') return '.heic';
+    }
   }
 
   // Fallback by asset type
@@ -353,4 +391,64 @@ function detectExtensionFromBuffer(buffer: Buffer, assetType: string): string {
     case 'audio': return '.m4a';
     default: return '.png';
   }
+}
+
+/**
+ * Check if a buffer contains an image format that PIL/Pillow can natively open.
+ * PIL supports: PNG, JPEG, WebP, GIF, BMP, TIFF.
+ * PIL does NOT support: AVIF, HEIC/HEIF (without pillow-heif plugin).
+ */
+function isPilCompatible(buffer: Buffer): boolean {
+  if (buffer.length < 4) return false;
+
+  // PNG
+  if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47) return true;
+  // JPEG
+  if (buffer[0] === 0xFF && buffer[1] === 0xD8 && buffer[2] === 0xFF) return true;
+  // WebP
+  if (buffer.length >= 12 &&
+      buffer[0] === 0x52 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x46 &&
+      buffer[8] === 0x57 && buffer[9] === 0x45 && buffer[10] === 0x42 && buffer[11] === 0x50) return true;
+  // GIF
+  if (buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x38) return true;
+  // BMP
+  if (buffer[0] === 0x42 && buffer[1] === 0x4D) return true;
+  // TIFF (II or MM)
+  if ((buffer[0] === 0x49 && buffer[1] === 0x49) || (buffer[0] === 0x4D && buffer[1] === 0x4D)) return true;
+
+  return false;
+}
+
+/**
+ * Detect a human-readable format name from buffer magic bytes for logging.
+ */
+function detectFormatName(buffer: Buffer): string {
+  if (buffer.length < 4) return `unknown (${buffer.length} bytes)`;
+
+  if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47) return 'PNG';
+  if (buffer[0] === 0xFF && buffer[1] === 0xD8 && buffer[2] === 0xFF) return 'JPEG';
+  if (buffer.length >= 12 &&
+      buffer[0] === 0x52 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x46 &&
+      buffer[8] === 0x57 && buffer[9] === 0x45 && buffer[10] === 0x42 && buffer[11] === 0x50) return 'WebP';
+  if (buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x38) return 'GIF';
+  if (buffer[0] === 0x42 && buffer[1] === 0x4D) return 'BMP';
+
+  // ISO BMFF (AVIF, HEIC, HEIF)
+  if (buffer.length >= 12 &&
+      buffer[4] === 0x66 && buffer[5] === 0x74 && buffer[6] === 0x79 && buffer[7] === 0x70) {
+    const brand = buffer.subarray(8, 12).toString('ascii');
+    if (brand === 'avif' || brand === 'avis') return 'AVIF';
+    if (brand === 'heic' || brand === 'heix' || brand === 'mif1') return 'HEIC';
+    return `ISO-BMFF/${brand}`;
+  }
+
+  // Check for HTML/XML error responses
+  const head = buffer.subarray(0, Math.min(64, buffer.length)).toString('utf8');
+  if (head.startsWith('<?xml') || head.startsWith('<html') || head.startsWith('<!DOCTYPE')) {
+    return `HTML/XML response (starts with: ${head.substring(0, 40)}...)`;
+  }
+
+  // Show first bytes for debugging
+  const hexBytes = Array.from(buffer.subarray(0, 8)).map(b => b.toString(16).padStart(2, '0')).join(' ');
+  return `unknown (magic: ${hexBytes})`;
 }
