@@ -15,7 +15,7 @@
 #   - Models already downloaded locally via download_models.py
 #
 # Usage:
-#   ./scripts/sync_models_to_r2.sh [--all|--ltx2|--ltx23|--qwen-image-2512|--angles-lora|--ltx2-camera-static]
+#   ./scripts/sync_models_to_r2.sh [--all|--ltx2|--ltx23|--ltx23-dev|--qwen-image-2512|--angles-lora|--ltx2-camera-static]
 #
 # Examples:
 #   ./scripts/sync_models_to_r2.sh --all              # Sync all new models
@@ -288,6 +288,21 @@ sync_ltx23() {
 }
 
 # =============================================================================
+# LTX-2.3 22B Dev Models (NEW - non-distilled fp8)
+# NOTE: Shared components already in R2 from LTX-2.3 distilled
+# =============================================================================
+sync_ltx23_dev() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing LTX-2.3 22B Dev Models"
+    echo "=========================================="
+    echo_skip "Shared components already in R2 from LTX-2.3 distilled"
+
+    # Dev diffusion model fp8 (~23.5 GB)
+    sync_file "models/diffusion_models/ltx-2.3-22b-dev_transformer_only_fp8_scaled.safetensors" "models/diffusion_models"
+}
+
+# =============================================================================
 # Main
 # =============================================================================
 print_usage() {
@@ -299,6 +314,7 @@ print_usage() {
     echo "  --all                  Sync all new models"
     echo "  --ltx2                 Sync LTX-2 19B models (diffusion, text encoder, VAE, distilled LoRA)"
     echo "  --ltx23                Sync LTX-2.3 22B models (distilled fp8, text proj, VAE, upscaler)"
+    echo "  --ltx23-dev            Sync LTX-2.3 22B Dev model (non-distilled fp8)"
     echo "  --qwen-image-2512      Sync Qwen Image 2512 models (diffusion, lightning LoRA)"
     echo "  --angles-lora          Sync Multiple Angles LoRA for Qwen Image Edit 2511"
     echo "  --ltx2-ic-loras        Sync LTX-2 IC-LoRAs (canny, pose, depth, detailer)"
@@ -330,6 +346,7 @@ case "$1" in
     --all)
         sync_ltx2
         sync_ltx23
+        sync_ltx23_dev
         sync_qwen_image_2512
         sync_angles_lora
         sync_ltx2_ic_loras
@@ -343,6 +360,9 @@ case "$1" in
         ;;
     --ltx23)
         sync_ltx23
+        ;;
+    --ltx23-dev)
+        sync_ltx23_dev
         ;;
     --qwen-image-2512)
         sync_qwen_image_2512

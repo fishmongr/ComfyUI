@@ -65,6 +65,8 @@ WORKFLOW_VRAM_REQUIREMENTS: Dict[str, int] = {
     "ltx2-all": 23,  # LTX-2 all workflows require 24GB GPU (23GB usable)
     "ltx23": 23,  # LTX-2.3 22B requires 24GB GPU (23GB usable)
     "ltx23-all": 23,  # LTX-2.3 all workflows require 24GB GPU (23GB usable)
+    "ltx23-dev": 32,  # LTX-2.3 22B Dev requires 32GB+ VRAM (5090+)
+    "ltx23-dev-all": 32,  # LTX-2.3 22B Dev all workflows require 32GB+ VRAM
 }
 
 DEFAULT_MIN_VRAM_GB = 16
@@ -600,6 +602,16 @@ MODELS = {
             "size_bytes": 25200000000,
         },
     ],
+    "ltx23-dev": [
+        {
+            "name": "LTX-2.3 22B Dev Diffusion Model (FP8)",
+            "repo": "Kijai/LTX2.3_comfy",
+            "filename": "diffusion_models/ltx-2.3-22b-dev_transformer_only_fp8_scaled.safetensors",
+            "local_path": "models/diffusion_models/ltx-2.3-22b-dev_transformer_only_fp8_scaled.safetensors",
+            "size": "23.5 GB",
+            "size_bytes": 25200000000,
+        },
+    ],
     "ltx23-upscaler": [
         {
             "name": "LTX-2.3 Spatial Upscaler (2x)",
@@ -757,6 +769,11 @@ WORKFLOW_MODELS = {
     "ltx23-a2v": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
     "ltx23-ia2v": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
     "ltx23-all": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
+    # Video workflows (LTX-2.3 22B Dev - non-distilled)
+    "ltx23-dev": ["ltx23-shared", "ltx23-dev", "ltx23-upscaler"],
+    "ltx23-dev-a2v": ["ltx23-shared", "ltx23-dev", "ltx23-upscaler"],
+    "ltx23-dev-ia2v": ["ltx23-shared", "ltx23-dev", "ltx23-upscaler"],
+    "ltx23-dev-all": ["ltx23-shared", "ltx23-dev", "ltx23-upscaler"],
     # Image workflows
     "z-image-turbo": ["z-image-turbo"],
     "z-image": ["z-image-shared", "z-image"],  # Shares text encoder and VAE with turbo
@@ -814,6 +831,7 @@ WORKFLOW_MODELS = {
         "ltx23-shared",
         "ltx23",
         "ltx23-upscaler",
+        "ltx23-dev",
     ],
     "all-image": [
         "z-image-turbo",
@@ -847,6 +865,7 @@ WORKFLOW_MODELS = {
         "ltx23-shared",
         "ltx23",
         "ltx23-upscaler",
+        "ltx23-dev",
         "z-image-turbo",
         "z-image-shared",
         "z-image",
@@ -873,6 +892,8 @@ VRAM_GATED_WORKFLOWS = [
     "ltx2-all",
     "ltx23",
     "ltx23-all",
+    "ltx23-dev",
+    "ltx23-dev-all",
 ]
 
 

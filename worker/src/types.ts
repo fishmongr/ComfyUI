@@ -56,6 +56,11 @@ export type WorkflowId =
   | 'ltx23-22b-fp8_i2v_distilled'
   | 'ltx23-22b-fp8_a2v_distilled'
   | 'ltx23-22b-fp8_ia2v_distilled'
+  // Video: LTX-2.3 Dev (22B non-distilled, 32GB+ VRAM)
+  | 'ltx23-22b-fp8_t2v_dev'
+  | 'ltx23-22b-fp8_i2v_dev'
+  | 'ltx23-22b-fp8_a2v_dev'
+  | 'ltx23-22b-fp8_ia2v_dev'
   // Image: Z-Image Turbo BF16 (16GB+ VRAM)
   // Uses templateVariant='i2i' for image-to-image, default is t2i
   | 'z_image_turbo_bf16'
