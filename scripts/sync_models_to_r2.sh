@@ -284,7 +284,7 @@ sync_ltx23() {
     sync_file "models/checkpoints/LTX23_audio_vae_bf16.safetensors" "models/checkpoints"
 
     # Spatial Upscaler 2x (~996 MB)
-    sync_file "models/latent_upscale_models/ltx-2.3-spatial-upscaler-x2-1.0.safetensors" "models/latent_upscale_models"
+    sync_file "models/latent_upscale_models/ltx-2.3-spatial-upscaler-x2-1.1.safetensors" "models/latent_upscale_models"
 }
 
 # =============================================================================

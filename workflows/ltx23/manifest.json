@@ -866,13 +866,13 @@
           "min": 15,
           "max": 50,
           "step": 1,
-          "default": 25
+          "default": 30
         },
         "cfg": {
           "min": 1.0,
           "max": 10.0,
           "step": 0.1,
-          "default": 5.0
+          "default": 3.0
         }
       },
       "metadata": {
@@ -884,14 +884,14 @@
           "height": 1088,
           "frames": 97,
           "fps": 25,
-          "steps": 25,
-          "cfg": 5.0,
+          "steps": 30,
+          "cfg": 3.0,
           "sampler": "euler"
         },
         "description": "LTX-2.3 Text-to-Video with Audio (Dev) - 22B non-distilled model with real CFG guidance. Higher quality with more steps.",
         "tips": [
-          "Non-distilled dev model requires more steps (25 default) and real CFG guidance (5.0 default)",
-          "2-stage pipeline: Stage 1 (25 steps, CFG 5.0) then 2x spatial upscale + Stage 2 (4 steps, CFG 5.0)",
+          "Non-distilled dev model requires more steps (30 default) and real CFG guidance (3.0 default)",
+          "2-stage pipeline: Stage 1 (30 steps, CFG 3.0) then 2x spatial upscale + Stage 2 (4 steps, CFG 3.0)",
           "Final output is 2x the input resolution (e.g., 960x544 -> 1920x1088)",
           "Default ~4s video at half-1080p, duration 4-10s",
           "Width & height must be divisible by 32",
@@ -1006,13 +1006,13 @@
           "min": 15,
           "max": 50,
           "step": 1,
-          "default": 25
+          "default": 30
         },
         "cfg": {
           "min": 1.0,
           "max": 10.0,
           "step": 0.1,
-          "default": 5.0
+          "default": 3.0
         },
         "strength": {
           "min": 0.3,
@@ -1030,14 +1030,14 @@
           "height": 1088,
           "frames": 97,
           "fps": 25,
-          "steps": 25,
-          "cfg": 5.0,
+          "steps": 30,
+          "cfg": 3.0,
           "strength": 0.6,
           "sampler": "euler"
         },
         "description": "LTX-2.3 Image-to-Video with Audio (Dev) - Animate a starting image using the 22B non-distilled model with real CFG guidance.",
         "tips": [
-          "Non-distilled dev model requires more steps (25 default) and real CFG guidance (5.0 default)",
+          "Non-distilled dev model requires more steps (30 default) and real CFG guidance (3.0 default)",
           "Stage 1 uses euler sampler, Stage 2 uses gradient_estimation (hardcoded)",
           "LTXVImgToVideoInplace injects the image into both stages for coherence",
           "LTXVPreprocess applies JPEG compression to improve model compatibility",
@@ -1184,13 +1184,13 @@
           "min": 15,
           "max": 50,
           "step": 1,
-          "default": 25
+          "default": 30
         },
         "cfg": {
           "min": 1.0,
           "max": 10.0,
           "step": 0.1,
-          "default": 5.0
+          "default": 3.0
         },
         "firstFrameStrength": {
           "min": 0.0,
@@ -1217,8 +1217,8 @@
           "height": 1088,
           "frames": 97,
           "fps": 25,
-          "steps": 25,
-          "cfg": 5.0,
+          "steps": 30,
+          "cfg": 3.0,
           "firstFrameStrength": 1.0,
           "lastFrameStrength": 1.0,
           "sampler": "euler"
@@ -1226,11 +1226,11 @@
         "description": "LTX-2.3 Keyframe Image-to-Video with Audio (Dev) - Interpolate between first and last frame images using the 22B non-distilled model with real CFG guidance.",
         "tips": [
           "Requires TTP Toolset custom nodes (Comfyui_TTP_Toolset)",
-          "Non-distilled dev model requires more steps (25 default) and real CFG guidance (5.0 default)",
+          "Non-distilled dev model requires more steps (30 default) and real CFG guidance (3.0 default)",
           "Provide first frame (optional) and last frame (required) images",
           "For last-frame-only mode: omit first frame or set firstFrameStrength=0",
           "When first frame is omitted, a black placeholder is used with strength=0",
-          "2-stage pipeline: Stage 1 (25 steps, CFG 5.0) then 2x spatial upscale + Stage 2 (4 steps, CFG 5.0)",
+          "2-stage pipeline: Stage 1 (30 steps, CFG 3.0) then 2x spatial upscale + Stage 2 (4 steps, CFG 3.0)",
           "Final output is 2x the input resolution",
           "22B dev model requires ~32GB+ VRAM",
           "Audio is generated from the text prompt"
@@ -1341,13 +1341,13 @@
           "min": 15,
           "max": 50,
           "step": 1,
-          "default": 25
+          "default": 30
         },
         "cfg": {
           "min": 1.0,
           "max": 10.0,
           "step": 0.1,
-          "default": 5.0
+          "default": 3.0
         }
       },
       "metadata": {
@@ -1360,16 +1360,16 @@
           "height": 1088,
           "frames": 97,
           "fps": 25,
-          "steps": 25,
-          "cfg": 5.0,
+          "steps": 30,
+          "cfg": 3.0,
           "sampler": "euler"
         },
         "description": "LTX-2.3 Audio-to-Video (Dev) - Generate video from text prompt synchronized to an audio file using the 22B non-distilled model with real CFG guidance.",
         "tips": [
           "Provide an audio file - video is generated synced to the audio",
           "Audio is encoded into latent space and processed alongside video",
-          "Non-distilled dev model requires more steps (25 default) and real CFG guidance (5.0 default)",
-          "2-stage pipeline: Stage 1 (25 steps, CFG 5.0) then 2x spatial upscale + Stage 2 (4 steps, CFG 5.0)",
+          "Non-distilled dev model requires more steps (30 default) and real CFG guidance (3.0 default)",
+          "2-stage pipeline: Stage 1 (30 steps, CFG 3.0) then 2x spatial upscale + Stage 2 (4 steps, CFG 3.0)",
           "Final output is 2x the input resolution",
           "Default ~4s video, duration up to 20s at 25fps",
           "Describe visual content in the prompt - audio provides the sound",
@@ -1487,13 +1487,13 @@
           "min": 15,
           "max": 50,
           "step": 1,
-          "default": 25
+          "default": 30
         },
         "cfg": {
           "min": 1.0,
           "max": 10.0,
           "step": 0.1,
-          "default": 5.0
+          "default": 3.0
         },
         "strength": {
           "min": 0.3,
@@ -1512,8 +1512,8 @@
           "height": 1088,
           "frames": 97,
           "fps": 25,
-          "steps": 25,
-          "cfg": 5.0,
+          "steps": 30,
+          "cfg": 3.0,
           "strength": 0.6,
           "sampler": "euler"
         },
@@ -1521,7 +1521,7 @@
         "tips": [
           "Provide a starting image AND an audio file",
           "Audio is encoded into latent space and processed alongside video",
-          "Non-distilled dev model requires more steps (25 default) and real CFG guidance (5.0 default)",
+          "Non-distilled dev model requires more steps (30 default) and real CFG guidance (3.0 default)",
           "Stage 1 uses euler sampler, Stage 2 uses gradient_estimation (hardcoded)",
           "LTXVImgToVideoInplace injects the image into both stages for coherence",
           "LTXVPreprocess applies JPEG compression to improve model compatibility",

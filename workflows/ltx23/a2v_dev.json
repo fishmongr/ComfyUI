@@ -78,7 +78,7 @@
   },
   "31": {
     "inputs": {
-      "steps": 25,
+      "steps": 30,
       "max_shift": 2.05,
       "base_shift": 0.95,
       "stretch": true,
@@ -189,7 +189,7 @@
         "32",
         1
       ],
-      "cfg": 5.0
+      "cfg": 3.0
     },
     "class_type": "CFGGuider",
     "_meta": {
@@ -314,7 +314,7 @@
   },
   "76": {
     "inputs": {
-      "model_name": "ltx-2.3-spatial-upscaler-x2-1.0.safetensors"
+      "model_name": "ltx-2.3-spatial-upscaler-x2-1.1.safetensors"
     },
     "class_type": "LatentUpscaleModelLoader",
     "_meta": {
@@ -367,7 +367,7 @@
         "81",
         1
       ],
-      "cfg": 5.0
+      "cfg": 1.0
     },
     "class_type": "CFGGuider",
     "_meta": {

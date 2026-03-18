@@ -200,11 +200,11 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'ltx23-22b-fp8_a2v_distilled': 8,
   'ltx23-22b-fp8_ia2v_distilled': 8,
 
-  // LTX-2.3 Dev workflows: non-distilled (25 Stage 1 + 4 Stage 2)
-  'ltx23-22b-fp8_t2v_dev': 25,
-  'ltx23-22b-fp8_i2v_dev': 25,
-  'ltx23-22b-fp8_a2v_dev': 25,
-  'ltx23-22b-fp8_ia2v_dev': 25,
+  // LTX-2.3 Dev workflows: non-distilled (30 Stage 1 + 4 Stage 2)
+  'ltx23-22b-fp8_t2v_dev': 30,
+  'ltx23-22b-fp8_i2v_dev': 30,
+  'ltx23-22b-fp8_a2v_dev': 30,
+  'ltx23-22b-fp8_ia2v_dev': 30,
 
   // Image workflows
   'z_image_turbo_bf16': 4,  // Turbo model uses fewer steps

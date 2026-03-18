@@ -616,8 +616,8 @@ MODELS = {
         {
             "name": "LTX-2.3 Spatial Upscaler (2x)",
             "repo": "Lightricks/LTX-2.3",
-            "filename": "ltx-2.3-spatial-upscaler-x2-1.0.safetensors",
-            "local_path": "models/latent_upscale_models/ltx-2.3-spatial-upscaler-x2-1.0.safetensors",
+            "filename": "ltx-2.3-spatial-upscaler-x2-1.1.safetensors",
+            "local_path": "models/latent_upscale_models/ltx-2.3-spatial-upscaler-x2-1.1.safetensors",
             "size": "996 MB",
             "size_bytes": 1044000000,
         },
