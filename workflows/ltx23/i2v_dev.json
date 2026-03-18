@@ -20,6 +20,20 @@
       "title": "LTX-2.3 Model Loader"
     }
   },
+  "11b": {
+    "inputs": {
+      "model": [
+        "11",
+        0
+      ],
+      "lora_name": "ltx-2.3-22b-distilled-lora-dynamic_fro09_avg_rank_105_bf16.safetensors",
+      "strength_model": 1.0
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "LTX-2.3 Distilled LoRA (Stage 2)"
+    }
+  },
   "12": {
     "inputs": {
       "vae_name": "LTX23_video_vae_bf16.safetensors"
@@ -432,7 +446,7 @@
   "82": {
     "inputs": {
       "model": [
-        "11",
+        "11b",
         0
       ],
       "positive": [

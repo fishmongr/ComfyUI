@@ -553,7 +553,8 @@ MODELS = {
     ],
     # ==========================================================================
     # LTX-2.3 22B VIDEO (text-to-video, image-to-video with audio, 24GB+ VRAM)
-    # Uses distilled fp8 model from Kijai (distillation baked in, no LoRA needed)
+    # Distilled variant: baked-in distillation, no LoRA needed
+    # Dev variant: uses distilled LoRA for Stage 2 refinement after spatial upscale
     # Shares Gemma 3 text encoder with LTX-2
     # ==========================================================================
     "ltx23-shared": [
@@ -610,6 +611,15 @@ MODELS = {
             "local_path": "models/diffusion_models/ltx-2.3-22b-dev_transformer_only_fp8_scaled.safetensors",
             "size": "23.5 GB",
             "size_bytes": 25200000000,
+        },
+    ],
+    "ltx23-distilled-lora": [
+        {
+            "name": "LTX-2.3 22B Distilled LoRA (Stage 2 refinement)",
+            "repo": "Kijai/LTX2.3_comfy",
+            "filename": "loras/ltx-2.3-22b-distilled-lora-dynamic_fro09_avg_rank_105_bf16.safetensors",
+            "local_path": "models/loras/ltx-2.3-22b-distilled-lora-dynamic_fro09_avg_rank_105_bf16.safetensors",
+            "size": "2.59 GB",
         },
     ],
     "ltx23-upscaler": [
@@ -769,11 +779,31 @@ WORKFLOW_MODELS = {
     "ltx23-a2v": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
     "ltx23-ia2v": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
     "ltx23-all": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
-    # Video workflows (LTX-2.3 22B Dev - non-distilled)
-    "ltx23-dev": ["ltx23-shared", "ltx23-dev", "ltx23-upscaler"],
-    "ltx23-dev-a2v": ["ltx23-shared", "ltx23-dev", "ltx23-upscaler"],
-    "ltx23-dev-ia2v": ["ltx23-shared", "ltx23-dev", "ltx23-upscaler"],
-    "ltx23-dev-all": ["ltx23-shared", "ltx23-dev", "ltx23-upscaler"],
+    # Video workflows (LTX-2.3 22B Dev - non-distilled, uses distilled LoRA for Stage 2)
+    "ltx23-dev": [
+        "ltx23-shared",
+        "ltx23-dev",
+        "ltx23-distilled-lora",
+        "ltx23-upscaler",
+    ],
+    "ltx23-dev-a2v": [
+        "ltx23-shared",
+        "ltx23-dev",
+        "ltx23-distilled-lora",
+        "ltx23-upscaler",
+    ],
+    "ltx23-dev-ia2v": [
+        "ltx23-shared",
+        "ltx23-dev",
+        "ltx23-distilled-lora",
+        "ltx23-upscaler",
+    ],
+    "ltx23-dev-all": [
+        "ltx23-shared",
+        "ltx23-dev",
+        "ltx23-distilled-lora",
+        "ltx23-upscaler",
+    ],
     # Image workflows
     "z-image-turbo": ["z-image-turbo"],
     "z-image": ["z-image-shared", "z-image"],  # Shares text encoder and VAE with turbo
@@ -832,6 +862,7 @@ WORKFLOW_MODELS = {
         "ltx23",
         "ltx23-upscaler",
         "ltx23-dev",
+        "ltx23-distilled-lora",
     ],
     "all-image": [
         "z-image-turbo",
@@ -866,6 +897,7 @@ WORKFLOW_MODELS = {
         "ltx23",
         "ltx23-upscaler",
         "ltx23-dev",
+        "ltx23-distilled-lora",
         "z-image-turbo",
         "z-image-shared",
         "z-image",

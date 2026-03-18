@@ -300,6 +300,9 @@ sync_ltx23_dev() {
 
     # Dev diffusion model fp8 (~23.5 GB)
     sync_file "models/diffusion_models/ltx-2.3-22b-dev_transformer_only_fp8_scaled.safetensors" "models/diffusion_models"
+
+    # Distilled LoRA for Stage 2 refinement (~2.59 GB)
+    sync_file "models/loras/ltx-2.3-22b-distilled-lora-dynamic_fro09_avg_rank_105_bf16.safetensors" "models/loras"
 }
 
 # =============================================================================
