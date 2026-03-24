@@ -722,11 +722,21 @@ main() {
     log_success "   Installation Complete!"
     log_success "=============================================="
     echo ""
-    log_info "To START: Run ./worker-start.sh"
+    log_info "Monitor your worker at: https://dashboard.sogni.ai/fast-workers"
+    echo ""
     log_info "To STOP:  Run ./worker-stop.sh"
     log_info "To DEBUG: Run ./worker-debug.sh"
     echo ""
-    log_info "Monitor your worker at: https://dashboard.sogni.ai/fast-workers"
+
+    read -p "Start the worker now? (Y/N): " START_NOW
+    if [[ "$START_NOW" =~ ^[Yy]$ ]]; then
+        echo ""
+        SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+        exec "$SCRIPT_DIR/worker-start.sh" --skip-update-check
+    fi
+
+    echo ""
+    log_info "To START later: Run ./worker-start.sh"
     echo ""
 }
 
