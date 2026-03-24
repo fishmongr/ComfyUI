@@ -547,9 +547,7 @@ class VAE:
         self.output_channels = 3
         self.pad_channel_value = None
         self.process_input = lambda image: image * 2.0 - 1.0
-        self.process_output = lambda image: torch.clamp(
-            (image + 1.0) / 2.0, min=0.0, max=1.0
-        )
+        self.process_output = lambda image: image.add_(1.0).div_(2.0).clamp_(0.0, 1.0)
         self.working_dtypes = [torch.bfloat16, torch.float32]
         self.disable_offload = False
         self.not_video = False
@@ -1136,9 +1134,9 @@ class VAE:
                 # Anti-clipping normalization: ACE-Step 1.5 VAE has final_tanh=False so
                 # decoded audio can exceed [-1,1]. Upstream ACE-Step pipeline applies peak
                 # normalization after decode. This prevents clipping while preserving dynamics.
-                self.process_output = lambda audio: audio / audio.abs().amax(
-                    dim=-1, keepdim=True
-                ).clamp(min=1.0)
+                self.process_output = lambda audio: audio.div_(
+                    audio.abs().amax(dim=-1, keepdim=True).clamp(min=1.0)
+                )
                 self.process_input = lambda audio: audio
                 self.working_dtypes = [torch.bfloat16, torch.float16, torch.float32]
                 self.disable_offload = True
@@ -1356,6 +1354,9 @@ class VAE:
                 )
         return pixels
 
+    def vae_output_dtype(self):
+        return model_management.intermediate_dtype()
+
     def decode_tiled_(self, samples, tile_x=64, tile_y=64, overlap=16):
         steps = samples.shape[0] * comfy.utils.get_tiled_scale_steps(
             samples.shape[3], samples.shape[2], tile_x, tile_y, overlap
@@ -1370,7 +1371,7 @@ class VAE:
 
         decode_fn = lambda a: self.first_stage_model.decode(
             a.to(self.vae_dtype).to(self.device)
-        ).float()
+        ).to(dtype=self.vae_output_dtype())
         output = self.process_output(
             (
                 comfy.utils.tiled_scale(
@@ -1412,7 +1413,7 @@ class VAE:
         if samples.ndim == 3:
             decode_fn = lambda a: self.first_stage_model.decode(
                 a.to(self.vae_dtype).to(self.device)
-            ).float()
+            ).to(dtype=self.vae_output_dtype())
         else:
             og_shape = samples.shape
             samples = samples.reshape((og_shape[0], og_shape[1] * og_shape[2], -1))
@@ -1420,7 +1421,7 @@ class VAE:
                 a.reshape((-1, og_shape[1], og_shape[2], a.shape[-1]))
                 .to(self.vae_dtype)
                 .to(self.device)
-            ).float()
+            ).to(dtype=self.vae_output_dtype())
 
         return self.process_output(
             comfy.utils.tiled_scale_multidim(
@@ -1439,7 +1440,7 @@ class VAE:
     ):
         decode_fn = lambda a: self.first_stage_model.decode(
             a.to(self.vae_dtype).to(self.device)
-        ).float()
+        ).to(dtype=self.vae_output_dtype())
         return self.process_output(
             comfy.utils.tiled_scale_multidim(
                 samples,
@@ -1475,7 +1476,7 @@ class VAE:
 
         encode_fn = lambda a: self.first_stage_model.encode(
             (self.process_input(a)).to(self.vae_dtype).to(self.device)
-        ).float()
+        ).to(dtype=self.vae_output_dtype())
         samples = comfy.utils.tiled_scale(
             pixel_samples,
             encode_fn,
@@ -1516,7 +1517,7 @@ class VAE:
         if self.latent_dim == 1:
             encode_fn = lambda a: self.first_stage_model.encode(
                 (self.process_input(a)).to(self.vae_dtype).to(self.device)
-            ).float()
+            ).to(dtype=self.vae_output_dtype())
             out_channels = self.latent_channels
             upscale_amount = 1 / self.downscale_ratio
         else:
@@ -1530,7 +1531,7 @@ class VAE:
                     (self.process_input(a)).to(self.vae_dtype).to(self.device)
                 )
                 .reshape(1, out_channels, -1)
-                .float()
+                .to(dtype=self.vae_output_dtype())
             )
 
         out = comfy.utils.tiled_scale_multidim(
@@ -1554,7 +1555,7 @@ class VAE:
     ):
         encode_fn = lambda a: self.first_stage_model.encode(
             (self.process_input(a)).to(self.vae_dtype).to(self.device)
-        ).float()
+        ).to(dtype=self.vae_output_dtype())
         return comfy.utils.tiled_scale_multidim(
             samples,
             encode_fn,
@@ -1584,22 +1585,43 @@ class VAE:
             batch_number = int(free_memory / memory_used)
             batch_number = max(1, batch_number)
 
+            # Pre-allocate output for VAEs that support direct buffer writes
+            preallocated = False
+            if getattr(self.first_stage_model, "comfy_has_chunked_io", False):
+                pixel_samples = torch.empty(
+                    self.first_stage_model.decode_output_shape(samples_in.shape),
+                    device=self.output_device,
+                    dtype=self.vae_output_dtype(),
+                )
+                preallocated = True
+
             for x in range(0, samples_in.shape[0], batch_number):
-                samples = (
-                    samples_in[x : x + batch_number].to(self.vae_dtype).to(self.device)
+                samples = samples_in[x : x + batch_number].to(
+                    device=self.device, dtype=self.vae_dtype
                 )
-                out = self.process_output(
-                    self.first_stage_model.decode(samples, **vae_options)
-                    .to(self.output_device)
-                    .float()
-                )
-                if pixel_samples is None:
-                    pixel_samples = torch.empty(
-                        (samples_in.shape[0],) + tuple(out.shape[1:]),
-                        device=self.output_device,
+                if preallocated:
+                    self.first_stage_model.decode(
+                        samples,
+                        output_buffer=pixel_samples[x : x + batch_number],
+                        **vae_options,
                     )
-                pixel_samples[x : x + batch_number] = out
-        except model_management.OOM_EXCEPTION:
+                else:
+                    out = self.first_stage_model.decode(samples, **vae_options).to(
+                        device=self.output_device,
+                        dtype=self.vae_output_dtype(),
+                        copy=True,
+                    )
+                    if pixel_samples is None:
+                        pixel_samples = torch.empty(
+                            (samples_in.shape[0],) + tuple(out.shape[1:]),
+                            device=self.output_device,
+                            dtype=self.vae_output_dtype(),
+                        )
+                    pixel_samples[x : x + batch_number].copy_(out)
+                    del out
+                self.process_output(pixel_samples[x : x + batch_number])
+        except Exception as e:
+            model_management.raise_non_oom(e)
             logging.warning(
                 "Warning: Ran out of memory when regular VAE decoding, retrying with tiled VAE decoding."
             )
@@ -1690,24 +1712,25 @@ class VAE:
             batch_number = max(1, batch_number)
             samples = None
             for x in range(0, pixel_samples.shape[0], batch_number):
-                pixels_in = (
-                    self.process_input(pixel_samples[x : x + batch_number])
-                    .to(self.vae_dtype)
-                    .to(self.device)
+                pixels_in = self.process_input(pixel_samples[x : x + batch_number]).to(
+                    self.vae_dtype
                 )
-                out = (
-                    self.first_stage_model.encode(pixels_in)
-                    .to(self.output_device)
-                    .float()
-                )
+                if getattr(self.first_stage_model, "comfy_has_chunked_io", False):
+                    out = self.first_stage_model.encode(pixels_in, device=self.device)
+                else:
+                    pixels_in = pixels_in.to(self.device)
+                    out = self.first_stage_model.encode(pixels_in)
+                out = out.to(self.output_device).to(dtype=self.vae_output_dtype())
                 if samples is None:
                     samples = torch.empty(
                         (pixel_samples.shape[0],) + tuple(out.shape[1:]),
                         device=self.output_device,
+                        dtype=self.vae_output_dtype(),
                     )
                 samples[x : x + batch_number] = out
 
-        except model_management.OOM_EXCEPTION:
+        except Exception as e:
+            model_management.raise_non_oom(e)
             logging.warning(
                 "Warning: Ran out of memory when regular VAE encoding, retrying with tiled VAE encoding."
             )
