@@ -244,8 +244,8 @@ echo.
 echo Select the type of worker you want to install:
 echo.
 echo 1^) Sogni Comfy Worker (18.93GB image)
-echo    - Wan 2.2 video generation (T2V, I2V, S2V, Animation)
-echo    - Flux and modern image models
+echo    - Wan 2.2 and LTX-2.3 video generation (T2V, I2V, S2V, Animation)
+echo    - Z-Image Turbo, Qwen Image Edit, Flux and modern image models
 echo    - 100-200GB models auto-download
 echo    - Requires 24GB+ VRAM for video, and typically 40GB+ system RAM
 echo.

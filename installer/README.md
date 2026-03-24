@@ -37,9 +37,9 @@ Sogni Fast Worker is a Docker-based application that runs in the background on y
 There are currently **four versions** of the Sogni Fast Worker:
 
 1. **Sogni Comfy Worker** (18.93GB image)
-   For running Wan 2.2 video generation and the most recent image generation models
-   - Supports Wan 2.2 (Text-to-Video, Image-to-Video, Sound-to-Video, Animation workflows)
-   - Supports Flux.2 [dev], Z-image Turbo, Qwen Image Edit Plus 2509 image generation, with more cutting-edge models on the way
+   For running Wan 2.2 and LTX-2.3 video generation and the most recent image generation models
+   - Supports Wan 2.2 and LTX-2.3 (Text-to-Video, Image-to-Video, Sound-to-Video, Animation workflows)
+   - Supports Z-Image Turbo, Qwen Image Edit, Flux.2 [dev] image generation, with more cutting-edge models on the way
    - Automatic model downloading (100-200GB total models)
    - Best for: Users wanting the latest state-of-the-art video and image models and have very high end GPUs (RTX 5090+)
    - There are a limited number of models that can run on <4090 / 24GB vram in this worker, namely Z-Image Turbo
@@ -61,7 +61,7 @@ There are currently **four versions** of the Sogni Fast Worker:
    - Best for: Users wanting to contribute GPU power for LLM inference
 
 **Which Worker Should You Choose?**
-- **Comfy Worker**: If you want cutting-edge video generation (Wan 2.2) and modern image models - the future of AI generation
+- **Comfy Worker**: If you want cutting-edge video generation (Wan 2.2, LTX-2.3) and modern image models - the future of AI generation
 - **Flux Worker**: If you want to focus on a handful of specific popular image models and save disk space
 - **Stable Diffusion Worker**: If you want access to a wide variety of legacy SD models and advanced Controlnets
 - **LLM Worker**: If you want to run Large Language Model inference (23GB+ VRAM required)
