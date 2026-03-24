@@ -79,7 +79,7 @@ set "TEMP_DIR=%TEMP%\sogni-fast-worker-update-%RANDOM%"
 set "TEMP_ZIP=%TEMP%\sogni-installer-%RANDOM%.zip"
 
 echo [INFO] Downloading latest installer...
-curl -L -o "%TEMP_ZIP%" "%DOWNLOAD_URL%" 2>nul
+curl -L --fail -o "%TEMP_ZIP%" "%DOWNLOAD_URL%" 2>nul
 if errorlevel 1 (
   echo [ERROR] Failed to download update. Continuing with current version.
   if exist "%TEMP_ZIP%" del "%TEMP_ZIP%" >nul 2>&1
@@ -89,7 +89,7 @@ if errorlevel 1 (
 mkdir "%TEMP_DIR%" 2>nul
 
 echo [INFO] Extracting update...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Expand-Archive -Path '%TEMP_ZIP%' -DestinationPath '%TEMP_DIR%' -Force } catch { exit 1 }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Expand-Archive -Path '%TEMP_ZIP%' -DestinationPath '%TEMP_DIR%' -Force } catch { Write-Host '[DEBUG] Extract error:' $_.Exception.Message; exit 1 }"
 if errorlevel 1 (
   echo [ERROR] Failed to extract update. Continuing with current version.
   if exist "%TEMP_ZIP%" del "%TEMP_ZIP%" >nul 2>&1

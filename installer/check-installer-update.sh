@@ -97,7 +97,7 @@ perform_update() {
   mkdir -p "$temp_dir"
 
   set +e
-  curl -L "$DOWNLOAD_URL" 2>/dev/null | tar -xz -C "$temp_dir" --strip-components=1
+  curl -L --fail "$DOWNLOAD_URL" 2>/dev/null | tar -xz -C "$temp_dir" --strip-components=1
   local download_code=$?
   set -e
 
@@ -186,4 +186,3 @@ main() {
 }
 
 main "$@"
-
