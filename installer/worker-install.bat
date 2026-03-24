@@ -257,8 +257,10 @@ echo.
 echo 1^) Sogni Comfy Worker (18.93GB image)
 echo    - Wan 2.2 and LTX-2.3 video generation (T2V, I2V, S2V, Animation)
 echo    - Z-Image Turbo, Qwen Image Edit, Flux and modern image models
-echo    - 100-200GB models auto-download
-echo    - Requires 24GB+ VRAM for video, and typically 40GB+ system RAM
+echo    - 100-300+GB models auto-download
+echo    - 16GB VRAM for most image models and music generation
+echo    - 24GB VRAM for some video, 34GB for most video, 40GB for all video
+echo    - Advanced config: https://docs.sogni.ai/sogni-fast-worker/sogni-fast-worker-advanced-configuration
 echo.
 echo 2^) Sogni Flux Worker (17.29GB image)
 echo    - Flux image generation only
