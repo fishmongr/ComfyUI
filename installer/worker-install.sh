@@ -399,7 +399,11 @@ select_worker_type() {
     log_info "   - Maximum model variety"
     log_info "   - Requires 16GB+ VRAM"
     log_info ""
-    read -p "Enter your choice (1, 2, or 3): " WORKER_CHOICE
+    log_info "4) Sogni LLM Worker"
+    log_info "   - Large Language Model inference"
+    log_info "   - Requires 23GB+ VRAM"
+    log_info ""
+    read -p "Enter your choice (1, 2, 3, or 4): " WORKER_CHOICE
 
     case "$WORKER_CHOICE" in
         1)
@@ -450,16 +454,36 @@ select_worker_type() {
 
             mv "$TEMP_ENV" .env
             ;;
+        4)
+            WORKER_IMAGE="sogni/sogni-llm-worker:latest"
+            WORKER_NAME="LLM Worker"
+            ;;
         *)
-            log_error "Invalid choice. Please run the installer again and select 1, 2, or 3."
+            log_error "Invalid choice. Please run the installer again and select 1, 2, 3, or 4."
             exit 1
             ;;
     esac
 
-    # Update docker-compose.yaml with selected worker image
+    # Update docker-compose.yaml with selected worker image and volumes
     if [ -f "docker-compose.yaml" ]; then
         sed -i.bak "s|image: sogni/.*:latest|image: $WORKER_IMAGE|" docker-compose.yaml
         rm -f docker-compose.yaml.bak
+
+        # Update volumes based on worker type
+        if [ "$WORKER_CHOICE" = "4" ]; then
+            # LLM Worker uses different volume mounts
+            sed -i.bak 's|- \./data[^ ]*:/data$|- ./data-llm:/data|' docker-compose.yaml
+            rm -f docker-compose.yaml.bak
+            sed -i.bak 's|- \./data-models:/data-models$|- ./models-llm:/models|' docker-compose.yaml
+            rm -f docker-compose.yaml.bak
+        else
+            # Restore default volumes for non-LLM workers
+            sed -i.bak 's|- \./data[^ ]*:/data$|- ./data:/data|' docker-compose.yaml
+            rm -f docker-compose.yaml.bak
+            sed -i.bak 's|- \./models-llm:/models$|- ./data-models:/data-models|' docker-compose.yaml
+            rm -f docker-compose.yaml.bak
+        fi
+
         log_success "Updated docker-compose.yaml with $WORKER_NAME"
     else
         log_error "docker-compose.yaml not found!"

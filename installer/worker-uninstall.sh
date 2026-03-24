@@ -29,7 +29,7 @@ fi
 
 echo ""
 echo "=============================================="
-echo "   Sogni Comfy Worker Uninstaller"
+echo "   Sogni Fast Worker Uninstaller"
 echo "=============================================="
 echo ""
 
@@ -51,10 +51,10 @@ echo "Stopping containers..."
 docker compose down 2>/dev/null || true
 
 echo "Removing Docker images..."
-docker images | grep "sogni/comfy-worker" | awk '{print $3}' | xargs docker rmi -f 2>/dev/null || true
+docker images | grep -E "sogni/(comfy-worker|sogni-flux-worker|sogni-stable-diffusion-worker|sogni-llm-worker)" | awk '{print $3}' | xargs docker rmi -f 2>/dev/null || true
 
 echo ""
-echo "[SUCCESS] Sogni Comfy Worker has been uninstalled."
+echo "[SUCCESS] Sogni Fast Worker has been uninstalled."
 echo ""
 echo "Your data has been preserved in:"
 echo "  - ./comfy-data (configuration and cache)"
@@ -64,5 +64,3 @@ echo "To completely remove all data, delete these directories manually."
 echo ""
 echo "To reinstall: ./worker-install.sh"
 echo ""
-
-

@@ -259,9 +259,13 @@ echo    - 87+ SD models + Controlnets
 echo    - Maximum model variety
 echo    - Requires 16GB+ VRAM
 echo.
+echo 4^) Sogni LLM Worker
+echo    - Large Language Model inference
+echo    - Requires 23GB+ VRAM
+echo.
 
 set "WORKER_CHOICE="
-set /p "WORKER_CHOICE=Enter your choice (1, 2, or 3): "
+set /p "WORKER_CHOICE=Enter your choice (1, 2, 3, or 4): "
 
 if "%WORKER_CHOICE%"=="1" (
   set "WORKER_IMAGE=sogni/comfy-worker:latest"
@@ -292,13 +296,23 @@ if "%WORKER_CHOICE%"=="1" (
 
   call :write_env_key_value "MAX_MODEL_FOLDER_SIZE_GB" "%MAX_MODEL_SIZE%"
   call :write_env_key_value "AUTO_DOWNLOAD_TO_MIN_MODEL_COUNT" "%AUTO_DOWNLOAD_COUNT%"
+) else if "%WORKER_CHOICE%"=="4" (
+  set "WORKER_IMAGE=sogni/sogni-llm-worker:latest"
+  set "WORKER_NAME=LLM Worker"
 ) else (
-  echo [ERROR] Invalid choice. Please run the installer again and select 1, 2, or 3.
+  echo [ERROR] Invalid choice. Please run the installer again and select 1, 2, 3, or 4.
   exit /b 1
 )
 
 if exist "docker-compose.yaml" (
   powershell -NoProfile -Command "(Get-Content 'docker-compose.yaml') -replace 'image:\s*sogni/.*:latest', 'image: %WORKER_IMAGE%' | Set-Content 'docker-compose.yaml'"
+  if "%WORKER_CHOICE%"=="4" (
+    powershell -NoProfile -Command "(Get-Content 'docker-compose.yaml') -replace '- \./data[^ ]*:/data$', '- ./data-llm:/data' | Set-Content 'docker-compose.yaml'"
+    powershell -NoProfile -Command "(Get-Content 'docker-compose.yaml') -replace '- \./data-models:/data-models$', '- ./models-llm:/models' | Set-Content 'docker-compose.yaml'"
+  ) else (
+    powershell -NoProfile -Command "(Get-Content 'docker-compose.yaml') -replace '- \./data[^ ]*:/data$', '- ./data:/data' | Set-Content 'docker-compose.yaml'"
+    powershell -NoProfile -Command "(Get-Content 'docker-compose.yaml') -replace '- \./models-llm:/models$', '- ./data-models:/data-models' | Set-Content 'docker-compose.yaml'"
+  )
   echo [SUCCESS] Updated docker-compose.yaml with %WORKER_NAME%
 ) else (
   echo [ERROR] docker-compose.yaml not found!

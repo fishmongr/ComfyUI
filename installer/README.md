@@ -34,7 +34,7 @@ Sogni Fast Worker is a Docker-based application that runs in the background on y
 
 ## Installation
 
-There are currently **three versions** of the Sogni Fast Worker:
+There are currently **four versions** of the Sogni Fast Worker:
 
 1. **Sogni Comfy Worker** (18.93GB image)
    For running Wan 2.2 video generation and the most recent image generation models
@@ -55,10 +55,16 @@ There are currently **three versions** of the Sogni Fast Worker:
    - Requires upwards of 300gb disk space for all models
    - Best for: Users wanting maximum model variety and compatibility
 
+4. **Sogni LLM Worker**
+   For running Large Language Model inference
+   - Requires 23GB+ VRAM
+   - Best for: Users wanting to contribute GPU power for LLM inference
+
 **Which Worker Should You Choose?**
 - **Comfy Worker**: If you want cutting-edge video generation (Wan 2.2) and modern image models - the future of AI generation
 - **Flux Worker**: If you want to focus on a handful of specific popular image models and save disk space
 - **Stable Diffusion Worker**: If you want access to a wide variety of legacy SD models and advanced Controlnets
+- **LLM Worker**: If you want to run Large Language Model inference (23GB+ VRAM required)
 
 You can switch modes at any time by rerunning the installer.
 
@@ -91,6 +97,7 @@ You can switch modes at any time by rerunning the installer.
      - Comfy Worker: 100-200GB (models download automatically)
      - Flux Worker: 30GB
      - Stable Diffusion Worker: 50-300GB
+     - LLM Worker: 30GB+
    - **Internet**: 5-10 Mbps recommended (10+ Mbps for first-time model downloads)
 4. **Sogni API Key** + **Sogni Fast Worker NFT** - Get at [nft.sogni.ai](https://nft.sogni.ai)
 
@@ -105,7 +112,7 @@ You can switch modes at any time by rerunning the installer.
    - Linux: Run `./worker-install.sh`
 
    Follow the prompts to:
-   - Select your worker type (Comfy / Flux / Stable Diffusion)
+   - Select your worker type (Comfy / Flux / Stable Diffusion / LLM)
    - Automatically download the latest Sogni Fast Worker client
    - Automatically download necessary models (based on your choices)
    - Connect to the Sogni Supernet network
@@ -193,6 +200,7 @@ If you see errors like `failed to register layer: failed to Lchown ... invalid a
 - Choose **Comfy Worker** for the latest AI generation technology including Wan 2.2 video and modern image models
 - Choose **Flux Worker** for fast image generation with minimal setup
 - Choose **Stable Diffusion Worker** for maximum image model variety and legacy Controlnet support
+- Choose **LLM Worker** for Large Language Model inference (23GB+ VRAM)
 
 **Docker GPU Not Detected**
 - Ensure NVIDIA Container Toolkit is installed
@@ -362,5 +370,3 @@ For further support:
 Thank you for being part of Sogni!
 
 *Last updated: December 2025*
-
-

@@ -27,7 +27,7 @@ if exist "%~dp0.update-applied" (
 
 echo.
 echo ==============================================
-echo    Sogni Comfy Worker Uninstaller
+echo    Sogni Fast Worker Uninstaller
 echo ==============================================
 echo.
 
@@ -50,12 +50,12 @@ echo Stopping containers...
 docker compose down 2>nul
 
 echo Removing Docker images...
-for /f "tokens=3" %%A in ('docker images ^| findstr "sogni/comfy-worker"') do (
+for /f "tokens=3" %%A in ('docker images ^| findstr /r "sogni/comfy-worker sogni/sogni-flux-worker sogni/sogni-stable-diffusion-worker sogni/sogni-llm-worker"') do (
     docker rmi -f %%A 2>nul
 )
 
 echo.
-echo [SUCCESS] Sogni Comfy Worker has been uninstalled.
+echo [SUCCESS] Sogni Fast Worker has been uninstalled.
 echo.
 echo Your data has been preserved in:
 echo   - comfy-data\ (configuration and cache)
@@ -67,5 +67,3 @@ echo To reinstall: Double-click worker-install.bat
 echo.
 
 pause
-
-
