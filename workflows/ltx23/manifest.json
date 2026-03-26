@@ -1577,6 +1577,1071 @@
           "Audio duration is automatically calculated from frames/fps"
         ]
       }
+    },
+    {
+      "id": "ltx23-v2v-canny",
+      "workflowId": "ltx23-22b-fp8_v2v_distilled",
+      "variant": "canny",
+      "isDefault": true,
+      "path": "v2v_canny.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.height"
+          }
+        ],
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "16b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "16vs",
+          "path": "inputs.duration"
+        },
+        "videoFrameOffset": {
+          "node": "16b",
+          "path": "inputs.batch_index"
+        },
+        "audioStart": {
+          "node": "16vs",
+          "path": "inputs.start_time"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "16",
+          "path": "inputs.file",
+          "jobKey": "referenceVideo",
+          "optional": false,
+          "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 4,
+          "max": 12,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1.0,
+          "max": 2.0,
+          "step": 0.1,
+          "default": 1.0
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "controlNetType": "canny",
+        "requiresCustomNodes": [
+          "comfyui_controlnet_aux",
+          "ComfyUI-LTXVideo"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 25,
+          "steps": 8,
+          "cfg": 1.0,
+          "sampler": "euler_ancestral",
+          "strength": 0.85
+        },
+        "description": "LTX-2.3 Video-to-Video with Canny Edge Control - Union IC-LoRA with half-resolution reference. 2-stage pipeline.",
+        "tips": [
+          "Uses Union IC-LoRA (canny+depth+pose in one model)",
+          "Control strength 0.85 default, adjust 0.3-1.0",
+          "Reference video preprocessed with Canny edge detection",
+          "2-stage: Stage 1 (8 steps) + 2x upscale + Stage 2 (4 steps)",
+          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes"
+        ]
+      }
+    },
+    {
+      "id": "ltx23-v2v-depth",
+      "workflowId": "ltx23-22b-fp8_v2v_distilled",
+      "variant": "depth",
+      "isDefault": false,
+      "path": "v2v_depth.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.height"
+          }
+        ],
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "16b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "16vs",
+          "path": "inputs.duration"
+        },
+        "videoFrameOffset": {
+          "node": "16b",
+          "path": "inputs.batch_index"
+        },
+        "audioStart": {
+          "node": "16vs",
+          "path": "inputs.start_time"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "16",
+          "path": "inputs.file",
+          "jobKey": "referenceVideo",
+          "optional": false,
+          "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 4,
+          "max": 12,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1.0,
+          "max": 2.0,
+          "step": 0.1,
+          "default": 1.0
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "controlNetType": "depth",
+        "requiresCustomNodes": [
+          "comfyui_controlnet_aux",
+          "ComfyUI-LTXVideo"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 25,
+          "steps": 8,
+          "cfg": 1.0,
+          "sampler": "euler_ancestral",
+          "strength": 0.85
+        },
+        "description": "LTX-2.3 Video-to-Video with Depth Control - Union IC-LoRA with half-resolution reference. 2-stage pipeline.",
+        "tips": [
+          "Uses Union IC-LoRA (canny+depth+pose in one model)",
+          "Control strength 0.85 default, adjust 0.3-1.0",
+          "Reference video preprocessed with Depth estimation",
+          "2-stage: Stage 1 (8 steps) + 2x upscale + Stage 2 (4 steps)",
+          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes"
+        ]
+      }
+    },
+    {
+      "id": "ltx23-v2v-pose",
+      "workflowId": "ltx23-22b-fp8_v2v_distilled",
+      "variant": "pose",
+      "isDefault": false,
+      "path": "v2v_pose.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.height"
+          }
+        ],
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "16b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "16vs",
+          "path": "inputs.duration"
+        },
+        "videoFrameOffset": {
+          "node": "16b",
+          "path": "inputs.batch_index"
+        },
+        "audioStart": {
+          "node": "16vs",
+          "path": "inputs.start_time"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "16",
+          "path": "inputs.file",
+          "jobKey": "referenceVideo",
+          "optional": false,
+          "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 4,
+          "max": 12,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1.0,
+          "max": 2.0,
+          "step": 0.1,
+          "default": 1.0
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "controlNetType": "pose",
+        "requiresCustomNodes": [
+          "comfyui_controlnet_aux",
+          "ComfyUI-LTXVideo"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 25,
+          "steps": 8,
+          "cfg": 1.0,
+          "sampler": "euler_ancestral",
+          "strength": 0.85
+        },
+        "description": "LTX-2.3 Video-to-Video with Pose Control - Union IC-LoRA with half-resolution reference. 2-stage pipeline.",
+        "tips": [
+          "Uses Union IC-LoRA (canny+depth+pose in one model)",
+          "Control strength 0.85 default, adjust 0.3-1.0",
+          "Reference video preprocessed with Pose estimation",
+          "2-stage: Stage 1 (8 steps) + 2x upscale + Stage 2 (4 steps)",
+          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes"
+        ]
+      }
+    },
+    {
+      "id": "ltx23-dev-v2v-canny",
+      "workflowId": "ltx23-22b-fp8_v2v_dev",
+      "variant": "canny",
+      "isDefault": true,
+      "path": "v2v_canny_dev.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.height"
+          }
+        ],
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "16b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "16vs",
+          "path": "inputs.duration"
+        },
+        "videoFrameOffset": {
+          "node": "16b",
+          "path": "inputs.batch_index"
+        },
+        "audioStart": {
+          "node": "16vs",
+          "path": "inputs.start_time"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "16",
+          "path": "inputs.file",
+          "jobKey": "referenceVideo",
+          "optional": false,
+          "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 10,
+          "max": 50,
+          "step": 1,
+          "default": 30
+        },
+        "cfg": {
+          "min": 1.0,
+          "max": 7.0,
+          "step": 0.5,
+          "default": 3.0
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "controlNetType": "canny",
+        "requiresCustomNodes": [
+          "comfyui_controlnet_aux",
+          "ComfyUI-LTXVideo"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 25,
+          "steps": 30,
+          "cfg": 3.0,
+          "sampler": "euler",
+          "strength": 0.85
+        },
+        "description": "LTX-2.3 Video-to-Video with Canny Edge Control (Dev) - Union IC-LoRA with half-resolution reference. Non-distilled 2-stage pipeline.",
+        "tips": [
+          "Uses Union IC-LoRA (canny+depth+pose in one model)",
+          "Dev model requires 32GB+ VRAM",
+          "Control strength 0.85 default, adjust 0.3-1.0",
+          "Reference video preprocessed with Canny edge detection",
+          "2-stage: Stage 1 (30 steps, CFG 3.0) + 2x upscale + Stage 2 (4 steps)",
+          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes"
+        ]
+      }
+    },
+    {
+      "id": "ltx23-dev-v2v-depth",
+      "workflowId": "ltx23-22b-fp8_v2v_dev",
+      "variant": "depth",
+      "isDefault": false,
+      "path": "v2v_depth_dev.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.height"
+          }
+        ],
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "16b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "16vs",
+          "path": "inputs.duration"
+        },
+        "videoFrameOffset": {
+          "node": "16b",
+          "path": "inputs.batch_index"
+        },
+        "audioStart": {
+          "node": "16vs",
+          "path": "inputs.start_time"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "16",
+          "path": "inputs.file",
+          "jobKey": "referenceVideo",
+          "optional": false,
+          "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 10,
+          "max": 50,
+          "step": 1,
+          "default": 30
+        },
+        "cfg": {
+          "min": 1.0,
+          "max": 7.0,
+          "step": 0.5,
+          "default": 3.0
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "controlNetType": "depth",
+        "requiresCustomNodes": [
+          "comfyui_controlnet_aux",
+          "ComfyUI-LTXVideo"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 25,
+          "steps": 30,
+          "cfg": 3.0,
+          "sampler": "euler",
+          "strength": 0.85
+        },
+        "description": "LTX-2.3 Video-to-Video with Depth Control (Dev) - Union IC-LoRA with half-resolution reference. Non-distilled 2-stage pipeline.",
+        "tips": [
+          "Uses Union IC-LoRA (canny+depth+pose in one model)",
+          "Dev model requires 32GB+ VRAM",
+          "Control strength 0.85 default, adjust 0.3-1.0",
+          "Reference video preprocessed with Depth estimation",
+          "2-stage: Stage 1 (30 steps, CFG 3.0) + 2x upscale + Stage 2 (4 steps)",
+          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes"
+        ]
+      }
+    },
+    {
+      "id": "ltx23-dev-v2v-pose",
+      "workflowId": "ltx23-22b-fp8_v2v_dev",
+      "variant": "pose",
+      "isDefault": false,
+      "path": "v2v_pose_dev.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.height"
+          }
+        ],
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "16b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "16vs",
+          "path": "inputs.duration"
+        },
+        "videoFrameOffset": {
+          "node": "16b",
+          "path": "inputs.batch_index"
+        },
+        "audioStart": {
+          "node": "16vs",
+          "path": "inputs.start_time"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "16",
+          "path": "inputs.file",
+          "jobKey": "referenceVideo",
+          "optional": false,
+          "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 10,
+          "max": 50,
+          "step": 1,
+          "default": 30
+        },
+        "cfg": {
+          "min": 1.0,
+          "max": 7.0,
+          "step": 0.5,
+          "default": 3.0
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "controlNetType": "pose",
+        "requiresCustomNodes": [
+          "comfyui_controlnet_aux",
+          "ComfyUI-LTXVideo"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 25,
+          "steps": 30,
+          "cfg": 3.0,
+          "sampler": "euler",
+          "strength": 0.85
+        },
+        "description": "LTX-2.3 Video-to-Video with Pose Control (Dev) - Union IC-LoRA with half-resolution reference. Non-distilled 2-stage pipeline.",
+        "tips": [
+          "Uses Union IC-LoRA (canny+depth+pose in one model)",
+          "Dev model requires 32GB+ VRAM",
+          "Control strength 0.85 default, adjust 0.3-1.0",
+          "Reference video preprocessed with Pose estimation",
+          "2-stage: Stage 1 (30 steps, CFG 3.0) + 2x upscale + Stage 2 (4 steps)",
+          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes"
+        ]
+      }
     }
   ]
 }

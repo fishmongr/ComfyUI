@@ -126,6 +126,10 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'ltx23-22b-fp8_a2v_distilled': 2,
   'ltx23-22b-fp8_ia2v_distilled': 2,
 
+  // LTX-2.3 V2V Union Control workflows (canny, depth, pose via single IC-LoRA)
+  'ltx23-22b-fp8_v2v_distilled': 2,
+  'ltx23-22b-fp8_v2v_dev': 2,
+
   // LTX-2.3 Dev workflows: 2 phases (Stage 1 + Stage 2 after 2x upscale)
   'ltx23-22b-fp8_t2v_dev': 2,
   'ltx23-22b-fp8_i2v_dev': 2,
@@ -199,6 +203,10 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'ltx23-22b-fp8_i2v_distilled': 8,
   'ltx23-22b-fp8_a2v_distilled': 8,
   'ltx23-22b-fp8_ia2v_distilled': 8,
+
+  // LTX-2.3 V2V Union Control (canny, depth, pose via single IC-LoRA)
+  'ltx23-22b-fp8_v2v_distilled': 8,  // Distilled: 8 Stage 1 + 4 Stage 2 = 12 internal
+  'ltx23-22b-fp8_v2v_dev': 30,       // Dev: 30 Stage 1 + 4 Stage 2 = 34 internal
 
   // LTX-2.3 Dev workflows: non-distilled (30 Stage 1 + 4 Stage 2)
   'ltx23-22b-fp8_t2v_dev': 30,

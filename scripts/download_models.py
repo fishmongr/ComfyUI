@@ -632,6 +632,16 @@ MODELS = {
             "size_bytes": 1246000000,
         },
     ],
+    "ltx23-ic-lora-union": [
+        {
+            "name": "LTX-2.3 IC-LoRA Union Control (canny+depth+pose)",
+            "repo": "Lightricks/LTX-2.3-22b-IC-LoRA-Union-Control",
+            "filename": "ltx-2.3-22b-ic-lora-union-control-ref0.5.safetensors",
+            "local_path": "models/loras/ltx-2.3-22b-ic-lora-union-control-ref0.5.safetensors",
+            "size": "654 MB",
+            "size_bytes": 686000000,
+        },
+    ],
     "ltx23-upscaler": [
         {
             "name": "LTX-2.3 Spatial Upscaler (2x)",
@@ -788,8 +798,15 @@ WORKFLOW_MODELS = {
     "ltx23": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
     "ltx23-a2v": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
     "ltx23-ia2v": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
+    "ltx23-v2v": ["ltx23-shared", "ltx23", "ltx23-upscaler", "ltx23-ic-lora-union"],
     "ltx23-id-lora": ["ltx23-shared", "ltx23", "ltx23-upscaler", "ltx23-id-lora"],
-    "ltx23-all": ["ltx23-shared", "ltx23", "ltx23-upscaler", "ltx23-id-lora"],
+    "ltx23-all": [
+        "ltx23-shared",
+        "ltx23",
+        "ltx23-upscaler",
+        "ltx23-id-lora",
+        "ltx23-ic-lora-union",
+    ],
     # Video workflows (LTX-2.3 22B Dev - non-distilled, uses distilled LoRA for Stage 2)
     "ltx23-dev": [
         "ltx23-shared",
@@ -809,6 +826,13 @@ WORKFLOW_MODELS = {
         "ltx23-distilled-lora",
         "ltx23-upscaler",
     ],
+    "ltx23-dev-v2v": [
+        "ltx23-shared",
+        "ltx23-dev",
+        "ltx23-distilled-lora",
+        "ltx23-upscaler",
+        "ltx23-ic-lora-union",
+    ],
     "ltx23-dev-id-lora": [
         "ltx23-shared",
         "ltx23-dev",
@@ -822,6 +846,7 @@ WORKFLOW_MODELS = {
         "ltx23-distilled-lora",
         "ltx23-upscaler",
         "ltx23-id-lora",
+        "ltx23-ic-lora-union",
     ],
     # Image workflows
     "z-image-turbo": ["z-image-turbo"],
