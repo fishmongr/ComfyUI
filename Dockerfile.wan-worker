@@ -259,6 +259,17 @@ RUN git clone --depth 100 https://github.com/TTPlanetPig/Comfyui_TTP_Toolset.git
     fi && \
     rm -rf /root/.cache/pip
 
+# --- LAYER: ComfyUI-LTXVideo (IC-LoRA Union Control for v2v workflows) ---
+ARG LTXVIDEO_COMMIT=531512f
+RUN git clone --depth 100 https://github.com/Lightricks/ComfyUI-LTXVideo.git custom_nodes/ComfyUI-LTXVideo && \
+    cd custom_nodes/ComfyUI-LTXVideo && git checkout $LTXVIDEO_COMMIT && \
+    rm -rf .git && \
+    if [ -f requirements.txt ]; then \
+      pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
+      pip install --no-cache-dir -r requirements.txt; \
+    fi && \
+    rm -rf /root/.cache/pip
+
 # --- LAYER: ComfyUI core Python code (changes more often) ---
 # Now AFTER custom nodes so code changes don't invalidate the heavy layers above
 COPY comfy/ ./comfy/
