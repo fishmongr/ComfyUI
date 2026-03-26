@@ -114,6 +114,15 @@
           "default": 1.0
         }
       },
+      "assets": {
+        "referenceAudio": {
+          "node": "90",
+          "path": "inputs.audio",
+          "jobKey": "referenceAudio",
+          "optional": true,
+          "dynamicInjection": true
+        }
+      },
       "metadata": {
         "type": "video",
         "hasAudio": true,
@@ -220,6 +229,13 @@
           "jobKey": "referenceImage",
           "optional": false,
           "defaultAsset": "image"
+        },
+        "referenceAudio": {
+          "node": "90",
+          "path": "inputs.audio",
+          "jobKey": "referenceAudio",
+          "optional": true,
+          "dynamicInjection": true
         }
       },
       "limits": {
@@ -398,6 +414,13 @@
           "node": "16",
           "path": "inputs.image",
           "optional": false
+        },
+        "referenceAudio": {
+          "node": "90",
+          "path": "inputs.audio",
+          "jobKey": "referenceAudio",
+          "optional": true,
+          "dynamicInjection": true
         }
       },
       "limits": {
@@ -875,6 +898,15 @@
           "default": 3.0
         }
       },
+      "assets": {
+        "referenceAudio": {
+          "node": "90",
+          "path": "inputs.audio",
+          "jobKey": "referenceAudio",
+          "optional": true,
+          "dynamicInjection": true
+        }
+      },
       "metadata": {
         "type": "video",
         "hasAudio": true,
@@ -981,6 +1013,13 @@
           "jobKey": "referenceImage",
           "optional": false,
           "defaultAsset": "image"
+        },
+        "referenceAudio": {
+          "node": "90",
+          "path": "inputs.audio",
+          "jobKey": "referenceAudio",
+          "optional": true,
+          "dynamicInjection": true
         }
       },
       "limits": {
@@ -1159,6 +1198,13 @@
           "node": "16",
           "path": "inputs.image",
           "optional": false
+        },
+        "referenceAudio": {
+          "node": "90",
+          "path": "inputs.audio",
+          "jobKey": "referenceAudio",
+          "optional": true,
+          "dynamicInjection": true
         }
       },
       "limits": {

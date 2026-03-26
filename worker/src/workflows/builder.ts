@@ -453,6 +453,7 @@ export function buildWorkflowPrompt(
     'videoStart', // Handled above (converted to videoFrameOffset)
     'audioStart', // Handled above (S2V and LTX-2 audio workflows)
     'audioDuration', // Handled above (animate, S2V, LTX-2 v2v, and LTX-2 audio workflows)
+    'identityGuidanceScale', // Handled by injectLTXVReferenceAudio (ID-LoRA)
   ]);
   for (const [key, ref] of Object.entries(template.descriptor.parameters ?? {})) {
     if (handledParams.has(key)) continue;
@@ -676,6 +677,20 @@ export function buildWorkflowPrompt(
       if (rewired) {
         console.log(`Rewired BasicGuider to use context image conditioning from node ${lastInjectedMethodNodeId}`);
       }
+    }
+  }
+
+  // Inject ID-LoRA reference audio for LTX-2.3 speaker identity transfer.
+  // Requires sogni-socket to send asset with jobField: 'referenceAudio' (distinct from 'audio'
+  // which is used for a2v/ia2v audio-input workflows). Excluded for a2v/ia2v which already
+  // have their own audio pipeline.
+  if (job.workflowId.startsWith('ltx23-') && !isLtx2AudioWorkflow(job.workflowId) && assets.referenceAudio) {
+    const identityGuidanceScale = (job.clientParams.identityGuidanceScale as number) ?? 3.0;
+    const injected = injectLTXVReferenceAudio(graph, assets.referenceAudio.path, identityGuidanceScale);
+    if (injected) {
+      console.log(`Injected ID-LoRA reference audio for ${job.workflowId} (guidance=${identityGuidanceScale})`);
+    } else {
+      console.warn(`Failed to inject ID-LoRA reference audio for ${job.workflowId}`);
     }
   }
 
@@ -1041,6 +1056,125 @@ function injectTeaCacheNodes(
   }
 
   return injectedCount;
+}
+
+/**
+ * Inject LTXVReferenceAudio + ID-LoRA into LTX-2.3 workflows for speaker identity transfer.
+ *
+ * Adds 3 nodes:
+ * - LoadAudio: loads the reference audio file (~5s clip)
+ * - LoraLoaderModelOnly: applies ID-LoRA TalkVid-3K weights to the model
+ * - LTXVReferenceAudio: encodes ref audio and patches model with identity guidance
+ *
+ * Wiring:
+ * - Model: UNETLoader → ID-LoRA → LTXVReferenceAudio → (all previous UNETLoader consumers)
+ * - Conditioning: CLIPTextEncode → LTXVReferenceAudio → LTXVConditioning (rewired inputs)
+ *
+ * The ref_audio key propagates through LTXVConditioning and LTXVCropGuides via
+ * conditioning_set_values shallow copy, so both Stage 1 and Stage 2 receive it.
+ * The post_cfg_function identity guidance survives through model.clone() in LoRA loaders.
+ */
+function injectLTXVReferenceAudio(
+  graph: Record<string, unknown>,
+  referenceAudioPath: string,
+  identityGuidanceScale: number = 3.0,
+): boolean {
+  // Find the LTXVConditioning node to determine conditioning source
+  const condNode = findNodeByClassType(graph, 'LTXVConditioning');
+  if (!condNode) {
+    console.warn('[ID-LoRA] LTXVConditioning node not found, skipping injection');
+    return false;
+  }
+  const condInputs = condNode.node.inputs as Record<string, unknown>;
+  const positiveSource = condInputs.positive; // e.g. ["20", 0]
+  const negativeSource = condInputs.negative; // e.g. ["21", 0]
+  if (!Array.isArray(positiveSource) || !Array.isArray(negativeSource)) {
+    console.warn('[ID-LoRA] LTXVConditioning conditioning inputs are not node references');
+    return false;
+  }
+
+  // Find the UNETLoader node
+  const unetNode = findNodeByClassType(graph, 'UNETLoader');
+  if (!unetNode) {
+    console.warn('[ID-LoRA] UNETLoader node not found, skipping injection');
+    return false;
+  }
+
+  // Find the LTXVAudioVAELoader node
+  const audioVaeNode = findNodeIdByClassType(graph, 'LTXVAudioVAELoader');
+  if (!audioVaeNode) {
+    console.warn('[ID-LoRA] LTXVAudioVAELoader node not found, skipping injection');
+    return false;
+  }
+
+  // Generate unique node IDs
+  const existingIds = Object.keys(graph).map(id => parseInt(id, 10)).filter(n => !isNaN(n));
+  let nextNodeId = Math.max(...existingIds, 0) + 100;
+
+  const loadAudioId = String(nextNodeId++);
+  const idLoraId = String(nextNodeId++);
+  const refAudioId = String(nextNodeId++);
+
+  // 1. Add LoadAudio node for the reference audio clip
+  graph[loadAudioId] = {
+    inputs: {
+      audio: referenceAudioPath,
+    },
+    class_type: 'LoadAudio',
+    _meta: { title: 'Load Reference Audio (ID-LoRA)' },
+  };
+
+  // 2. Add LoraLoaderModelOnly for ID-LoRA weights
+  graph[idLoraId] = {
+    inputs: {
+      model: [unetNode.id, 0],
+      lora_name: 'LTX-2.3-ID-LoRA-TalkVid-3K.safetensors',
+      strength_model: 1.0,
+    },
+    class_type: 'LoraLoaderModelOnly',
+    _meta: { title: 'ID-LoRA TalkVid-3K' },
+  };
+
+  // 3. Add LTXVReferenceAudio node
+  graph[refAudioId] = {
+    inputs: {
+      model: [idLoraId, 0],
+      positive: positiveSource, // steal from LTXVConditioning's source
+      negative: negativeSource, // steal from LTXVConditioning's source
+      reference_audio: [loadAudioId, 0],
+      audio_vae: [audioVaeNode, 0],
+      identity_guidance_scale: identityGuidanceScale,
+      start_percent: 0.0,
+      end_percent: 1.0,
+    },
+    class_type: 'LTXVReferenceAudio',
+    _meta: { title: 'LTXV Reference Audio (ID-LoRA)' },
+  };
+
+  // 4. Rewire LTXVConditioning to receive conditioning from LTXVReferenceAudio
+  condInputs.positive = [refAudioId, 1]; // output 1 = positive
+  condInputs.negative = [refAudioId, 2]; // output 2 = negative
+
+  // 5. Rewire all nodes that consumed UNETLoader's model output to use
+  //    LTXVReferenceAudio's model output instead
+  for (const [nodeId, node] of Object.entries(graph)) {
+    if (!node || typeof node !== 'object') continue;
+    // Skip our newly created nodes
+    if (nodeId === loadAudioId || nodeId === idLoraId || nodeId === refAudioId) continue;
+
+    const nodeObj = node as Record<string, unknown>;
+    const inputs = nodeObj.inputs as Record<string, unknown> | undefined;
+    if (!inputs) continue;
+
+    // Check the 'model' input — if it references the UNETLoader, rewire to refAudio
+    const modelInput = inputs.model;
+    if (Array.isArray(modelInput) && modelInput[0] === unetNode.id && modelInput[1] === 0) {
+      inputs.model = [refAudioId, 0]; // output 0 = model
+    }
+  }
+
+  console.log(`[ID-LoRA] Injected reference audio pipeline: LoadAudio(${loadAudioId}) → ID-LoRA(${idLoraId}) → RefAudio(${refAudioId})`);
+  return true;
 }
 
 /**

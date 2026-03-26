@@ -622,6 +622,16 @@ MODELS = {
             "size": "2.59 GB",
         },
     ],
+    "ltx23-id-lora": [
+        {
+            "name": "LTX-2.3 ID-LoRA TalkVid-3K (speaker identity transfer)",
+            "repo": "AviadDahan/LTX-2.3-ID-LoRA-TalkVid-3K",
+            "filename": "lora_weights.safetensors",
+            "local_path": "models/loras/LTX-2.3-ID-LoRA-TalkVid-3K.safetensors",
+            "size": "1.16 GB",
+            "size_bytes": 1246000000,
+        },
+    ],
     "ltx23-upscaler": [
         {
             "name": "LTX-2.3 Spatial Upscaler (2x)",
@@ -778,7 +788,8 @@ WORKFLOW_MODELS = {
     "ltx23": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
     "ltx23-a2v": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
     "ltx23-ia2v": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
-    "ltx23-all": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
+    "ltx23-id-lora": ["ltx23-shared", "ltx23", "ltx23-upscaler", "ltx23-id-lora"],
+    "ltx23-all": ["ltx23-shared", "ltx23", "ltx23-upscaler", "ltx23-id-lora"],
     # Video workflows (LTX-2.3 22B Dev - non-distilled, uses distilled LoRA for Stage 2)
     "ltx23-dev": [
         "ltx23-shared",
@@ -798,11 +809,19 @@ WORKFLOW_MODELS = {
         "ltx23-distilled-lora",
         "ltx23-upscaler",
     ],
+    "ltx23-dev-id-lora": [
+        "ltx23-shared",
+        "ltx23-dev",
+        "ltx23-distilled-lora",
+        "ltx23-upscaler",
+        "ltx23-id-lora",
+    ],
     "ltx23-dev-all": [
         "ltx23-shared",
         "ltx23-dev",
         "ltx23-distilled-lora",
         "ltx23-upscaler",
+        "ltx23-id-lora",
     ],
     # Image workflows
     "z-image-turbo": ["z-image-turbo"],

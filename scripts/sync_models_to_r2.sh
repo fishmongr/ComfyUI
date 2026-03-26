@@ -288,6 +288,19 @@ sync_ltx23() {
 }
 
 # =============================================================================
+# LTX-2.3 ID-LoRA TalkVid-3K (speaker identity transfer)
+# =============================================================================
+sync_ltx23_id_lora() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing LTX-2.3 ID-LoRA TalkVid-3K"
+    echo "=========================================="
+
+    # ID-LoRA TalkVid-3K (~1.16 GB)
+    sync_file "models/loras/LTX-2.3-ID-LoRA-TalkVid-3K.safetensors" "models/loras"
+}
+
+# =============================================================================
 # LTX-2.3 22B Dev Models (NEW - non-distilled fp8)
 # NOTE: Shared components already in R2 from LTX-2.3 distilled
 # =============================================================================
@@ -309,7 +322,7 @@ sync_ltx23_dev() {
 # Main
 # =============================================================================
 print_usage() {
-    echo "Usage: $0 [--all|--ltx2|--ltx23|--qwen-image-2512|--angles-lora|--ltx2-ic-loras|--ltx2-camera-static|--z-image|--ace-step|--ace-step-turbo]"
+    echo "Usage: $0 [--all|--ltx2|--ltx23|--ltx23-id-lora|--qwen-image-2512|--angles-lora|--ltx2-ic-loras|--ltx2-camera-static|--z-image|--ace-step|--ace-step-turbo]"
     echo ""
     echo "Syncs NEW models to R2 (models not already in the bucket)"
     echo ""
@@ -317,6 +330,7 @@ print_usage() {
     echo "  --all                  Sync all new models"
     echo "  --ltx2                 Sync LTX-2 19B models (diffusion, text encoder, VAE, distilled LoRA)"
     echo "  --ltx23                Sync LTX-2.3 22B models (distilled fp8, text proj, VAE, upscaler)"
+    echo "  --ltx23-id-lora        Sync LTX-2.3 ID-LoRA TalkVid-3K (speaker identity transfer)"
     echo "  --ltx23-dev            Sync LTX-2.3 22B Dev model (non-distilled fp8)"
     echo "  --qwen-image-2512      Sync Qwen Image 2512 models (diffusion, lightning LoRA)"
     echo "  --angles-lora          Sync Multiple Angles LoRA for Qwen Image Edit 2511"
@@ -352,6 +366,7 @@ case "$1" in
         sync_ltx23_dev
         sync_qwen_image_2512
         sync_angles_lora
+        sync_ltx23_id_lora
         sync_ltx2_ic_loras
         sync_ltx2_camera_static
         sync_z_image
@@ -363,6 +378,9 @@ case "$1" in
         ;;
     --ltx23)
         sync_ltx23
+        ;;
+    --ltx23-id-lora)
+        sync_ltx23_id_lora
         ;;
     --ltx23-dev)
         sync_ltx23_dev
