@@ -366,8 +366,8 @@ ensure_gpu() {
       COMFY_EXTRA_ARGS="--gpu-only --cuda-malloc --use-sage-attention"
       ;;
     ampere_consumer)
-      # RTX 3090 - 24GB
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention"
+      # RTX 3090 - 24GB (same constraints as RTX 4090)
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --use-sage-attention --fp16-intermediates"
       ;;
     *)
       # Generic fallback - use PyTorch SDPA (works on all architectures)
