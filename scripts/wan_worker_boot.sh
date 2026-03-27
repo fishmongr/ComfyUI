@@ -376,7 +376,7 @@ ensure_gpu() {
       COMFY_EXTRA_ARGS="--normalvram --cuda-malloc --use-pytorch-cross-attention"
       ;;
   esac
-  log "GPU-optimized COMFY_EXTRA_ARGS: ${COMFY_EXTRA_ARGS}"
+  log "GPU class: ${gpu_class} | COMFY_EXTRA_ARGS: ${COMFY_EXTRA_ARGS}"
 
   # MANDATORY auto-configuration of PYTORCH_CUDA_ALLOC_CONF
   # NOT user-overridable to ensure optimal memory management
