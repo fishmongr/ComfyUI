@@ -306,7 +306,7 @@ ensure_gpu() {
 
   # MANDATORY auto-configuration of COMFY_EXTRA_ARGS based on GPU
   # These settings are NOT user-overridable to prevent quality manipulation
-  # NOTE: Blackwell GPUs (SM 12.0) use PyTorch SDPA - SageAttention2 kernels only compiled for SM 8.6/8.9
+  # NOTE: Blackwell GPUs (SM 12.0) use PyTorch SDPA - SageAttention2 kernels only compiled for SM 8.0/8.6/8.9
   case "${gpu_class}" in
     blackwell_consumer)
       # RTX 5090 - Use normalvram with aggressive memory cleanup
@@ -366,8 +366,10 @@ ensure_gpu() {
       COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention"
       ;;
     *)
-      # Generic fallback
-      COMFY_EXTRA_ARGS="--normalvram --cuda-malloc --use-sage-attention"
+      # Generic fallback - use PyTorch SDPA (works on all architectures)
+      # SageAttention v2 kernels only compiled for SM 8.0/8.6/8.9 — an unrecognized
+      # GPU could be Blackwell (SM 12.0) or future arch, so SDPA is the safe default
+      COMFY_EXTRA_ARGS="--normalvram --cuda-malloc --use-pytorch-cross-attention"
       ;;
   esac
   log "GPU-optimized COMFY_EXTRA_ARGS: ${COMFY_EXTRA_ARGS}"
