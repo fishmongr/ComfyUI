@@ -351,11 +351,15 @@ ensure_gpu() {
       ;;
     ada_high)
       # RTX 4090 - 24GB, needs careful management
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention"
+      # --reserve-vram 2: reduced from 4 to accommodate upstream fp32 intermediate casting
+      # --fp16-intermediates: halves memory for inter-node tensors (latents, VAE output)
+      # Without these, LTX-2.3 22B Stage 2 OOMs due to unconditional fp32 in samplers.py
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --use-sage-attention --fp16-intermediates"
       ;;
     ada_mid)
       # RTX 4080 - 16GB
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --use-sage-attention"
+      # --fp16-intermediates: required to fit LTX-2.3 22B in 16GB
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --use-sage-attention --fp16-intermediates"
       ;;
     ampere_datacenter)
       # A100/A800 - datacenter Ampere GPUs with large VRAM
