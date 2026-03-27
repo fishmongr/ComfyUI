@@ -839,13 +839,12 @@
           "steps": 20,
           "guidance": 4,
           "sampler": "euler",
-          "contextMethod": "offset"
+          "contextMethod": "index"
         },
-        "description": "Flux.2 Dev with context - Uses 2 reference images to guide generation",
+        "description": "Flux.2 Dev with context - Uses 2 reference images to guide generation. Uses 'index' method for multi-reference handling.",
         "tips": [
           "Both reference images are scaled to optimal resolution",
-          "contextMethod 'offset' works well for most use cases",
-          "Use 'uxo/uno' method for style transfer between subjects",
+          "Uses 'index' method for multi-reference by default",
           "Use 20-30 steps for best quality with context images"
         ]
       }

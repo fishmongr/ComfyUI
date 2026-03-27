@@ -2,22 +2,34 @@
   "6": {
     "class_type": "CLIPTextEncode",
     "inputs": {
-      "clip": ["38", 0],
+      "clip": [
+        "38",
+        0
+      ],
       "text": "A beautiful landscape"
     }
   },
   "8": {
     "class_type": "VAEDecode",
     "inputs": {
-      "samples": ["13", 0],
-      "vae": ["10", 0]
+      "samples": [
+        "13",
+        0
+      ],
+      "vae": [
+        "10",
+        0
+      ]
     }
   },
   "9": {
     "class_type": "SaveImage",
     "inputs": {
       "filename_prefix": "Flux2_Context",
-      "images": ["8", 0]
+      "images": [
+        "8",
+        0
+      ]
     }
   },
   "10": {
@@ -36,11 +48,26 @@
   "13": {
     "class_type": "SamplerCustomAdvanced",
     "inputs": {
-      "noise": ["25", 0],
-      "guider": ["22", 0],
-      "sampler": ["16", 0],
-      "sigmas": ["48", 0],
-      "latent_image": ["47", 0]
+      "noise": [
+        "25",
+        0
+      ],
+      "guider": [
+        "22",
+        0
+      ],
+      "sampler": [
+        "16",
+        0
+      ],
+      "sigmas": [
+        "48",
+        0
+      ],
+      "latent_image": [
+        "47",
+        0
+      ]
     }
   },
   "16": {
@@ -52,8 +79,14 @@
   "22": {
     "class_type": "BasicGuider",
     "inputs": {
-      "model": ["12", 0],
-      "conditioning": ["60", 0]
+      "model": [
+        "12",
+        0
+      ],
+      "conditioning": [
+        "60",
+        0
+      ]
     }
   },
   "25": {
@@ -65,7 +98,10 @@
   "26": {
     "class_type": "FluxGuidance",
     "inputs": {
-      "conditioning": ["6", 0],
+      "conditioning": [
+        "6",
+        0
+      ],
       "guidance": 4
     }
   },
@@ -94,72 +130,122 @@
     }
   },
   "50": {
-    "_meta": { "title": "Load Reference Image 1" },
+    "_meta": {
+      "title": "Load Reference Image 1"
+    },
     "class_type": "LoadImage",
     "inputs": {
       "image": "placeholder.jpg"
     }
   },
   "51": {
-    "_meta": { "title": "Scale Reference Image 1" },
+    "_meta": {
+      "title": "Scale Reference Image 1"
+    },
     "class_type": "FluxKontextImageScale",
     "inputs": {
-      "image": ["50", 0]
+      "image": [
+        "50",
+        0
+      ]
     }
   },
   "52": {
-    "_meta": { "title": "Encode Reference Image 1 to Latent" },
+    "_meta": {
+      "title": "Encode Reference Image 1 to Latent"
+    },
     "class_type": "VAEEncode",
     "inputs": {
-      "pixels": ["51", 0],
-      "vae": ["10", 0]
+      "pixels": [
+        "51",
+        0
+      ],
+      "vae": [
+        "10",
+        0
+      ]
     }
   },
   "53": {
-    "_meta": { "title": "Add Reference Latent 1 to Conditioning" },
+    "_meta": {
+      "title": "Add Reference Latent 1 to Conditioning"
+    },
     "class_type": "ReferenceLatent",
     "inputs": {
-      "conditioning": ["26", 0],
-      "latent": ["52", 0]
+      "conditioning": [
+        "26",
+        0
+      ],
+      "latent": [
+        "52",
+        0
+      ]
     }
   },
   "55": {
-    "_meta": { "title": "Load Reference Image 2" },
+    "_meta": {
+      "title": "Load Reference Image 2"
+    },
     "class_type": "LoadImage",
     "inputs": {
       "image": "placeholder.jpg"
     }
   },
   "56": {
-    "_meta": { "title": "Scale Reference Image 2" },
+    "_meta": {
+      "title": "Scale Reference Image 2"
+    },
     "class_type": "FluxKontextImageScale",
     "inputs": {
-      "image": ["55", 0]
+      "image": [
+        "55",
+        0
+      ]
     }
   },
   "57": {
-    "_meta": { "title": "Encode Reference Image 2 to Latent" },
+    "_meta": {
+      "title": "Encode Reference Image 2 to Latent"
+    },
     "class_type": "VAEEncode",
     "inputs": {
-      "pixels": ["56", 0],
-      "vae": ["10", 0]
+      "pixels": [
+        "56",
+        0
+      ],
+      "vae": [
+        "10",
+        0
+      ]
     }
   },
   "58": {
-    "_meta": { "title": "Add Reference Latent 2 to Conditioning (chained)" },
+    "_meta": {
+      "title": "Add Reference Latent 2 to Conditioning (chained)"
+    },
     "class_type": "ReferenceLatent",
     "inputs": {
-      "conditioning": ["53", 0],
-      "latent": ["57", 0]
+      "conditioning": [
+        "53",
+        0
+      ],
+      "latent": [
+        "57",
+        0
+      ]
     }
   },
   "60": {
-    "_meta": { "title": "Multi-Reference Method Selector" },
+    "_meta": {
+      "title": "Multi-Reference Method Selector"
+    },
     "class_type": "FluxKontextMultiReferenceLatentMethod",
     "inputs": {
-      "conditioning": ["58", 0],
-      "reference_latents_method": "offset"
+      "conditioning": [
+        "58",
+        0
+      ],
+      "reference_latents_method": "index"
     }
   }
 }
-
