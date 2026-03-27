@@ -31,7 +31,7 @@
     },
     "class_type": "LTXICLoRALoaderModelOnly",
     "_meta": {
-      "title": "Union IC-LoRA (Canny Control)"
+      "title": "Union IC-LoRA (Depth Control)"
     }
   },
   "12": {
