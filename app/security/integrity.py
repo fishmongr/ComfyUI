@@ -13,7 +13,14 @@ from pathlib import Path
 from typing import Callable
 
 try:
-    from app.assets.hashing import blake3_hash
+    from blake3 import blake3 as _blake3
+
+    def blake3_hash(fp: str) -> str:
+        h = _blake3()
+        with open(fp, "rb") as f:
+            for chunk in iter(lambda: f.read(8 * 1024 * 1024), b""):
+                h.update(chunk)
+        return h.hexdigest()
 
     _H_ALG = "blake3"
 except ImportError:
