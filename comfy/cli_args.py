@@ -206,12 +206,6 @@ fpte_group.add_argument(
 )
 
 parser.add_argument(
-    "--fp16-intermediates",
-    action="store_true",
-    help="Experimental: Use fp16 for intermediate tensors between nodes instead of fp32.",
-)
-
-parser.add_argument(
     "--force-channels-last",
     action="store_true",
     help="Force channels last format when inferencing the models.",
@@ -406,11 +400,6 @@ parser.add_argument(
     action="store_true",
     help="Disable dynamic VRAM and use estimate based model loading.",
 )
-parser.add_argument(
-    "--enable-dynamic-vram",
-    action="store_true",
-    help="Enable dynamic VRAM on systems where it's not enabled by default.",
-)
 
 parser.add_argument(
     "--force-non-blocking",
@@ -591,9 +580,9 @@ parser.add_argument(
     help="Specify the database URL, e.g. for an in-memory database you can use 'sqlite:///:memory:'.",
 )
 parser.add_argument(
-    "--enable-assets",
+    "--disable-assets-autoscan",
     action="store_true",
-    help="Enable the assets system (API routes, database synchronization, and background scanning).",
+    help="Disable asset scanning on startup for database synchronization.",
 )
 
 if comfy.options.args_parsing:
@@ -623,8 +612,6 @@ else:
 
 
 def enables_dynamic_vram():
-    if args.enable_dynamic_vram:
-        return True
     return (
         not args.disable_dynamic_vram
         and not args.highvram

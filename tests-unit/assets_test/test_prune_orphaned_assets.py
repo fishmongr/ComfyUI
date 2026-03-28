@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 import requests
-from helpers import get_asset_filename, trigger_sync_seed_assets
+from conftest import get_asset_filename, trigger_sync_seed_assets
 
 
 @pytest.fixture
@@ -11,7 +11,9 @@ def create_seed_file(comfy_tmp_base_dir: Path):
     """Create a file on disk that will become a seed asset after sync."""
     created: list[Path] = []
 
-    def _create(root: str, scope: str, name: str | None = None, data: bytes = b"TEST") -> Path:
+    def _create(
+        root: str, scope: str, name: str | None = None, data: bytes = b"TEST"
+    ) -> Path:
         name = name or f"seed_{uuid.uuid4().hex[:8]}.bin"
         path = comfy_tmp_base_dir / root / "unit-tests" / scope / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -28,6 +30,7 @@ def create_seed_file(comfy_tmp_base_dir: Path):
 @pytest.fixture
 def find_asset(http: requests.Session, api_base: str):
     """Query API for assets matching scope and optional name."""
+
     def _find(scope: str, name: str | None = None) -> list[dict]:
         params = {"include_tags": f"unit-tests,{scope}"}
         if name:
@@ -91,7 +94,13 @@ def test_hashed_asset_not_pruned_when_file_missing(
     data = make_asset_bytes("test", 2048)
     a = asset_factory("test.bin", ["input", "unit-tests", scope], {}, data)
 
-    path = comfy_tmp_base_dir / "input" / "unit-tests" / scope / get_asset_filename(a["asset_hash"], ".bin")
+    path = (
+        comfy_tmp_base_dir
+        / "input"
+        / "unit-tests"
+        / scope
+        / get_asset_filename(a["asset_hash"], ".bin")
+    )
     path.unlink()
 
     trigger_sync_seed_assets(http, api_base)
@@ -138,4 +147,6 @@ def test_special_chars_in_path_escaped_correctly(
     trigger_sync_seed_assets(http, api_base)
     trigger_sync_seed_assets(http, api_base)
 
-    assert find_asset(scope.split("/")[0], fp.name), "Asset with special chars should survive"
+    assert find_asset(scope.split("/")[0], fp.name), (
+        "Asset with special chars should survive"
+    )

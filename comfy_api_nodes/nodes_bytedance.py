@@ -45,11 +45,9 @@ SEEDREAM_MODELS = {
 
 # Long-running tasks endpoints(e.g., video)
 BYTEPLUS_TASK_ENDPOINT = "/proxy/byteplus/api/v3/contents/generations/tasks"
-BYTEPLUS_TASK_STATUS_ENDPOINT = "/proxy/byteplus/api/v3/contents/generations/tasks"  # + /{task_id}
-
-DEPRECATED_MODELS = {"seedance-1-0-lite-t2v-250428", "seedance-1-0-lite-i2v-250428"}
-
-logger = logging.getLogger(__name__)
+BYTEPLUS_TASK_STATUS_ENDPOINT = (
+    "/proxy/byteplus/api/v3/contents/generations/tasks"  # + /{task_id}
+)
 
 
 def get_image_url_from_response(response: ImageTaskCreationResponse) -> str:
@@ -62,7 +60,6 @@ def get_image_url_from_response(response: ImageTaskCreationResponse) -> str:
 
 
 class ByteDanceImageNode(IO.ComfyNode):
-
     @classmethod
     def define_schema(cls):
         return IO.Schema(
@@ -139,7 +136,6 @@ class ByteDanceImageNode(IO.ComfyNode):
             price_badge=IO.PriceBadge(
                 expr="""{"type":"usd","usd":0.03}""",
             ),
-            is_deprecated=True,
         )
 
     @classmethod
@@ -165,7 +161,8 @@ class ByteDanceImageNode(IO.ComfyNode):
             w, h = width, height
             if not (512 <= w <= 2048) or not (512 <= h <= 2048):
                 raise ValueError(
-                    f"Custom size out of range: {w}x{h}. " "Both width and height must be between 512 and 2048 pixels."
+                    f"Custom size out of range: {w}x{h}. "
+                    "Both width and height must be between 512 and 2048 pixels."
                 )
 
         payload = Text2ImageTaskCreationRequest(
@@ -182,11 +179,12 @@ class ByteDanceImageNode(IO.ComfyNode):
             data=payload,
             response_model=ImageTaskCreationResponse,
         )
-        return IO.NodeOutput(await download_url_to_image_tensor(get_image_url_from_response(response)))
+        return IO.NodeOutput(
+            await download_url_to_image_tensor(get_image_url_from_response(response))
+        )
 
 
 class ByteDanceSeedreamNode(IO.ComfyNode):
-
     @classmethod
     def define_schema(cls):
         return IO.Schema(
@@ -333,7 +331,9 @@ class ByteDanceSeedreamNode(IO.ComfyNode):
 
         out_num_pixels = w * h
         mp_provided = out_num_pixels / 1_000_000.0
-        if ("seedream-4-5" in model or "seedream-5-0" in model) and out_num_pixels < 3686400:
+        if (
+            "seedream-4-5" in model or "seedream-5-0" in model
+        ) and out_num_pixels < 3686400:
             raise ValueError(
                 f"Minimum image resolution for the selected model is 3.68MP, "
                 f"but {mp_provided:.2f}MP provided."
@@ -380,21 +380,32 @@ class ByteDanceSeedreamNode(IO.ComfyNode):
                 size=f"{w}x{h}",
                 seed=seed,
                 sequential_image_generation=sequential_image_generation,
-                sequential_image_generation_options=Seedream4Options(max_images=max_images),
+                sequential_image_generation_options=Seedream4Options(
+                    max_images=max_images
+                ),
                 watermark=watermark,
                 output_format="png" if model == "seedream-5-0-260128" else None,
             ),
         )
         if len(response.data) == 1:
-            return IO.NodeOutput(await download_url_to_image_tensor(get_image_url_from_response(response)))
-        urls = [str(d["url"]) for d in response.data if isinstance(d, dict) and "url" in d]
+            return IO.NodeOutput(
+                await download_url_to_image_tensor(
+                    get_image_url_from_response(response)
+                )
+            )
+        urls = [
+            str(d["url"]) for d in response.data if isinstance(d, dict) and "url" in d
+        ]
         if fail_on_partial and len(urls) < len(response.data):
-            raise RuntimeError(f"Only {len(urls)} of {len(response.data)} images were generated before error.")
-        return IO.NodeOutput(torch.cat([await download_url_to_image_tensor(i) for i in urls]))
+            raise RuntimeError(
+                f"Only {len(urls)} of {len(response.data)} images were generated before error."
+            )
+        return IO.NodeOutput(
+            torch.cat([await download_url_to_image_tensor(i) for i in urls])
+        )
 
 
 class ByteDanceTextToVideoNode(IO.ComfyNode):
-
     @classmethod
     def define_schema(cls):
         return IO.Schema(
@@ -497,9 +508,14 @@ class ByteDanceTextToVideoNode(IO.ComfyNode):
         generate_audio: bool = False,
     ) -> IO.NodeOutput:
         if model == "seedance-1-5-pro-251215" and duration < 4:
-            raise ValueError("Minimum supported duration for Seedance 1.5 Pro is 4 seconds.")
+            raise ValueError(
+                "Minimum supported duration for Seedance 1.5 Pro is 4 seconds."
+            )
         validate_string(prompt, strip_whitespace=True, min_length=1)
-        raise_if_text_params(prompt, ["resolution", "ratio", "duration", "seed", "camerafixed", "watermark"])
+        raise_if_text_params(
+            prompt,
+            ["resolution", "ratio", "duration", "seed", "camerafixed", "watermark"],
+        )
 
         prompt = (
             f"{prompt} "
@@ -515,14 +531,20 @@ class ByteDanceTextToVideoNode(IO.ComfyNode):
             payload=Text2VideoTaskCreationRequest(
                 model=model,
                 content=[TaskTextContent(text=prompt)],
-                generate_audio=generate_audio if model == "seedance-1-5-pro-251215" else None,
+                generate_audio=generate_audio
+                if model == "seedance-1-5-pro-251215"
+                else None,
             ),
-            estimated_duration=max(1, math.ceil(VIDEO_TASKS_EXECUTION_TIME[model][resolution] * (duration / 10.0))),
+            estimated_duration=max(
+                1,
+                math.ceil(
+                    VIDEO_TASKS_EXECUTION_TIME[model][resolution] * (duration / 10.0)
+                ),
+            ),
         )
 
 
 class ByteDanceImageToVideoNode(IO.ComfyNode):
-
     @classmethod
     def define_schema(cls):
         return IO.Schema(
@@ -630,10 +652,17 @@ class ByteDanceImageToVideoNode(IO.ComfyNode):
         generate_audio: bool = False,
     ) -> IO.NodeOutput:
         if model == "seedance-1-5-pro-251215" and duration < 4:
-            raise ValueError("Minimum supported duration for Seedance 1.5 Pro is 4 seconds.")
+            raise ValueError(
+                "Minimum supported duration for Seedance 1.5 Pro is 4 seconds."
+            )
         validate_string(prompt, strip_whitespace=True, min_length=1)
-        raise_if_text_params(prompt, ["resolution", "ratio", "duration", "seed", "camerafixed", "watermark"])
-        validate_image_dimensions(image, min_width=300, min_height=300, max_width=6000, max_height=6000)
+        raise_if_text_params(
+            prompt,
+            ["resolution", "ratio", "duration", "seed", "camerafixed", "watermark"],
+        )
+        validate_image_dimensions(
+            image, min_width=300, min_height=300, max_width=6000, max_height=6000
+        )
         validate_image_aspect_ratio(image, (2, 5), (5, 2), strict=False)  # 0.4 to 2.5
 
         image_url = (await upload_images_to_comfyapi(cls, image, max_images=1))[0]
@@ -651,15 +680,24 @@ class ByteDanceImageToVideoNode(IO.ComfyNode):
             cls,
             payload=Image2VideoTaskCreationRequest(
                 model=model,
-                content=[TaskTextContent(text=prompt), TaskImageContent(image_url=TaskImageContentUrl(url=image_url))],
-                generate_audio=generate_audio if model == "seedance-1-5-pro-251215" else None,
+                content=[
+                    TaskTextContent(text=prompt),
+                    TaskImageContent(image_url=TaskImageContentUrl(url=image_url)),
+                ],
+                generate_audio=generate_audio
+                if model == "seedance-1-5-pro-251215"
+                else None,
             ),
-            estimated_duration=max(1, math.ceil(VIDEO_TASKS_EXECUTION_TIME[model][resolution] * (duration / 10.0))),
+            estimated_duration=max(
+                1,
+                math.ceil(
+                    VIDEO_TASKS_EXECUTION_TIME[model][resolution] * (duration / 10.0)
+                ),
+            ),
         )
 
 
 class ByteDanceFirstLastFrameNode(IO.ComfyNode):
-
     @classmethod
     def define_schema(cls):
         return IO.Schema(
@@ -670,7 +708,11 @@ class ByteDanceFirstLastFrameNode(IO.ComfyNode):
             inputs=[
                 IO.Combo.Input(
                     "model",
-                    options=["seedance-1-5-pro-251215", "seedance-1-0-pro-250528", "seedance-1-0-lite-i2v-250428"],
+                    options=[
+                        "seedance-1-5-pro-251215",
+                        "seedance-1-0-pro-250528",
+                        "seedance-1-0-lite-i2v-250428",
+                    ],
                     default="seedance-1-0-lite-i2v-250428",
                 ),
                 IO.String.Input(
@@ -767,11 +809,18 @@ class ByteDanceFirstLastFrameNode(IO.ComfyNode):
         generate_audio: bool = False,
     ) -> IO.NodeOutput:
         if model == "seedance-1-5-pro-251215" and duration < 4:
-            raise ValueError("Minimum supported duration for Seedance 1.5 Pro is 4 seconds.")
+            raise ValueError(
+                "Minimum supported duration for Seedance 1.5 Pro is 4 seconds."
+            )
         validate_string(prompt, strip_whitespace=True, min_length=1)
-        raise_if_text_params(prompt, ["resolution", "ratio", "duration", "seed", "camerafixed", "watermark"])
+        raise_if_text_params(
+            prompt,
+            ["resolution", "ratio", "duration", "seed", "camerafixed", "watermark"],
+        )
         for i in (first_frame, last_frame):
-            validate_image_dimensions(i, min_width=300, min_height=300, max_width=6000, max_height=6000)
+            validate_image_dimensions(
+                i, min_width=300, min_height=300, max_width=6000, max_height=6000
+            )
             validate_image_aspect_ratio(i, (2, 5), (5, 2), strict=False)  # 0.4 to 2.5
 
         download_urls = await upload_images_to_comfyapi(
@@ -797,17 +846,29 @@ class ByteDanceFirstLastFrameNode(IO.ComfyNode):
                 model=model,
                 content=[
                     TaskTextContent(text=prompt),
-                    TaskImageContent(image_url=TaskImageContentUrl(url=str(download_urls[0])), role="first_frame"),
-                    TaskImageContent(image_url=TaskImageContentUrl(url=str(download_urls[1])), role="last_frame"),
+                    TaskImageContent(
+                        image_url=TaskImageContentUrl(url=str(download_urls[0])),
+                        role="first_frame",
+                    ),
+                    TaskImageContent(
+                        image_url=TaskImageContentUrl(url=str(download_urls[1])),
+                        role="last_frame",
+                    ),
                 ],
-                generate_audio=generate_audio if model == "seedance-1-5-pro-251215" else None,
+                generate_audio=generate_audio
+                if model == "seedance-1-5-pro-251215"
+                else None,
             ),
-            estimated_duration=max(1, math.ceil(VIDEO_TASKS_EXECUTION_TIME[model][resolution] * (duration / 10.0))),
+            estimated_duration=max(
+                1,
+                math.ceil(
+                    VIDEO_TASKS_EXECUTION_TIME[model][resolution] * (duration / 10.0)
+                ),
+            ),
         )
 
 
 class ByteDanceImageReferenceNode(IO.ComfyNode):
-
     @classmethod
     def define_schema(cls):
         return IO.Schema(
@@ -878,7 +939,9 @@ class ByteDanceImageReferenceNode(IO.ComfyNode):
             ],
             is_api_node=True,
             price_badge=IO.PriceBadge(
-                depends_on=IO.PriceBadgeDepends(widgets=["model", "duration", "resolution"]),
+                depends_on=IO.PriceBadgeDepends(
+                    widgets=["model", "duration", "resolution"]
+                ),
                 expr="""
                 (
                   $priceByModel := {
@@ -927,12 +990,20 @@ class ByteDanceImageReferenceNode(IO.ComfyNode):
         watermark: bool,
     ) -> IO.NodeOutput:
         validate_string(prompt, strip_whitespace=True, min_length=1)
-        raise_if_text_params(prompt, ["resolution", "ratio", "duration", "seed", "watermark"])
+        raise_if_text_params(
+            prompt, ["resolution", "ratio", "duration", "seed", "watermark"]
+        )
         for image in images:
-            validate_image_dimensions(image, min_width=300, min_height=300, max_width=6000, max_height=6000)
-            validate_image_aspect_ratio(image, (2, 5), (5, 2), strict=False)  # 0.4 to 2.5
+            validate_image_dimensions(
+                image, min_width=300, min_height=300, max_width=6000, max_height=6000
+            )
+            validate_image_aspect_ratio(
+                image, (2, 5), (5, 2), strict=False
+            )  # 0.4 to 2.5
 
-        image_urls = await upload_images_to_comfyapi(cls, images, max_images=4, mime_type="image/png")
+        image_urls = await upload_images_to_comfyapi(
+            cls, images, max_images=4, mime_type="image/png"
+        )
         prompt = (
             f"{prompt} "
             f"--resolution {resolution} "
@@ -943,12 +1014,22 @@ class ByteDanceImageReferenceNode(IO.ComfyNode):
         )
         x = [
             TaskTextContent(text=prompt),
-            *[TaskImageContent(image_url=TaskImageContentUrl(url=str(i)), role="reference_image") for i in image_urls],
+            *[
+                TaskImageContent(
+                    image_url=TaskImageContentUrl(url=str(i)), role="reference_image"
+                )
+                for i in image_urls
+            ],
         ]
         return await process_video_task(
             cls,
-            payload=Image2VideoTaskCreationRequest(model=model, content=x, generate_audio=None),
-            estimated_duration=max(1, math.ceil(VIDEO_TASKS_EXECUTION_TIME[model][resolution] * (duration / 10.0))),
+            payload=Image2VideoTaskCreationRequest(model=model, content=x),
+            estimated_duration=max(
+                1,
+                math.ceil(
+                    VIDEO_TASKS_EXECUTION_TIME[model][resolution] * (duration / 10.0)
+                ),
+            ),
         )
 
 
@@ -957,12 +1038,6 @@ async def process_video_task(
     payload: Text2VideoTaskCreationRequest | Image2VideoTaskCreationRequest,
     estimated_duration: int | None,
 ) -> IO.NodeOutput:
-    if payload.model in DEPRECATED_MODELS:
-        logger.warning(
-            "Model '%s' is deprecated and will be deactivated on May 13, 2026. "
-            "Please switch to a newer model. Recommended: seedance-1-0-pro-fast-251015.",
-            payload.model,
-        )
     initial_response = await sync_op(
         cls,
         ApiEndpoint(path=BYTEPLUS_TASK_ENDPOINT, method="POST"),
@@ -988,7 +1063,9 @@ def raise_if_text_params(prompt: str, text_params: list[str]) -> None:
 
 
 PRICE_BADGE_VIDEO = IO.PriceBadge(
-    depends_on=IO.PriceBadgeDepends(widgets=["model", "duration", "resolution", "generate_audio"]),
+    depends_on=IO.PriceBadgeDepends(
+        widgets=["model", "duration", "resolution", "generate_audio"]
+    ),
     expr="""
     (
       $priceByModel := {

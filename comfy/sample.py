@@ -138,10 +138,7 @@ def sample(
         disable_pbar=disable_pbar,
         seed=seed,
     )
-    samples = samples.to(
-        device=comfy.model_management.intermediate_device(),
-        dtype=comfy.model_management.intermediate_dtype(),
-    )
+    samples = samples.to(comfy.model_management.intermediate_device())
     return samples
 
 
@@ -175,8 +172,5 @@ def sample_custom(
         disable_pbar=disable_pbar,
         seed=seed,
     )
-    samples = samples.to(
-        device=comfy.model_management.intermediate_device(),
-        dtype=comfy.model_management.intermediate_dtype(),
-    )
+    samples = samples.to(comfy.model_management.intermediate_device())
     return samples

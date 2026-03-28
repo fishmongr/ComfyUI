@@ -1,7 +1,3 @@
-import zipfile
-from io import BytesIO
-
-import torch
 from typing_extensions import override
 
 from comfy_api.latest import IO, ComfyExtension, Input, Types
@@ -21,10 +17,7 @@ from comfy_api_nodes.apis.hunyuan3d import (
 )
 from comfy_api_nodes.util import (
     ApiEndpoint,
-    bytesio_to_image_tensor,
-    download_url_to_bytesio,
     download_url_to_file_3d,
-    download_url_to_image_tensor,
     downscale_image_tensor_by_max_side,
     poll_op,
     sync_op,
@@ -39,69 +32,8 @@ def _is_tencent_rate_limited(status: int, body: object) -> bool:
     return (
         status == 400
         and isinstance(body, dict)
-        and "RequestLimitExceeded" in str(body.get("Response", {}).get("Error", {}).get("Code", ""))
-    )
-
-
-class ObjZipResult:
-    __slots__ = ("obj", "texture", "metallic", "normal", "roughness")
-
-    def __init__(
-        self,
-        obj: Types.File3D,
-        texture: Input.Image | None = None,
-        metallic: Input.Image | None = None,
-        normal: Input.Image | None = None,
-        roughness: Input.Image | None = None,
-    ):
-        self.obj = obj
-        self.texture = texture
-        self.metallic = metallic
-        self.normal = normal
-        self.roughness = roughness
-
-
-async def download_and_extract_obj_zip(url: str) -> ObjZipResult:
-    """The Tencent API returns OBJ results as ZIP archives containing the .obj mesh, and texture images.
-
-    When PBR is enabled, the ZIP may contain additional metallic, normal, and roughness maps
-    identified by their filename suffixes.
-    """
-    data = BytesIO()
-    await download_url_to_bytesio(url, data)
-    data.seek(0)
-    if not zipfile.is_zipfile(data):
-        data.seek(0)
-        return ObjZipResult(obj=Types.File3D(source=data, file_format="obj"))
-    data.seek(0)
-    obj_bytes = None
-    textures: dict[str, Input.Image] = {}
-    with zipfile.ZipFile(data) as zf:
-        for name in zf.namelist():
-            lower = name.lower()
-            if lower.endswith(".obj"):
-                obj_bytes = zf.read(name)
-            elif any(lower.endswith(ext) for ext in (".png", ".jpg", ".jpeg", ".bmp", ".tiff", ".webp")):
-                stem = lower.rsplit(".", 1)[0]
-                tensor = bytesio_to_image_tensor(BytesIO(zf.read(name)), mode="RGB")
-                matched_key = "texture"
-                for suffix, key in {
-                    "_metallic": "metallic",
-                    "_normal": "normal",
-                    "_roughness": "roughness",
-                }.items():
-                    if stem.endswith(suffix):
-                        matched_key = key
-                        break
-                textures[matched_key] = tensor
-    if obj_bytes is None:
-        raise ValueError("ZIP archive does not contain an OBJ file.")
-    return ObjZipResult(
-        obj=Types.File3D(source=BytesIO(obj_bytes), file_format="obj"),
-        texture=textures.get("texture"),
-        metallic=textures.get("metallic"),
-        normal=textures.get("normal"),
-        roughness=textures.get("roughness"),
+        and "RequestLimitExceeded"
+        in str(body.get("Response", {}).get("Error", {}).get("Code", ""))
     )
 
 
@@ -117,7 +49,6 @@ def get_file_from_response(
 
 
 class TencentTextToModelNode(IO.ComfyNode):
-
     @classmethod
     def define_schema(cls):
         return IO.Schema(
@@ -131,16 +62,26 @@ class TencentTextToModelNode(IO.ComfyNode):
                     options=["3.0", "3.1"],
                     tooltip="The LowPoly option is unavailable for the `3.1` model.",
                 ),
-                IO.String.Input("prompt", multiline=True, default="", tooltip="Supports up to 1024 characters."),
+                IO.String.Input(
+                    "prompt",
+                    multiline=True,
+                    default="",
+                    tooltip="Supports up to 1024 characters.",
+                ),
                 IO.Int.Input("face_count", default=500000, min=40000, max=1500000),
                 IO.DynamicCombo.Input(
                     "generate_type",
                     options=[
-                        IO.DynamicCombo.Option("Normal", [IO.Boolean.Input("pbr", default=False)]),
+                        IO.DynamicCombo.Option(
+                            "Normal", [IO.Boolean.Input("pbr", default=False)]
+                        ),
                         IO.DynamicCombo.Option(
                             "LowPoly",
                             [
-                                IO.Combo.Input("polygon_type", options=["triangle", "quadrilateral"]),
+                                IO.Combo.Input(
+                                    "polygon_type",
+                                    options=["triangle", "quadrilateral"],
+                                ),
                                 IO.Boolean.Input("pbr", default=False),
                             ],
                         ),
@@ -159,10 +100,11 @@ class TencentTextToModelNode(IO.ComfyNode):
                 ),
             ],
             outputs=[
-                IO.String.Output(display_name="model_file"),  # for backward compatibility only
+                IO.String.Output(
+                    display_name="model_file"
+                ),  # for backward compatibility only
                 IO.File3DGLB.Output(display_name="GLB"),
                 IO.File3DOBJ.Output(display_name="OBJ"),
-                IO.Image.Output(display_name="texture_image"),
             ],
             hidden=[
                 IO.Hidden.auth_token_comfy_org,
@@ -172,7 +114,9 @@ class TencentTextToModelNode(IO.ComfyNode):
             is_api_node=True,
             is_output_node=True,
             price_badge=IO.PriceBadge(
-                depends_on=IO.PriceBadgeDepends(widgets=["generate_type", "generate_type.pbr", "face_count"]),
+                depends_on=IO.PriceBadgeDepends(
+                    widgets=["generate_type", "generate_type.pbr", "face_count"]
+                ),
                 expr="""
                 (
                   $base := widgets.generate_type = "normal" ? 25 : widgets.generate_type = "lowpoly" ? 30 : 15;
@@ -196,7 +140,9 @@ class TencentTextToModelNode(IO.ComfyNode):
         _ = seed
         validate_string(prompt, field_name="prompt", min_length=1, max_length=1024)
         if model == "3.1" and generate_type["generate_type"].lower() == "lowpoly":
-            raise ValueError("The LowPoly option is currently unavailable for the 3.1 model.")
+            raise ValueError(
+                "The LowPoly option is currently unavailable for the 3.1 model."
+            )
         response = await sync_op(
             cls,
             ApiEndpoint(path="/proxy/tencent/hunyuan/3d-pro", method="POST"),
@@ -212,7 +158,9 @@ class TencentTextToModelNode(IO.ComfyNode):
             is_rate_limited=_is_tencent_rate_limited,
         )
         if response.Error:
-            raise ValueError(f"Task creation failed with code {response.Error.Code}: {response.Error.Message}")
+            raise ValueError(
+                f"Task creation failed with code {response.Error.Code}: {response.Error.Message}"
+            )
         task_id = response.JobId
         result = await poll_op(
             cls,
@@ -221,19 +169,22 @@ class TencentTextToModelNode(IO.ComfyNode):
             response_model=To3DProTaskResultResponse,
             status_extractor=lambda r: r.Status,
         )
-        obj_result = await download_and_extract_obj_zip(get_file_from_response(result.ResultFile3Ds, "obj").Url)
         return IO.NodeOutput(
             f"{task_id}.glb",
             await download_url_to_file_3d(
-                get_file_from_response(result.ResultFile3Ds, "glb").Url, "glb", task_id=task_id
+                get_file_from_response(result.ResultFile3Ds, "glb").Url,
+                "glb",
+                task_id=task_id,
             ),
-            obj_result.obj,
-            obj_result.texture,
+            await download_url_to_file_3d(
+                get_file_from_response(result.ResultFile3Ds, "obj").Url,
+                "obj",
+                task_id=task_id,
+            ),
         )
 
 
 class TencentImageToModelNode(IO.ComfyNode):
-
     @classmethod
     def define_schema(cls):
         return IO.Schema(
@@ -255,11 +206,16 @@ class TencentImageToModelNode(IO.ComfyNode):
                 IO.DynamicCombo.Input(
                     "generate_type",
                     options=[
-                        IO.DynamicCombo.Option("Normal", [IO.Boolean.Input("pbr", default=False)]),
+                        IO.DynamicCombo.Option(
+                            "Normal", [IO.Boolean.Input("pbr", default=False)]
+                        ),
                         IO.DynamicCombo.Option(
                             "LowPoly",
                             [
-                                IO.Combo.Input("polygon_type", options=["triangle", "quadrilateral"]),
+                                IO.Combo.Input(
+                                    "polygon_type",
+                                    options=["triangle", "quadrilateral"],
+                                ),
                                 IO.Boolean.Input("pbr", default=False),
                             ],
                         ),
@@ -278,13 +234,11 @@ class TencentImageToModelNode(IO.ComfyNode):
                 ),
             ],
             outputs=[
-                IO.String.Output(display_name="model_file"),  # for backward compatibility only
+                IO.String.Output(
+                    display_name="model_file"
+                ),  # for backward compatibility only
                 IO.File3DGLB.Output(display_name="GLB"),
                 IO.File3DOBJ.Output(display_name="OBJ"),
-                IO.Image.Output(display_name="texture_image"),
-                IO.Image.Output(display_name="optional_metallic"),
-                IO.Image.Output(display_name="optional_normal"),
-                IO.Image.Output(display_name="optional_roughness"),
             ],
             hidden=[
                 IO.Hidden.auth_token_comfy_org,
@@ -326,7 +280,9 @@ class TencentImageToModelNode(IO.ComfyNode):
     ) -> IO.NodeOutput:
         _ = seed
         if model == "3.1" and generate_type["generate_type"].lower() == "lowpoly":
-            raise ValueError("The LowPoly option is currently unavailable for the 3.1 model.")
+            raise ValueError(
+                "The LowPoly option is currently unavailable for the 3.1 model."
+            )
         validate_image_dimensions(image, min_width=128, min_height=128)
         multiview_images = []
         for k, v in {
@@ -369,7 +325,9 @@ class TencentImageToModelNode(IO.ComfyNode):
             is_rate_limited=_is_tencent_rate_limited,
         )
         if response.Error:
-            raise ValueError(f"Task creation failed with code {response.Error.Code}: {response.Error.Message}")
+            raise ValueError(
+                f"Task creation failed with code {response.Error.Code}: {response.Error.Message}"
+            )
         task_id = response.JobId
         result = await poll_op(
             cls,
@@ -378,22 +336,22 @@ class TencentImageToModelNode(IO.ComfyNode):
             response_model=To3DProTaskResultResponse,
             status_extractor=lambda r: r.Status,
         )
-        obj_result = await download_and_extract_obj_zip(get_file_from_response(result.ResultFile3Ds, "obj").Url)
         return IO.NodeOutput(
             f"{task_id}.glb",
             await download_url_to_file_3d(
-                get_file_from_response(result.ResultFile3Ds, "glb").Url, "glb", task_id=task_id
+                get_file_from_response(result.ResultFile3Ds, "glb").Url,
+                "glb",
+                task_id=task_id,
             ),
-            obj_result.obj,
-            obj_result.texture,
-            obj_result.metallic if obj_result.metallic is not None else torch.zeros(1, 1, 1, 3),
-            obj_result.normal if obj_result.normal is not None else torch.zeros(1, 1, 1, 3),
-            obj_result.roughness if obj_result.roughness is not None else torch.zeros(1, 1, 1, 3),
+            await download_url_to_file_3d(
+                get_file_from_response(result.ResultFile3Ds, "obj").Url,
+                "obj",
+                task_id=task_id,
+            ),
         )
 
 
 class TencentModelTo3DUVNode(IO.ComfyNode):
-
     @classmethod
     def define_schema(cls):
         return IO.Schema(
@@ -460,7 +418,9 @@ class TencentModelTo3DUVNode(IO.ComfyNode):
             is_rate_limited=_is_tencent_rate_limited,
         )
         if response.Error:
-            raise ValueError(f"Task creation failed with code {response.Error.Code}: {response.Error.Message}")
+            raise ValueError(
+                f"Task creation failed with code {response.Error.Code}: {response.Error.Message}"
+            )
         result = await poll_op(
             cls,
             ApiEndpoint(path="/proxy/tencent/hunyuan/3d-uv/query", method="POST"),
@@ -469,13 +429,16 @@ class TencentModelTo3DUVNode(IO.ComfyNode):
             status_extractor=lambda r: r.Status,
         )
         return IO.NodeOutput(
-            await download_url_to_file_3d(get_file_from_response(result.ResultFile3Ds, "obj").Url, "obj"),
-            await download_url_to_file_3d(get_file_from_response(result.ResultFile3Ds, "fbx").Url, "fbx"),
+            await download_url_to_file_3d(
+                get_file_from_response(result.ResultFile3Ds, "obj").Url, "obj"
+            ),
+            await download_url_to_file_3d(
+                get_file_from_response(result.ResultFile3Ds, "fbx").Url, "fbx"
+            ),
         )
 
 
 class Tencent3DTextureEditNode(IO.ComfyNode):
-
     @classmethod
     def define_schema(cls):
         return IO.Schema(
@@ -508,8 +471,7 @@ class Tencent3DTextureEditNode(IO.ComfyNode):
             ],
             outputs=[
                 IO.File3DGLB.Output(display_name="GLB"),
-                IO.File3DOBJ.Output(display_name="OBJ"),
-                IO.Image.Output(display_name="texture_image"),
+                IO.File3DFBX.Output(display_name="FBX"),
             ],
             hidden=[
                 IO.Hidden.auth_token_comfy_org,
@@ -532,7 +494,9 @@ class Tencent3DTextureEditNode(IO.ComfyNode):
         _ = seed
         file_format = model_3d.format.lower()
         if file_format != "fbx":
-            raise ValueError(f"Unsupported file format: '{file_format}'. Only FBX format is supported.")
+            raise ValueError(
+                f"Unsupported file format: '{file_format}'. Only FBX format is supported."
+            )
         validate_string(prompt, field_name="prompt", min_length=1, max_length=1024)
         model_url = await upload_3d_model_to_comfyapi(cls, model_3d, file_format)
         response = await sync_op(
@@ -547,24 +511,30 @@ class Tencent3DTextureEditNode(IO.ComfyNode):
             is_rate_limited=_is_tencent_rate_limited,
         )
         if response.Error:
-            raise ValueError(f"Task creation failed with code {response.Error.Code}: {response.Error.Message}")
+            raise ValueError(
+                f"Task creation failed with code {response.Error.Code}: {response.Error.Message}"
+            )
 
         result = await poll_op(
             cls,
-            ApiEndpoint(path="/proxy/tencent/hunyuan/3d-texture-edit/query", method="POST"),
+            ApiEndpoint(
+                path="/proxy/tencent/hunyuan/3d-texture-edit/query", method="POST"
+            ),
             data=To3DProTaskQueryRequest(JobId=response.JobId),
             response_model=To3DProTaskResultResponse,
             status_extractor=lambda r: r.Status,
         )
         return IO.NodeOutput(
-            await download_url_to_file_3d(get_file_from_response(result.ResultFile3Ds, "glb").Url, "glb"),
-            await download_url_to_file_3d(get_file_from_response(result.ResultFile3Ds, "obj").Url, "obj"),
-            await download_url_to_image_tensor(get_file_from_response(result.ResultFile3Ds, "texture_image").Url),
+            await download_url_to_file_3d(
+                get_file_from_response(result.ResultFile3Ds, "glb").Url, "glb"
+            ),
+            await download_url_to_file_3d(
+                get_file_from_response(result.ResultFile3Ds, "fbx").Url, "fbx"
+            ),
         )
 
 
 class Tencent3DPartNode(IO.ComfyNode):
-
     @classmethod
     def define_schema(cls):
         return IO.Schema(
@@ -610,7 +580,9 @@ class Tencent3DPartNode(IO.ComfyNode):
         _ = seed
         file_format = model_3d.format.lower()
         if file_format != "fbx":
-            raise ValueError(f"Unsupported file format: '{file_format}'. Only FBX format is supported.")
+            raise ValueError(
+                f"Unsupported file format: '{file_format}'. Only FBX format is supported."
+            )
         model_url = await upload_3d_model_to_comfyapi(cls, model_3d, file_format)
         response = await sync_op(
             cls,
@@ -622,7 +594,9 @@ class Tencent3DPartNode(IO.ComfyNode):
             is_rate_limited=_is_tencent_rate_limited,
         )
         if response.Error:
-            raise ValueError(f"Task creation failed with code {response.Error.Code}: {response.Error.Message}")
+            raise ValueError(
+                f"Task creation failed with code {response.Error.Code}: {response.Error.Message}"
+            )
         result = await poll_op(
             cls,
             ApiEndpoint(path="/proxy/tencent/hunyuan/3d-part/query", method="POST"),
@@ -631,12 +605,13 @@ class Tencent3DPartNode(IO.ComfyNode):
             status_extractor=lambda r: r.Status,
         )
         return IO.NodeOutput(
-            await download_url_to_file_3d(get_file_from_response(result.ResultFile3Ds, "fbx").Url, "fbx"),
+            await download_url_to_file_3d(
+                get_file_from_response(result.ResultFile3Ds, "fbx").Url, "fbx"
+            ),
         )
 
 
 class TencentSmartTopologyNode(IO.ComfyNode):
-
     @classmethod
     def define_schema(cls):
         return IO.Schema(
@@ -698,7 +673,8 @@ class TencentSmartTopologyNode(IO.ComfyNode):
         file_format = model_3d.format.lower()
         if file_format not in cls.SUPPORTED_FORMATS:
             raise ValueError(
-                f"Unsupported file format: '{file_format}'. " f"Supported: {', '.join(sorted(cls.SUPPORTED_FORMATS))}."
+                f"Unsupported file format: '{file_format}'. "
+                f"Supported: {', '.join(sorted(cls.SUPPORTED_FORMATS))}."
             )
         model_url = await upload_3d_model_to_comfyapi(cls, model_3d, file_format)
         response = await sync_op(
@@ -713,16 +689,22 @@ class TencentSmartTopologyNode(IO.ComfyNode):
             is_rate_limited=_is_tencent_rate_limited,
         )
         if response.Error:
-            raise ValueError(f"Task creation failed: [{response.Error.Code}] {response.Error.Message}")
+            raise ValueError(
+                f"Task creation failed: [{response.Error.Code}] {response.Error.Message}"
+            )
         result = await poll_op(
             cls,
-            ApiEndpoint(path="/proxy/tencent/hunyuan/3d-smart-topology/query", method="POST"),
+            ApiEndpoint(
+                path="/proxy/tencent/hunyuan/3d-smart-topology/query", method="POST"
+            ),
             data=To3DProTaskQueryRequest(JobId=response.JobId),
             response_model=To3DProTaskResultResponse,
             status_extractor=lambda r: r.Status,
         )
         return IO.NodeOutput(
-            await download_url_to_file_3d(get_file_from_response(result.ResultFile3Ds, "obj").Url, "obj"),
+            await download_url_to_file_3d(
+                get_file_from_response(result.ResultFile3Ds, "obj").Url, "obj"
+            ),
         )
 
 
@@ -733,7 +715,7 @@ class TencentHunyuan3DExtension(ComfyExtension):
             TencentTextToModelNode,
             TencentImageToModelNode,
             TencentModelTo3DUVNode,
-            Tencent3DTextureEditNode,
+            # Tencent3DTextureEditNode,
             Tencent3DPartNode,
             TencentSmartTopologyNode,
         ]

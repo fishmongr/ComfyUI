@@ -4,7 +4,9 @@ import threading
 import torch
 import torch.nn as nn
 import comfy.ops
+
 ops = comfy.ops.disable_weight_init
+
 
 class CausalConv3d(nn.Module):
     def __init__(
@@ -22,11 +24,6 @@ class CausalConv3d(nn.Module):
 
         self.in_channels = in_channels
         self.out_channels = out_channels
-
-        if isinstance(stride, int):
-            self.time_stride = stride
-        else:
-            self.time_stride = stride[0]
 
         kernel_size = (kernel_size, kernel_size, kernel_size)
         self.time_kernel_size = kernel_size[0]
@@ -47,7 +44,7 @@ class CausalConv3d(nn.Module):
             padding_mode=spatial_padding_mode,
             groups=groups,
         )
-        self.temporal_cache_state={}
+        self.temporal_cache_state = {}
 
     def forward(self, x, causal: bool = True):
         tid = threading.get_ident()
@@ -60,30 +57,33 @@ class CausalConv3d(nn.Module):
             if x.shape[2] == 0:
                 return x
             cached = x[:, :, :1, :, :].repeat((1, 1, padding_length, 1, 1))
-        pieces = [ cached, x ]
+        pieces = [cached, x]
         if is_end and not causal:
-            pieces.append(x[:, :, -1:, :, :].repeat((1, 1, (self.time_kernel_size - 1) // 2, 1, 1)))
-        input_length = sum([piece.shape[2] for piece in pieces])
-        cache_length = (self.time_kernel_size - self.time_stride) + ((input_length - self.time_kernel_size) % self.time_stride)
+            pieces.append(
+                x[:, :, -1:, :, :].repeat(
+                    (1, 1, (self.time_kernel_size - 1) // 2, 1, 1)
+                )
+            )
 
         needs_caching = not is_end
-        if needs_caching and cache_length == 0:
-            self.temporal_cache_state[tid] = (x[:, :, :0, :, :], False)
+        if needs_caching and x.shape[2] >= self.time_kernel_size - 1:
             needs_caching = False
-        if needs_caching and x.shape[2] >= cache_length:
-            needs_caching = False
-            self.temporal_cache_state[tid] = (x[:, :, -cache_length:, :, :], False)
+            self.temporal_cache_state[tid] = (
+                x[:, :, -(self.time_kernel_size - 1) :, :, :],
+                False,
+            )
 
         x = torch.cat(pieces, dim=2)
-        del pieces
-        del cached
 
         if needs_caching:
-            self.temporal_cache_state[tid] = (x[:, :, -cache_length:, :, :], False)
-        elif is_end:
-            self.temporal_cache_state[tid] = (None, True)
+            self.temporal_cache_state[tid] = (
+                x[:, :, -(self.time_kernel_size - 1) :, :, :],
+                False,
+            )
 
-        return self.conv(x) if x.shape[2] >= self.time_kernel_size else x[:, :, :0, :, :]
+        return (
+            self.conv(x) if x.shape[2] >= self.time_kernel_size else x[:, :, :0, :, :]
+        )
 
     @property
     def weight(self):

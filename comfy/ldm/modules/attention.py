@@ -485,8 +485,7 @@ def attention_split(
                 r1[:, i:end] = einsum("b i j, b j d -> b i d", s2, v)
                 del s2
             break
-        except Exception as e:
-            model_management.raise_non_oom(e)
+        except model_management.OOM_EXCEPTION as e:
             if first_op_done == False:
                 model_management.soft_empty_cache(True)
                 if cleared_cache == False:

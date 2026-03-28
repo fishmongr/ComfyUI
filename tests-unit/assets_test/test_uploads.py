@@ -6,7 +6,9 @@ import requests
 import pytest
 
 
-def test_upload_ok_duplicate_reference(http: requests.Session, api_base: str, make_asset_bytes):
+def test_upload_ok_duplicate_reference(
+    http: requests.Session, api_base: str, make_asset_bytes
+):
     name = "dup_a.safetensors"
     tags = ["models", "checkpoints", "unit-tests", "alpha"]
     meta = {"purpose": "dup"}
@@ -18,28 +20,34 @@ def test_upload_ok_duplicate_reference(http: requests.Session, api_base: str, ma
     assert r1.status_code == 201, a1
     assert a1["created_new"] is True
 
-    # Second upload with the same data and name creates a new AssetReference (duplicates allowed)
-    # Returns 200 because Asset already exists, but a new AssetReference is created
+    # Second upload with the same data and name should return created_new == False and the same asset
     files = {"file": (name, data, "application/octet-stream")}
     form = {"tags": json.dumps(tags), "name": name, "user_metadata": json.dumps(meta)}
     r2 = http.post(api_base + "/api/assets", data=form, files=files, timeout=120)
     a2 = r2.json()
-    assert r2.status_code in (200, 201), a2
+    assert r2.status_code == 200, a2
+    assert a2["created_new"] is False
     assert a2["asset_hash"] == a1["asset_hash"]
-    assert a2["id"] != a1["id"]  # new reference with same content
+    assert a2["id"] == a1["id"]  # old reference
 
-    # Third upload with the same data but different name also creates new AssetReference
+    # Third upload with the same data but new name should return created_new == False and the new AssetReference
     files = {"file": (name, data, "application/octet-stream")}
-    form = {"tags": json.dumps(tags), "name": name + "_d", "user_metadata": json.dumps(meta)}
-    r3 = http.post(api_base + "/api/assets", data=form, files=files, timeout=120)
-    a3 = r3.json()
-    assert r3.status_code in (200, 201), a3
+    form = {
+        "tags": json.dumps(tags),
+        "name": name + "_d",
+        "user_metadata": json.dumps(meta),
+    }
+    r2 = http.post(api_base + "/api/assets", data=form, files=files, timeout=120)
+    a3 = r2.json()
+    assert r2.status_code == 200, a3
+    assert a3["created_new"] is False
     assert a3["asset_hash"] == a1["asset_hash"]
-    assert a3["id"] != a1["id"]
-    assert a3["id"] != a2["id"]
+    assert a3["id"] != a1["id"]  # old reference
 
 
-def test_upload_fastpath_from_existing_hash_no_file(http: requests.Session, api_base: str):
+def test_upload_fastpath_from_existing_hash_no_file(
+    http: requests.Session, api_base: str
+):
     # Seed a small file first
     name = "fastpath_seed.safetensors"
     tags = ["models", "checkpoints", "unit-tests"]
@@ -70,7 +78,11 @@ def test_upload_fastpath_with_known_hash_and_file(
 ):
     # Seed
     files = {"file": ("seed.safetensors", b"C" * 128, "application/octet-stream")}
-    form = {"tags": json.dumps(["models", "checkpoints", "unit-tests", "fp"]), "name": "seed.safetensors", "user_metadata": json.dumps({})}
+    form = {
+        "tags": json.dumps(["models", "checkpoints", "unit-tests", "fp"]),
+        "name": "seed.safetensors",
+        "user_metadata": json.dumps({}),
+    }
     r1 = http.post(api_base + "/api/assets", data=form, files=files, timeout=120)
     b1 = r1.json()
     assert r1.status_code == 201, b1
@@ -78,7 +90,12 @@ def test_upload_fastpath_with_known_hash_and_file(
 
     # Send both file and hash of existing content -> server must drain file and create from hash (200)
     files = {"file": ("ignored.bin", b"ignored" * 10, "application/octet-stream")}
-    form = {"hash": h, "tags": json.dumps(["models", "checkpoints", "unit-tests", "fp"]), "name": "copy_from_hash.safetensors", "user_metadata": json.dumps({})}
+    form = {
+        "hash": h,
+        "tags": json.dumps(["models", "checkpoints", "unit-tests", "fp"]),
+        "name": "copy_from_hash.safetensors",
+        "user_metadata": json.dumps({}),
+    }
     r2 = http.post(api_base + "/api/assets", data=form, files=files, timeout=120)
     b2 = r2.json()
     assert r2.status_code == 200, b2
@@ -116,7 +133,7 @@ def test_concurrent_upload_identical_bytes_different_names(
 ):
     """
     Two concurrent uploads of identical bytes but different names.
-    Expect a single Asset (same hash), two AssetReference rows, and exactly one created_new=True.
+    Expect a single Asset (same hash), two AssetInfo rows, and exactly one created_new=True.
     """
     scope = f"concupload-{uuid.uuid4().hex[:6]}"
     name1, name2 = "cu_a.bin", "cu_b.bin"
@@ -135,7 +152,9 @@ def test_concurrent_upload_identical_bytes_different_names(
     files2 = {"file": (name2, data, "application/octet-stream")}
 
     with ThreadPoolExecutor(max_workers=2) as executor:
-        futures = list(executor.map(_do_upload, [(url, form1, files1), (url, form2, files2)]))
+        futures = list(
+            executor.map(_do_upload, [(url, form1, files1), (url, form2, files2)])
+        )
     r1, r2 = futures
 
     b1, b2 = r1.json(), r2.json()
@@ -172,7 +191,11 @@ def test_create_from_hash_endpoint_404(http: requests.Session, api_base: str):
 
 def test_upload_zero_byte_rejected(http: requests.Session, api_base: str):
     files = {"file": ("empty.safetensors", b"", "application/octet-stream")}
-    form = {"tags": json.dumps(["models", "checkpoints", "unit-tests", "edge"]), "name": "empty.safetensors", "user_metadata": json.dumps({})}
+    form = {
+        "tags": json.dumps(["models", "checkpoints", "unit-tests", "edge"]),
+        "name": "empty.safetensors",
+        "user_metadata": json.dumps({}),
+    }
     r = http.post(api_base + "/api/assets", data=form, files=files, timeout=120)
     body = r.json()
     assert r.status_code == 400
@@ -181,7 +204,11 @@ def test_upload_zero_byte_rejected(http: requests.Session, api_base: str):
 
 def test_upload_invalid_root_tag_rejected(http: requests.Session, api_base: str):
     files = {"file": ("badroot.bin", b"A" * 64, "application/octet-stream")}
-    form = {"tags": json.dumps(["not-a-root", "whatever"]), "name": "badroot.bin", "user_metadata": json.dumps({})}
+    form = {
+        "tags": json.dumps(["not-a-root", "whatever"]),
+        "name": "badroot.bin",
+        "user_metadata": json.dumps({}),
+    }
     r = http.post(api_base + "/api/assets", data=form, files=files, timeout=120)
     body = r.json()
     assert r.status_code == 400
@@ -190,7 +217,11 @@ def test_upload_invalid_root_tag_rejected(http: requests.Session, api_base: str)
 
 def test_upload_user_metadata_must_be_json(http: requests.Session, api_base: str):
     files = {"file": ("badmeta.bin", b"A" * 128, "application/octet-stream")}
-    form = {"tags": json.dumps(["models", "checkpoints", "unit-tests", "edge"]), "name": "badmeta.bin", "user_metadata": "{not json}"}
+    form = {
+        "tags": json.dumps(["models", "checkpoints", "unit-tests", "edge"]),
+        "name": "badmeta.bin",
+        "user_metadata": "{not json}",
+    }
     r = http.post(api_base + "/api/assets", data=form, files=files, timeout=120)
     body = r.json()
     assert r.status_code == 400
@@ -217,7 +248,10 @@ def test_upload_missing_file_and_hash(http: requests.Session, api_base: str):
 
 def test_upload_models_unknown_category(http: requests.Session, api_base: str):
     files = {"file": ("m.safetensors", b"A" * 128, "application/octet-stream")}
-    form = {"tags": json.dumps(["models", "no_such_category", "unit-tests"]), "name": "m.safetensors"}
+    form = {
+        "tags": json.dumps(["models", "no_such_category", "unit-tests"]),
+        "name": "m.safetensors",
+    }
     r = http.post(api_base + "/api/assets", data=form, files=files, timeout=120)
     body = r.json()
     assert r.status_code == 400
@@ -227,7 +261,11 @@ def test_upload_models_unknown_category(http: requests.Session, api_base: str):
 
 def test_upload_models_requires_category(http: requests.Session, api_base: str):
     files = {"file": ("nocat.safetensors", b"A" * 64, "application/octet-stream")}
-    form = {"tags": json.dumps(["models"]), "name": "nocat.safetensors", "user_metadata": json.dumps({})}
+    form = {
+        "tags": json.dumps(["models"]),
+        "name": "nocat.safetensors",
+        "user_metadata": json.dumps({}),
+    }
     r = http.post(api_base + "/api/assets", data=form, files=files, timeout=120)
     body = r.json()
     assert r.status_code == 400
@@ -236,20 +274,14 @@ def test_upload_models_requires_category(http: requests.Session, api_base: str):
 
 def test_upload_tags_traversal_guard(http: requests.Session, api_base: str):
     files = {"file": ("evil.safetensors", b"A" * 256, "application/octet-stream")}
-    form = {"tags": json.dumps(["models", "checkpoints", "unit-tests", "..", "zzz"]), "name": "evil.safetensors"}
+    form = {
+        "tags": json.dumps(["models", "checkpoints", "unit-tests", "..", "zzz"]),
+        "name": "evil.safetensors",
+    }
     r = http.post(api_base + "/api/assets", data=form, files=files, timeout=120)
     body = r.json()
     assert r.status_code == 400
     assert body["error"]["code"] in ("BAD_REQUEST", "INVALID_BODY")
-
-
-def test_upload_empty_tags_rejected(http: requests.Session, api_base: str):
-    files = {"file": ("notags.bin", b"A" * 64, "application/octet-stream")}
-    form = {"tags": json.dumps([]), "name": "notags.bin", "user_metadata": json.dumps({})}
-    r = http.post(api_base + "/api/assets", data=form, files=files, timeout=120)
-    body = r.json()
-    assert r.status_code == 400
-    assert body["error"]["code"] == "INVALID_BODY"
 
 
 @pytest.mark.parametrize("root", ["input", "output"])

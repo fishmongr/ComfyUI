@@ -15,7 +15,6 @@ import comfy.sampler_helpers
 import comfy.sd
 import comfy.utils
 import comfy.model_management
-from comfy.cli_args import args, PerformanceFeature
 import comfy_extras.nodes_custom_sampler
 import folder_paths
 import node_helpers
@@ -139,7 +138,6 @@ class TrainSampler(comfy.samplers.Sampler):
         training_dtype=torch.bfloat16,
         real_dataset=None,
         bucket_latents=None,
-        use_grad_scaler=False,
     ):
         self.loss_fn = loss_fn
         self.optimizer = optimizer
@@ -154,8 +152,6 @@ class TrainSampler(comfy.samplers.Sampler):
         self.bucket_latents: list[torch.Tensor] | None = (
             bucket_latents  # list of (Bi, C, Hi, Wi)
         )
-        # GradScaler for fp16 training
-        self.grad_scaler = torch.amp.GradScaler() if use_grad_scaler else None
         # Precompute bucket offsets and weights for sampling
         if bucket_latents is not None:
             self._init_bucket_data(bucket_latents)
@@ -208,13 +204,10 @@ class TrainSampler(comfy.samplers.Sampler):
                 batch_sigmas.requires_grad_(True),
                 **batch_extra_args,
             )
-            loss = self.loss_fn(x0_pred.float(), x0.float())
+            loss = self.loss_fn(x0_pred, x0)
         if bwd:
             bwd_loss = loss / self.grad_acc
-            if self.grad_scaler is not None:
-                self.grad_scaler.scale(bwd_loss).backward()
-            else:
-                bwd_loss.backward()
+            bwd_loss.backward()
         return loss
 
     def _generate_batch_sigmas(self, model_wrap, batch_size, device):
@@ -227,7 +220,9 @@ class TrainSampler(comfy.samplers.Sampler):
         ]
         return torch.tensor(batch_sigmas).to(device)
 
-    def _train_step_bucket_mode(self, model_wrap, cond, extra_args, noisegen, latent_image, pbar):
+    def _train_step_bucket_mode(
+        self, model_wrap, cond, extra_args, noisegen, latent_image, pbar
+    ):
         """Execute one training step in bucket mode."""
         # Sample bucket (weighted by size), then sample batch from bucket
         bucket_idx = torch.multinomial(self.bucket_weights, 1).item()
@@ -241,11 +236,15 @@ class TrainSampler(comfy.samplers.Sampler):
         # Convert to absolute indices for fwd_bwd (cond is flattened, use absolute index)
         absolute_indices = [bucket_offset + idx for idx in relative_indices]
 
-        batch_latent = bucket_latent[relative_indices].to(latent_image)  # (actual_batch_size, C, H, W)
+        batch_latent = bucket_latent[relative_indices].to(
+            latent_image
+        )  # (actual_batch_size, C, H, W)
         batch_noise = noisegen.generate_noise({"samples": batch_latent}).to(
             batch_latent.device
         )
-        batch_sigmas = self._generate_batch_sigmas(model_wrap, actual_batch_size, batch_latent.device)
+        batch_sigmas = self._generate_batch_sigmas(
+            model_wrap, actual_batch_size, batch_latent.device
+        )
 
         loss = self.fwd_bwd(
             model_wrap,
@@ -262,14 +261,18 @@ class TrainSampler(comfy.samplers.Sampler):
             self.loss_callback(loss.item())
         pbar.set_postfix({"loss": f"{loss.item():.4f}", "bucket": bucket_idx})
 
-    def _train_step_standard_mode(self, model_wrap, cond, extra_args, noisegen, latent_image, dataset_size, pbar):
+    def _train_step_standard_mode(
+        self, model_wrap, cond, extra_args, noisegen, latent_image, dataset_size, pbar
+    ):
         """Execute one training step in standard (non-bucket, non-multi-res) mode."""
         indicies = torch.randperm(dataset_size)[: self.batch_size].tolist()
         batch_latent = torch.stack([latent_image[i] for i in indicies])
         batch_noise = noisegen.generate_noise({"samples": batch_latent}).to(
             batch_latent.device
         )
-        batch_sigmas = self._generate_batch_sigmas(model_wrap, min(self.batch_size, dataset_size), batch_latent.device)
+        batch_sigmas = self._generate_batch_sigmas(
+            model_wrap, min(self.batch_size, dataset_size), batch_latent.device
+        )
 
         loss = self.fwd_bwd(
             model_wrap,
@@ -286,19 +289,19 @@ class TrainSampler(comfy.samplers.Sampler):
             self.loss_callback(loss.item())
         pbar.set_postfix({"loss": f"{loss.item():.4f}"})
 
-    def _train_step_multires_mode(self, model_wrap, cond, extra_args, noisegen, latent_image, dataset_size, pbar):
+    def _train_step_multires_mode(
+        self, model_wrap, cond, extra_args, noisegen, latent_image, dataset_size, pbar
+    ):
         """Execute one training step in multi-resolution mode (real_dataset is set)."""
         indicies = torch.randperm(dataset_size)[: self.batch_size].tolist()
         total_loss = 0
         for index in indicies:
             single_latent = self.real_dataset[index].to(latent_image)
-            batch_noise = noisegen.generate_noise(
-                {"samples": single_latent}
-            ).to(single_latent.device)
-            batch_sigmas = (
-                model_wrap.inner_model.model_sampling.percent_to_sigma(
-                    torch.rand((1,)).item()
-                )
+            batch_noise = noisegen.generate_noise({"samples": single_latent}).to(
+                single_latent.device
+            )
+            batch_sigmas = model_wrap.inner_model.model_sampling.percent_to_sigma(
+                torch.rand((1,)).item()
             )
             batch_sigmas = torch.tensor([batch_sigmas]).to(single_latent.device)
             loss = self.fwd_bwd(
@@ -314,10 +317,7 @@ class TrainSampler(comfy.samplers.Sampler):
             )
             total_loss += loss
         total_loss = total_loss / self.grad_acc / len(indicies)
-        if self.grad_scaler is not None:
-            self.grad_scaler.scale(total_loss).backward()
-        else:
-            total_loss.backward()
+        total_loss.backward()
         if self.loss_callback:
             self.loss_callback(total_loss.item())
         pbar.set_postfix({"loss": f"{total_loss.item():.4f}"})
@@ -351,25 +351,37 @@ class TrainSampler(comfy.samplers.Sampler):
             )
 
             if self.bucket_latents is not None:
-                self._train_step_bucket_mode(model_wrap, cond, extra_args, noisegen, latent_image, pbar)
+                self._train_step_bucket_mode(
+                    model_wrap, cond, extra_args, noisegen, latent_image, pbar
+                )
             elif self.real_dataset is None:
-                self._train_step_standard_mode(model_wrap, cond, extra_args, noisegen, latent_image, dataset_size, pbar)
+                self._train_step_standard_mode(
+                    model_wrap,
+                    cond,
+                    extra_args,
+                    noisegen,
+                    latent_image,
+                    dataset_size,
+                    pbar,
+                )
             else:
-                self._train_step_multires_mode(model_wrap, cond, extra_args, noisegen, latent_image, dataset_size, pbar)
+                self._train_step_multires_mode(
+                    model_wrap,
+                    cond,
+                    extra_args,
+                    noisegen,
+                    latent_image,
+                    dataset_size,
+                    pbar,
+                )
 
             if (i + 1) % self.grad_acc == 0:
-                if self.grad_scaler is not None:
-                    self.grad_scaler.unscale_(self.optimizer)
                 for param_groups in self.optimizer.param_groups:
                     for param in param_groups["params"]:
                         if param.grad is None:
                             continue
                         param.grad.data = param.grad.data.to(param.data.dtype)
-                if self.grad_scaler is not None:
-                    self.grad_scaler.step(self.optimizer)
-                    self.grad_scaler.update()
-                else:
-                    self.optimizer.step()
+                self.optimizer.step()
                 self.optimizer.zero_grad()
             ui_pbar.update(1)
         torch.cuda.empty_cache()
@@ -456,12 +468,16 @@ def find_modules_at_depth(
         current_depth += 1
         if current_depth == depth:
             result.append(model)
-            logging.debug(f"Found module at depth {depth}: {name} ({model.__class__.__name__})")
+            logging.debug(
+                f"Found module at depth {depth}: {name} ({model.__class__.__name__})"
+            )
             return result
 
     # Recurse into children
     for next_name, child in model.named_children():
-        find_modules_at_depth(child, depth, result, current_depth, f"{name}.{next_name}")
+        find_modules_at_depth(
+            child, depth, result, current_depth, f"{name}.{next_name}"
+        )
 
     return result
 
@@ -485,7 +501,7 @@ class OffloadCheckpointFunction(torch.autograd.Function):
 
     @staticmethod
     def backward(ctx, grad_out: torch.Tensor):
-        x, = ctx.saved_tensors
+        (x,) = ctx.saved_tensors
         forward_fn = ctx.forward_fn
 
         # Clear context early
@@ -510,15 +526,19 @@ def patch(m, offloading=False):
 
     # Branch 1: Linear/Conv* -> offload-compatible checkpoint (single input/output)
     if offloading and isinstance(m, (nn.Linear, nn.Conv1d, nn.Conv2d, nn.Conv3d)):
+
         def checkpointing_fwd(x):
             return OffloadCheckpointFunction.apply(x, org_forward)
     # Branch 2: Others -> standard checkpoint
     else:
+
         def fwd(args, kwargs):
             return org_forward(*args, **kwargs)
 
         def checkpointing_fwd(*args, **kwargs):
-            return torch.utils.checkpoint.checkpoint(fwd, args, kwargs, use_reentrant=False)
+            return torch.utils.checkpoint.checkpoint(
+                fwd, args, kwargs, use_reentrant=False
+            )
 
     m.org_forward = org_forward
     m.forward = checkpointing_fwd
@@ -841,10 +861,14 @@ def _setup_lora_adapters_bypass(mp, existing_weights, algorithm, lora_dtype, ran
                 # Only use bypass for adapters that have h() method (lora/lokr/oft)
                 if isinstance(adapter, BiasDiff):
                     mp.add_weight_wrapper(key, adapter)
-                    logging.debug(f"[BypassMode] Added 1D weight adapter (weight wrapper) for {key}")
+                    logging.debug(
+                        f"[BypassMode] Added 1D weight adapter (weight wrapper) for {key}"
+                    )
                 else:
                     bypass_manager.add_adapter(key, adapter, strength=1.0)
-                    logging.debug(f"[BypassMode] Added weight adapter (bypass) for {key}")
+                    logging.debug(
+                        f"[BypassMode] Added weight adapter (bypass) for {key}"
+                    )
 
             if hasattr(m, "bias") and m.bias is not None:
                 # Bias adapters still use weight wrapper (bias is usually not quantized)
@@ -853,7 +877,9 @@ def _setup_lora_adapters_bypass(mp, existing_weights, algorithm, lora_dtype, ran
                 key = f"{n}.bias"
                 mp.add_weight_wrapper(key, bias_adapter)
                 all_weight_adapters.append(bias_adapter)
-                logging.debug(f"[BypassMode] Added bias adapter (weight wrapper) for {key}")
+                logging.debug(
+                    f"[BypassMode] Added bias adapter (weight wrapper) for {key}"
+                )
 
     return lora_sd, all_weight_adapters, bypass_manager
 
@@ -1020,20 +1046,15 @@ class TrainLoraNode(io.ComfyNode):
                 ),
                 io.Combo.Input(
                     "training_dtype",
-                    options=["bf16", "fp32", "none"],
+                    options=["bf16", "fp32"],
                     default="bf16",
-                    tooltip="The dtype to use for training. 'none' preserves the model's native compute dtype instead of overriding it. For fp16 models, GradScaler is automatically enabled.",
+                    tooltip="The dtype to use for training.",
                 ),
                 io.Combo.Input(
                     "lora_dtype",
                     options=["bf16", "fp32"],
                     default="bf16",
                     tooltip="The dtype to use for lora.",
-                ),
-                io.Boolean.Input(
-                    "quantized_backward",
-                    default=False,
-                    tooltip="When using training_dtype 'none' and training on quantized model, doing backward with quantized matmul when enabled.",
                 ),
                 io.Combo.Input(
                     "algorithm",
@@ -1056,7 +1077,7 @@ class TrainLoraNode(io.ComfyNode):
                 io.Boolean.Input(
                     "offloading",
                     default=False,
-                    tooltip="Offload model weights to CPU during training to save GPU memory.",
+                    tooltip="Offload the Model to RAM. Requires Bypass Mode.",
                 ),
                 io.Combo.Input(
                     "existing_lora",
@@ -1102,7 +1123,6 @@ class TrainLoraNode(io.ComfyNode):
         seed,
         training_dtype,
         lora_dtype,
-        quantized_backward,
         algorithm,
         gradient_checkpointing,
         checkpoint_depth,
@@ -1123,7 +1143,6 @@ class TrainLoraNode(io.ComfyNode):
         seed = seed[0]
         training_dtype = training_dtype[0]
         lora_dtype = lora_dtype[0]
-        quantized_backward = quantized_backward[0]
         algorithm = algorithm[0]
         gradient_checkpointing = gradient_checkpointing[0]
         offloading = offloading[0]
@@ -1131,8 +1150,6 @@ class TrainLoraNode(io.ComfyNode):
         existing_lora = existing_lora[0]
         bucket_mode = bucket_mode[0]
         bypass_mode = bypass_mode[0]
-
-        comfy.model_management.training_fp8_bwd = quantized_backward
 
         # Process latents based on mode
         if bucket_mode:
@@ -1145,32 +1162,26 @@ class TrainLoraNode(io.ComfyNode):
 
         # Setup model and dtype
         mp = model.clone()
-        use_grad_scaler = False
-        if training_dtype != "none":
-            dtype = node_helpers.string_to_torch_dtype(training_dtype)
-            mp.set_model_compute_dtype(dtype)
-        else:
-            # Detect model's native dtype for autocast
-            model_dtype = mp.model.get_dtype()
-            if model_dtype == torch.float16:
-                dtype = torch.float16
-                use_grad_scaler = True
-                # Warn about fp16 accumulation instability during training
-                if PerformanceFeature.Fp16Accumulation in args.fast:
-                    logging.warning(
-                        "WARNING: FP16 model detected with fp16_accumulation enabled. "
-                        "This combination can be numerically unstable during training and may cause NaN values. "
-                        "Suggested fixes: 1) Set training_dtype to 'bf16', or 2) Disable fp16_accumulation (remove from --fast flags)."
-                    )
-            else:
-                # For fp8, bf16, or other dtypes, use bf16 autocast
-                dtype = torch.bfloat16
+        dtype = node_helpers.string_to_torch_dtype(training_dtype)
         lora_dtype = node_helpers.string_to_torch_dtype(lora_dtype)
+        mp.set_model_compute_dtype(dtype)
+
+        if mp.is_dynamic():
+            if not bypass_mode:
+                logging.info(
+                    "Training MP is Dynamic - forcing bypass mode. Start comfy with --highvram to force weight diff mode"
+                )
+                bypass_mode = True
+            offloading = True
+        elif offloading:
+            if not bypass_mode:
+                logging.info(
+                    "Training Offload selected - forcing bypass mode. Set bypass = True to remove this message"
+                )
 
         # Prepare latents and compute counts
-        latents_dtype = dtype if dtype not in (None,) else torch.bfloat16
         latents, num_images, multi_res = _prepare_latents_and_count(
-            latents, latents_dtype, bucket_mode
+            latents, dtype, bucket_mode
         )
 
         # Validate and expand conditioning
@@ -1187,8 +1198,10 @@ class TrainLoraNode(io.ComfyNode):
             bypass_manager = None
             if bypass_mode:
                 logging.debug("Using bypass mode for training")
-                lora_sd, all_weight_adapters, bypass_manager = _setup_lora_adapters_bypass(
-                    mp, existing_weights, algorithm, lora_dtype, rank
+                lora_sd, all_weight_adapters, bypass_manager = (
+                    _setup_lora_adapters_bypass(
+                        mp, existing_weights, algorithm, lora_dtype, rank
+                    )
                 )
             else:
                 lora_sd, all_weight_adapters = _setup_lora_adapters(
@@ -1206,7 +1219,9 @@ class TrainLoraNode(io.ComfyNode):
                 modules_to_patch = find_modules_at_depth(
                     mp.model.diffusion_model, depth=checkpoint_depth
                 )
-                logging.info(f"Gradient checkpointing: patching {len(modules_to_patch)} modules at depth {checkpoint_depth}")
+                logging.info(
+                    f"Gradient checkpointing: patching {len(modules_to_patch)} modules at depth {checkpoint_depth}"
+                )
                 for m in modules_to_patch:
                     patch(m, offloading=offloading)
 
@@ -1236,7 +1251,6 @@ class TrainLoraNode(io.ComfyNode):
                     seed=seed,
                     training_dtype=dtype,
                     bucket_latents=latents,
-                    use_grad_scaler=use_grad_scaler,
                 )
             else:
                 train_sampler = TrainSampler(
@@ -1249,7 +1263,6 @@ class TrainLoraNode(io.ComfyNode):
                     seed=seed,
                     training_dtype=dtype,
                     real_dataset=latents if multi_res else None,
-                    use_grad_scaler=use_grad_scaler,
                 )
 
             # Setup guider
@@ -1262,7 +1275,9 @@ class TrainLoraNode(io.ComfyNode):
                 bypass_injections = bypass_manager.create_injections(mp.model)
                 for injection in bypass_injections:
                     injection.inject(mp)
-                logging.debug(f"[BypassMode] Injected {bypass_manager.get_hook_count()} bypass hooks")
+                logging.debug(
+                    f"[BypassMode] Injected {bypass_manager.get_hook_count()} bypass hooks"
+                )
 
             # Run training loop
             try:
@@ -1374,7 +1389,7 @@ class SaveLoRA(io.ComfyNode):
                 io.Int.Input(
                     "steps",
                     optional=True,
-                    tooltip="Optional: The number of steps the LoRA has been trained for, used to name the saved file.",
+                    tooltip="Optional: The number of steps to LoRA has been trained for, used to name the saved file.",
                 ),
             ],
             outputs=[],

@@ -6,10 +6,12 @@ from typing import Optional
 
 import pytest
 import requests
-from helpers import get_asset_filename, trigger_sync_seed_assets
+from conftest import get_asset_filename, trigger_sync_seed_assets
 
 
-def test_download_attachment_and_inline(http: requests.Session, api_base: str, seeded_asset: dict):
+def test_download_attachment_and_inline(
+    http: requests.Session, api_base: str, seeded_asset: dict
+):
     aid = seeded_asset["id"]
 
     # default attachment
@@ -21,14 +23,18 @@ def test_download_attachment_and_inline(http: requests.Session, api_base: str, s
     assert data and len(data) == 4096
 
     # inline requested
-    r2 = http.get(f"{api_base}/api/assets/{aid}/content?disposition=inline", timeout=120)
+    r2 = http.get(
+        f"{api_base}/api/assets/{aid}/content?disposition=inline", timeout=120
+    )
     r2.content
     assert r2.status_code == 200
     cd2 = r2.headers.get("Content-Disposition", "")
     assert "inline" in cd2
 
 
-@pytest.mark.skip(reason="Requires computing hashes of files in directories to deduplicate into multiple cache states")
+@pytest.mark.skip(
+    reason="Requires computing hashes of files in directories to deduplicate into multiple cache states"
+)
 @pytest.mark.parametrize("root", ["input", "output"])
 def test_download_chooses_existing_state_and_updates_access_time(
     root: str,
@@ -95,7 +101,9 @@ def test_download_chooses_existing_state_and_updates_access_time(
         assert t1 > t0
 
 
-@pytest.mark.parametrize("seeded_asset", [{"tags": ["models", "checkpoints"]}], indirect=True)
+@pytest.mark.parametrize(
+    "seeded_asset", [{"tags": ["models", "checkpoints"]}], indirect=True
+)
 def test_download_missing_file_returns_404(
     http: requests.Session, api_base: str, comfy_tmp_base_dir: Path, seeded_asset: dict
 ):
@@ -117,11 +125,13 @@ def test_download_missing_file_returns_404(
         assert body["error"]["code"] == "FILE_NOT_FOUND"
     finally:
         # We created asset without the "unit-tests" tag(see `autoclean_unit_test_assets`), we need to clear it manually.
-        dr = http.delete(f"{api_base}/api/assets/{aid}?delete_content=true", timeout=120)
+        dr = http.delete(f"{api_base}/api/assets/{aid}", timeout=120)
         dr.content
 
 
-@pytest.mark.skip(reason="Requires computing hashes of files in directories to deduplicate into multiple cache states")
+@pytest.mark.skip(
+    reason="Requires computing hashes of files in directories to deduplicate into multiple cache states"
+)
 @pytest.mark.parametrize("root", ["input", "output"])
 def test_download_404_if_all_states_missing(
     root: str,

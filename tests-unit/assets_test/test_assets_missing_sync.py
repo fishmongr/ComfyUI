@@ -4,9 +4,7 @@ from pathlib import Path
 
 import pytest
 import requests
-from helpers import get_asset_filename, trigger_sync_seed_assets
-
-
+from conftest import get_asset_filename, trigger_sync_seed_assets
 
 
 @pytest.mark.parametrize("root", ["input", "output"])
@@ -17,7 +15,7 @@ def test_seed_asset_removed_when_file_is_deleted(
     comfy_tmp_base_dir: Path,
 ):
     """Asset without hash (seed) whose file disappears:
-       after triggering sync_seed_assets, Asset + AssetInfo disappear.
+    after triggering sync_seed_assets, Asset + AssetInfo disappear.
     """
     # Create a file directly under input/unit-tests/<case> so tags include "unit-tests"
     case_dir = comfy_tmp_base_dir / root / "unit-tests" / "syncseed"
@@ -61,7 +59,9 @@ def test_seed_asset_removed_when_file_is_deleted(
     assert not matches2, f"Seed asset {asset_info_id} should be gone after sync"
 
 
-@pytest.mark.skip(reason="Requires computing hashes of files in directories to verify and clear missing tags")
+@pytest.mark.skip(
+    reason="Requires computing hashes of files in directories to verify and clear missing tags"
+)
 def test_hashed_asset_missing_tag_added_then_removed_after_scan(
     http: requests.Session,
     api_base: str,
@@ -70,8 +70,8 @@ def test_hashed_asset_missing_tag_added_then_removed_after_scan(
     make_asset_bytes,
 ):
     """Hashed asset with a single cache_state:
-       1. delete its file -> sync adds 'missing'
-       2. restore file -> sync removes 'missing'
+    1. delete its file -> sync adds 'missing'
+    2. restore file -> sync removes 'missing'
     """
     name = "missing_tag_test.png"
     tags = ["input", "unit-tests", "msync2"]
@@ -79,7 +79,13 @@ def test_hashed_asset_missing_tag_added_then_removed_after_scan(
     a = asset_factory(name, tags, {}, data)
 
     # Compute its on-disk path and remove it
-    dest = comfy_tmp_base_dir / "input" / "unit-tests" / "msync2" / get_asset_filename(a["asset_hash"], ".png")
+    dest = (
+        comfy_tmp_base_dir
+        / "input"
+        / "unit-tests"
+        / "msync2"
+        / get_asset_filename(a["asset_hash"], ".png")
+    )
     assert dest.exists(), f"Expected asset file at {dest}"
     dest.unlink()
 
@@ -100,7 +106,9 @@ def test_hashed_asset_missing_tag_added_then_removed_after_scan(
     g2 = http.get(f"{api_base}/api/assets/{a['id']}", timeout=120)
     d2 = g2.json()
     assert g2.status_code == 200, d2
-    assert "missing" not in set(d2.get("tags", [])), "Missing tag should be cleared after verify"
+    assert "missing" not in set(d2.get("tags", [])), (
+        "Missing tag should be cleared after verify"
+    )
 
 
 def test_hashed_asset_two_asset_infos_both_get_missing(
@@ -110,7 +118,7 @@ def test_hashed_asset_two_asset_infos_both_get_missing(
     asset_factory,
 ):
     """Hashed asset with a single cache_state, but two AssetInfo rows:
-       deleting the single file then syncing should add 'missing' to both infos.
+    deleting the single file then syncing should add 'missing' to both infos.
     """
     # Upload one hashed asset
     name = "two_infos_one_path.png"
@@ -130,11 +138,21 @@ def test_hashed_asset_two_asset_infos_both_get_missing(
     second_id = b2["id"]
 
     # Remove the single underlying file
-    p = comfy_tmp_base_dir / "input" / "unit-tests" / "multiinfo" / get_asset_filename(b2["asset_hash"], ".png")
+    p = (
+        comfy_tmp_base_dir
+        / "input"
+        / "unit-tests"
+        / "multiinfo"
+        / get_asset_filename(b2["asset_hash"], ".png")
+    )
     assert p.exists()
     p.unlink()
 
-    r0 = http.get(api_base + "/api/tags", params={"limit": "1000", "include_zero": "false"}, timeout=120)
+    r0 = http.get(
+        api_base + "/api/tags",
+        params={"limit": "1000", "include_zero": "false"},
+        timeout=120,
+    )
     tags0 = r0.json()
     assert r0.status_code == 200, tags0
     byname0 = {t["name"]: t for t in tags0.get("tags", [])}
@@ -154,7 +172,11 @@ def test_hashed_asset_two_asset_infos_both_get_missing(
     assert "missing" in set(db.get("tags", []))
 
     # Tag usage for 'missing' increased by exactly 2 (two AssetInfos)
-    r1 = http.get(api_base + "/api/tags", params={"limit": "1000", "include_zero": "false"}, timeout=120)
+    r1 = http.get(
+        api_base + "/api/tags",
+        params={"limit": "1000", "include_zero": "false"},
+        timeout=120,
+    )
     tags1 = r1.json()
     assert r1.status_code == 200, tags1
     byname1 = {t["name"]: t for t in tags1.get("tags", [])}
@@ -162,7 +184,9 @@ def test_hashed_asset_two_asset_infos_both_get_missing(
     assert new_missing == old_missing + 2
 
 
-@pytest.mark.skip(reason="Requires computing hashes of files in directories to deduplicate into multiple cache states")
+@pytest.mark.skip(
+    reason="Requires computing hashes of files in directories to deduplicate into multiple cache states"
+)
 def test_hashed_asset_two_cache_states_partial_delete_then_full_delete(
     http: requests.Session,
     api_base: str,
@@ -172,15 +196,21 @@ def test_hashed_asset_two_cache_states_partial_delete_then_full_delete(
     run_scan_and_wait,
 ):
     """Hashed asset with two cache_state rows:
-       1. delete one file -> sync should NOT add 'missing'
-       2. delete second file -> sync should add 'missing'
+    1. delete one file -> sync should NOT add 'missing'
+    2. delete second file -> sync should add 'missing'
     """
     name = "two_cache_states_partial_delete.png"
     tags = ["input", "unit-tests", "dual"]
     data = make_asset_bytes(name, 3072)
 
     created = asset_factory(name, tags, {}, data)
-    path1 = comfy_tmp_base_dir / "input" / "unit-tests" / "dual" / get_asset_filename(created["asset_hash"], ".png")
+    path1 = (
+        comfy_tmp_base_dir
+        / "input"
+        / "unit-tests"
+        / "dual"
+        / get_asset_filename(created["asset_hash"], ".png")
+    )
     assert path1.exists()
 
     # Create a second on-disk copy under the same root but different subfolder
@@ -201,13 +231,21 @@ def test_hashed_asset_two_cache_states_partial_delete_then_full_delete(
     g1 = http.get(f"{api_base}/api/assets/{created['id']}", timeout=120)
     d1 = g1.json()
     assert g1.status_code == 200, d1
-    assert "missing" not in set(d1.get("tags", [])), "Should not be missing while one valid path remains"
+    assert "missing" not in set(d1.get("tags", [])), (
+        "Should not be missing while one valid path remains"
+    )
 
     # Baseline 'missing' usage count just before last file removal
-    r0 = http.get(api_base + "/api/tags", params={"limit": "1000", "include_zero": "false"}, timeout=120)
+    r0 = http.get(
+        api_base + "/api/tags",
+        params={"limit": "1000", "include_zero": "false"},
+        timeout=120,
+    )
     tags0 = r0.json()
     assert r0.status_code == 200, tags0
-    old_missing = int({t["name"]: t for t in tags0.get("tags", [])}.get("missing", {}).get("count", 0))
+    old_missing = int(
+        {t["name"]: t for t in tags0.get("tags", [])}.get("missing", {}).get("count", 0)
+    )
 
     # Remove the second (last) file and sync -> now we expect 'missing' on this AssetInfo
     path2.unlink()
@@ -216,13 +254,21 @@ def test_hashed_asset_two_cache_states_partial_delete_then_full_delete(
     g2 = http.get(f"{api_base}/api/assets/{created['id']}", timeout=120)
     d2 = g2.json()
     assert g2.status_code == 200, d2
-    assert "missing" in set(d2.get("tags", [])), "Missing must be set once no valid paths remain"
+    assert "missing" in set(d2.get("tags", [])), (
+        "Missing must be set once no valid paths remain"
+    )
 
     # Tag usage for 'missing' increased by exactly 2 (two AssetInfo for one Asset)
-    r1 = http.get(api_base + "/api/tags", params={"limit": "1000", "include_zero": "false"}, timeout=120)
+    r1 = http.get(
+        api_base + "/api/tags",
+        params={"limit": "1000", "include_zero": "false"},
+        timeout=120,
+    )
     tags1 = r1.json()
     assert r1.status_code == 200, tags1
-    new_missing = int({t["name"]: t for t in tags1.get("tags", [])}.get("missing", {}).get("count", 0))
+    new_missing = int(
+        {t["name"]: t for t in tags1.get("tags", [])}.get("missing", {}).get("count", 0)
+    )
     assert new_missing == old_missing + 2
 
 
@@ -272,10 +318,14 @@ def test_missing_tag_clears_on_fastpass_when_mtime_and_size_match(
     g2 = http.get(f"{api_base}/api/assets/{aid}", timeout=120)
     d2 = g2.json()
     assert g2.status_code == 200, d2
-    assert "missing" not in set(d2.get("tags", [])), "Fast pass should clear 'missing' when size+mtime match"
+    assert "missing" not in set(d2.get("tags", [])), (
+        "Fast pass should clear 'missing' when size+mtime match"
+    )
 
 
-@pytest.mark.skip(reason="Requires computing hashes of files in directories to deduplicate into multiple cache states")
+@pytest.mark.skip(
+    reason="Requires computing hashes of files in directories to deduplicate into multiple cache states"
+)
 @pytest.mark.parametrize("root", ["input", "output"])
 def test_fastpass_removes_stale_state_row_no_missing(
     root: str,
@@ -339,9 +389,13 @@ def test_fastpass_removes_stale_state_row_no_missing(
     assert rl.status_code == 200, bl
     items = bl.get("assets", [])
     # one hashed AssetInfo (asset_hash == h) + one seed AssetInfo (asset_hash == null)
-    hashes = [it.get("asset_hash") for it in items if it.get("name") in (name, a1_filename)]
+    hashes = [
+        it.get("asset_hash") for it in items if it.get("name") in (name, a1_filename)
+    ]
     assert h in hashes
-    assert any(x is None for x in hashes), "Expected a new seed AssetInfo for the recreated path"
+    assert any(x is None for x in hashes), (
+        "Expected a new seed AssetInfo for the recreated path"
+    )
 
     # Asset identity still healthy
     rh = http.head(f"{api_base}/api/assets/hash/{h}", timeout=120)

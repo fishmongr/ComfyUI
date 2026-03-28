@@ -40,7 +40,9 @@ def _make_base_dirs(root: Path) -> None:
         (root / sub).mkdir(parents=True, exist_ok=True)
 
 
-def _wait_http_ready(base: str, session: requests.Session, timeout: float = 90.0) -> None:
+def _wait_http_ready(
+    base: str, session: requests.Session, timeout: float = 90.0
+) -> None:
     start = time.time()
     last_err = None
     while time.time() - start < timeout:
@@ -108,7 +110,7 @@ def comfy_url_and_proc(comfy_tmp_base_dir: Path, request: pytest.FixtureRequest)
             "main.py",
             f"--base-directory={str(comfy_tmp_base_dir)}",
             f"--database-url={db_url}",
-            "--enable-assets",
+            "--disable-assets-autoscan",
             "--listen",
             "127.0.0.1",
             "--port",
@@ -191,6 +193,7 @@ def make_asset_bytes() -> Callable[[str, int], bytes]:
     def _make(name: str, size: int = 8192) -> bytes:
         seed = sum(ord(c) for c in name) % 251
         return bytes((i * 31 + seed) % 256 for i in range(size))
+
     return _make
 
 
@@ -203,7 +206,9 @@ def asset_factory(http: requests.Session, api_base: str):
     created: list[str] = []
 
     def create(name: str, tags: list[str], meta: dict, data: bytes) -> dict:
-        status, body = _post_multipart_asset(http, api_base, name=name, tags=tags, meta=meta, data=data)
+        status, body = _post_multipart_asset(
+            http, api_base, name=name, tags=tags, meta=meta, data=data
+        )
         assert status in (200, 201), body
         created.append(body["id"])
         return body
@@ -212,11 +217,13 @@ def asset_factory(http: requests.Session, api_base: str):
 
     for aid in created:
         with contextlib.suppress(Exception):
-            http.delete(f"{api_base}/api/assets/{aid}?delete_content=true", timeout=30)
+            http.delete(f"{api_base}/api/assets/{aid}", timeout=30)
 
 
 @pytest.fixture
-def seeded_asset(request: pytest.FixtureRequest, http: requests.Session, api_base: str) -> dict:
+def seeded_asset(
+    request: pytest.FixtureRequest, http: requests.Session, api_base: str
+) -> dict:
     """
     Upload one asset with ".safetensors" extension into models/checkpoints/unit-tests/<name>.
     Returns response dict with id, asset_hash, tags, etc.
@@ -258,4 +265,18 @@ def autoclean_unit_test_assets(http: requests.Session, api_base: str):
             break
         for aid in ids:
             with contextlib.suppress(Exception):
-                http.delete(f"{api_base}/api/assets/{aid}?delete_content=true", timeout=30)
+                http.delete(f"{api_base}/api/assets/{aid}", timeout=30)
+
+
+def trigger_sync_seed_assets(session: requests.Session, base_url: str) -> None:
+    """Force a fast sync/seed pass by calling the seed endpoint."""
+    session.post(
+        base_url + "/api/assets/seed",
+        json={"roots": ["models", "input", "output"]},
+        timeout=30,
+    )
+    time.sleep(0.2)
+
+
+def get_asset_filename(asset_hash: str, extension: str) -> str:
+    return asset_hash.removeprefix("blake3:") + extension
