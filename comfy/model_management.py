@@ -297,6 +297,11 @@ try:
 except:
     OOM_EXCEPTION = Exception
 
+
+def is_oom(exception):
+    return isinstance(exception, OOM_EXCEPTION)
+
+
 XFORMERS_VERSION = ""
 XFORMERS_ENABLED_VAE = True
 if args.disable_xformers:
