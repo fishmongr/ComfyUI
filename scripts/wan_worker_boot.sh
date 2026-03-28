@@ -355,12 +355,12 @@ ensure_gpu() {
       # --fp16-intermediates: halves memory for inter-node tensors (latents, VAE output)
       # --disable-smart-memory: force full model offload between stages to prevent OOM
       #   on 2-stage LTX-2.3 22B pipeline (model is 22.3GB, barely fits in 24GB)
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --use-sage-attention --fp16-intermediates --disable-smart-memory"
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --use-sage-attention --fp16-intermediates "
       ;;
     ada_mid)
       # RTX 4080 - 16GB
       # --fp16-intermediates: required to fit LTX-2.3 22B in 16GB
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --use-sage-attention --fp16-intermediates --disable-smart-memory"
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --use-sage-attention --fp16-intermediates "
       ;;
     ampere_datacenter)
       # A100/A800 - datacenter Ampere GPUs with large VRAM
@@ -368,7 +368,7 @@ ensure_gpu() {
       ;;
     ampere_consumer)
       # RTX 3090 - 24GB (same constraints as RTX 4090)
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --use-sage-attention --fp16-intermediates --disable-smart-memory"
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --cuda-malloc --use-sage-attention --fp16-intermediates "
       ;;
     *)
       # Generic fallback - use PyTorch SDPA (works on all architectures)
