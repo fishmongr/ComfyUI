@@ -400,6 +400,11 @@ parser.add_argument(
     action="store_true",
     help="Disable dynamic VRAM and use estimate based model loading.",
 )
+parser.add_argument(
+    "--enable-dynamic-vram",
+    action="store_true",
+    help="Enable dynamic VRAM on systems where it's not enabled by default.",
+)
 
 parser.add_argument(
     "--force-non-blocking",
@@ -583,6 +588,11 @@ parser.add_argument(
     "--disable-assets-autoscan",
     action="store_true",
     help="Disable asset scanning on startup for database synchronization.",
+)
+parser.add_argument(
+    "--enable-assets",
+    action="store_true",
+    help="Enable the assets feature (database seeding and scanning).",
 )
 
 if comfy.options.args_parsing:
