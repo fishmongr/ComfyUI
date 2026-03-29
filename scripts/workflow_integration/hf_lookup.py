@@ -35,9 +35,7 @@ KNOWN_REPOS: dict[str, tuple[str, str]] = {
         "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
         "split_files/clip_vision/",
     ),
-    # LTX-2 models
-    "ltx-2-19b": ("Lightricks/LTX-2", ""),
-    "ltx-2-spatial": ("Lightricks/LTX-2", ""),
+    # LTX-2.3 models (shared text encoder and VAE prefixes)
     "ltx2_": ("Kijai/LTXV2_comfy", ""),
     "LTX2_": ("Kijai/LTXV2_comfy", ""),
     "gemma_3_12B": ("Comfy-Org/ltx-2", "split_files/text_encoders/"),

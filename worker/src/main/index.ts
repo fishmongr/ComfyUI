@@ -54,7 +54,7 @@ let runner: JobRunner;
  * - wan_v2.2-14b-fp8_i2v_lightx2v → wan_v2.2-14b-fp8_i2v
  * - qwen_image_edit_2511_fp8_lightning → qwen_image_edit_2511_fp8
  * - qwen_image_2512_fp8_lightning → qwen_image_2512_fp8
- * - ltx2-19b-fp8_t2v_distilled → ltx2-19b-fp8_t2v
+ * - ltx23-22b-fp8_t2v_distilled → ltx23-22b-fp8_t2v
  * - wan_v2.2-14b-fp8_t2v → wan_v2.2-14b-fp8_t2v (no suffix, returns as-is)
  */
 function getBaseModelIdFromWorkflow(workflowId: string): string {

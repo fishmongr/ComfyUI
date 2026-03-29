@@ -6,12 +6,6 @@
  * - LightX2V versions use 4-step LoRA distillation for faster generation.
  * - Non-LightX2V versions use full 20-step sampling for higher quality.
  *
- * Video Workflows (LTX-2):
- * - ltx2-19b-fp8_t2v: Text-to-Video using 19B model (24GB+ VRAM)
- * - ltx2-19b-fp8_t2v_distilled: Fast 8-step T2V using distilled LoRA
- * - ltx2-19b-fp8_i2v: Image-to-Video using 19B model (24GB+ VRAM)
- * - ltx2-19b-fp8_i2v_distilled: Fast 8-step I2V using distilled LoRA
- *
  * Image Workflows:
  * - z_image_turbo_bf16: Fast text-to-image (6B params, 16GB+ VRAM)
  * - flux2_dev_fp8: High-quality text/image-to-image (FP8 quantized, 24GB+ VRAM)
@@ -40,17 +34,6 @@ export type WorkflowId =
   | 'wan_v2.2-14b-fp8_t2v'
   | 'wan_v2.2-14b-fp8_i2v'
   | 'wan_v2.2-14b-fp8_s2v'
-  // Video: LTX-2 (19B parameter model, 24GB+ VRAM)
-  | 'ltx2-19b-fp8_t2v'
-  | 'ltx2-19b-fp8_t2v_distilled'
-  | 'ltx2-19b-fp8_i2v'
-  | 'ltx2-19b-fp8_i2v_distilled'
-  // Video: LTX-2 V2V ControlNet (canny, pose, depth, detailer variants)
-  | 'ltx2-19b-fp8_v2v'
-  | 'ltx2-19b-fp8_v2v_distilled'
-  // Video: LTX-2 Audio workflows (audio file input)
-  | 'ltx2-19b-fp8_a2v_distilled'
-  | 'ltx2-19b-fp8_ia2v_distilled'
   // Video: LTX-2.3 (22B parameter model, 24GB+ VRAM)
   | 'ltx23-22b-fp8_t2v_distilled'
   | 'ltx23-22b-fp8_i2v_distilled'
@@ -242,8 +225,8 @@ export interface JobResultPayload {
  * Used to disable image-specific features like NSFW detection.
  */
 export function isVideoWorkflow(workflowId: WorkflowId): boolean {
-  // All WAN, LTX-2, and LTX-2.3 workflows produce video
-  return workflowId.startsWith('wan_') || workflowId.startsWith('ltx2-') || workflowId.startsWith('ltx23-');
+  // All WAN and LTX-2.3 workflows produce video
+  return workflowId.startsWith('wan_') || workflowId.startsWith('ltx23-');
 }
 
 /**

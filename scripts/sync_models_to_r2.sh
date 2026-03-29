@@ -15,11 +15,11 @@
 #   - Models already downloaded locally via download_models.py
 #
 # Usage:
-#   ./scripts/sync_models_to_r2.sh [--all|--ltx2|--ltx23|--ltx23-dev|--qwen-image-2512|--angles-lora|--ltx2-camera-static]
+#   ./scripts/sync_models_to_r2.sh [--all|--ltx23|--ltx23-dev|--qwen-image-2512|--angles-lora]
 #
 # Examples:
 #   ./scripts/sync_models_to_r2.sh --all              # Sync all new models
-#   ./scripts/sync_models_to_r2.sh --ltx2             # Sync only LTX-2 models
+#   ./scripts/sync_models_to_r2.sh --ltx23            # Sync only LTX-2.3 models
 #   ./scripts/sync_models_to_r2.sh --qwen-image-2512  # Sync only Qwen Image 2512 models
 #   ./scripts/sync_models_to_r2.sh --angles-lora      # Sync only Multiple Angles LoRA
 #
@@ -76,39 +76,6 @@ sync_file() {
     else
         echo_warn "File not found: $full_local (skipping)"
     fi
-}
-
-# =============================================================================
-# LTX-2 19B Models (ALL NEW - none in R2 yet)
-# =============================================================================
-sync_ltx2() {
-    echo ""
-    echo "=========================================="
-    echo "Syncing LTX-2 19B Models (NEW)"
-    echo "=========================================="
-
-    # Diffusion model (~19 GB)
-    sync_file "models/diffusion_models/ltx-2-19b-dev-fp8.safetensors" "models/diffusion_models"
-
-    # Text encoder - Gemma 3 12B FP4 (~6.5 GB)
-    sync_file "models/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors" "models/text_encoders"
-
-    # Embeddings connectors (~2.86 GB each) - REQUIRED for text encoder to work
-    # See: https://github.com/Comfy-Org/ComfyUI/issues/11720
-    sync_file "models/text_encoders/ltx-2-19b-embeddings_connector_dev_bf16.safetensors" "models/text_encoders"
-    sync_file "models/text_encoders/ltx-2-19b-embeddings_connector_distill_bf16.safetensors" "models/text_encoders"
-
-    # VAE (~2.45 GB) - CORRECT VAE from Kijai/LTXV2_comfy
-    sync_file "models/vae/ltx-2-vae.safetensors" "models/vae"
-
-    # Audio VAE (~218 MB) - Enables synchronized audio generation
-    sync_file "models/checkpoints/LTX2_audio_vae_bf16.safetensors" "models/checkpoints"
-
-    # Distilled LoRA (~1.5 GB)
-    sync_file "models/loras/ltx-2-19b-distilled-lora-384.safetensors" "models/loras"
-
-    # Spatial Upscaler (~996 MB) - For 2-stage generation pipeline
-    sync_file "models/latent_upscale_models/ltx-2-spatial-upscaler-x2-1.0.safetensors" "models/latent_upscale_models"
 }
 
 # =============================================================================
@@ -226,50 +193,15 @@ sync_ace_step_turbo() {
 }
 
 # =============================================================================
-# LTX-2 IC-LoRAs for Video-to-Video Control (NEW)
-# =============================================================================
-sync_ltx2_ic_loras() {
-    echo ""
-    echo "=========================================="
-    echo "Syncing LTX-2 IC-LoRAs (NEW)"
-    echo "=========================================="
-
-    # Canny Control IC-LoRA (~686 MB)
-    sync_file "models/loras/ltx-2-19b-ic-lora-canny-control.safetensors" "models/loras"
-
-    # Pose Control IC-LoRA (~686 MB)
-    sync_file "models/loras/ltx-2-19b-ic-lora-pose-control.safetensors" "models/loras"
-
-    # Depth Control IC-LoRA (~686 MB)
-    sync_file "models/loras/ltx-2-19b-ic-lora-depth-control.safetensors" "models/loras"
-
-    # Detailer IC-LoRA (~686 MB)
-    sync_file "models/loras/ltx-2-19b-ic-lora-detailer.safetensors" "models/loras"
-}
-
-# =============================================================================
-# LTX-2 Camera Control Static LoRA (NEW)
-# =============================================================================
-sync_ltx2_camera_static() {
-    echo ""
-    echo "=========================================="
-    echo "Syncing LTX-2 Camera Control Static LoRA (NEW)"
-    echo "=========================================="
-
-    # Camera Control Static LoRA (~2.21 GB)
-    sync_file "models/loras/ltx-2-19b-lora-camera-control-static.safetensors" "models/loras"
-}
-
-# =============================================================================
 # LTX-2.3 22B Models (NEW - distilled fp8)
-# NOTE: Gemma 3 text encoder already in R2 from LTX-2
 # =============================================================================
 sync_ltx23() {
     echo ""
     echo "=========================================="
     echo "Syncing LTX-2.3 22B Models (NEW)"
     echo "=========================================="
-    echo_skip "Text encoder (gemma_3_12B_it_fp4_mixed.safetensors) - already in R2 from LTX-2"
+    # Text encoder - Gemma 3 12B FP4 (~6.5 GB)
+    sync_file "models/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors" "models/text_encoders"
 
     # Distilled diffusion model fp8 (~23.5 GB)
     sync_file "models/diffusion_models/ltx-2.3-22b-distilled_transformer_only_fp8_scaled.safetensors" "models/diffusion_models"
@@ -335,21 +267,18 @@ sync_ltx23_dev() {
 # Main
 # =============================================================================
 print_usage() {
-    echo "Usage: $0 [--all|--ltx2|--ltx23|--ltx23-id-lora|--qwen-image-2512|--angles-lora|--ltx2-ic-loras|--ltx2-camera-static|--z-image|--ace-step|--ace-step-turbo]"
+    echo "Usage: $0 [--all|--ltx23|--ltx23-id-lora|--qwen-image-2512|--angles-lora|--z-image|--ace-step|--ace-step-turbo]"
     echo ""
     echo "Syncs NEW models to R2 (models not already in the bucket)"
     echo ""
     echo "Options:"
     echo "  --all                  Sync all new models"
-    echo "  --ltx2                 Sync LTX-2 19B models (diffusion, text encoder, VAE, distilled LoRA)"
     echo "  --ltx23                Sync LTX-2.3 22B models (distilled fp8, text proj, VAE, upscaler)"
     echo "  --ltx23-ic-lora-union  Sync LTX-2.3 IC-LoRA Union Control (canny+depth+pose)"
     echo "  --ltx23-id-lora        Sync LTX-2.3 ID-LoRA TalkVid-3K (speaker identity transfer)"
     echo "  --ltx23-dev            Sync LTX-2.3 22B Dev model (non-distilled fp8)"
     echo "  --qwen-image-2512      Sync Qwen Image 2512 models (diffusion, lightning LoRA)"
     echo "  --angles-lora          Sync Multiple Angles LoRA for Qwen Image Edit 2511"
-    echo "  --ltx2-ic-loras        Sync LTX-2 IC-LoRAs (canny, pose, depth, detailer)"
-    echo "  --ltx2-camera-static   Sync LTX-2 Camera Control Static LoRA"
     echo "  --z-image              Sync Z-Image non-turbo diffusion model"
     echo "  --ace-step             Sync ACE-Step 1.5 music generation models (SFT + shared)"
     echo "  --ace-step-turbo       Sync ACE-Step 1.5 Turbo DiT only"
@@ -375,21 +304,15 @@ fi
 
 case "$1" in
     --all)
-        sync_ltx2
         sync_ltx23
         sync_ltx23_dev
         sync_qwen_image_2512
         sync_angles_lora
         sync_ltx23_ic_lora_union
         sync_ltx23_id_lora
-        sync_ltx2_ic_loras
-        sync_ltx2_camera_static
         sync_z_image
         sync_ace_step
         sync_ace_step_turbo
-        ;;
-    --ltx2)
-        sync_ltx2
         ;;
     --ltx23)
         sync_ltx23
@@ -408,12 +331,6 @@ case "$1" in
         ;;
     --angles-lora)
         sync_angles_lora
-        ;;
-    --ltx2-ic-loras)
-        sync_ltx2_ic_loras
-        ;;
-    --ltx2-camera-static)
-        sync_ltx2_camera_static
         ;;
     --z-image)
         sync_z_image
@@ -443,13 +360,6 @@ echo "  1. Update ../sogni-api/src/data/comfy-worker-config.json with new model 
 echo "  2. R2 URL format: https://pub-5bc58981af9f42659ff8ada57bfea92c.r2.dev/ComfyUI/models/[type]/[filename]"
 echo ""
 echo "New entries needed in comfy-worker-config.json:"
-echo ""
-echo "  LTX-2 (ltx2-19b-fp8_shared + ltx2-19b-fp8 + ltx2-19b-fp8_distilled):"
-echo "    - models/diffusion_models/ltx-2-19b-dev-fp8.safetensors"
-echo "    - models/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors"
-echo "    - models/vae/ltx-2-vae.safetensors (CORRECT VAE from Kijai/LTXV2_comfy)"
-echo "    - models/checkpoints/LTX2_audio_vae_bf16.safetensors (Audio VAE)"
-echo "    - models/loras/ltx-2-19b-distilled-lora-384.safetensors"
 echo ""
 echo "  Qwen Image 2512 (qwen_image_2512_fp8 + qwen_image_2512_fp8_lightning):"
 echo "    - models/diffusion_models/qwen_image_2512_fp8_e4m3fn.safetensors"

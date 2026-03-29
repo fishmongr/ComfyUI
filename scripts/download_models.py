@@ -4,7 +4,6 @@ Download all required models for ComfyUI workflows from Hugging Face.
 
 This script downloads models for:
 - Wan 2.2 video workflows (T2V, I2V, S2V, Animate)
-- LTX-2 19B video workflows (T2V, I2V, 23GB+ VRAM)
 - Z-Image Turbo (fast text-to-image, 16GB+ VRAM)
 - Z-Image (high-quality text-to-image, 16GB+ VRAM)
 - Flux.2 Dev (high-quality text/image-to-image, 32GB+ VRAM)
@@ -24,7 +23,6 @@ Usage:
 
     # Download specific workflow models only
     python scripts/download_models.py --workflow t2v
-    python scripts/download_models.py --workflow ltx2
     python scripts/download_models.py --workflow ltx23
     python scripts/download_models.py --workflow z-image-turbo
     python scripts/download_models.py --workflow z-image
@@ -60,9 +58,6 @@ except ImportError:
 # Note: Use 23GB instead of 24GB since ~1GB is typically reserved by the OS/driver
 WORKFLOW_VRAM_REQUIREMENTS: Dict[str, int] = {
     "flux2-dev": 32,  # Flux.2 Dev requires 32GB+ VRAM (RTX 5090 level)
-    "ltx2": 23,  # LTX-2 19B requires 24GB GPU (23GB usable)
-    "ltx2-distilled": 23,  # LTX-2 19B distilled also requires 24GB GPU (23GB usable)
-    "ltx2-all": 23,  # LTX-2 all workflows require 24GB GPU (23GB usable)
     "ltx23": 23,  # LTX-2.3 22B requires 24GB GPU (23GB usable)
     "ltx23-all": 23,  # LTX-2.3 all workflows require 24GB GPU (23GB usable)
     "ltx23-dev": 32,  # LTX-2.3 22B Dev requires 32GB+ VRAM (5090+)
@@ -422,135 +417,6 @@ MODELS = {
     # NOTE: The original ltx-video-2b-v0.9.1.safetensors VAE was INCORRECT for LTX-2.
     # The correct VAE is LTX2_video_vae_bf16.safetensors from Kijai's repo.
     # See: https://huggingface.co/Kijai/LTXV2_comfy/tree/main/VAE
-    #
-    # IMPORTANT: LTX-2 requires SEPARATE embeddings_connector files from Kijai's repo.
-    # These are required for the text encoder to work properly.
-    # See: https://github.com/Comfy-Org/ComfyUI/issues/11720
-    "ltx2-shared": [
-        {
-            "name": "LTX-2 Video VAE (CORRECT)",
-            "repo": "Kijai/LTXV2_comfy",
-            "filename": "VAE/LTX2_video_vae_bf16.safetensors",
-            "local_path": "models/vae/ltx-2-vae.safetensors",
-            "size": "2.45 GB",
-            "size_bytes": 2450000000,
-            # Cleanup: delete old incorrect VAE if present
-            "cleanup_files": ["models/vae/ltx-video-2b-v0.9.1.safetensors"],
-        },
-        {
-            # Using FP4 version as per official Comfy-Org workflow template
-            "name": "LTX-2 Text Encoder (Gemma 3 12B FP4)",
-            "repo": "Comfy-Org/ltx-2",
-            "filename": "split_files/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors",
-            "local_path": "models/text_encoders/gemma_3_12B_it_fp4_mixed.safetensors",
-            "size": "6.5 GB",
-            "size_bytes": 6735906897,
-        },
-        {
-            # Embeddings connector for dev/base model (t2v.json, i2v.json)
-            # Required for LTXAVTextEncoderLoader to work properly
-            "name": "LTX-2 Embeddings Connector (Dev)",
-            "repo": "Kijai/LTXV2_comfy",
-            "filename": "text_encoders/ltx-2-19b-embeddings_connector_dev_bf16.safetensors",
-            "local_path": "models/text_encoders/ltx-2-19b-embeddings_connector_dev_bf16.safetensors",
-            "size": "2.86 GB",
-            "size_bytes": 3070000000,
-        },
-        {
-            # Embeddings connector for distilled model (t2v_distilled.json, i2v_distilled.json)
-            # Required for LTXAVTextEncoderLoader to work properly with distilled LoRA
-            "name": "LTX-2 Embeddings Connector (Distilled)",
-            "repo": "Kijai/LTXV2_comfy",
-            "filename": "text_encoders/ltx-2-19b-embeddings_connector_distill_bf16.safetensors",
-            "local_path": "models/text_encoders/ltx-2-19b-embeddings_connector_distill_bf16.safetensors",
-            "size": "2.86 GB",
-            "size_bytes": 3070000000,
-        },
-        {
-            # Audio VAE for LTX-2 audio generation
-            # Enables synchronized audio (dialogue, SFX, music) alongside video
-            "name": "LTX-2 Audio VAE",
-            "repo": "Kijai/LTXV2_comfy",
-            "filename": "VAE/LTX2_audio_vae_bf16.safetensors",
-            "local_path": "models/checkpoints/LTX2_audio_vae_bf16.safetensors",
-            "size": "218 MB",
-            "size_bytes": 228000000,
-        },
-    ],
-    # LTX-2 19B diffusion model
-    "ltx2": [
-        {
-            "name": "LTX-2 19B Diffusion Model (FP8)",
-            "repo": "Lightricks/LTX-2",
-            "filename": "ltx-2-19b-dev-fp8.safetensors",
-            "local_path": "models/diffusion_models/ltx-2-19b-dev-fp8.safetensors",
-            "size": "19 GB",
-        },
-    ],
-    # LTX-2 distilled LoRA for fast generation
-    "ltx2-distilled": [
-        {
-            "name": "LTX-2 19B Distilled LoRA (8-step)",
-            "repo": "Lightricks/LTX-2",
-            "filename": "ltx-2-19b-distilled-lora-384.safetensors",
-            "local_path": "models/loras/ltx-2-19b-distilled-lora-384.safetensors",
-            "size": "1.5 GB",
-        },
-    ],
-    # LTX-2 IC-LoRAs for video-to-video control
-    "ltx2-ic-loras": [
-        {
-            "name": "LTX-2 19B Canny Control IC-LoRA",
-            "repo": "Lightricks/LTX-2-19b-IC-LoRA-Canny-Control",
-            "filename": "ltx-2-19b-ic-lora-canny-control.safetensors",
-            "local_path": "models/loras/ltx-2-19b-ic-lora-canny-control.safetensors",
-            "size": "686 MB",
-        },
-        {
-            "name": "LTX-2 19B Pose Control IC-LoRA",
-            "repo": "Lightricks/LTX-2-19b-IC-LoRA-Pose-Control",
-            "filename": "ltx-2-19b-ic-lora-pose-control.safetensors",
-            "local_path": "models/loras/ltx-2-19b-ic-lora-pose-control.safetensors",
-            "size": "686 MB",
-        },
-        {
-            "name": "LTX-2 19B Depth Control IC-LoRA",
-            "repo": "Lightricks/LTX-2-19b-IC-LoRA-Depth-Control",
-            "filename": "ltx-2-19b-ic-lora-depth-control.safetensors",
-            "local_path": "models/loras/ltx-2-19b-ic-lora-depth-control.safetensors",
-            "size": "686 MB",
-        },
-        {
-            "name": "LTX-2 19B Detailer IC-LoRA",
-            "repo": "Lightricks/LTX-2-19b-IC-LoRA-Detailer",
-            "filename": "ltx-2-19b-ic-lora-detailer.safetensors",
-            "local_path": "models/loras/ltx-2-19b-ic-lora-detailer.safetensors",
-            "size": "686 MB",
-        },
-    ],
-    # LTX-2 spatial upscaler for 2-stage generation
-    "ltx2-upscaler": [
-        {
-            # 2x spatial upscaler for LTX-2 latent upscaling
-            # Required for official 2-stage pipeline: generate at half res, upscale, refine
-            "name": "LTX-2 Spatial Upscaler (2x)",
-            "repo": "Lightricks/LTX-2",
-            "filename": "ltx-2-spatial-upscaler-x2-1.0.safetensors",
-            "local_path": "models/latent_upscale_models/ltx-2-spatial-upscaler-x2-1.0.safetensors",
-            "size": "996 MB",
-            "size_bytes": 1044000000,
-        },
-    ],
-    # LTX-2 Camera Control Static LoRA for audio-to-video workflows
-    "ltx2-camera-static": [
-        {
-            "name": "LTX-2 19B Camera Control Static LoRA",
-            "repo": "Lightricks/LTX-2-19b-LoRA-Camera-Control-Static",
-            "filename": "ltx-2-19b-lora-camera-control-static.safetensors",
-            "local_path": "models/loras/ltx-2-19b-lora-camera-control-static.safetensors",
-            "size": "2.21 GB",
-        },
-    ],
     # ==========================================================================
     # LTX-2.3 22B VIDEO (text-to-video, image-to-video with audio, 24GB+ VRAM)
     # Distilled variant: baked-in distillation, no LoRA needed
@@ -768,32 +634,6 @@ WORKFLOW_MODELS = {
     "i2v": ["shared", "i2v"],
     "s2v": ["shared", "s2v"],
     "animate": ["shared", "animate", "dwpose"],
-    # Video workflows (LTX-2 19B)
-    "ltx2": ["ltx2-shared", "ltx2"],
-    "ltx2-distilled": ["ltx2-shared", "ltx2", "ltx2-distilled"],
-    "ltx2-ic-loras": ["ltx2-ic-loras"],
-    "ltx2-a2v": [
-        "ltx2-shared",
-        "ltx2",
-        "ltx2-distilled",
-        "ltx2-camera-static",
-        "ltx2-ic-loras",
-    ],
-    "ltx2-ia2v": [
-        "ltx2-shared",
-        "ltx2",
-        "ltx2-distilled",
-        "ltx2-camera-static",
-        "ltx2-ic-loras",
-    ],
-    "ltx2-all": [
-        "ltx2-shared",
-        "ltx2",
-        "ltx2-distilled",
-        "ltx2-upscaler",
-        "ltx2-ic-loras",
-        "ltx2-camera-static",
-    ],
     # Video workflows (LTX-2.3 22B)
     "ltx23": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
     "ltx23-a2v": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
@@ -896,12 +736,6 @@ WORKFLOW_MODELS = {
         "s2v",
         "animate",
         "dwpose",
-        "ltx2-shared",
-        "ltx2",
-        "ltx2-distilled",
-        "ltx2-upscaler",
-        "ltx2-ic-loras",
-        "ltx2-camera-static",
         "ltx23-shared",
         "ltx23",
         "ltx23-upscaler",
@@ -931,12 +765,6 @@ WORKFLOW_MODELS = {
         "s2v",
         "animate",
         "dwpose",
-        "ltx2-shared",
-        "ltx2",
-        "ltx2-distilled",
-        "ltx2-upscaler",
-        "ltx2-ic-loras",
-        "ltx2-camera-static",
         "ltx23-shared",
         "ltx23",
         "ltx23-upscaler",
@@ -963,9 +791,6 @@ AUTO_DOWNLOAD_WORKFLOWS = ["z-image-turbo"]
 # Workflows that require explicit opt-in or sufficient VRAM
 VRAM_GATED_WORKFLOWS = [
     "flux2-dev",
-    "ltx2",
-    "ltx2-distilled",
-    "ltx2-all",
     "ltx23",
     "ltx23-all",
     "ltx23-dev",
@@ -1063,8 +888,6 @@ def main():
 Examples:
     python scripts/download_models.py                           # Download all models (VRAM-aware)
     python scripts/download_models.py --workflow t2v            # Wan 2.2 T2V models
-    python scripts/download_models.py --workflow ltx2           # LTX-2 19B models (23GB+ VRAM)
-    python scripts/download_models.py --workflow ltx2-distilled # LTX-2 with distilled LoRA
     python scripts/download_models.py --workflow z-image-turbo  # Z-Image Turbo models
     python scripts/download_models.py --workflow flux2-dev      # Flux.2 Dev (32GB+ VRAM)
     python scripts/download_models.py --workflow qwen-image-2512       # Qwen Image 2512 (t2i)

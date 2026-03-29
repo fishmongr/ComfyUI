@@ -188,14 +188,13 @@ export function loadConfig(): WorkerConfig {
   const workflowManifest =
     process.env.WAN_WORKFLOW_MANIFEST || path.join(workflowRoot, 'manifest.json');
 
-  // Additional workflow manifests (e.g., image workflows, LTX2 video, audio)
+  // Additional workflow manifests (e.g., image workflows, LTX-2.3 video, audio)
   // Can be set via ADDITIONAL_WORKFLOW_MANIFESTS env var (comma-separated paths)
-  // Defaults to include the image, LTX2, and audio workflow manifests
+  // Defaults to include the image, LTX-2.3, and audio workflow manifests
   const imageManifest = path.join(comfyRoot, 'workflows', 'image', 'manifest.json');
-  const ltx2Manifest = path.join(comfyRoot, 'workflows', 'ltx2', 'manifest.json');
   const ltx23Manifest = path.join(comfyRoot, 'workflows', 'ltx23', 'manifest.json');
   const audioManifest = path.join(comfyRoot, 'workflows', 'audio', 'manifest.json');
-  const defaultManifests = [imageManifest, ltx2Manifest, ltx23Manifest, audioManifest];
+  const defaultManifests = [imageManifest, ltx23Manifest, audioManifest];
   const additionalManifests = process.env.ADDITIONAL_WORKFLOW_MANIFESTS
     ? process.env.ADDITIONAL_WORKFLOW_MANIFESTS.split(',').map(p => p.trim())
     : defaultManifests;

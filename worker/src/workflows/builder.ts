@@ -68,7 +68,7 @@ const LTX2_NATIVE_FPS = 25;
  * Different video models have different native generation rates.
  */
 function getNativeFps(workflowId: string): number {
-  if (workflowId.startsWith('ltx2-') || workflowId.startsWith('ltx23-')) {
+  if (workflowId.startsWith('ltx23-')) {
     return LTX2_NATIVE_FPS;
   }
   return WAN_NATIVE_FPS;
@@ -79,7 +79,7 @@ function getNativeFps(workflowId: string): number {
  * LTX-2 natively supports 25fps and 50fps, so no interpolation is ever needed.
  */
 function isLtx2Workflow(workflowId: string): boolean {
-  return workflowId.startsWith('ltx2-') || workflowId.startsWith('ltx23-');
+  return workflowId.startsWith('ltx23-');
 }
 
 /**

@@ -64,16 +64,9 @@ const TEST_CONFIGS = {
     height: 1280,
     frames: 49,
   },
-  // LTX-2 full quality (2-stage pipeline: 20 Stage1 + 4 Stage2)
-  ltx2: {
-    workflowId: 'ltx2-19b-fp8_t2v' as WorkflowId,
-    width: 1920, // Output resolution (workflow uses 960x544 internally, then 2x upscales)
-    height: 1088,
-    frames: 97,
-  },
-  // LTX-2 distilled (2-stage pipeline: 8 Stage1 + 4 Stage2)
-  ltx2fast: {
-    workflowId: 'ltx2-19b-fp8_t2v_distilled' as WorkflowId,
+  // LTX-2.3 distilled (2-stage pipeline: 8 Stage1 + 4 Stage2)
+  ltx23: {
+    workflowId: 'ltx23-22b-fp8_t2v_distilled' as WorkflowId,
     width: 1920,
     height: 1088,
     frames: 97,
@@ -132,7 +125,7 @@ async function runETATest() {
   // Load workflow template
   console.log('\n[2/6] Loading workflow template...');
   // Select manifest based on workflow type
-  const workflowDir = TEST_CONFIG.workflowId.startsWith('ltx2-') ? 'ltx2' : 'wan2.2';
+  const workflowDir = TEST_CONFIG.workflowId.startsWith('ltx23-') ? 'ltx23' : 'wan2.2';
   const comfyConfig = {
     comfyUrl: process.env.COMFY_API_URL || 'http://127.0.0.1:8188',
     comfyRoot: COMFY_ROOT,

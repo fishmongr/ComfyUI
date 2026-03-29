@@ -105,21 +105,6 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'wan_v2.2-14b-fp8_animate-move_lightx2v': 1,
   'wan_v2.2-14b-fp8_animate-replace_lightx2v': 1,
 
-  // LTX-2 workflows: 2 phases (Stage 1 at input res + Stage 2 refinement after 2x upscale)
-  // Stage 1: User-specified steps (15-30 full, 4-12 distilled)
-  // Stage 2: Fixed 4 steps for refinement (handled by LTX2_STAGE2_FIXED_STEPS)
-  'ltx2-19b-fp8_t2v': 2,
-  'ltx2-19b-fp8_t2v_distilled': 2,
-  'ltx2-19b-fp8_i2v': 2,
-  'ltx2-19b-fp8_i2v_distilled': 2,
-  // LTX-2 V2V ControlNet workflows (canny, pose, depth, detailer variants)
-  'ltx2-19b-fp8_v2v': 2,
-  'ltx2-19b-fp8_v2v_distilled': 2,
-
-  // LTX-2 Audio workflows (audio file input)
-  'ltx2-19b-fp8_a2v_distilled': 2,
-  'ltx2-19b-fp8_ia2v_distilled': 2,
-
   // LTX-2.3 workflows: 2 phases (Stage 1 + Stage 2 after 2x upscale)
   'ltx23-22b-fp8_t2v_distilled': 2,
   'ltx23-22b-fp8_i2v_distilled': 2,
@@ -183,20 +168,6 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'wan_v2.2-14b-fp8_i2v': 20,
   'wan_v2.2-14b-fp8_s2v': 20,
   // NOTE: animate-move and animate-replace only have lightx2v versions
-
-  // LTX-2 workflows: Stage 1 steps (user-facing)
-  // Note: Stage 2 always adds 4 fixed steps (LTX2_STAGE2_FIXED_STEPS)
-  'ltx2-19b-fp8_t2v': 20,           // Full quality: 20 Stage 1 + 4 Stage 2 = 24 internal
-  'ltx2-19b-fp8_t2v_distilled': 8,  // Distilled: 8 Stage 1 + 4 Stage 2 = 12 internal
-  'ltx2-19b-fp8_i2v': 20,           // Full quality: 20 Stage 1 + 4 Stage 2 = 24 internal
-  'ltx2-19b-fp8_i2v_distilled': 8,  // Distilled: 8 Stage 1 + 4 Stage 2 = 12 internal
-  // LTX-2 V2V ControlNet workflows (canny, pose, depth, detailer variants)
-  'ltx2-19b-fp8_v2v': 20,           // Full quality: 20 Stage 1 + 4 Stage 2 = 24 internal
-  'ltx2-19b-fp8_v2v_distilled': 8,  // Distilled: 8 Stage 1 + 4 Stage 2 = 12 internal
-
-  // LTX-2 Audio workflows (audio file input, distilled)
-  'ltx2-19b-fp8_a2v_distilled': 8,
-  'ltx2-19b-fp8_ia2v_distilled': 8,
 
   // LTX-2.3 workflows: distilled fp8 (distillation baked in, 8 Stage 1 + 4 Stage 2)
   'ltx23-22b-fp8_t2v_distilled': 8,
@@ -267,7 +238,7 @@ const LTX2_STAGE2_FIXED_STEPS = 4;
  * LTX-2 workflows have special 2-stage handling where Stage 2 has fixed steps.
  */
 export function isLtx2Workflow(workflowId: WorkflowId): boolean {
-  return workflowId.startsWith('ltx2-') || workflowId.startsWith('ltx23-');
+  return workflowId.startsWith('ltx23-');
 }
 
 /**
