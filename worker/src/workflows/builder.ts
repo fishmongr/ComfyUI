@@ -1061,8 +1061,9 @@ function injectTeaCacheNodes(
 /**
  * Inject LTXVReferenceAudio + ID-LoRA into LTX-2.3 workflows for speaker identity transfer.
  *
- * Adds 3 nodes:
- * - LoadAudio: loads the reference audio file (~5s clip)
+ * Adds 4 nodes:
+ * - LoadAudio: loads the reference audio file
+ * - TrimAudioDuration: trims to 5s (model trained on 5s clips; longer degrades quality)
  * - LoraLoaderModelOnly: applies ID-LoRA TalkVid-3K weights to the model
  * - LTXVReferenceAudio: encodes ref audio and patches model with identity guidance
  *
@@ -1112,6 +1113,7 @@ function injectLTXVReferenceAudio(
   let nextNodeId = Math.max(...existingIds, 0) + 100;
 
   const loadAudioId = String(nextNodeId++);
+  const trimAudioId = String(nextNodeId++);
   const idLoraId = String(nextNodeId++);
   const refAudioId = String(nextNodeId++);
 
@@ -1124,7 +1126,19 @@ function injectLTXVReferenceAudio(
     _meta: { title: 'Load Reference Audio (ID-LoRA)' },
   };
 
-  // 2. Add LoraLoaderModelOnly for ID-LoRA weights
+  // 2. Trim to 5 seconds — ID-LoRA was trained on 5s reference clips;
+  //    longer audio degrades speaker identity transfer quality
+  graph[trimAudioId] = {
+    inputs: {
+      audio: [loadAudioId, 0],
+      start_index: 0.0,
+      duration: 5.0,
+    },
+    class_type: 'TrimAudioDuration',
+    _meta: { title: 'Trim Reference Audio (5s)' },
+  };
+
+  // 3. Add LoraLoaderModelOnly for ID-LoRA weights
   graph[idLoraId] = {
     inputs: {
       model: [unetNode.id, 0],
@@ -1135,13 +1149,13 @@ function injectLTXVReferenceAudio(
     _meta: { title: 'ID-LoRA TalkVid-3K' },
   };
 
-  // 3. Add LTXVReferenceAudio node
+  // 4. Add LTXVReferenceAudio node
   graph[refAudioId] = {
     inputs: {
       model: [idLoraId, 0],
       positive: positiveSource, // steal from LTXVConditioning's source
       negative: negativeSource, // steal from LTXVConditioning's source
-      reference_audio: [loadAudioId, 0],
+      reference_audio: [trimAudioId, 0],
       audio_vae: [audioVaeNode, 0],
       identity_guidance_scale: identityGuidanceScale,
       start_percent: 0.0,
@@ -1151,16 +1165,16 @@ function injectLTXVReferenceAudio(
     _meta: { title: 'LTXV Reference Audio (ID-LoRA)' },
   };
 
-  // 4. Rewire LTXVConditioning to receive conditioning from LTXVReferenceAudio
+  // 5. Rewire LTXVConditioning to receive conditioning from LTXVReferenceAudio
   condInputs.positive = [refAudioId, 1]; // output 1 = positive
   condInputs.negative = [refAudioId, 2]; // output 2 = negative
 
-  // 5. Rewire all nodes that consumed UNETLoader's model output to use
+  // 6. Rewire all nodes that consumed UNETLoader's model output to use
   //    LTXVReferenceAudio's model output instead
   for (const [nodeId, node] of Object.entries(graph)) {
     if (!node || typeof node !== 'object') continue;
     // Skip our newly created nodes
-    if (nodeId === loadAudioId || nodeId === idLoraId || nodeId === refAudioId) continue;
+    if (nodeId === loadAudioId || nodeId === trimAudioId || nodeId === idLoraId || nodeId === refAudioId) continue;
 
     const nodeObj = node as Record<string, unknown>;
     const inputs = nodeObj.inputs as Record<string, unknown> | undefined;
@@ -1173,7 +1187,7 @@ function injectLTXVReferenceAudio(
     }
   }
 
-  console.log(`[ID-LoRA] Injected reference audio pipeline: LoadAudio(${loadAudioId}) → ID-LoRA(${idLoraId}) → RefAudio(${refAudioId})`);
+  console.log(`[ID-LoRA] Injected reference audio pipeline: LoadAudio(${loadAudioId}) → Trim5s(${trimAudioId}) → ID-LoRA(${idLoraId}) → RefAudio(${refAudioId})`);
   return true;
 }
 
