@@ -27,7 +27,7 @@
         0
       ],
       "lora_name": "ltx-2.3-22b-ic-lora-union-control-ref0.5.safetensors",
-      "strength": 1.0
+      "strength_model": 1.0
     },
     "class_type": "LTXICLoRALoaderModelOnly",
     "_meta": {
