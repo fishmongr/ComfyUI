@@ -116,20 +116,6 @@
       "title": "Preprocess Video Frames"
     }
   },
-  "15": {
-    "inputs": {
-      "image": [
-        "16p",
-        0
-      ],
-      "batch_index": 0,
-      "length": 1
-    },
-    "class_type": "ImageFromBatch",
-    "_meta": {
-      "title": "Extract First Frame"
-    }
-  },
   "20": {
     "inputs": {
       "clip": [
@@ -171,12 +157,12 @@
   "25": {
     "inputs": {
       "positive": [
-        "20",
+        "32",
         0
       ],
       "negative": [
-        "21",
-        0
+        "32",
+        1
       ],
       "vae": [
         "12",
@@ -206,36 +192,6 @@
       "title": "Inject Detailer Control (IC-LoRA Union)"
     }
   },
-  "26": {
-    "inputs": {
-      "positive": [
-        "25",
-        0
-      ],
-      "negative": [
-        "25",
-        1
-      ],
-      "vae": [
-        "12",
-        0
-      ],
-      "latent": [
-        "25",
-        2
-      ],
-      "image": [
-        "15",
-        0
-      ],
-      "frame_idx": 0,
-      "strength": 0.85
-    },
-    "class_type": "LTXVAddGuide",
-    "_meta": {
-      "title": "Add First Frame Guide"
-    }
-  },
   "31": {
     "inputs": {
       "steps": 8,
@@ -256,12 +212,12 @@
   "32": {
     "inputs": {
       "positive": [
-        "26",
+        "20",
         0
       ],
       "negative": [
-        "26",
-        1
+        "21",
+        0
       ],
       "frame_rate": 25
     },
@@ -288,7 +244,7 @@
   "35": {
     "inputs": {
       "video_latent": [
-        "26",
+        "25",
         2
       ],
       "audio_latent": [
@@ -357,11 +313,11 @@
         0
       ],
       "positive": [
-        "32",
+        "25",
         0
       ],
       "negative": [
-        "32",
+        "25",
         1
       ],
       "cfg": 1.0
@@ -538,11 +494,11 @@
   "81": {
     "inputs": {
       "positive": [
-        "32",
+        "25",
         0
       ],
       "negative": [
-        "32",
+        "25",
         1
       ],
       "latent": [
