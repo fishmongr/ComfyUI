@@ -1241,6 +1241,13 @@ export class JobRunner {
       const artifacts = await this.publishArtifacts(activeJob);
       activeJob.timings.assetUpload = (Date.now() - uploadStart) / 1000;
 
+      // Check if NSFW was detected during artifact processing (final image check)
+      // handleNSFWDetected already queued the proper error messages via setTimeout,
+      // so we just need to bail out to prevent sending a conflicting success result
+      if (activeJob.nsfwFailure) {
+        return;
+      }
+
       // Calculate "other" time
       const totalTime = (Date.now() - activeJob.startTime) / 1000;
       const accountedTime = Object.values(activeJob.timings).reduce((sum, t) => sum + (t || 0), 0);
