@@ -66,6 +66,51 @@
       "title": "LTX-2.3 Audio VAE Loader"
     }
   },
+  "15": {
+    "inputs": {
+      "image": "placeholder.png",
+      "upload": "image"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Reference Image"
+    }
+  },
+  "15p": {
+    "inputs": {
+      "image": [
+        "15",
+        0
+      ],
+      "img_compression": 33
+    },
+    "class_type": "LTXVPreprocess",
+    "_meta": {
+      "title": "Preprocess Reference Image"
+    }
+  },
+  "15i": {
+    "inputs": {
+      "vae": [
+        "12",
+        0
+      ],
+      "image": [
+        "15p",
+        0
+      ],
+      "latent": [
+        "24",
+        0
+      ],
+      "strength": 0.6,
+      "bypass": false
+    },
+    "class_type": "LTXVImgToVideoInplace",
+    "_meta": {
+      "title": "Inject Reference Image (Stage 1)"
+    }
+  },
   "16": {
     "inputs": {
       "file": "placeholder.mp4"
@@ -201,7 +246,7 @@
         0
       ],
       "latent": [
-        "24",
+        "15i",
         0
       ],
       "image": [
@@ -567,7 +612,7 @@
   "83": {
     "inputs": {
       "video_latent": [
-        "84",
+        "83b",
         0
       ],
       "audio_latent": [
@@ -578,6 +623,28 @@
     "class_type": "LTXVConcatAVLatent",
     "_meta": {
       "title": "Concat AV Latent (Stage 2 Input)"
+    }
+  },
+  "83b": {
+    "inputs": {
+      "vae": [
+        "12",
+        0
+      ],
+      "image": [
+        "15p",
+        0
+      ],
+      "latent": [
+        "84",
+        0
+      ],
+      "strength": 1.0,
+      "bypass": false
+    },
+    "class_type": "LTXVImgToVideoInplace",
+    "_meta": {
+      "title": "Inject Reference Image (Stage 2)"
     }
   },
   "84": {

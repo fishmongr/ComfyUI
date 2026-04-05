@@ -2034,6 +2034,13 @@
         }
       },
       "assets": {
+        "referenceImage": {
+          "node": "15",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": false,
+          "defaultAsset": "image"
+        },
         "referenceVideo": {
           "node": "16",
           "path": "inputs.file",
@@ -2743,6 +2750,13 @@
         }
       },
       "assets": {
+        "referenceImage": {
+          "node": "15",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": false,
+          "defaultAsset": "image"
+        },
         "referenceVideo": {
           "node": "16",
           "path": "inputs.file",

@@ -141,9 +141,11 @@ export function buildWorkflowPrompt(
   // LTX-2 2-stage pipeline: User specifies OUTPUT dimensions, workflow needs INPUT dimensions (half)
   // The workflow generates at half resolution, then 2x upscales with refinement.
   // e.g., user requests 1536x1024 output → workflow gets 768x512 input → upscales to 1536x1024
+  // Round to 64 (not 32) so V2V IC-LoRA workflows remain valid: IC-LoRA's
+  // latent_downscale_factor=2 requires latent dims (pixels/32) to be even → pixels divisible by 64.
   if (isLtx2Workflow(job.workflowId)) {
-    width = Math.floor(width / 2 / 32) * 32;  // Divide by 2, round down to nearest 32
-    height = Math.floor(height / 2 / 32) * 32;
+    width = Math.floor(width / 2 / 64) * 64;
+    height = Math.floor(height / 2 / 64) * 64;
   }
 
   const frames = clamp(
@@ -157,10 +159,12 @@ export function buildWorkflowPrompt(
   const requestedFps = pickNumber(job, ['fps', 'frameRate']) ?? (defaults.fps as number) ?? nativeFps;
 
   // Handle seed: -1 means "generate random seed" (matching automatic-query behavior)
-  let seed = pickNumber(job, ['seed']);
+  const rawSeed = pickNumber(job, ['seed']);
+  let seed = rawSeed;
   if (seed === undefined || seed === null || seed === -1) {
     seed = getRandomSeed();
   }
+  console.log(`[BUILDER] Seed: clientParams.seed=${rawSeed}, resolved=${seed} (${rawSeed === seed ? 'user-provided' : 'randomized'}) for ${job.workflowId}`);
 
   // Determine interpolation method:
   // 1. LTX-2 workflows NEVER use interpolation (natively supports 25fps and 50fps)
