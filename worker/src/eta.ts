@@ -479,18 +479,21 @@ export function createETAState(
     totalInternalSteps = steps + LTX2_STAGE2_FIXED_STEPS;
   }
   const inferenceMs = totalInternalSteps * baselineMsPerStep;
-  let postProcessingMs = 0;
+  let tailMs = 0;
   let uploadMs = 0;
   if (benchmarkStorage) {
+    tailMs = benchmarkStorage.getWorkflowTailEstimate(workflowId, frames);
     const postProc = benchmarkStorage.getPostProcessingEstimate({
       frames,
       interpolation,
       fileSizeMB: estimateFileSizeMB({ width, height, frames }),
     });
-    postProcessingMs = postProc.vaeDecodeMs + postProc.videoEncodeMs + postProc.interpolationMs;
+    if (interpolation && interpolation !== 'none') {
+      tailMs += postProc.interpolationMs;
+    }
     uploadMs = postProc.uploadMs;
   }
-  const initialETASeconds = Math.round((modelLoadMs + inferenceMs + postProcessingMs + uploadMs) / 1000);
+  const initialETASeconds = Math.round((modelLoadMs + inferenceMs + tailMs + uploadMs) / 1000);
 
   return {
     currentPhase: 1,
@@ -611,20 +614,23 @@ export function getInitialETAEstimate(state: ETAState): {
   // Estimate inference time using baseline
   const inferenceMs = totalInternalSteps * state.baselineMsPerStep;
 
-  // Get post-processing estimates
-  let postProcessingMs = 0;
+  // Get post-processing estimates using tracked tail time
+  let tailMs = 0;
   let uploadMs = 0;
   if (benchmarkStorage) {
+    tailMs = benchmarkStorage.getWorkflowTailEstimate(state.workflowId, state.jobParams.frames);
     const postProc = benchmarkStorage.getPostProcessingEstimate({
       frames: state.jobParams.frames,
       interpolation: state.jobParams.interpolation,
       fileSizeMB: estimateFileSizeMB(state.jobParams),
     });
-    postProcessingMs = postProc.vaeDecodeMs + postProc.videoEncodeMs + postProc.interpolationMs;
+    if (state.jobParams.interpolation && state.jobParams.interpolation !== 'none') {
+      tailMs += postProc.interpolationMs;
+    }
     uploadMs = postProc.uploadMs;
   }
 
-  const totalMs = modelLoadMs + inferenceMs + postProcessingMs + uploadMs;
+  const totalMs = modelLoadMs + inferenceMs + tailMs + uploadMs;
   const etaSeconds = Math.round(totalMs / 1000);
 
   // Get confidence interval (wider for initial estimate)
@@ -646,7 +652,7 @@ export function getInitialETAEstimate(state: ETAState): {
     breakdown: {
       modelLoadSeconds: Math.round(modelLoadMs / 1000),
       inferenceSeconds: Math.round(inferenceMs / 1000),
-      postProcessingSeconds: Math.round(postProcessingMs / 1000),
+      postProcessingSeconds: Math.round(tailMs / 1000),
       uploadSeconds: Math.round(uploadMs / 1000),
     },
   };
@@ -1185,22 +1191,28 @@ export function updateETAState(
     Math.round((overallCompleted / totalExpectedSteps) * 100)
   ));
 
-  // Calculate post-processing time estimate
-  let postProcessingMs = 0;
+  // Calculate post-processing time estimate using tracked tail time
+  // The "tail" is the gap between last sampler step and job completion (VAE decode,
+  // NSFW check, file save, video encode). This is separate from upload time.
+  let tailMs = 0;
   let uploadMs = 0;
   if (benchmarkStorage) {
+    tailMs = benchmarkStorage.getWorkflowTailEstimate(state.workflowId, state.jobParams.frames);
+    // Add interpolation time if applicable (happens before the tail)
     const postProc = benchmarkStorage.getPostProcessingEstimate({
       frames: state.jobParams.frames,
       interpolation: state.jobParams.interpolation,
       fileSizeMB: estimateFileSizeMB(state.jobParams),
     });
-    postProcessingMs = postProc.vaeDecodeMs + postProc.videoEncodeMs + postProc.interpolationMs;
+    if (state.jobParams.interpolation && state.jobParams.interpolation !== 'none') {
+      tailMs += postProc.interpolationMs;
+    }
     uploadMs = postProc.uploadMs;
   }
 
-  // Total ETA includes inference + post-processing + upload
+  // Total ETA includes inference + tail overhead + upload
   const inferenceEtaSeconds = etaSeconds;
-  const postProcessingSeconds = postProcessingMs / 1000;
+  const postProcessingSeconds = tailMs / 1000;
   const uploadSeconds = uploadMs / 1000;
   const totalEtaSeconds = inferenceEtaSeconds + postProcessingSeconds + uploadSeconds;
 
@@ -1496,16 +1508,20 @@ function calculateCurrentETA(state: ETAState): ETAResult {
 
   const inferenceEtaSeconds = (totalRemainingSteps * state.ewmaStepDurationMs + phaseTransitionOverhead) / 1000;
 
-  // Get post-processing estimates
+  // Get post-processing estimates using tracked tail time
   let postProcessingSeconds = 0;
   let uploadSeconds = 0;
   if (benchmarkStorage) {
+    let tailMs = benchmarkStorage.getWorkflowTailEstimate(state.workflowId, state.jobParams.frames);
     const postProc = benchmarkStorage.getPostProcessingEstimate({
       frames: state.jobParams.frames,
       interpolation: state.jobParams.interpolation,
       fileSizeMB: estimateFileSizeMB(state.jobParams),
     });
-    postProcessingSeconds = (postProc.vaeDecodeMs + postProc.videoEncodeMs + postProc.interpolationMs) / 1000;
+    if (state.jobParams.interpolation && state.jobParams.interpolation !== 'none') {
+      tailMs += postProc.interpolationMs;
+    }
+    postProcessingSeconds = tailMs / 1000;
     uploadSeconds = postProc.uploadMs / 1000;
   }
 
@@ -1624,12 +1640,30 @@ export async function recordJobCompletion(
   }
 
   const now = Date.now();
-  const totalInferenceMs = now - state.inferenceStartTimestamp;
-  const totalInferenceSeconds = totalInferenceMs / 1000;
 
-  // Calculate actual ms per step
+  // CRITICAL: Use lastStepTimestamp (when last sampler step completed) to calculate
+  // actual inference-only time. Previously used `now` which included VAE decode,
+  // NSFW check, file save, and upload — inflating actualMsPerStep by 50-200%.
+  // For z_image_turbo: real step time ~500ms, but was recording 790-3263ms/step.
+  const inferenceEndMs = state.lastStepTimestamp > 0 ? state.lastStepTimestamp : now;
+  const actualInferenceMs = Math.max(1, inferenceEndMs - state.inferenceStartTimestamp);
+  const totalJobMs = now - state.inferenceStartTimestamp;
+  const totalInferenceSeconds = totalJobMs / 1000;
+
+  // Calculate actual ms per step (inference-only, excludes post-processing tail)
   const totalSteps = state.totalStepsCompleted || 1;
-  const actualMsPerStep = totalInferenceMs / totalSteps;
+  const actualMsPerStep = actualInferenceMs / totalSteps;
+
+  // Calculate the "tail" time: gap between last sampler step and job completion.
+  // This includes VAE decode, NSFW check, file save, video encode, etc.
+  // For image workflows this is ~1.5-2.5s; for video it's longer.
+  const tailMs = Math.max(0, now - inferenceEndMs);
+  const actualTailMs = Math.max(0, tailMs - (uploadMs || 0));
+
+  // Record tail time for this workflow (used in future ETA estimates)
+  if (benchmarkStorage && actualTailMs > 0) {
+    benchmarkStorage.recordWorkflowTailTime(state.workflowId, actualTailMs);
+  }
 
   // Calculate step time standard deviation
   let stepTimeStdDev: number | undefined;
@@ -1648,7 +1682,7 @@ export async function recordJobCompletion(
     frames: state.jobParams.frames,
     stepsPerPhase: state.maxStepsInPhase || state.jobParams.steps,
     phases: state.currentPhase, // Actual phases completed
-    actualMsPerStep,
+    actualMsPerStep, // Now inference-only (excludes VAE decode, upload, etc.)
     totalInferenceSeconds,
     timestamp: now,
     // Enhanced timing data
@@ -1667,10 +1701,12 @@ export async function recordJobCompletion(
   }
 
   // Record post-processing timing if provided
-  if (postProcessingMs || uploadMs) {
+  // Use actual tail time if we calculated it, otherwise fall back to provided value
+  const effectivePostProcessingMs = actualTailMs > 0 ? actualTailMs : postProcessingMs;
+  if (effectivePostProcessingMs || uploadMs) {
     benchmarkStorage.recordPostProcessingTiming({
       frames: state.jobParams.frames,
-      vaeDecodeMs: postProcessingMs, // Simplified - would ideally separate VAE and encode
+      vaeDecodeMs: effectivePostProcessingMs, // Measured from last step to completion minus upload
       uploadMs,
       fileSizeMB,
     });
@@ -1732,9 +1768,10 @@ export async function recordJobCompletion(
 
   // Log final benchmark summary
   const stats = benchmarkStorage.getStats();
+  const tailInfo = actualTailMs > 100 ? `, ${(actualTailMs / 1000).toFixed(1)}s tail` : '';
   logger.info(
     `Job ${state.jobId} complete: ${totalInferenceSeconds.toFixed(1)}s total, ` +
-    `${(actualMsPerStep / 1000).toFixed(2)}s/step avg | ` +
+    `${(actualMsPerStep / 1000).toFixed(2)}s/step avg (inference-only)${tailInfo} | ` +
     `Historical accuracy: ${stats?.avgPredictionError.toFixed(1) || '?'}% avg error`
   );
 }

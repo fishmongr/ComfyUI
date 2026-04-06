@@ -234,6 +234,11 @@ export interface BenchmarkData {
   postProcessingStats: PostProcessingStats;
   /** Step timing variance */
   stepVarianceStats: StepVarianceStats;
+  /** Per-workflow tail overhead (VAE decode + NSFW check + file save, excludes upload) */
+  workflowTailStats: Record<string, {
+    avgTailMs: number;
+    sampleCount: number;
+  }>;
   /** Overall statistics */
   stats: {
     totalJobsTracked: number;
@@ -251,7 +256,7 @@ export interface BenchmarkData {
 /**
  * Current schema version for data migrations
  */
-const CURRENT_SCHEMA_VERSION = 3;
+const CURRENT_SCHEMA_VERSION = 4;
 
 /**
  * Benchmark storage manager
@@ -344,6 +349,7 @@ export class ETABenchmarkStorage {
       Array.isArray(data.accuracy) &&
       typeof data.workflowAdjustments === 'object' &&
       typeof data.stats === 'object'
+      // workflowTailStats is optional (added in v4, migration handles missing)
     );
   }
 
@@ -379,6 +385,25 @@ export class ETABenchmarkStorage {
       logger.info('Migrated benchmark data from v2 to v3');
     }
 
+    // Version 3 -> 4: Added workflowTailStats, reset poisoned baselines
+    if (migrated.version < 4) {
+      migrated.workflowTailStats = migrated.workflowTailStats || {};
+
+      // Reset workflow adjustments - they were poisoned by inflated actualMsPerStep
+      // (old code included VAE decode, NSFW check, upload in ms/step calculation)
+      migrated.workflowAdjustments = {};
+      // Clear old job records since their actualMsPerStep was inflated
+      migrated.jobs = [];
+      // Reset accuracy records since they were based on the old calculations
+      migrated.accuracy = [];
+      migrated.stats.avgPredictionError = 0;
+      migrated.stats.bestPredictionError = 100;
+
+      migrated.version = 4;
+      this.isDirty = true;
+      logger.info('Migrated benchmark data from v3 to v4: reset poisoned baselines, added tail tracking');
+    }
+
     return migrated;
   }
 
@@ -409,6 +434,7 @@ export class ETABenchmarkStorage {
         avgStepTimeCV: 0.1, // 10% coefficient of variation default
         sampleCount: 0,
       },
+      workflowTailStats: {},
       stats: {
         totalJobsTracked: 0,
         avgPredictionError: 0,
@@ -676,6 +702,58 @@ export class ETABenchmarkStorage {
   }
 
   /**
+   * Record workflow tail time (post-processing overhead between last step and completion).
+   * This captures VAE decode, NSFW check, file save, video encode - everything except upload.
+   */
+  recordWorkflowTailTime(workflowId: string, tailMs: number): void {
+    if (!this.data || tailMs <= 0) return;
+
+    if (!this.data.workflowTailStats) {
+      this.data.workflowTailStats = {};
+    }
+
+    const existing = this.data.workflowTailStats[workflowId];
+    const alpha = 0.3; // EWMA smoothing
+
+    if (!existing) {
+      this.data.workflowTailStats[workflowId] = {
+        avgTailMs: tailMs,
+        sampleCount: 1,
+      };
+    } else {
+      existing.avgTailMs = alpha * tailMs + (1 - alpha) * existing.avgTailMs;
+      existing.sampleCount++;
+    }
+
+    this.debouncedSave();
+  }
+
+  /**
+   * Get estimated tail time for a workflow.
+   * Returns the tracked post-processing overhead, or a default estimate.
+   *
+   * Defaults are calibrated from production observations:
+   * - Image workflows: ~1800ms (VAE decode ~500ms + NSFW check ~500ms + file save ~800ms)
+   * - Video workflows: scales with frame count
+   */
+  getWorkflowTailEstimate(workflowId: string, frames: number): number {
+    if (this.data?.workflowTailStats?.[workflowId]) {
+      const stats = this.data.workflowTailStats[workflowId];
+      if (stats.sampleCount >= 1) {
+        return stats.avgTailMs;
+      }
+    }
+
+    // Default estimates based on workflow type
+    if (frames <= 1) {
+      // Image workflows: VAE decode + NSFW check + file save
+      return 1800;
+    }
+    // Video workflows: VAE decode scales with frames + video encode + file save
+    return Math.max(2000, frames * 30 + 1000);
+  }
+
+  /**
    * Record step timing variance.
    */
   recordStepVariance(firstStepMs: number, avgStepMs: number, stdDevMs: number): void {
@@ -720,7 +798,7 @@ export class ETABenchmarkStorage {
   /**
    * Get historical estimate from similar past jobs.
    * Returns both the estimate and a confidence value (0-1) based on recency and sample count.
-   * 
+   *
    * The confidence determines how much to trust historical data vs GPU baseline:
    * - High confidence (0.9+): Use historical data almost exclusively
    * - Medium confidence (0.7-0.9): Blend with baseline for safety
@@ -751,13 +829,13 @@ export class ETABenchmarkStorage {
     }
 
     const now = Date.now();
-    
+
     // Sort jobs by timestamp (most recent first) for hot-model detection
     const sortedJobs = [...similarJobs].sort((a, b) => b.timestamp - a.timestamp);
     const mostRecentJob = sortedJobs[0];
     const mostRecentAgeMs = now - mostRecentJob.timestamp;
     const mostRecentAgeMinutes = mostRecentAgeMs / (1000 * 60);
-    
+
     // Calculate weighted average of historical ms/step
     // Use recency weighting ONLY for combining multiple jobs of same config
     // The goal is: if we ran 5 jobs in quick succession, use the most recent ones
@@ -768,20 +846,20 @@ export class ETABenchmarkStorage {
     for (const job of similarJobs) {
       const ageMs = now - job.timestamp;
       const ageMinutes = ageMs / (1000 * 60);
-      
+
       // Recency weight for combining multiple jobs
       // 30-minute half-life ensures recent hot-model runs dominate
       // But even old jobs contribute something if they're the only data
       const recencyWeight = Math.pow(0.5, ageMinutes / 30);
-      
+
       // Resolution similarity weight (closer match = higher weight)
       const jobResolution = job.resolution.width * job.resolution.height;
       const resolutionRatio = Math.min(targetResolution, jobResolution) / Math.max(targetResolution, jobResolution);
       const resolutionWeight = resolutionRatio; // 1.0 for exact match, lower for different
-      
+
       // Scale the historical ms/step to account for resolution difference
       const resolutionScale = Math.sqrt(targetResolution / jobResolution);
-      
+
       const weight = recencyWeight * resolutionWeight;
       weightedSum += job.actualMsPerStep * resolutionScale * weight;
       totalWeight += weight;
@@ -792,11 +870,11 @@ export class ETABenchmarkStorage {
     }
 
     const estimate = weightedSum / totalWeight;
-    
+
     // Calculate confidence based on:
     // 1. How recent is the most recent job? (hot model = very high confidence)
     // 2. How many samples do we have? (more = higher confidence)
-    
+
     // Recency-based confidence (how trustworthy is our data?)
     let recencyConfidence: number;
     if (mostRecentAgeMinutes < 10) {
@@ -815,11 +893,11 @@ export class ETABenchmarkStorage {
       // Older than a week - still useful but blend more with baseline
       recencyConfidence = 0.65;
     }
-    
+
     // Sample count confidence boost (more samples = more certainty)
     // 1 sample: 85%, 2 samples: 92%, 3+ samples: 100%
     const sampleBoost = Math.min(1.0, 0.85 + (similarJobs.length - 1) * 0.075);
-    
+
     // Final confidence is recency confidence scaled by sample boost
     const confidence = recencyConfidence * sampleBoost;
 
@@ -1025,4 +1103,3 @@ export function normalizeGpuModel(gpuBrand: string): string {
   const match = gpuBrand.match(/(RTX\s*\d{4}(?:\s*Ti)?|GTX\s*\d{4}(?:\s*Ti)?|A100|A10|V100|T4)/i);
   return match ? match[1].replace(/\s+/g, ' ').toUpperCase() : gpuBrand;
 }
-
