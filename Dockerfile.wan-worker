@@ -239,7 +239,7 @@ RUN git clone --depth 100 https://github.com/kijai/ComfyUI-segment-anything-2.gi
     rm -rf .git
 
 # --- LAYER: KJNodes (~500MB-1GB) ---
-ARG KJNODES_COMMIT=50a0837
+ARG KJNODES_COMMIT=1fb3017
 RUN git clone --depth 100 https://github.com/kijai/ComfyUI-KJNodes.git custom_nodes/ComfyUI-KJNodes && \
     cd custom_nodes/ComfyUI-KJNodes && git checkout $KJNODES_COMMIT && \
     rm -rf .git && \
