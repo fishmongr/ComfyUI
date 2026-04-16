@@ -98,7 +98,7 @@ class Blend(io.ComfyNode):
         return torch.where(x <= 0.25, ((16 * x - 12) * x + 4) * x, torch.sqrt(x))
 
 
-def gaussian_kernel(kernel_size: int, sigma: float, device=None):
+def gaussian_kernel(kernel_size: int, sigma: float, device=None, dtype=torch.float32):
     x, y = torch.meshgrid(
         torch.linspace(-1, 1, kernel_size, device=device),
         torch.linspace(-1, 1, kernel_size, device=device),
@@ -106,7 +106,7 @@ def gaussian_kernel(kernel_size: int, sigma: float, device=None):
     )
     d = torch.sqrt(x * x + y * y)
     g = torch.exp(-(d * d) / (2.0 * sigma * sigma))
-    return g / g.sum()
+    return (g / g.sum()).to(dtype)
 
 
 class Blur(io.ComfyNode):
@@ -138,7 +138,7 @@ class Blur(io.ComfyNode):
 
         kernel_size = blur_radius * 2 + 1
         kernel = (
-            gaussian_kernel(kernel_size, sigma, device=image.device)
+            gaussian_kernel(kernel_size, sigma, device=image.device, dtype=image.dtype)
             .repeat(channels, 1, 1)
             .unsqueeze(1)
         )
@@ -273,10 +273,9 @@ class Sharpen(io.ComfyNode):
         image = image.to(comfy.model_management.get_torch_device())
 
         kernel_size = sharpen_radius * 2 + 1
-        kernel = gaussian_kernel(kernel_size, sigma, device=image.device) * -(
-            alpha * 10
-        )
-        kernel = kernel.to(dtype=image.dtype)
+        kernel = gaussian_kernel(
+            kernel_size, sigma, device=image.device, dtype=image.dtype
+        ) * -(alpha * 10)
         center = kernel_size // 2
         kernel[center, center] = kernel[center, center] - kernel.sum() + 1.0
         kernel = kernel.repeat(channels, 1, 1).unsqueeze(1)

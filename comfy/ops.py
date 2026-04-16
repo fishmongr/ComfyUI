@@ -1300,8 +1300,11 @@ def mixed_precision_ops(
                 for key, param in self._parameters.items():
                     if param is None:
                         continue
+                    p = fn(param)
+                    if (not torch.is_inference_mode_enabled()) and p.is_inference():
+                        p = p.clone()
                     self.register_parameter(
-                        key, torch.nn.Parameter(fn(param), requires_grad=False)
+                        key, torch.nn.Parameter(p, requires_grad=False)
                     )
                 for key, buf in self._buffers.items():
                     if buf is not None:

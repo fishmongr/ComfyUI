@@ -1,6 +1,7 @@
 from comfy_api.latest import ComfyExtension, io
 from typing_extensions import override
 
+
 class TextGenerate(io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -9,18 +10,19 @@ class TextGenerate(io.ComfyNode):
             io.DynamicCombo.Option(
                 key="on",
                 inputs=[
-                    io.Float.Input("temperature", default=0.7, min=0.01, max=2.0, step=0.000001),
+                    io.Float.Input(
+                        "temperature", default=0.7, min=0.01, max=2.0, step=0.000001
+                    ),
                     io.Int.Input("top_k", default=64, min=0, max=1000),
                     io.Float.Input("top_p", default=0.95, min=0.0, max=1.0, step=0.01),
                     io.Float.Input("min_p", default=0.05, min=0.0, max=1.0, step=0.01),
-                    io.Float.Input("repetition_penalty", default=1.05, min=0.0, max=5.0, step=0.01),
-                    io.Int.Input("seed", default=0, min=0, max=0xffffffffffffffff),
-                ]
+                    io.Float.Input(
+                        "repetition_penalty", default=1.05, min=0.0, max=5.0, step=0.01
+                    ),
+                    io.Int.Input("seed", default=0, min=0, max=0xFFFFFFFFFFFFFFFF),
+                ],
             ),
-            io.DynamicCombo.Option(
-                key="off",
-                inputs=[]
-            ),
+            io.DynamicCombo.Option(key="off", inputs=[]),
         ]
 
         return io.Schema(
@@ -29,10 +31,23 @@ class TextGenerate(io.ComfyNode):
             search_aliases=["LLM", "gemma"],
             inputs=[
                 io.Clip.Input("clip"),
-                io.String.Input("prompt", multiline=True, dynamic_prompts=True, default=""),
+                io.String.Input(
+                    "prompt", multiline=True, dynamic_prompts=True, default=""
+                ),
                 io.Image.Input("image", optional=True),
                 io.Int.Input("max_length", default=256, min=1, max=2048),
-                io.DynamicCombo.Input("sampling_mode", options=sampling_options, display_name="Sampling Mode"),
+                io.DynamicCombo.Input(
+                    "sampling_mode",
+                    options=sampling_options,
+                    display_name="Sampling Mode",
+                ),
+                io.Boolean.Input(
+                    "use_default_template",
+                    optional=True,
+                    default=True,
+                    tooltip="Use the built in system prompt/template if the model has one.",
+                    advanced=True,
+                ),
             ],
             outputs=[
                 io.String.Output(display_name="generated_text"),
@@ -40,9 +55,18 @@ class TextGenerate(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, clip, prompt, max_length, sampling_mode, image=None) -> io.NodeOutput:
-
-        tokens = clip.tokenize(prompt, image=image, skip_template=False, min_length=1)
+    def execute(
+        cls,
+        clip,
+        prompt,
+        max_length,
+        sampling_mode,
+        image=None,
+        use_default_template=True,
+    ) -> io.NodeOutput:
+        tokens = clip.tokenize(
+            prompt, image=image, skip_template=not use_default_template, min_length=1
+        )
 
         # Get sampling parameters from dynamic combo
         do_sample = sampling_mode.get("sampling_mode") == "on"
@@ -62,7 +86,7 @@ class TextGenerate(io.ComfyNode):
             top_p=top_p,
             min_p=min_p,
             repetition_penalty=repetition_penalty,
-            seed=seed
+            seed=seed,
         )
 
         generated_text = clip.decode(generated_ids, skip_special_tokens=True)
@@ -143,6 +167,7 @@ You are a Creative Assistant writing concise, action-focused image-to-video prom
 Style: realistic - cinematic - The woman glances at her watch and smiles warmly. She speaks in a cheerful, friendly voice, "I think we're right on time!" In the background, a café barista prepares drinks at the counter. The barista calls out in a clear, upbeat tone, "Two cappuccinos ready!" The sound of the espresso machine hissing softly blends with gentle background chatter and the light clinking of cups on saucers.
 """
 
+
 class TextGenerateLTX2Prompt(TextGenerate):
     @classmethod
     def define_schema(cls):
@@ -156,12 +181,27 @@ class TextGenerateLTX2Prompt(TextGenerate):
         )
 
     @classmethod
-    def execute(cls, clip, prompt, max_length, sampling_mode, image=None) -> io.NodeOutput:
+    def execute(
+        cls,
+        clip,
+        prompt,
+        max_length,
+        sampling_mode,
+        image=None,
+        use_default_template=True,
+    ) -> io.NodeOutput:
         if image is None:
             formatted_prompt = f"<start_of_turn>system\n{LTX2_T2V_SYSTEM_PROMPT.strip()}<end_of_turn>\n<start_of_turn>user\nUser Raw Input Prompt: {prompt}.<end_of_turn>\n<start_of_turn>model\n"
         else:
             formatted_prompt = f"<start_of_turn>system\n{LTX2_I2V_SYSTEM_PROMPT.strip()}<end_of_turn>\n<start_of_turn>user\n\n<image_soft_token>\n\nUser Raw Input Prompt: {prompt}.<end_of_turn>\n<start_of_turn>model\n"
-        return super().execute(clip, formatted_prompt, max_length, sampling_mode, image)
+        return super().execute(
+            clip,
+            formatted_prompt,
+            max_length,
+            sampling_mode,
+            image,
+            use_default_template,
+        )
 
 
 class TextgenExtension(ComfyExtension):
@@ -171,6 +211,7 @@ class TextgenExtension(ComfyExtension):
             TextGenerate,
             TextGenerateLTX2Prompt,
         ]
+
 
 async def comfy_entrypoint() -> TextgenExtension:
     return TextgenExtension()

@@ -235,6 +235,7 @@ class EmptyAceStepLatentAudio(io.ComfyNode):
         latent = torch.zeros(
             [batch_size, 8, 16, length],
             device=comfy.model_management.intermediate_device(),
+            dtype=comfy.model_management.intermediate_dtype(),
         )
         return io.NodeOutput({"samples": latent, "type": "audio"})
 
@@ -267,6 +268,7 @@ class EmptyAceStep15LatentAudio(io.ComfyNode):
         latent = torch.zeros(
             [batch_size, 64, length],
             device=comfy.model_management.intermediate_device(),
+            dtype=comfy.model_management.intermediate_dtype(),
         )
         return io.NodeOutput({"samples": latent, "type": "audio"})
 
