@@ -339,6 +339,7 @@ function detectTestJob(job: SogniJobPayload): TestJobDetectionResult {
  * Prevents flooding the server with preview images on fast workflows.
  */
 const PREVIEW_THROTTLE_MS = 2000; // 2 seconds
+const TEST_ASSET_INPUT_SUBDIR = 'worker-test-assets';
 
 /**
  * Active job context with timing information.
@@ -393,6 +394,106 @@ export class JobRunner {
     this.assetManager = new JobAssetManager(this.sogniAssets);
     // Create a single shared session for all jobs
     this.sharedSession = new ComfySession(this.config);
+  }
+
+  private async stageLocalAssetsForComfyInput(assets: AssetMap, jobId: string): Promise<AssetMap> {
+    if (Object.keys(assets).length === 0) {
+      return assets;
+    }
+
+    const safeJobId = this.safePathSegment(jobId);
+    const stagedDir = path.join(this.config.comfyRoot, 'input', TEST_ASSET_INPUT_SUBDIR, safeJobId);
+    const comfySubdir = path.posix.join(TEST_ASSET_INPUT_SUBDIR, safeJobId);
+    await fs.mkdir(stagedDir, { recursive: true });
+
+    const stagedAssets: AssetMap = {};
+    for (const [key, asset] of Object.entries(assets)) {
+      const filename = path.basename(asset.path);
+      const targetPath = path.join(stagedDir, filename);
+
+      try {
+        await fs.copyFile(asset.path, targetPath);
+      } catch (error) {
+        throw new Error(
+          `Failed to stage test asset '${asset.path}' for ComfyUI input: ${(error as Error).message}`
+        );
+      }
+
+      stagedAssets[key] = {
+        ...asset,
+        path: path.posix.join(comfySubdir, filename),
+      };
+    }
+
+    return stagedAssets;
+  }
+
+  private async cleanupLocalStagedAssets(jobId: string): Promise<void> {
+    if (this.config.isRemoteComfy) {
+      return;
+    }
+
+    const stagedDir = path.join(
+      this.config.comfyRoot,
+      'input',
+      TEST_ASSET_INPUT_SUBDIR,
+      this.safePathSegment(jobId)
+    );
+    await fs.rm(stagedDir, { recursive: true, force: true });
+  }
+
+  private resolveLocalComfyInputPath(assetPath: string): string {
+    if (path.isAbsolute(assetPath)) {
+      return assetPath;
+    }
+    return path.join(this.config.comfyRoot, 'input', assetPath);
+  }
+
+  private toComfyInputReference(assetPath: string): string {
+    if (!path.isAbsolute(assetPath)) {
+      return assetPath;
+    }
+
+    const inputDir = path.resolve(this.config.comfyRoot, 'input');
+    const resolvedPath = path.resolve(assetPath);
+    const relativePath = path.relative(inputDir, resolvedPath);
+
+    if (!relativePath.startsWith('..') && !path.isAbsolute(relativePath)) {
+      return relativePath.split(path.sep).join(path.posix.sep);
+    }
+
+    return assetPath;
+  }
+
+  private async uploadAssetsToRemoteComfy(assets: AssetMap, session: ComfySession): Promise<AssetMap> {
+    const uploadedAssets: AssetMap = {};
+
+    for (const [key, asset] of Object.entries(assets)) {
+      const buffer = await fs.readFile(asset.path);
+      const filename = path.basename(asset.path);
+      const comfyFilename = await session.uploadAsset(buffer, filename, this.detectUploadAssetType(filename));
+      uploadedAssets[key] = {
+        ...asset,
+        path: comfyFilename,
+      };
+    }
+
+    return uploadedAssets;
+  }
+
+  private detectUploadAssetType(filename: string): 'image' | 'video' | 'audio' {
+    const ext = path.extname(filename).toLowerCase();
+    if (['.mp4', '.mov', '.avi', '.webm'].includes(ext)) {
+      return 'video';
+    }
+    if (['.m4a', '.mp3', '.wav', '.flac', '.ogg', '.aac'].includes(ext)) {
+      return 'audio';
+    }
+    return 'image';
+  }
+
+  private safePathSegment(value: string): string {
+    return value.replace(/[^A-Za-z0-9_.-]/g, '_');
   }
 
   /**
@@ -745,6 +846,7 @@ export class JobRunner {
    */
   async runWarmup(workflowId: WorkflowId, timeoutMs = 540000): Promise<boolean> {
     logger.info(`Running warmup job with workflow: ${workflowId}`);
+    let warmupJobId: string | null = null;
 
     try {
       const template = await this.templates.getTemplate(workflowId);
@@ -799,6 +901,7 @@ export class JobRunner {
           positivePrompt: warmupPrompt,
         },
       };
+      warmupJobId = testJob.jobID;
 
       // Build assets map based on workflow type
       const assets: Record<string, { path: string }> = {};
@@ -831,7 +934,14 @@ export class JobRunner {
         logger.info(`Using test image for i2v warmup: ${testImagePath}`);
       }
 
-      const { prompt } = buildWorkflowPrompt(testJob, template, assets);
+      let comfyAssets = assets as AssetMap;
+      if (Object.keys(comfyAssets).length > 0) {
+        comfyAssets = this.config.isRemoteComfy
+          ? await this.uploadAssetsToRemoteComfy(comfyAssets, this.sharedSession)
+          : await this.stageLocalAssetsForComfyInput(comfyAssets, testJob.jobID);
+      }
+
+      const { prompt } = buildWorkflowPrompt(testJob, template, comfyAssets);
 
       const startTime = Date.now();
 
@@ -917,6 +1027,12 @@ export class JobRunner {
       if (err.comfyError) logData.comfyError = err.comfyError;
       logger.error('Warmup job failed', logData);
       return false;
+    } finally {
+      if (warmupJobId) {
+        await this.cleanupLocalStagedAssets(warmupJobId).catch((err) => {
+          logger.debug(`Warmup staged asset cleanup skipped: ${(err as Error).message}`);
+        });
+      }
     }
   }
 
@@ -987,6 +1103,9 @@ export class JobRunner {
         // Test job - use baked-in placeholder assets
         logger.info(`Test job detected for ${job.workflowId}, using placeholder assets`);
         assets = testJobResult.substituteAssets;
+        if (!this.config.isRemoteComfy) {
+          assets = await this.stageLocalAssetsForComfyInput(assets, job.jobID);
+        }
       } else {
         // Normal job - download assets from Sogni
         assets = await this.assetManager.prepare(job);
@@ -994,25 +1113,13 @@ export class JobRunner {
 
       activeJob.timings.assetDownload = (Date.now() - assetDownloadStart) / 1000;
 
-      // For remote ComfyUI, upload assets and replace local paths with ComfyUI filenames
-      if (this.config.isRemoteComfy && Object.keys(assets).length > 0) {
-        for (const [key, asset] of Object.entries(assets)) {
-          const buffer = await fs.readFile(asset.path);
-          const filename = path.basename(asset.path);
-          // Detect asset type from extension
-          const ext = filename.split('.').pop()?.toLowerCase() || '';
-          const assetType = ['mp4', 'mov', 'avi', 'webm'].includes(ext) ? 'video' : 'image';
-          const comfyFilename = await activeJob.session.uploadAsset(buffer, filename, assetType);
-          // Replace the local path with just the ComfyUI filename
-          assets[key] = { path: comfyFilename };
-        }
-      }
-
       // For v2v workflows, validate that requested frames don't exceed source video frames
       // and interpolate video if target FPS > source FPS
       const isV2V = job.workflowId.includes('_v2v');
       if (isV2V && assets.referenceVideo) {
-        const videoPath = assets.referenceVideo.path;
+        const videoPath = this.config.isRemoteComfy
+          ? assets.referenceVideo.path
+          : this.resolveLocalComfyInputPath(assets.referenceVideo.path);
         const metadata = await getVideoMetadata(videoPath);
 
         // Check if we need to interpolate first - this affects frame count calculation
@@ -1048,7 +1155,9 @@ export class JobRunner {
           // ComfyUI root is two levels up from worker/dist/
           const comfyRoot = path.resolve(__dirname, '../..');
           const interpolatedPath = await interpolateVideoToFps(videoPath, targetFps, sourceFps, comfyRoot);
-          assets.referenceVideo.path = interpolatedPath;
+          assets.referenceVideo.path = this.config.isRemoteComfy
+            ? interpolatedPath
+            : this.toComfyInputReference(interpolatedPath);
 
           // Re-calculate frames based on interpolated video (it now has more frames)
           const interpolatedMetadata = await getVideoMetadata(interpolatedPath);
@@ -1073,6 +1182,12 @@ export class JobRunner {
             }
           }
         }
+      }
+
+      // For remote ComfyUI, upload assets after local preprocessing and replace paths
+      // with ComfyUI input filenames.
+      if (this.config.isRemoteComfy && Object.keys(assets).length > 0) {
+        assets = await this.uploadAssetsToRemoteComfy(assets, activeJob.session);
       }
 
       // Determine template variant (auto-select based on assets if not explicitly specified)
@@ -1548,6 +1663,7 @@ export class JobRunner {
       // Clean up downloaded assets (always, even on failure/cancellation)
       // This ensures disk space is freed for Docker deployments
       await this.assetManager.cleanup(job.jobID).catch(() => {});
+      await this.cleanupLocalStagedAssets(job.jobID).catch(() => {});
 
       // Clean up any remaining output artifacts (for local ComfyUI only)
       // This catches artifacts from failed/cancelled jobs that didn't go through publishArtifacts

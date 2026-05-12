@@ -125,6 +125,8 @@ export class JobAssetManager {
 
         const resource = this.mapResource(ref.type);
         const assetId = ref.metadata?.assetId as string | undefined;
+        const signedDownloadType = ref.signedDownloadType || ref.type;
+        const contentType = inferAssetContentType(job, ref);
 
         // Use imageId for image resources, id for media resources
         const buffer = resource === 'image'
@@ -132,13 +134,15 @@ export class JobAssetManager {
               resource,
               jobId: job.jobID,
               imageId: assetId,
-              type: ref.signedDownloadType || ref.type,
+              type: signedDownloadType,
+              contentType,
             })
           : await this.sogniAssets.download({
               resource,
               jobId: job.jobID,
               id: assetId,
-              type: ref.signedDownloadType || ref.type,
+              type: signedDownloadType,
+              contentType,
             });
 
         if (!buffer) {
@@ -376,13 +380,27 @@ function detectExtensionFromBuffer(buffer: Buffer, assetType: string): string {
     if (buffer[0] === 0x42 && buffer[1] === 0x4D) {
       return '.bmp';
     }
+    // WAV: RIFF....WAVE
+    if (buffer.length >= 12 &&
+        buffer[0] === 0x52 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x46 &&
+        buffer[8] === 0x57 && buffer[9] === 0x41 && buffer[10] === 0x56 && buffer[11] === 0x45) {
+      return '.wav';
+    }
     // AVIF/HEIC: ISO BMFF container with 'ftyp' at offset 4
     if (buffer.length >= 12 &&
         buffer[4] === 0x66 && buffer[5] === 0x74 && buffer[6] === 0x79 && buffer[7] === 0x70) {
       const brand = buffer.subarray(8, 12).toString('ascii');
+      if (brand === 'M4A ' || brand === 'M4B ' || brand.toLowerCase().startsWith('m4a')) return '.m4a';
+      if (brand === 'isom' || brand === 'mp42' || brand === 'mp41') return assetType === 'audio' ? '.m4a' : '.mp4';
       if (brand === 'avif' || brand === 'avis') return '.avif';
       if (brand === 'heic' || brand === 'heix' || brand === 'mif1') return '.heic';
     }
+  }
+  if (buffer.length >= 3 && buffer.subarray(0, 3).toString('ascii') === 'ID3') {
+    return '.mp3';
+  }
+  if (buffer.length >= 2 && buffer[0] === 0xFF && (buffer[1] & 0xE0) === 0xE0) {
+    return '.mp3';
   }
 
   // Fallback by asset type
@@ -390,6 +408,74 @@ function detectExtensionFromBuffer(buffer: Buffer, assetType: string): string {
     case 'video': return '.mp4';
     case 'audio': return '.m4a';
     default: return '.png';
+  }
+}
+
+function inferAssetContentType(job: SogniJobPayload, ref: AssetReference): string | undefined {
+  const metadataContentType = getMetadataString(ref.metadata, [
+    'contentType',
+    'mimeType',
+    'mimetype',
+    'mime',
+  ]);
+  if (metadataContentType) return metadataContentType;
+
+  const key = ref.jobField || ref.type;
+  const clientParams = job.clientParams || {};
+  const clientParamKeys = [
+    `${key}ContentType`,
+    `${ref.type}ContentType`,
+  ];
+  if (key === 'referenceAudio') {
+    clientParamKeys.push('referenceAudioIdentityContentType');
+  }
+  if (key === 'audio') {
+    clientParamKeys.push('referenceAudioContentType');
+  }
+  for (const paramKey of clientParamKeys) {
+    const value = clientParams[paramKey];
+    if (typeof value === 'string' && value.trim()) {
+      return value;
+    }
+  }
+
+  return ref.filename ? contentTypeFromFilename(ref.filename) : undefined;
+}
+
+function getMetadataString(metadata: Record<string, unknown> | undefined, keys: string[]): string | undefined {
+  if (!metadata) return undefined;
+  for (const key of keys) {
+    const value = metadata[key];
+    if (typeof value === 'string' && value.trim()) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
+function contentTypeFromFilename(filename: string): string | undefined {
+  switch (path.extname(filename).toLowerCase()) {
+    case '.jpg':
+    case '.jpeg':
+      return 'image/jpeg';
+    case '.png':
+      return 'image/png';
+    case '.webp':
+      return 'image/webp';
+    case '.gif':
+      return 'image/gif';
+    case '.mp3':
+      return 'audio/mpeg';
+    case '.wav':
+      return 'audio/wav';
+    case '.m4a':
+      return 'audio/mp4';
+    case '.mp4':
+      return 'video/mp4';
+    case '.mov':
+      return 'video/quicktime';
+    default:
+      return undefined;
   }
 }
 

@@ -1,9 +1,9 @@
 {
   "version": "2025-12-01",
   "defaultAssets": {
-    "image": "test-assets/placeholder.jpg",
-    "video": "test-assets/placeholder.mp4",
-    "audio": "test-assets/placeholder.m4a"
+    "image": "../../worker/test-assets/placeholder.jpg",
+    "video": "../../worker/test-assets/placeholder.mp4",
+    "audio": "../../worker/test-assets/placeholder.m4a"
   },
   "templates": [
     {

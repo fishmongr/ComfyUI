@@ -656,14 +656,14 @@ export class ComfySession extends EventEmitter {
 
   /**
    * Upload a file to the remote ComfyUI server's input folder.
-   * Supports images and videos for different workflow types.
+   * Supports images, videos, and audio for different workflow types.
    * Returns the filename that can be used in workflows.
    *
    * @param buffer - File content
    * @param filename - Original filename (used for extension detection)
-   * @param type - 'image' or 'video' (determines which endpoint to use)
+   * @param type - Asset type used for logging and MIME detection
    */
-  async uploadAsset(buffer: Buffer, filename: string, type: 'image' | 'video' = 'image'): Promise<string> {
+  async uploadAsset(buffer: Buffer, filename: string, type: 'image' | 'video' | 'audio' = 'image'): Promise<string> {
     await this.connect();
 
     const url = new URL(this.config.comfyUrl);
@@ -683,6 +683,12 @@ export class ComfySession extends EventEmitter {
     else if (ext === 'webp') contentType = 'image/webp';
     else if (ext === 'mp4') contentType = 'video/mp4';
     else if (ext === 'mov') contentType = 'video/quicktime';
+    else if (ext === 'm4a') contentType = 'audio/mp4';
+    else if (ext === 'mp3') contentType = 'audio/mpeg';
+    else if (ext === 'wav') contentType = 'audio/wav';
+    else if (ext === 'flac') contentType = 'audio/flac';
+    else if (ext === 'ogg') contentType = 'audio/ogg';
+    else if (ext === 'aac') contentType = 'audio/aac';
 
     // Build multipart body manually
     const parts: Buffer[] = [];
