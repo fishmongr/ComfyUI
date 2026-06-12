@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { SogniJobPayload } from '../types.js';
+import { SogniJobPayload, isVideoWorkflow as isVideoWorkflowId } from '../types.js';
 import {
   NodeFieldRef,
   WorkflowTemplateInstance,
@@ -890,6 +890,14 @@ function buildFilename(
 ) {
   // Extract model type from workflow ID (e.g., "wan22-t2v-lightning" or "wan22-t2v-full")
   const modelName = workflowId.replace(/^wan_v2\.2-14b-fp8_?/, '').replace(/_/g, '-') || workflowId;
+  // Image workflows shouldn't carry video traits (folder name, frames count,
+  // fps suffix) in the SaveImage filename_prefix that ComfyUI bakes into PNG
+  // metadata. They produce a single still, so we use a clean image-style
+  // prefix instead of the video template.
+  const isVideo = isVideoWorkflowId(job.workflowId);
+  if (!isVideo) {
+    return `image/${job.jobID}_${modelName}_seed${seed}_${width}x${height}`;
+  }
   return `video/${job.jobID}_${modelName}_seed${seed}_${width}x${height}_${frames}f_${fps}fps`;
 }
 
