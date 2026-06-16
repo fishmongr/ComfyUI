@@ -69,6 +69,7 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   // Qwen Image Edit 2511 - 24GB VRAM
   { pattern: /^qwen_image_edit_2511_fp8/i, minVramGB: 24, label: 'Qwen Image Edit 2511 FP8' },
   { pattern: /^z_image_turbo_bf16$/i, minVramGB: 16, label: 'Z-Image Turbo BF16' },
+  { pattern: /^ace_step_1\.5_xl_/i, minVramGB: 23, label: 'ACE-Step 1.5 XL' },
 ];
 
 /**

@@ -1,5 +1,9 @@
 import { randomInt } from 'node:crypto';
-import { SogniJobPayload, isVideoWorkflow as isVideoWorkflowId } from '../types.js';
+import {
+  SogniJobPayload,
+  isAudioWorkflow as isAudioWorkflowId,
+  isVideoWorkflow as isVideoWorkflowId,
+} from '../types.js';
 import {
   NodeFieldRef,
   WorkflowTemplateInstance,
@@ -129,11 +133,11 @@ export function buildWorkflowPrompt(
   options: BuildOptions = {},
 ): BuildResult {
   const graph = clone(template.graph);
-  const defaults = (template.descriptor.metadata?.defaults as Record<string, number | string>) || {};
+  const defaults = (template.descriptor.metadata?.defaults as Record<string, unknown>) || {};
   const limits = options.skipLimits ? {} : (template.descriptor.limits || {});
 
-  const rawWidth = job.clientParams.width ?? (defaults.width as number) ?? 640;
-  const rawHeight = job.clientParams.height ?? (defaults.height as number) ?? 640;
+  const rawWidth = job.clientParams.width ?? numberDefault(defaults.width) ?? 640;
+  const rawHeight = job.clientParams.height ?? numberDefault(defaults.height) ?? 640;
 
   let width = clamp(rawWidth, limits.width);
   let height = clamp(rawHeight, limits.height);
@@ -149,14 +153,14 @@ export function buildWorkflowPrompt(
   }
 
   const frames = clamp(
-    job.clientParams.frames ?? (defaults.frames as number) ?? 81,
+    job.clientParams.frames ?? numberDefault(defaults.frames) ?? 81,
     limits.frames,
   );
-  const shift = pickNumber(job, ['shift', 'samplingShift']) ?? (defaults.shift as number) ?? 8;
+  const shift = pickNumber(job, ['shift', 'samplingShift']) ?? numberDefault(defaults.shift) ?? 8;
 
   // Get model-specific native fps (WAN=16fps, LTX-2=24fps)
   const nativeFps = getNativeFps(job.workflowId);
-  const requestedFps = pickNumber(job, ['fps', 'frameRate']) ?? (defaults.fps as number) ?? nativeFps;
+  const requestedFps = pickNumber(job, ['fps', 'frameRate']) ?? numberDefault(defaults.fps) ?? nativeFps;
 
   // Handle seed: -1 means "generate random seed" (matching automatic-query behavior)
   const rawSeed = pickNumber(job, ['seed']);
@@ -253,7 +257,7 @@ export function buildWorkflowPrompt(
     : undefined; // Image workflows use manifest defaults
 
   // Get steps from job, manifest defaults, or computed defaults
-  let steps = pickNumber(job, ['steps']) ?? (defaults.steps as number) ?? defaultSteps;
+  let steps = pickNumber(job, ['steps']) ?? numberDefault(defaults.steps) ?? defaultSteps;
 
   // Apply min/max validation with workflow-appropriate limits
   if (steps !== undefined) {
@@ -375,7 +379,7 @@ export function buildWorkflowPrompt(
     // Auto-compute audioDuration based on video length (frames/fps) if not explicitly provided
     // S2V workflow skips first 3 frames (ImageFromBatch batch_index=3), so actual output = frames - 3
     const outputFrames = frames - 3;
-    const videoFps = (job.clientParams.fps as number) ?? (defaults.fps as number) ?? 16;
+    const videoFps = (job.clientParams.fps as number) ?? numberDefault(defaults.fps) ?? 16;
     const videoDurationSeconds = outputFrames / videoFps;
 
     // Use client-provided audioDuration if set, otherwise match video duration
@@ -431,9 +435,9 @@ export function buildWorkflowPrompt(
     const samplerConfig = {
       seed: seed,
       steps: steps ?? (isLightx2vWorkflow ? 4 : 20),
-      cfg: (job.clientParams.cfg as number) ?? (defaults.cfg as number) ?? (isLightx2vWorkflow ? 1.0 : 6.0),
-      sampler_name: (job.clientParams.sampler as string) ?? (defaults.sampler as string) ?? 'uni_pc',
-      scheduler: (job.clientParams.scheduler as string) ?? (defaults.scheduler as string) ?? 'simple',
+      cfg: (job.clientParams.cfg as number) ?? numberDefault(defaults.cfg) ?? (isLightx2vWorkflow ? 1.0 : 6.0),
+      sampler_name: (job.clientParams.sampler as string) ?? stringDefault(defaults.sampler) ?? 'uni_pc',
+      scheduler: (job.clientParams.scheduler as string) ?? stringDefault(defaults.scheduler) ?? 'simple',
     };
 
     const { batchCount, injected } = injectS2VExtendBatches(graph, frames, samplerConfig);
@@ -461,9 +465,9 @@ export function buildWorkflowPrompt(
   ]);
   for (const [key, ref] of Object.entries(template.descriptor.parameters ?? {})) {
     if (handledParams.has(key)) continue;
-    const value = job.clientParams[key as keyof typeof job.clientParams];
+    const value = resolveTemplateParamValue(job, template.descriptor, defaults, key);
     if (value !== undefined) {
-      setParam(graph, template.descriptor, key, value);
+      setParam(graph, template.descriptor, key, clampIfNumeric(value, limits[key]));
     }
   }
 
@@ -812,6 +816,14 @@ function pickNegative(job: SogniJobPayload, defaults: Record<string, unknown>) {
   return job.clientParams.negativePrompt ?? defaults.negativePrompt ?? '';
 }
 
+function numberDefault(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined;
+}
+
+function stringDefault(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
 function pickNumber(job: SogniJobPayload, keys: string[]) {
   for (const key of keys) {
     const value = job.clientParams[key as keyof typeof job.clientParams];
@@ -840,6 +852,39 @@ function setParam(
     return;
   }
   setNodeValue(graph, ref, value);
+}
+
+function resolveTemplateParamValue(
+  job: SogniJobPayload,
+  descriptor: WorkflowTemplateDescriptor,
+  defaults: Record<string, unknown>,
+  key: string,
+): unknown {
+  const clientValue = job.clientParams[key as keyof typeof job.clientParams];
+  if (clientValue !== undefined) {
+    return clientValue;
+  }
+
+  if (key === 'duration') {
+    const durationSeconds = job.clientParams.durationSeconds;
+    if (durationSeconds !== undefined) {
+      return durationSeconds;
+    }
+  }
+
+  const defaultValue = defaults[key];
+  if (defaultValue !== undefined) {
+    return defaultValue;
+  }
+
+  return descriptor.limits?.[key]?.default;
+}
+
+function clampIfNumeric(value: unknown, bounds?: { min?: number; max?: number }): unknown {
+  if (typeof value !== 'number') {
+    return value;
+  }
+  return clamp(value, bounds);
 }
 
 function setNodeValue(
@@ -890,6 +935,9 @@ function buildFilename(
 ) {
   // Extract model type from workflow ID (e.g., "wan22-t2v-lightning" or "wan22-t2v-full")
   const modelName = workflowId.replace(/^wan_v2\.2-14b-fp8_?/, '').replace(/_/g, '-') || workflowId;
+  if (isAudioWorkflowId(job.workflowId)) {
+    return `audio/${job.jobID}_${modelName}_seed${seed}`;
+  }
   // Image workflows shouldn't carry video traits (folder name, frames count,
   // fps suffix) in the SaveImage filename_prefix that ComfyUI bakes into PNG
   // metadata. They produce a single still, so we use a clean image-style

@@ -33,7 +33,7 @@ export interface WorkflowTemplateDescriptor {
   assets?: Record<string, NodeFieldRef>;
   validation?: AssetValidation;
   metadata?: Record<string, unknown>;
-  limits?: Record<string, { min?: number; max?: number; step?: number }>;
+  limits?: Record<string, { min?: number; max?: number; step?: number; default?: unknown }>;
 }
 
 export interface WorkflowManifest {

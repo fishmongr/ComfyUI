@@ -107,19 +107,19 @@
           "min": 10,
           "max": 200,
           "step": 1,
-          "default": 65
+          "default": 50
         },
         "guidance": {
           "min": 1.0,
           "max": 10.0,
           "step": 0.5,
-          "default": 4.0
+          "default": 5.0
         },
         "shift": {
           "min": 1.0,
-          "max": 6.0,
+          "max": 5.0,
           "step": 0.5,
-          "default": 6.0
+          "default": 3.0
         },
         "promptStrength": {
           "min": 0.0,
@@ -287,9 +287,9 @@
         "defaults": {
           "duration": 30,
           "bpm": 120,
-          "steps": 65,
-          "guidance": 4.0,
-          "shift": 6.0,
+          "steps": 50,
+          "guidance": 5.0,
+          "shift": 3.0,
           "timesignature": "4",
           "language": "unknown",
           "keyscale": "C major",
@@ -311,9 +311,9 @@
           "composerMode: enables AI composer for higher quality (disable for faster generation or when using reference audio)",
           "promptStrength: how closely the composer follows your prompt (default 2.0, higher = stricter)",
           "creativity: controls variation in compositions (default 0.85, higher = more creative, lower = more predictable)",
-          "65 steps provides optimal quality for the SFT model with er_sde sampler",
-          "guidance (CFG) controls diffusion prompt adherence - default 4.0; values above 6.0 may degrade quality",
-          "shift controls noise schedule bias - higher values favor structure, lower values favor detail (official range 1-5, default 6 for er_sde)",
+          "50 steps matches the default workflow and platform tier for the SFT model with er_sde sampler",
+          "guidance (CFG) controls diffusion prompt adherence - default 5.0; values above 6.0 may degrade quality",
+          "shift controls noise schedule bias - higher values favor structure, lower values favor detail (official range 1-5, default 3)",
           "Output sample rate is 48000 Hz (48kHz) lossless FLAC",
           "Supports songs up to 10 minutes (600 seconds)"
         ]
@@ -607,6 +607,629 @@
         "description": "ACE-Step 1.5 Turbo with 4B LM - Fast music generation in ~5x fewer steps with higher audio quality.",
         "tips": [
           "Uses 4B Language Model for better audio understanding and composition",
+          "Turbo model generates in 4-16 steps (default 8) - much faster than SFT",
+          "No CFG/guidance support - cfg is hardcoded to 1 in the turbo model",
+          "Use tags to describe genre, instruments, tempo (e.g., 'rock, electric guitar, drums')",
+          "Structure lyrics with [verse], [chorus], [bridge], [instrumental] tags",
+          "bpm sets the tempo (beats per minute)",
+          "timesignature: 4 = 4/4 time, 3 = 3/4 waltz, etc.",
+          "language: set to match your lyrics language for better pronunciation",
+          "keyscale: sets the musical key (e.g., 'C major', 'A minor')",
+          "composerMode: enables AI composer for higher quality (disable for faster generation or when using reference audio)",
+          "promptStrength: how closely the composer follows your prompt (default 2.0, higher = stricter)",
+          "creativity: controls variation in compositions (default 0.85, higher = more creative, lower = more predictable)",
+          "shift controls noise schedule bias - default 3.0 for turbo model",
+          "Output sample rate is 48000 Hz (48kHz) lossless FLAC",
+          "Supports songs up to 10 minutes (600 seconds)"
+        ]
+      }
+    },
+    {
+      "id": "ace-step-1.5-xl-sft-t2a",
+      "workflowId": "ace_step_1.5_xl_sft",
+      "variant": "t2a",
+      "isDefault": true,
+      "path": "ace_step_1.5_xl_sft_t2a.json",
+      "version": "1.0.0",
+      "parameters": {
+        "tags": {
+          "node": "5",
+          "path": "inputs.tags"
+        },
+        "lyrics": {
+          "node": "5",
+          "path": "inputs.lyrics"
+        },
+        "bpm": {
+          "node": "5",
+          "path": "inputs.bpm"
+        },
+        "duration": [
+          {
+            "node": "5",
+            "path": "inputs.duration"
+          },
+          {
+            "node": "7",
+            "path": "inputs.seconds"
+          }
+        ],
+        "timesignature": {
+          "node": "5",
+          "path": "inputs.timesignature"
+        },
+        "language": {
+          "node": "5",
+          "path": "inputs.language"
+        },
+        "keyscale": {
+          "node": "5",
+          "path": "inputs.keyscale"
+        },
+        "composerMode": {
+          "node": "5",
+          "path": "inputs.generate_audio_codes"
+        },
+        "promptStrength": {
+          "node": "5",
+          "path": "inputs.cfg_scale"
+        },
+        "creativity": {
+          "node": "5",
+          "path": "inputs.temperature"
+        },
+        "seed": [
+          {
+            "node": "5",
+            "path": "inputs.seed"
+          },
+          {
+            "node": "8",
+            "path": "inputs.seed"
+          }
+        ],
+        "steps": {
+          "node": "8",
+          "path": "inputs.steps"
+        },
+        "guidance": {
+          "node": "8",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "8",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "8",
+          "path": "inputs.scheduler"
+        },
+        "shift": {
+          "node": "4",
+          "path": "inputs.shift"
+        },
+        "filenamePrefix": {
+          "node": "10",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "limits": {
+        "duration": {
+          "min": 10,
+          "max": 600,
+          "step": 1,
+          "default": 30
+        },
+        "bpm": {
+          "min": 30,
+          "max": 300,
+          "step": 1,
+          "default": 120
+        },
+        "steps": {
+          "min": 10,
+          "max": 200,
+          "step": 1,
+          "default": 50
+        },
+        "guidance": {
+          "min": 1,
+          "max": 10,
+          "step": 0.5,
+          "default": 7
+        },
+        "shift": {
+          "min": 1,
+          "max": 5,
+          "step": 0.5,
+          "default": 3
+        },
+        "promptStrength": {
+          "min": 0,
+          "max": 10,
+          "step": 0.1,
+          "default": 2
+        },
+        "creativity": {
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "default": 0.85
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler",
+          "euler_ancestral",
+          "er_sde"
+        ],
+        "scheduler": [
+          "simple",
+          "linear_quadratic"
+        ],
+        "timesignature": [
+          "2",
+          "3",
+          "4",
+          "6"
+        ],
+        "language": [
+          "ar",
+          "az",
+          "bg",
+          "bn",
+          "ca",
+          "cs",
+          "da",
+          "de",
+          "el",
+          "en",
+          "es",
+          "fa",
+          "fi",
+          "fr",
+          "he",
+          "hi",
+          "hr",
+          "ht",
+          "hu",
+          "id",
+          "is",
+          "it",
+          "ja",
+          "ko",
+          "la",
+          "lt",
+          "ms",
+          "ne",
+          "nl",
+          "no",
+          "pa",
+          "pl",
+          "pt",
+          "ro",
+          "ru",
+          "sa",
+          "sk",
+          "sr",
+          "sv",
+          "sw",
+          "ta",
+          "te",
+          "th",
+          "tl",
+          "tr",
+          "uk",
+          "ur",
+          "vi",
+          "yue",
+          "zh",
+          "unknown"
+        ],
+        "keyscale": [
+          "A major",
+          "A minor",
+          "A# major",
+          "A# minor",
+          "Ab major",
+          "Ab minor",
+          "A\u266f major",
+          "A\u266f minor",
+          "A\u266d major",
+          "A\u266d minor",
+          "B major",
+          "B minor",
+          "B# major",
+          "B# minor",
+          "Bb major",
+          "Bb minor",
+          "B\u266f major",
+          "B\u266f minor",
+          "B\u266d major",
+          "B\u266d minor",
+          "C major",
+          "C minor",
+          "C# major",
+          "C# minor",
+          "Cb major",
+          "Cb minor",
+          "C\u266f major",
+          "C\u266f minor",
+          "C\u266d major",
+          "C\u266d minor",
+          "D major",
+          "D minor",
+          "D# major",
+          "D# minor",
+          "Db major",
+          "Db minor",
+          "D\u266f major",
+          "D\u266f minor",
+          "D\u266d major",
+          "D\u266d minor",
+          "E major",
+          "E minor",
+          "E# major",
+          "E# minor",
+          "Eb major",
+          "Eb minor",
+          "E\u266f major",
+          "E\u266f minor",
+          "E\u266d major",
+          "E\u266d minor",
+          "F major",
+          "F minor",
+          "F# major",
+          "F# minor",
+          "Fb major",
+          "Fb minor",
+          "F\u266f major",
+          "F\u266f minor",
+          "F\u266d major",
+          "F\u266d minor",
+          "G major",
+          "G minor",
+          "G# major",
+          "G# minor",
+          "Gb major",
+          "Gb minor",
+          "G\u266f major",
+          "G\u266f minor",
+          "G\u266d major",
+          "G\u266d minor"
+        ],
+        "composerMode": [
+          true,
+          false
+        ]
+      },
+      "metadata": {
+        "type": "audio",
+        "sampleRate": 48000,
+        "minVramGB": 23,
+        "defaults": {
+          "duration": 30,
+          "bpm": 120,
+          "steps": 50,
+          "guidance": 7,
+          "shift": 3,
+          "timesignature": "4",
+          "language": "unknown",
+          "keyscale": "C major",
+          "composerMode": true,
+          "promptStrength": 2,
+          "creativity": 0.85,
+          "sampler": "euler",
+          "scheduler": "simple"
+        },
+        "description": "ACE-Step 1.5 XL SFT with 4B LM - highest-quality music generation with a 4B DiT and CFG guidance for precise prompt adherence.",
+        "tips": [
+          "Uses the XL 4B DiT plus 4B Language Model for higher audio quality and stronger composition",
+          "Use tags to describe genre, instruments, tempo (e.g., 'rock, electric guitar, drums')",
+          "Structure lyrics with [verse], [chorus], [bridge], [instrumental] tags",
+          "bpm sets the tempo (beats per minute)",
+          "timesignature: 4 = 4/4 time, 3 = 3/4 waltz, etc.",
+          "language: set to match your lyrics language for better pronunciation",
+          "keyscale: sets the musical key (e.g., 'C major', 'A minor')",
+          "composerMode: enables AI composer for higher quality (disable for faster generation or when using reference audio)",
+          "promptStrength: how closely the composer follows your prompt (default 2.0, higher = stricter)",
+          "creativity: controls variation in compositions (default 0.85, higher = more creative, lower = more predictable)",
+          "50 steps is the official default for the XL SFT model",
+          "guidance (CFG) controls diffusion prompt adherence - default 7.0 from the official ComfyUI template",
+          "shift controls noise schedule bias - default 3.0 for the XL SFT model",
+          "Output sample rate is 48000 Hz (48kHz) lossless FLAC",
+          "Supports songs up to 10 minutes (600 seconds)"
+        ]
+      }
+    },
+    {
+      "id": "ace-step-1.5-xl-turbo-t2a",
+      "workflowId": "ace_step_1.5_xl_turbo",
+      "variant": "t2a",
+      "isDefault": true,
+      "path": "ace_step_1.5_xl_turbo_t2a.json",
+      "version": "1.0.0",
+      "parameters": {
+        "tags": {
+          "node": "5",
+          "path": "inputs.tags"
+        },
+        "lyrics": {
+          "node": "5",
+          "path": "inputs.lyrics"
+        },
+        "bpm": {
+          "node": "5",
+          "path": "inputs.bpm"
+        },
+        "duration": [
+          {
+            "node": "5",
+            "path": "inputs.duration"
+          },
+          {
+            "node": "7",
+            "path": "inputs.seconds"
+          }
+        ],
+        "timesignature": {
+          "node": "5",
+          "path": "inputs.timesignature"
+        },
+        "language": {
+          "node": "5",
+          "path": "inputs.language"
+        },
+        "keyscale": {
+          "node": "5",
+          "path": "inputs.keyscale"
+        },
+        "composerMode": {
+          "node": "5",
+          "path": "inputs.generate_audio_codes"
+        },
+        "promptStrength": {
+          "node": "5",
+          "path": "inputs.cfg_scale"
+        },
+        "creativity": {
+          "node": "5",
+          "path": "inputs.temperature"
+        },
+        "seed": [
+          {
+            "node": "5",
+            "path": "inputs.seed"
+          },
+          {
+            "node": "8",
+            "path": "inputs.seed"
+          }
+        ],
+        "steps": {
+          "node": "8",
+          "path": "inputs.steps"
+        },
+        "sampler": {
+          "node": "8",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "8",
+          "path": "inputs.scheduler"
+        },
+        "shift": {
+          "node": "4",
+          "path": "inputs.shift"
+        },
+        "filenamePrefix": {
+          "node": "10",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "limits": {
+        "duration": {
+          "min": 10,
+          "max": 600,
+          "step": 1,
+          "default": 30
+        },
+        "bpm": {
+          "min": 30,
+          "max": 300,
+          "step": 1,
+          "default": 120
+        },
+        "steps": {
+          "min": 4,
+          "max": 16,
+          "step": 1,
+          "default": 8
+        },
+        "shift": {
+          "min": 1,
+          "max": 6,
+          "step": 0.5,
+          "default": 3
+        },
+        "promptStrength": {
+          "min": 0,
+          "max": 10,
+          "step": 0.1,
+          "default": 2
+        },
+        "creativity": {
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "default": 0.85
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler",
+          "euler_ancestral"
+        ],
+        "scheduler": [
+          "simple"
+        ],
+        "timesignature": [
+          "2",
+          "3",
+          "4",
+          "6"
+        ],
+        "language": [
+          "ar",
+          "az",
+          "bg",
+          "bn",
+          "ca",
+          "cs",
+          "da",
+          "de",
+          "el",
+          "en",
+          "es",
+          "fa",
+          "fi",
+          "fr",
+          "he",
+          "hi",
+          "hr",
+          "ht",
+          "hu",
+          "id",
+          "is",
+          "it",
+          "ja",
+          "ko",
+          "la",
+          "lt",
+          "ms",
+          "ne",
+          "nl",
+          "no",
+          "pa",
+          "pl",
+          "pt",
+          "ro",
+          "ru",
+          "sa",
+          "sk",
+          "sr",
+          "sv",
+          "sw",
+          "ta",
+          "te",
+          "th",
+          "tl",
+          "tr",
+          "uk",
+          "ur",
+          "vi",
+          "yue",
+          "zh",
+          "unknown"
+        ],
+        "keyscale": [
+          "A major",
+          "A minor",
+          "A# major",
+          "A# minor",
+          "Ab major",
+          "Ab minor",
+          "A\u266f major",
+          "A\u266f minor",
+          "A\u266d major",
+          "A\u266d minor",
+          "B major",
+          "B minor",
+          "B# major",
+          "B# minor",
+          "Bb major",
+          "Bb minor",
+          "B\u266f major",
+          "B\u266f minor",
+          "B\u266d major",
+          "B\u266d minor",
+          "C major",
+          "C minor",
+          "C# major",
+          "C# minor",
+          "Cb major",
+          "Cb minor",
+          "C\u266f major",
+          "C\u266f minor",
+          "C\u266d major",
+          "C\u266d minor",
+          "D major",
+          "D minor",
+          "D# major",
+          "D# minor",
+          "Db major",
+          "Db minor",
+          "D\u266f major",
+          "D\u266f minor",
+          "D\u266d major",
+          "D\u266d minor",
+          "E major",
+          "E minor",
+          "E# major",
+          "E# minor",
+          "Eb major",
+          "Eb minor",
+          "E\u266f major",
+          "E\u266f minor",
+          "E\u266d major",
+          "E\u266d minor",
+          "F major",
+          "F minor",
+          "F# major",
+          "F# minor",
+          "Fb major",
+          "Fb minor",
+          "F\u266f major",
+          "F\u266f minor",
+          "F\u266d major",
+          "F\u266d minor",
+          "G major",
+          "G minor",
+          "G# major",
+          "G# minor",
+          "Gb major",
+          "Gb minor",
+          "G\u266f major",
+          "G\u266f minor",
+          "G\u266d major",
+          "G\u266d minor"
+        ],
+        "composerMode": [
+          true,
+          false
+        ]
+      },
+      "metadata": {
+        "type": "audio",
+        "sampleRate": 48000,
+        "minVramGB": 23,
+        "defaults": {
+          "duration": 30,
+          "bpm": 120,
+          "steps": 8,
+          "shift": 3,
+          "timesignature": "4",
+          "language": "unknown",
+          "keyscale": "C major",
+          "composerMode": true,
+          "promptStrength": 2,
+          "creativity": 0.85,
+          "sampler": "euler",
+          "scheduler": "simple"
+        },
+        "description": "ACE-Step 1.5 XL Turbo with 4B LM - fast 8-step music generation with the larger 4B DiT, no CFG guidance.",
+        "tips": [
+          "Uses the XL 4B DiT plus 4B Language Model for higher audio quality than 2B turbo",
           "Turbo model generates in 4-16 steps (default 8) - much faster than SFT",
           "No CFG/guidance support - cfg is hardcoded to 1 in the turbo model",
           "Use tags to describe genre, instruments, tempo (e.g., 'rock, electric guitar, drums')",

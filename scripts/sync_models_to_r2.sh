@@ -15,7 +15,7 @@
 #   - Models already downloaded locally via download_models.py
 #
 # Usage:
-#   ./scripts/sync_models_to_r2.sh [--all|--ltx23|--ltx23-dev|--qwen-image-2512|--angles-lora]
+#   ./scripts/sync_models_to_r2.sh [--all|--ltx23|--ltx23-dev|--qwen-image-2512|--angles-lora|--ace-step-xl]
 #
 # Examples:
 #   ./scripts/sync_models_to_r2.sh --all              # Sync all new models
@@ -193,6 +193,36 @@ sync_ace_step_turbo() {
 }
 
 # =============================================================================
+# ACE-Step 1.5 XL DiTs (4B DiT variants; share existing 0.6B/4B CLIP + VAE)
+# =============================================================================
+sync_ace_step_xl_sft() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing ACE-Step 1.5 XL SFT DiT"
+    echo "=========================================="
+    echo_skip "Shared models (0.6B, 4B, VAE) - synced via --ace-step"
+
+    # XL SFT DiT (BF16 Diffusion Model) - ~9.97 GB
+    sync_file "models/diffusion_models/acestep_v1.5_xl_sft_bf16.safetensors" "models/diffusion_models"
+}
+
+sync_ace_step_xl_turbo() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing ACE-Step 1.5 XL Turbo DiT"
+    echo "=========================================="
+    echo_skip "Shared models (0.6B, 4B, VAE) - synced via --ace-step"
+
+    # XL Turbo DiT (BF16 Diffusion Model) - ~9.97 GB
+    sync_file "models/diffusion_models/acestep_v1.5_xl_turbo_bf16.safetensors" "models/diffusion_models"
+}
+
+sync_ace_step_xl() {
+    sync_ace_step_xl_sft
+    sync_ace_step_xl_turbo
+}
+
+# =============================================================================
 # LTX-2.3 22B Models (NEW - distilled fp8)
 # =============================================================================
 sync_ltx23() {
@@ -267,7 +297,7 @@ sync_ltx23_dev() {
 # Main
 # =============================================================================
 print_usage() {
-    echo "Usage: $0 [--all|--ltx23|--ltx23-id-lora|--qwen-image-2512|--angles-lora|--z-image|--ace-step|--ace-step-turbo]"
+    echo "Usage: $0 [--all|--ltx23|--ltx23-id-lora|--qwen-image-2512|--angles-lora|--z-image|--ace-step|--ace-step-turbo|--ace-step-xl]"
     echo ""
     echo "Syncs NEW models to R2 (models not already in the bucket)"
     echo ""
@@ -282,6 +312,9 @@ print_usage() {
     echo "  --z-image              Sync Z-Image non-turbo diffusion model"
     echo "  --ace-step             Sync ACE-Step 1.5 music generation models (SFT + shared)"
     echo "  --ace-step-turbo       Sync ACE-Step 1.5 Turbo DiT only"
+    echo "  --ace-step-xl          Sync ACE-Step 1.5 XL SFT + XL Turbo DiTs"
+    echo "  --ace-step-xl-sft      Sync ACE-Step 1.5 XL SFT DiT only"
+    echo "  --ace-step-xl-turbo    Sync ACE-Step 1.5 XL Turbo DiT only"
     echo ""
     echo "Already in R2 (from qwen_image_edit_2511_fp8 - no need to re-upload):"
     echo "  - qwen_2.5_vl_7b_fp8_scaled.safetensors (text encoder)"
@@ -313,6 +346,7 @@ case "$1" in
         sync_z_image
         sync_ace_step
         sync_ace_step_turbo
+        sync_ace_step_xl
         ;;
     --ltx23)
         sync_ltx23
@@ -341,6 +375,15 @@ case "$1" in
     --ace-step-turbo)
         sync_ace_step_turbo
         ;;
+    --ace-step-xl)
+        sync_ace_step_xl
+        ;;
+    --ace-step-xl-sft)
+        sync_ace_step_xl_sft
+        ;;
+    --ace-step-xl-turbo)
+        sync_ace_step_xl_turbo
+        ;;
     --help|-h)
         print_usage
         exit 0
@@ -368,4 +411,9 @@ echo "    (uses existing text_encoder and vae from qwen_image_edit_2511_fp8)"
 echo ""
 echo "  Multiple Angles LoRA (qwen_image_edit_2511_fp8_angles):"
 echo "    - models/loras/qwen-image-edit-2511-multiple-angles-lora.safetensors"
+echo ""
+echo "  ACE-Step 1.5 XL (ace_step_1.5_xl_sft + ace_step_1.5_xl_turbo):"
+echo "    - models/diffusion_models/acestep_v1.5_xl_sft_bf16.safetensors"
+echo "    - models/diffusion_models/acestep_v1.5_xl_turbo_bf16.safetensors"
+echo "    (uses existing ACE-Step 1.5 shared CLIP and VAE files)"
 echo ""

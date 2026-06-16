@@ -10,6 +10,7 @@ This script downloads models for:
 - Qwen Image 2512 (text-to-image, 16GB+ VRAM)
 - Qwen Image Edit 2511 (image editing, 16GB+ VRAM)
 - ACE-Step 1.5 SFT/Turbo (music generation, 8GB+ VRAM)
+- ACE-Step 1.5 XL SFT/Turbo (music generation, 24GB+ VRAM)
 - LTX-2.3 22B video workflows (T2V, I2V, 24GB+ VRAM)
 
 Requires: huggingface_hub package and HF_TOKEN environment variable or login.
@@ -31,6 +32,8 @@ Usage:
     python scripts/download_models.py --workflow qwen-image-edit-2511
     python scripts/download_models.py --workflow ace-step-1.5
     python scripts/download_models.py --workflow ace-step-1.5-turbo
+    python scripts/download_models.py --workflow ace-step-1.5-xl-sft
+    python scripts/download_models.py --workflow ace-step-1.5-xl-turbo
 
     # Download to custom directory
     python scripts/download_models.py --models-dir /path/to/models
@@ -62,6 +65,9 @@ WORKFLOW_VRAM_REQUIREMENTS: Dict[str, int] = {
     "ltx23-all": 23,  # LTX-2.3 all workflows require 24GB GPU (23GB usable)
     "ltx23-dev": 32,  # LTX-2.3 22B Dev requires 32GB+ VRAM (5090+)
     "ltx23-dev-all": 32,  # LTX-2.3 22B Dev all workflows require 32GB+ VRAM
+    "ace-step-1.5-xl-sft": 23,  # ACE-Step XL full-quality path requires a 24GB-class GPU
+    "ace-step-1.5-xl-turbo": 23,  # ACE-Step XL full-quality path requires a 24GB-class GPU
+    "ace-step-1.5-xl": 23,
 }
 
 DEFAULT_MIN_VRAM_GB = 16
@@ -609,6 +615,34 @@ MODELS = {
             "size": "4.79 GB",
         },
     ],
+    # ACE-Step 1.5 XL SFT DiT - 4B DiT, CFG support, 50-step generation
+    # DiT: https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files
+    # Official template: https://github.com/Comfy-Org/workflow_templates/blob/main/templates/audio_ace_step1_5_xl_sft.json
+    "ace-step-1.5-xl-sft": [
+        {
+            "name": "ACE-Step 1.5 XL SFT DiT (BF16 Diffusion Model)",
+            "repo": "Comfy-Org/ace_step_1.5_ComfyUI_files",
+            "filename": "split_files/diffusion_models/acestep_v1.5_xl_sft_bf16.safetensors",
+            "local_path": "models/diffusion_models/acestep_v1.5_xl_sft_bf16.safetensors",
+            "size": "9.97 GB",
+            "size_bytes": 9974719930,
+            "sha256": "3c05ae268353b3540fb1fd7db4fd77ffbda9802ec641b624e15648e030ecf3ce",
+        },
+    ],
+    # ACE-Step 1.5 XL Turbo DiT - 4B DiT, distilled 8-step generation, no CFG support
+    # DiT: https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files
+    # Official template: https://github.com/Comfy-Org/workflow_templates/blob/main/templates/audio_ace_step1_5_xl_turbo.json
+    "ace-step-1.5-xl-turbo": [
+        {
+            "name": "ACE-Step 1.5 XL Turbo DiT (BF16 Diffusion Model)",
+            "repo": "Comfy-Org/ace_step_1.5_ComfyUI_files",
+            "filename": "split_files/diffusion_models/acestep_v1.5_xl_turbo_bf16.safetensors",
+            "local_path": "models/diffusion_models/acestep_v1.5_xl_turbo_bf16.safetensors",
+            "size": "9.97 GB",
+            "size_bytes": 9974719892,
+            "sha256": "86a1afb0a1f711f0e3304ff65d874df3ae6783db683dcf982513fb9b6d14ae71",
+        },
+    ],
     # ==========================================================================
     # QWEN IMAGE EDIT 2511 ADDITIONAL LORAS
     # ==========================================================================
@@ -728,6 +762,16 @@ WORKFLOW_MODELS = {
     # Audio workflows
     "ace-step-1.5": ["ace-step-1.5-shared", "ace-step-1.5"],
     "ace-step-1.5-turbo": ["ace-step-1.5-shared", "ace-step-1.5-turbo"],
+    "ace-step-1.5-xl-sft": ["ace-step-1.5-shared", "ace-step-1.5-xl-sft"],
+    "ace-step-1.5-xl-turbo": [
+        "ace-step-1.5-shared",
+        "ace-step-1.5-xl-turbo",
+    ],
+    "ace-step-1.5-xl": [
+        "ace-step-1.5-shared",
+        "ace-step-1.5-xl-sft",
+        "ace-step-1.5-xl-turbo",
+    ],
     # Aggregate workflows
     "all-video": [
         "shared",
@@ -757,6 +801,8 @@ WORKFLOW_MODELS = {
         "ace-step-1.5-shared",
         "ace-step-1.5",
         "ace-step-1.5-turbo",
+        "ace-step-1.5-xl-sft",
+        "ace-step-1.5-xl-turbo",
     ],
     "all": [
         "shared",
@@ -782,6 +828,8 @@ WORKFLOW_MODELS = {
         "ace-step-1.5-shared",
         "ace-step-1.5",
         "ace-step-1.5-turbo",
+        "ace-step-1.5-xl-sft",
+        "ace-step-1.5-xl-turbo",
     ],
 }
 
@@ -795,6 +843,9 @@ VRAM_GATED_WORKFLOWS = [
     "ltx23-all",
     "ltx23-dev",
     "ltx23-dev-all",
+    "ace-step-1.5-xl",
+    "ace-step-1.5-xl-sft",
+    "ace-step-1.5-xl-turbo",
 ]
 
 
@@ -894,6 +945,8 @@ Examples:
     python scripts/download_models.py --workflow qwen-image-2512-all   # With Lightning LoRA
     python scripts/download_models.py --workflow qwen-image-edit-2511  # Qwen Image Edit 2511
     python scripts/download_models.py --workflow qwen-image-edit-2511-all  # With all LoRAs
+    python scripts/download_models.py --workflow ace-step-1.5-xl-sft       # ACE-Step XL SFT (24GB+)
+    python scripts/download_models.py --workflow ace-step-1.5-xl-turbo     # ACE-Step XL Turbo (24GB+)
     python scripts/download_models.py --workflow qwen-all       # All Qwen models (shared deps)
     python scripts/download_models.py --workflow all-video      # All video models
     python scripts/download_models.py --workflow all-image      # All image models
