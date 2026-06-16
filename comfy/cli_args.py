@@ -470,6 +470,11 @@ parser.add_argument(
     "--quick-test-for-ci", action="store_true", help="Quick test for CI."
 )
 parser.add_argument(
+    "--fp16-intermediates",
+    action="store_true",
+    help="Experimental: Use fp16 for intermediate tensors between nodes instead of fp32.",
+)
+parser.add_argument(
     "--windows-standalone-build",
     action="store_true",
     help="Windows standalone build: Enable convenient things that most people using the standalone windows build will probably enjoy (like auto opening the page on startup).",
