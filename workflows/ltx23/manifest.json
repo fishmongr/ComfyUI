@@ -3016,7 +3016,7 @@
       "variant": "outpaint",
       "isDefault": false,
       "path": "v2v_outpaint.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": {
           "node": "20",
@@ -3110,10 +3110,20 @@
           "node": "16vs",
           "path": "inputs.start_time"
         },
-        "outpaintPosition": {
-          "node": "16r",
-          "path": "inputs.crop_position"
-        }
+        "outpaintPosition": [
+          {
+            "node": "16r",
+            "path": "inputs.crop_position"
+          },
+          {
+            "node": "93",
+            "path": "inputs.crop_position"
+          },
+          {
+            "node": "96",
+            "path": "inputs.crop_position"
+          }
+        ]
       },
       "assets": {
         "referenceVideo": {
@@ -3189,7 +3199,8 @@
           "e.g. square->9:16 keep-top: portrait width/height + outpaintPosition=top",
           "Guide strength 1.0 default (kept pixels preserved, black regions generated); lower for more drift",
           "2-stage: Stage 1 (8 steps) + 2x upscale + Stage 2 (4 steps)",
-          "Requires ComfyUI-LTXVideo and ComfyUI-KJNodes custom nodes"
+          "Requires ComfyUI-LTXVideo and ComfyUI-KJNodes custom nodes",
+          "Kept region is composited back from the original frames (pixel-faithful); only the new margins are generated"
         ]
       }
     },
@@ -3199,7 +3210,7 @@
       "variant": "outpaint",
       "isDefault": false,
       "path": "v2v_outpaint_dev.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": {
           "node": "20",
@@ -3293,10 +3304,20 @@
           "node": "16vs",
           "path": "inputs.start_time"
         },
-        "outpaintPosition": {
-          "node": "16r",
-          "path": "inputs.crop_position"
-        }
+        "outpaintPosition": [
+          {
+            "node": "16r",
+            "path": "inputs.crop_position"
+          },
+          {
+            "node": "93",
+            "path": "inputs.crop_position"
+          },
+          {
+            "node": "96",
+            "path": "inputs.crop_position"
+          }
+        ]
       },
       "assets": {
         "referenceVideo": {
@@ -3372,7 +3393,8 @@
           "e.g. square->9:16 keep-top: portrait width/height + outpaintPosition=top",
           "Guide strength 1.0 default (kept pixels preserved, black regions generated); lower for more drift",
           "2-stage: Stage 1 (30 steps, CFG 3.0) + 2x upscale + Stage 2 (4 steps)",
-          "Requires ComfyUI-LTXVideo and ComfyUI-KJNodes custom nodes"
+          "Requires ComfyUI-LTXVideo and ComfyUI-KJNodes custom nodes",
+          "Kept region is composited back from the original frames (pixel-faithful); only the new margins are generated"
         ]
       }
     }

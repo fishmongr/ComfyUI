@@ -404,7 +404,7 @@
   "60": {
     "inputs": {
       "images": [
-        "50",
+        "97",
         0
       ],
       "fps": 25,
@@ -584,6 +584,150 @@
     "class_type": "LTXVLatentUpsampler",
     "_meta": {
       "title": "LTX-V Latent Upsampler (2x)"
+    }
+  },
+  "90": {
+    "inputs": {
+      "image": [
+        "50",
+        0
+      ]
+    },
+    "class_type": "GetImageSize",
+    "_meta": {
+      "title": "Decoded Output Size"
+    }
+  },
+  "91": {
+    "inputs": {
+      "image": [
+        "16b",
+        0
+      ]
+    },
+    "class_type": "GetImageSize",
+    "_meta": {
+      "title": "Source Frame Size"
+    }
+  },
+  "92": {
+    "inputs": {
+      "width": [
+        "91",
+        0
+      ],
+      "height": [
+        "91",
+        1
+      ],
+      "batch_size": 1,
+      "color": 16777215
+    },
+    "class_type": "EmptyImage",
+    "_meta": {
+      "title": "White (source size)"
+    }
+  },
+  "93": {
+    "inputs": {
+      "image": [
+        "92",
+        0
+      ],
+      "width": [
+        "90",
+        0
+      ],
+      "height": [
+        "90",
+        1
+      ],
+      "upscale_method": "nearest-exact",
+      "keep_proportion": "pad",
+      "pad_color": "0, 0, 0",
+      "crop_position": "center",
+      "divisible_by": 2
+    },
+    "class_type": "ImageResizeKJv2",
+    "_meta": {
+      "title": "Keep Region (white-on-black @ output)"
+    }
+  },
+  "94": {
+    "inputs": {
+      "image": [
+        "93",
+        0
+      ],
+      "channel": "red"
+    },
+    "class_type": "ImageToMask",
+    "_meta": {
+      "title": "Keep Mask"
+    }
+  },
+  "95": {
+    "inputs": {
+      "mask": [
+        "94",
+        0
+      ],
+      "left": 32,
+      "top": 32,
+      "right": 32,
+      "bottom": 32
+    },
+    "class_type": "FeatherMask",
+    "_meta": {
+      "title": "Feather Seam"
+    }
+  },
+  "96": {
+    "inputs": {
+      "image": [
+        "16b",
+        0
+      ],
+      "width": [
+        "90",
+        0
+      ],
+      "height": [
+        "90",
+        1
+      ],
+      "upscale_method": "lanczos",
+      "keep_proportion": "pad",
+      "pad_color": "0, 0, 0",
+      "crop_position": "center",
+      "divisible_by": 2
+    },
+    "class_type": "ImageResizeKJv2",
+    "_meta": {
+      "title": "Source @ Output Canvas"
+    }
+  },
+  "97": {
+    "inputs": {
+      "destination": [
+        "50",
+        0
+      ],
+      "source": [
+        "96",
+        0
+      ],
+      "x": 0,
+      "y": 0,
+      "resize_source": false,
+      "mask": [
+        "95",
+        0
+      ]
+    },
+    "class_type": "ImageCompositeMasked",
+    "_meta": {
+      "title": "Composite Original Over Kept Region"
     }
   }
 }
