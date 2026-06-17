@@ -263,6 +263,19 @@ sync_ltx23_ic_lora_union() {
 }
 
 # =============================================================================
+# LTX-2.3 IC-LoRA Outpaint (video canvas expansion)
+# =============================================================================
+sync_ltx23_ic_lora_outpaint() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing LTX-2.3 IC-LoRA Outpaint"
+    echo "=========================================="
+
+    # Outpaint IC-LoRA (~1.31 GB)
+    sync_file "models/loras/ltx-2.3-22b-ic-lora-outpaint.safetensors" "models/loras"
+}
+
+# =============================================================================
 # LTX-2.3 ID-LoRA TalkVid-3K (speaker identity transfer)
 # =============================================================================
 sync_ltx23_id_lora() {
@@ -305,6 +318,7 @@ print_usage() {
     echo "  --all                  Sync all new models"
     echo "  --ltx23                Sync LTX-2.3 22B models (distilled fp8, text proj, VAE, upscaler)"
     echo "  --ltx23-ic-lora-union  Sync LTX-2.3 IC-LoRA Union Control (canny+depth+pose)"
+    echo "  --ltx23-ic-lora-outpaint  Sync LTX-2.3 IC-LoRA Outpaint (video canvas expansion)"
     echo "  --ltx23-id-lora        Sync LTX-2.3 ID-LoRA TalkVid-3K (speaker identity transfer)"
     echo "  --ltx23-dev            Sync LTX-2.3 22B Dev model (non-distilled fp8)"
     echo "  --qwen-image-2512      Sync Qwen Image 2512 models (diffusion, lightning LoRA)"
@@ -342,6 +356,7 @@ case "$1" in
         sync_qwen_image_2512
         sync_angles_lora
         sync_ltx23_ic_lora_union
+        sync_ltx23_ic_lora_outpaint
         sync_ltx23_id_lora
         sync_z_image
         sync_ace_step
@@ -353,6 +368,9 @@ case "$1" in
         ;;
     --ltx23-ic-lora-union)
         sync_ltx23_ic_lora_union
+        ;;
+    --ltx23-ic-lora-outpaint)
+        sync_ltx23_ic_lora_outpaint
         ;;
     --ltx23-id-lora)
         sync_ltx23_id_lora

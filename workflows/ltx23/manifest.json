@@ -3009,6 +3009,372 @@
           "Requires ComfyUI-LTXVideo custom node"
         ]
       }
+    },
+    {
+      "id": "ltx23-v2v-outpaint",
+      "workflowId": "ltx23-22b-fp8_v2v_distilled",
+      "variant": "outpaint",
+      "isDefault": false,
+      "path": "v2v_outpaint.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "16r",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "16r",
+            "path": "inputs.height"
+          }
+        ],
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "16b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "16vs",
+          "path": "inputs.duration"
+        },
+        "videoFrameOffset": {
+          "node": "16b",
+          "path": "inputs.batch_index"
+        },
+        "audioStart": {
+          "node": "16vs",
+          "path": "inputs.start_time"
+        },
+        "outpaintPosition": {
+          "node": "16r",
+          "path": "inputs.crop_position"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "16",
+          "path": "inputs.file",
+          "jobKey": "referenceVideo",
+          "optional": false,
+          "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 4,
+          "max": 12,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1.0,
+          "max": 2.0,
+          "step": 0.1,
+          "default": 1.0
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 1.0
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "controlNetType": "outpaint",
+        "requiresCustomNodes": [
+          "ComfyUI-LTXVideo",
+          "ComfyUI-KJNodes"
+        ],
+        "defaults": {
+          "width": 1088,
+          "height": 1920,
+          "frames": 97,
+          "fps": 25,
+          "steps": 8,
+          "cfg": 1.0,
+          "sampler": "euler_ancestral",
+          "strength": 1.0,
+          "outpaintPosition": "center"
+        },
+        "description": "LTX-2.3 Video-to-Video Outpaint - expands the video canvas to a new aspect ratio, filling new regions via the Outpaint IC-LoRA (black-pixel sentinel). 2-stage pipeline.",
+        "tips": [
+          "Set width/height to the TARGET canvas; the source video is contain-fit and the new margins are filled",
+          "outpaintPosition controls where the source sits: center (default), top, bottom, left, or right",
+          "e.g. square->9:16 keep-top: portrait width/height + outpaintPosition=top",
+          "Guide strength 1.0 default (kept pixels preserved, black regions generated); lower for more drift",
+          "2-stage: Stage 1 (8 steps) + 2x upscale + Stage 2 (4 steps)",
+          "Requires ComfyUI-LTXVideo and ComfyUI-KJNodes custom nodes"
+        ]
+      }
+    },
+    {
+      "id": "ltx23-dev-v2v-outpaint",
+      "workflowId": "ltx23-22b-fp8_v2v_dev",
+      "variant": "outpaint",
+      "isDefault": false,
+      "path": "v2v_outpaint_dev.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "16r",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "16r",
+            "path": "inputs.height"
+          }
+        ],
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "16b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "16vs",
+          "path": "inputs.duration"
+        },
+        "videoFrameOffset": {
+          "node": "16b",
+          "path": "inputs.batch_index"
+        },
+        "audioStart": {
+          "node": "16vs",
+          "path": "inputs.start_time"
+        },
+        "outpaintPosition": {
+          "node": "16r",
+          "path": "inputs.crop_position"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "16",
+          "path": "inputs.file",
+          "jobKey": "referenceVideo",
+          "optional": false,
+          "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 20,
+          "max": 50,
+          "step": 1,
+          "default": 30
+        },
+        "cfg": {
+          "min": 1.0,
+          "max": 5.0,
+          "step": 0.5,
+          "default": 3.0
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 1.0
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "controlNetType": "outpaint",
+        "requiresCustomNodes": [
+          "ComfyUI-LTXVideo",
+          "ComfyUI-KJNodes"
+        ],
+        "defaults": {
+          "width": 1088,
+          "height": 1920,
+          "frames": 97,
+          "fps": 25,
+          "steps": 30,
+          "cfg": 3.0,
+          "sampler": "euler",
+          "strength": 1.0,
+          "outpaintPosition": "center"
+        },
+        "description": "LTX-2.3 Video-to-Video Outpaint (Dev) - expands the video canvas to a new aspect ratio, filling new regions via the Outpaint IC-LoRA (black-pixel sentinel). Non-distilled 2-stage pipeline.",
+        "tips": [
+          "Set width/height to the TARGET canvas; the source video is contain-fit and the new margins are filled",
+          "outpaintPosition controls where the source sits: center (default), top, bottom, left, or right",
+          "e.g. square->9:16 keep-top: portrait width/height + outpaintPosition=top",
+          "Guide strength 1.0 default (kept pixels preserved, black regions generated); lower for more drift",
+          "2-stage: Stage 1 (30 steps, CFG 3.0) + 2x upscale + Stage 2 (4 steps)",
+          "Requires ComfyUI-LTXVideo and ComfyUI-KJNodes custom nodes"
+        ]
+      }
     }
   ]
 }
