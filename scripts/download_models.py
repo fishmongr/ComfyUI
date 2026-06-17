@@ -521,7 +521,7 @@ MODELS = {
             "filename": "ltx-2.3-22b-ic-lora-outpaint.safetensors",
             "local_path": "models/loras/ltx-2.3-22b-ic-lora-outpaint.safetensors",
             "size": "1.31 GB",
-            "size_bytes": 1310000000,
+            "size_bytes": 1308756416,
         },
     ],
     "ltx23-upscaler": [
