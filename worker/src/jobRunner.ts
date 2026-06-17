@@ -799,12 +799,12 @@ export class JobRunner {
       return 'keyframes';
     }
 
-    // Check for LTX-2.3 v2v ControlNet variants (canny, pose, depth, detailer)
+    // Check for LTX-2.3 v2v ControlNet variants (canny, pose, depth, detailer, outpaint)
     // When controlNetType is specified, use the corresponding control workflow
     const isLtx2V2v = workflowId.startsWith('ltx23-') && workflowId.includes('_v2v');
     if (isLtx2V2v && clientParams.controlNetType) {
       const controlType = clientParams.controlNetType as string;
-      if (['canny', 'pose', 'depth', 'detailer'].includes(controlType)) {
+      if (['canny', 'pose', 'depth', 'detailer', 'outpaint'].includes(controlType)) {
         logger.info(`Auto-selecting ${controlType} variant for job ${job.jobID} (LTX-2.3 v2v with controlNetType=${controlType})`);
         return controlType;
       }
