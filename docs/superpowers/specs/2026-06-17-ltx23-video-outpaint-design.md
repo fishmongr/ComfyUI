@@ -166,7 +166,7 @@ This is the hard-won truth from extensive testing on popos. The fallback recipe 
      it cannot give positive-prompt control. Confirmed by paper title + LTX2_NAG node math + official JSON.
    - **Stage-1-only CFG is valid** (Stage 2 is a partial-denoise refine from sigma ~0.9 that preserves
      Stage-1 structure). Keeps the expensive upscaled Stage-2 at cfg=1 → ~1.6x cost (not 2x) and dodges OOM.
-2. **Prompt must describe the full scene/background to extend**, matched to the source (it drives the margins).
+2. **Prompt: describe ONLY the new margin region** (e.g. 'warm beige studio backdrop'), NOT the full scene/subject. Full-scene prompts cause duplication/instability (Lightricks IC-LoRA guidance + verified 2-seed test); can run prompt-free. THIS was the cause of the earlier gray/unstable margins, not seed variance.
 3. **Composite the source back** over the kept region → `scripts/ltx23_outpaint_composite.py` (ffmpeg,
    linear-alpha feather on seam edges only, clamps to generated frame count). The kept region is otherwise
    reconstructed/drifts — the IC-LoRA guide does NOT lock the output latent.

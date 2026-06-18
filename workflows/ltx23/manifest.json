@@ -3202,7 +3202,7 @@
           "Requires ComfyUI-LTXVideo and ComfyUI-KJNodes custom nodes",
           "Kept region is composited back from the original frames (pixel-faithful); only the new margins are generated",
           "Outpaint NEEDS cfg>=3 (4 default) for prompt-controlled margins; cfg=1 ignores the prompt -> bland walls. CFG applies to Stage 1 only.",
-          "Prompt must describe the FULL scene/background to extend (matched to source); the margins follow the prompt."
+          "Prompt: describe ONLY the new margin region (e.g. 'warm beige studio backdrop'), NOT the full scene/subject. Full-scene prompts cause duplication/instability (Lightricks IC-LoRA guidance); can also run prompt-free."
         ]
       }
     },
@@ -3398,7 +3398,7 @@
           "Requires ComfyUI-LTXVideo and ComfyUI-KJNodes custom nodes",
           "Kept region is composited back from the original frames (pixel-faithful); only the new margins are generated",
           "Outpaint NEEDS cfg>=3 (4 default) for prompt-controlled margins; cfg=1 ignores the prompt -> bland walls. CFG applies to Stage 1 only.",
-          "Prompt must describe the FULL scene/background to extend (matched to source); the margins follow the prompt."
+          "Prompt: describe ONLY the new margin region (e.g. 'warm beige studio backdrop'), NOT the full scene/subject. Full-scene prompts cause duplication/instability (Lightricks IC-LoRA guidance); can also run prompt-free."
         ]
       }
     }
