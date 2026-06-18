@@ -265,8 +265,11 @@ RUN git clone --depth 100 https://github.com/TTPlanetPig/Comfyui_TTP_Toolset.git
     fi && \
     rm -rf /root/.cache/pip
 
-# --- LAYER: ComfyUI-LTXVideo (IC-LoRA Union Control for v2v workflows) ---
-ARG LTXVIDEO_COMMIT=531512f
+# --- LAYER: ComfyUI-LTXVideo (IC-LoRA Union Control + In/Outpainting for v2v workflows) ---
+# 4f45fd6c (2026-06-17) adds LTXVLaplacianPyramidBlend, LTXVSetAudioRefTokens,
+# ImagePadForOutpaintTargetSize, LTXVInpaintPreprocess (needed by the official
+# In/Outpainting workflows). Only new pip dep is kornia (already present in base).
+ARG LTXVIDEO_COMMIT=4f45fd6c
 RUN git clone --depth 100 https://github.com/Lightricks/ComfyUI-LTXVideo.git custom_nodes/ComfyUI-LTXVideo && \
     cd custom_nodes/ComfyUI-LTXVideo && git checkout $LTXVIDEO_COMMIT && \
     rm -rf .git && \

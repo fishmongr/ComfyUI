@@ -263,16 +263,18 @@ sync_ltx23_ic_lora_union() {
 }
 
 # =============================================================================
-# LTX-2.3 IC-LoRA Outpaint (video canvas expansion)
+# LTX-2.3 IC-LoRA In/Outpainting (official Lightricks - inpaint + outpaint)
 # =============================================================================
 sync_ltx23_ic_lora_outpaint() {
     echo ""
     echo "=========================================="
-    echo "Syncing LTX-2.3 IC-LoRA Outpaint"
+    echo "Syncing LTX-2.3 IC-LoRA In/Outpainting (official)"
     echo "=========================================="
 
-    # Outpaint IC-LoRA (~1.31 GB)
-    sync_file "models/loras/ltx-2.3-22b-ic-lora-outpaint.safetensors" "models/loras"
+    # Official Lightricks In/Outpainting IC-LoRA (~1.31 GB) - inpaint + outpaint
+    sync_file "models/loras/ltx-2.3-22b-ic-lora-in-outpainting-0.9.safetensors" "models/loras"
+    # Distilled LoRA 384-1.1 used by the official two-stage recipe (~7.61 GB)
+    sync_file "models/loras/ltx-2.3-22b-distilled-lora-384-1.1.safetensors" "models/loras"
 }
 
 # =============================================================================

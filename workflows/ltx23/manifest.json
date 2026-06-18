@@ -3016,118 +3016,56 @@
       "variant": "outpaint",
       "isDefault": false,
       "path": "v2v_outpaint.json",
-      "version": "1.1.0",
+      "version": "2.0.0",
       "parameters": {
         "positivePrompt": {
-          "node": "20",
+          "node": "2483",
           "path": "inputs.text"
         },
         "negativePrompt": {
-          "node": "21",
+          "node": "2612",
           "path": "inputs.text"
         },
-        "width": [
+        "width": {
+          "node": "5363",
+          "path": "inputs.target_width"
+        },
+        "height": {
+          "node": "5363",
+          "path": "inputs.target_height"
+        },
+        "frames": {
+          "node": "6002",
+          "path": "inputs.length"
+        },
+        "seed": [
           {
-            "node": "24",
-            "path": "inputs.width"
+            "node": "4832",
+            "path": "inputs.noise_seed"
           },
           {
-            "node": "16r",
-            "path": "inputs.width"
+            "node": "5210",
+            "path": "inputs.noise_seed"
           }
         ],
-        "height": [
+        "cfg": [
           {
-            "node": "24",
-            "path": "inputs.height"
+            "node": "4828",
+            "path": "inputs.cfg"
           },
           {
-            "node": "16r",
-            "path": "inputs.height"
-          }
-        ],
-        "frames": [
-          {
-            "node": "24",
-            "path": "inputs.length"
-          },
-          {
-            "node": "16b",
-            "path": "inputs.length"
-          },
-          {
-            "node": "34",
-            "path": "inputs.frames_number"
-          }
-        ],
-        "seed": {
-          "node": "41",
-          "path": "inputs.noise_seed"
-        },
-        "steps": {
-          "node": "31",
-          "path": "inputs.steps"
-        },
-        "cfg": {
-          "node": "42",
-          "path": "inputs.cfg"
-        },
-        "sampler": {
-          "node": "43",
-          "path": "inputs.sampler_name"
-        },
-        "fps": [
-          {
-            "node": "32",
-            "path": "inputs.frame_rate"
-          },
-          {
-            "node": "34",
-            "path": "inputs.frame_rate"
-          },
-          {
-            "node": "60",
-            "path": "inputs.fps"
+            "node": "5209",
+            "path": "inputs.cfg"
           }
         ],
         "filenamePrefix": {
-          "node": "70",
+          "node": "5228",
           "path": "inputs.filename_prefix"
-        },
-        "strength": {
-          "node": "25",
-          "path": "inputs.strength"
-        },
-        "audioDuration": {
-          "node": "16vs",
-          "path": "inputs.duration"
-        },
-        "videoFrameOffset": {
-          "node": "16b",
-          "path": "inputs.batch_index"
-        },
-        "audioStart": {
-          "node": "16vs",
-          "path": "inputs.start_time"
-        },
-        "outpaintPosition": [
-          {
-            "node": "16r",
-            "path": "inputs.crop_position"
-          },
-          {
-            "node": "93",
-            "path": "inputs.crop_position"
-          },
-          {
-            "node": "96",
-            "path": "inputs.crop_position"
-          }
-        ]
+        }
       },
       "assets": {
         "referenceVideo": {
-          "node": "16",
+          "node": "5368",
           "path": "inputs.file",
           "jobKey": "referenceVideo",
           "optional": false,
@@ -3136,16 +3074,16 @@
       },
       "limits": {
         "width": {
-          "min": 640,
-          "max": 3840,
-          "step": 64,
-          "default": 1088
+          "min": 512,
+          "max": 2048,
+          "step": 32,
+          "default": 1536
         },
         "height": {
-          "min": 640,
-          "max": 3840,
-          "step": 64,
-          "default": 1920
+          "min": 512,
+          "max": 2048,
+          "step": 32,
+          "default": 1536
         },
         "frames": {
           "min": 25,
@@ -3153,22 +3091,10 @@
           "step": 8,
           "default": 97
         },
-        "steps": {
-          "min": 4,
-          "max": 12,
-          "step": 1,
-          "default": 8
-        },
         "cfg": {
           "min": 1.0,
           "max": 6.0,
           "step": 0.5,
-          "default": 4.0
-        },
-        "strength": {
-          "min": 0.3,
-          "max": 1.0,
-          "step": 0.05,
           "default": 1.0
         }
       },
@@ -3182,223 +3108,126 @@
           "ComfyUI-KJNodes"
         ],
         "defaults": {
-          "width": 1088,
-          "height": 1920,
+          "width": 1536,
+          "height": 1536,
           "frames": 97,
-          "fps": 25,
-          "steps": 8,
-          "cfg": 4.0,
-          "sampler": "euler_ancestral",
-          "strength": 1.0,
-          "outpaintPosition": "center"
+          "cfg": 1.0
         },
-        "description": "LTX-2.3 Video-to-Video Outpaint - expands the video canvas to a new aspect ratio, filling new regions via the Outpaint IC-LoRA (black-pixel sentinel). 2-stage pipeline.",
+        "description": "LTX-2.3 Video-to-Video Outpaint (official in-graph) - expands the source video onto a larger canvas (target_width x target_height) and fills the new margins via the official Outpaint IC-LoRA. The kept region is composited back from the original frames in-graph (no ffmpeg). 2-stage distilled pipeline.",
         "tips": [
-          "Set width/height to the TARGET canvas; the source video is contain-fit and the new margins are filled",
-          "outpaintPosition controls where the source sits: center (default), top, bottom, left, or right",
-          "e.g. square->9:16 keep-top: portrait width/height + outpaintPosition=top",
-          "Guide strength 1.0 default (kept pixels preserved, black regions generated); lower for more drift",
-          "2-stage: Stage 1 (8 steps) + 2x upscale + Stage 2 (4 steps)",
-          "Requires ComfyUI-LTXVideo and ComfyUI-KJNodes custom nodes",
-          "Kept region is composited back from the original frames (pixel-faithful); only the new margins are generated",
-          "Outpaint NEEDS cfg>=3 (4 default) for prompt-controlled margins; cfg=1 ignores the prompt -> bland walls. CFG applies to Stage 1 only.",
-          "Prompt: describe ONLY the new margin region (e.g. 'warm beige studio backdrop'), NOT the full scene/subject. Full-scene prompts cause duplication/instability (Lightricks IC-LoRA guidance); can also run prompt-free."
+          "Set width/height to the TARGET canvas; the source video is padded to fit and only the new margins are generated",
+          "Official LoRA + sampler/sigmas are FIXED in the graph (8+ step distilled schedule); steps/sampler are not exposed",
+          "Works prompt-free; if prompting, describe ONLY the new margin region, not the full scene/subject",
+          "cfg default 1 (official). Raise toward 4-6 only if you need stronger prompt control over the margins",
+          "Output frame rate is inherited from the source video (no fps control in this graph)",
+          "Audio is carried through from the source video and re-muxed in-graph",
+          "Requires ComfyUI-LTXVideo and ComfyUI-KJNodes custom nodes"
         ]
       }
     },
     {
-      "id": "ltx23-dev-v2v-outpaint",
-      "workflowId": "ltx23-22b-fp8_v2v_dev",
-      "variant": "outpaint",
+      "id": "ltx23-v2v-inpaint",
+      "workflowId": "ltx23-22b-fp8_v2v_distilled",
+      "variant": "inpaint",
       "isDefault": false,
-      "path": "v2v_outpaint_dev.json",
-      "version": "1.1.0",
+      "path": "v2v_inpaint.json",
+      "version": "2.0.0",
       "parameters": {
         "positivePrompt": {
-          "node": "20",
+          "node": "2483",
           "path": "inputs.text"
         },
         "negativePrompt": {
-          "node": "21",
+          "node": "2612",
           "path": "inputs.text"
         },
-        "width": [
-          {
-            "node": "24",
-            "path": "inputs.width"
-          },
-          {
-            "node": "16r",
-            "path": "inputs.width"
-          }
-        ],
-        "height": [
-          {
-            "node": "24",
-            "path": "inputs.height"
-          },
-          {
-            "node": "16r",
-            "path": "inputs.height"
-          }
-        ],
         "frames": [
           {
-            "node": "24",
+            "node": "6002",
             "path": "inputs.length"
           },
           {
-            "node": "16b",
+            "node": "7002",
             "path": "inputs.length"
-          },
-          {
-            "node": "34",
-            "path": "inputs.frames_number"
           }
         ],
-        "seed": {
-          "node": "41",
-          "path": "inputs.noise_seed"
-        },
-        "steps": {
-          "node": "31",
-          "path": "inputs.steps"
-        },
-        "cfg": {
-          "node": "42",
-          "path": "inputs.cfg"
-        },
-        "sampler": {
-          "node": "43",
-          "path": "inputs.sampler_name"
-        },
-        "fps": [
+        "seed": [
           {
-            "node": "32",
-            "path": "inputs.frame_rate"
+            "node": "4832",
+            "path": "inputs.noise_seed"
           },
           {
-            "node": "34",
-            "path": "inputs.frame_rate"
+            "node": "5210",
+            "path": "inputs.noise_seed"
+          }
+        ],
+        "cfg": [
+          {
+            "node": "4828",
+            "path": "inputs.cfg"
           },
           {
-            "node": "60",
-            "path": "inputs.fps"
+            "node": "5209",
+            "path": "inputs.cfg"
           }
         ],
         "filenamePrefix": {
-          "node": "70",
+          "node": "5228",
           "path": "inputs.filename_prefix"
-        },
-        "strength": {
-          "node": "25",
-          "path": "inputs.strength"
-        },
-        "audioDuration": {
-          "node": "16vs",
-          "path": "inputs.duration"
-        },
-        "videoFrameOffset": {
-          "node": "16b",
-          "path": "inputs.batch_index"
-        },
-        "audioStart": {
-          "node": "16vs",
-          "path": "inputs.start_time"
-        },
-        "outpaintPosition": [
-          {
-            "node": "16r",
-            "path": "inputs.crop_position"
-          },
-          {
-            "node": "93",
-            "path": "inputs.crop_position"
-          },
-          {
-            "node": "96",
-            "path": "inputs.crop_position"
-          }
-        ]
+        }
       },
       "assets": {
         "referenceVideo": {
-          "node": "16",
+          "node": "5368",
           "path": "inputs.file",
           "jobKey": "referenceVideo",
           "optional": false,
           "defaultAsset": "video"
+        },
+        "referenceMask": {
+          "node": "7000",
+          "path": "inputs.file",
+          "jobKey": "referenceMask",
+          "optional": false
         }
       },
       "limits": {
-        "width": {
-          "min": 640,
-          "max": 3840,
-          "step": 64,
-          "default": 1088
-        },
-        "height": {
-          "min": 640,
-          "max": 3840,
-          "step": 64,
-          "default": 1920
-        },
         "frames": {
           "min": 25,
           "max": 505,
           "step": 8,
           "default": 97
         },
-        "steps": {
-          "min": 20,
-          "max": 50,
-          "step": 1,
-          "default": 30
-        },
         "cfg": {
           "min": 1.0,
           "max": 6.0,
           "step": 0.5,
-          "default": 4.0
-        },
-        "strength": {
-          "min": 0.3,
-          "max": 1.0,
-          "step": 0.05,
           "default": 1.0
         }
       },
       "metadata": {
         "type": "video",
         "hasAudio": true,
-        "minVramGB": 32,
-        "controlNetType": "outpaint",
+        "minVramGB": 24,
+        "controlNetType": "inpaint",
         "requiresCustomNodes": [
           "ComfyUI-LTXVideo",
           "ComfyUI-KJNodes"
         ],
         "defaults": {
-          "width": 1088,
-          "height": 1920,
           "frames": 97,
-          "fps": 25,
-          "steps": 30,
-          "cfg": 4.0,
-          "sampler": "euler",
-          "strength": 1.0,
-          "outpaintPosition": "center"
+          "cfg": 1.0
         },
-        "description": "LTX-2.3 Video-to-Video Outpaint (Dev) - expands the video canvas to a new aspect ratio, filling new regions via the Outpaint IC-LoRA (black-pixel sentinel). Non-distilled 2-stage pipeline.",
+        "description": "LTX-2.3 Video-to-Video Inpaint (official in-graph) - regenerates the masked region of the source video while compositing the unmasked region back from the original frames in-graph (no ffmpeg). Driven by a mask video (white = regenerate). 2-stage distilled pipeline.",
         "tips": [
-          "Set width/height to the TARGET canvas; the source video is contain-fit and the new margins are filled",
-          "outpaintPosition controls where the source sits: center (default), top, bottom, left, or right",
-          "e.g. square->9:16 keep-top: portrait width/height + outpaintPosition=top",
-          "Guide strength 1.0 default (kept pixels preserved, black regions generated); lower for more drift",
-          "2-stage: Stage 1 (30 steps, CFG 3.0) + 2x upscale + Stage 2 (4 steps)",
-          "Requires ComfyUI-LTXVideo and ComfyUI-KJNodes custom nodes",
-          "Kept region is composited back from the original frames (pixel-faithful); only the new margins are generated",
-          "Outpaint NEEDS cfg>=3 (4 default) for prompt-controlled margins; cfg=1 ignores the prompt -> bland walls. CFG applies to Stage 1 only.",
-          "Prompt: describe ONLY the new margin region (e.g. 'warm beige studio backdrop'), NOT the full scene/subject. Full-scene prompts cause duplication/instability (Lightricks IC-LoRA guidance); can also run prompt-free."
+          "Provide a mask video (referenceMask) the same length/resolution as the source; white pixels (red channel) mark the region to regenerate",
+          "The mask is dilated in-graph; the unmasked region is preserved pixel-faithfully",
+          "Canvas resolution is inherited from the source video (no width/height control in this graph)",
+          "Output frame rate is inherited from the source video (no fps control in this graph)",
+          "Official LoRA + sampler/sigmas are FIXED in the graph; steps/sampler are not exposed",
+          "Works prompt-free; if prompting, describe the desired content of the masked region",
+          "cfg default 1 (official). Raise toward 4-6 only if you need stronger prompt control",
+          "Requires ComfyUI-LTXVideo and ComfyUI-KJNodes custom nodes"
         ]
       }
     }

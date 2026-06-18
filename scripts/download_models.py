@@ -516,12 +516,26 @@ MODELS = {
     ],
     "ltx23-ic-lora-outpaint": [
         {
-            "name": "LTX-2.3 IC-LoRA Outpaint (video canvas expansion)",
-            "repo": "oumoumad/LTX-2.3-22b-IC-LoRA-Outpaint",
-            "filename": "ltx-2.3-22b-ic-lora-outpaint.safetensors",
-            "local_path": "models/loras/ltx-2.3-22b-ic-lora-outpaint.safetensors",
+            # Official Lightricks In/Outpainting IC-LoRA (replaces the community
+            # oumoumad outpaint LoRA). Does BOTH inpaint and outpaint. Repo is
+            # GATED on HF — requires accepting the LTX-2-community-license and an
+            # authorized token; once synced to R2 the workers pull from CDN.
+            "name": "LTX-2.3 IC-LoRA In/Outpainting (official: inpaint + outpaint)",
+            "repo": "Lightricks/LTX-2.3-22b-IC-LoRA-In-Outpainting",
+            "filename": "ltx-2.3-22b-ic-lora-in-outpainting-0.9.safetensors",
+            "local_path": "models/loras/ltx-2.3-22b-ic-lora-in-outpainting-0.9.safetensors",
             "size": "1.31 GB",
-            "size_bytes": 1308756416,
+            "size_bytes": 1308778338,
+        },
+        {
+            # Distilled speed LoRA (rank-384 v1.1) used by the official two-stage
+            # in/outpaint recipe @ strength 0.5. From the (gated) base-model repo.
+            "name": "LTX-2.3 22B Distilled LoRA 384-1.1 (official in/outpaint two-stage)",
+            "repo": "Lightricks/LTX-2.3",
+            "filename": "ltx-2.3-22b-distilled-lora-384-1.1.safetensors",
+            "local_path": "models/loras/ltx-2.3-22b-distilled-lora-384-1.1.safetensors",
+            "size": "7.61 GB",
+            "size_bytes": 7605507256,
         },
     ],
     "ltx23-upscaler": [
