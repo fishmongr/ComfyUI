@@ -695,29 +695,31 @@
     }
   },
   "7000": {
-    "class_type": "LoadVideo",
+    "class_type": "LoadImage",
     "inputs": {
-      "file": "inpaint_mask.mp4"
+      "image": "inpaint_mask.png"
     }
   },
   "7001": {
-    "class_type": "GetVideoComponents",
+    "class_type": "GetImageSize",
     "inputs": {
-      "video": [
-        "7000",
+      "image": [
+        "5360",
         0
       ]
     }
   },
   "7002": {
-    "class_type": "ImageFromBatch",
+    "class_type": "RepeatImageBatch",
     "inputs": {
       "image": [
-        "7001",
+        "7000",
         0
       ],
-      "batch_index": 0,
-      "length": 97
+      "amount": [
+        "7001",
+        2
+      ]
     }
   },
   "7003": {

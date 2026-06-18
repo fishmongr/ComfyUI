@@ -3178,10 +3178,6 @@
           {
             "node": "6002",
             "path": "inputs.length"
-          },
-          {
-            "node": "7002",
-            "path": "inputs.length"
           }
         ],
         "seed": [
@@ -3219,7 +3215,7 @@
         },
         "referenceMask": {
           "node": "7000",
-          "path": "inputs.file",
+          "path": "inputs.image",
           "jobKey": "referenceMask",
           "optional": false
         }
@@ -3253,7 +3249,7 @@
         },
         "description": "LTX-2.3 Video-to-Video Inpaint (official in-graph) - regenerates the masked region of the source video while compositing the unmasked region back from the original frames in-graph (no ffmpeg). Driven by a mask video (white = regenerate). 2-stage distilled pipeline.",
         "tips": [
-          "Provide a mask video (referenceMask) the same length/resolution as the source; white pixels (red channel) mark the region to regenerate",
+          "Provide a single mask IMAGE (referenceMask) sized to the source; white pixels (red channel) mark the region to regenerate. It is repeated across all frames in-graph.",
           "The mask is dilated in-graph; the unmasked region is preserved pixel-faithfully",
           "Canvas resolution is inherited from the source video (no width/height control in this graph)",
           "Output frame rate is inherited from the source video (no fps control in this graph)",
