@@ -3161,9 +3161,9 @@
         },
         "cfg": {
           "min": 1.0,
-          "max": 2.0,
-          "step": 0.1,
-          "default": 1.0
+          "max": 6.0,
+          "step": 0.5,
+          "default": 4.0
         },
         "strength": {
           "min": 0.3,
@@ -3187,7 +3187,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 8,
-          "cfg": 1.0,
+          "cfg": 4.0,
           "sampler": "euler_ancestral",
           "strength": 1.0,
           "outpaintPosition": "center"
@@ -3200,7 +3200,9 @@
           "Guide strength 1.0 default (kept pixels preserved, black regions generated); lower for more drift",
           "2-stage: Stage 1 (8 steps) + 2x upscale + Stage 2 (4 steps)",
           "Requires ComfyUI-LTXVideo and ComfyUI-KJNodes custom nodes",
-          "Kept region is composited back from the original frames (pixel-faithful); only the new margins are generated"
+          "Kept region is composited back from the original frames (pixel-faithful); only the new margins are generated",
+          "Outpaint NEEDS cfg>=3 (4 default) for prompt-controlled margins; cfg=1 ignores the prompt -> bland walls. CFG applies to Stage 1 only.",
+          "Prompt must describe the FULL scene/background to extend (matched to source); the margins follow the prompt."
         ]
       }
     },
@@ -3355,9 +3357,9 @@
         },
         "cfg": {
           "min": 1.0,
-          "max": 5.0,
+          "max": 6.0,
           "step": 0.5,
-          "default": 3.0
+          "default": 4.0
         },
         "strength": {
           "min": 0.3,
@@ -3381,7 +3383,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 30,
-          "cfg": 3.0,
+          "cfg": 4.0,
           "sampler": "euler",
           "strength": 1.0,
           "outpaintPosition": "center"
@@ -3394,7 +3396,9 @@
           "Guide strength 1.0 default (kept pixels preserved, black regions generated); lower for more drift",
           "2-stage: Stage 1 (30 steps, CFG 3.0) + 2x upscale + Stage 2 (4 steps)",
           "Requires ComfyUI-LTXVideo and ComfyUI-KJNodes custom nodes",
-          "Kept region is composited back from the original frames (pixel-faithful); only the new margins are generated"
+          "Kept region is composited back from the original frames (pixel-faithful); only the new margins are generated",
+          "Outpaint NEEDS cfg>=3 (4 default) for prompt-controlled margins; cfg=1 ignores the prompt -> bland walls. CFG applies to Stage 1 only.",
+          "Prompt must describe the FULL scene/background to extend (matched to source); the margins follow the prompt."
         ]
       }
     }

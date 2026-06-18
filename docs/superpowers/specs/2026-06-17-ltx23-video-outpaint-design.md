@@ -153,3 +153,42 @@ popos shows they improve the cfg=1 distilled output vs our current v2v defaults.
 - Gamma dark-scene fix node gap (`mtb`/Crystools absent) → fallback above.
 - Source-aspect placement/scale policy edge cases (very small source in large canvas → mostly generated).
 - Need real square/9:16/16:9 source videos on popos.
+
+## 10. VALIDATION FINDINGS (2026-06-17, empirical + research) — READ THIS
+
+This is the hard-won truth from extensive testing on popos. The fallback recipe below works.
+
+### Validated production recipe (community oumoumad LoRA)
+1. **Generate raw outpaint** with **cfg=4 on Stage 1 only** (CFGGuider node 42 = 4; node 82 stays 1).
+   - cfg=1 (distilled default) **ignores the text prompt** → bland gray margins on plain/tight scenes.
+   - cfg>1 is REQUIRED for prompt-controlled margins. cfg=3 works but cfg=4 is more reliable.
+   - **NAG is NOT a substitute** — it is Normalized Attention *Negative* Guidance (arXiv 2505.21179);
+     it cannot give positive-prompt control. Confirmed by paper title + LTX2_NAG node math + official JSON.
+   - **Stage-1-only CFG is valid** (Stage 2 is a partial-denoise refine from sigma ~0.9 that preserves
+     Stage-1 structure). Keeps the expensive upscaled Stage-2 at cfg=1 → ~1.6x cost (not 2x) and dodges OOM.
+2. **Prompt must describe the full scene/background to extend**, matched to the source (it drives the margins).
+3. **Composite the source back** over the kept region → `scripts/ltx23_outpaint_composite.py` (ffmpeg,
+   linear-alpha feather on seam edges only, clamps to generated frame count). The kept region is otherwise
+   reconstructed/drifts — the IC-LoRA guide does NOT lock the output latent.
+
+### Cost / pricing
+Outpaint needs cfg>1 → ~1.5-2x a cfg=1 v2v pass. Do NOT price like the cfg=1 control LoRAs.
+Update `worker/src/eta.ts`. cfg limit must allow >2 (shared v2v tier currently caps at 2 → needs raising
+or a dedicated outpaint tier).
+
+### In-graph composite vs ffmpeg
+The committed in-graph `ImageCompositeMasked` adds a faint seam halo (ComfyUI compositing quirk). The ffmpeg
+`ltx23_outpaint_composite.py` is clean (same-seed A/B + pixel diff confirmed). Production composite = ffmpeg
+worker post-step (unwritten) OR adopt the official `LTXVLaplacianPyramidBlend` (needs LTXVideo node bump).
+
+### OFFICIAL Lightricks alternative (audited 2026-06-17 — released same day)
+- `Lightricks/LTX-2.3-22b-IC-LoRA-In-Outpainting` (LoRA `...0.9.safetensors`) + official two-stage workflow
+  `LTX-2.3_ICLoRA_Outpaint_Two_Stage_Distilled.json` — combined IN+OUT painting, mask-based.
+- **The LoRA repo is GATED** (request access on HF; our token is not authorized).
+- Official pipeline = `ImagePadForOutpaintTargetSize` + `LTXVInpaintPreprocess` (mask) + I2V anchor
+  (`LTXVImgToVideoConditionOnly` 0.7/1.0) + **`LTXVLaplacianPyramidBlend`** composite-back (vindicates our
+  composite approach) + `LTXAddVideoICLoRAGuideAdvanced`, cfg=1 both stages, `euler_ancestral_cfg_pp`→`euler_cfg_pp`.
+- Needs: Docker `ComfyUI-LTXVideo` pin bump to the 2026-06-17 commit (our image lacks
+  `LTXVLaplacianPyramidBlend` + `LTXVSetAudioRefTokens` + cfg_pp samplers), the gated LoRA + `distilled-lora-384-1.1`
+  (also not on public HF), and possibly the full `ltx-2.3-22b-dev.safetensors` checkpoint.
+- Plan: adopt official once HF access granted; prune the community LoRA if it wins for both in+out.
