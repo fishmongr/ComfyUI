@@ -3026,14 +3026,26 @@
           "node": "2612",
           "path": "inputs.text"
         },
-        "width": {
-          "node": "5363",
-          "path": "inputs.target_width"
-        },
-        "height": {
-          "node": "5363",
-          "path": "inputs.target_height"
-        },
+        "width": [
+          {
+            "node": "5363",
+            "path": "inputs.width"
+          },
+          {
+            "node": "5363m",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "5363",
+            "path": "inputs.height"
+          },
+          {
+            "node": "5363m",
+            "path": "inputs.height"
+          }
+        ],
         "frames": {
           "node": "6002",
           "path": "inputs.length"
@@ -3061,7 +3073,17 @@
         "filenamePrefix": {
           "node": "5228",
           "path": "inputs.filename_prefix"
-        }
+        },
+        "outpaintPosition": [
+          {
+            "node": "5363",
+            "path": "inputs.crop_position"
+          },
+          {
+            "node": "5363m",
+            "path": "inputs.crop_position"
+          }
+        ]
       },
       "assets": {
         "referenceVideo": {
@@ -3111,18 +3133,29 @@
           "width": 1536,
           "height": 1536,
           "frames": 97,
-          "cfg": 1.0
+          "cfg": 1.0,
+          "outpaintPosition": "center"
         },
         "description": "LTX-2.3 Video-to-Video Outpaint (official in-graph) - expands the source video onto a larger canvas (target_width x target_height) and fills the new margins via the official Outpaint IC-LoRA. The kept region is composited back from the original frames in-graph (no ffmpeg). 2-stage distilled pipeline.",
         "tips": [
           "Set width/height to the TARGET canvas; the source video is padded to fit and only the new margins are generated",
+          "outpaintPosition anchors the source (center/top/bottom/left/right); the new content fills the opposite side(s). e.g. position=left -> source pinned left, new content on the right.",
           "Official LoRA + sampler/sigmas are FIXED in the graph (8+ step distilled schedule); steps/sampler are not exposed",
           "Works prompt-free; if prompting, describe ONLY the new margin region, not the full scene/subject",
           "cfg default 1 (official). Raise toward 4-6 only if you need stronger prompt control over the margins",
           "Output frame rate is inherited from the source video (no fps control in this graph)",
           "Audio is carried through from the source video and re-muxed in-graph",
           "Requires ComfyUI-LTXVideo and ComfyUI-KJNodes custom nodes"
-        ]
+        ],
+        "enums": {
+          "outpaintPosition": [
+            "center",
+            "top",
+            "bottom",
+            "left",
+            "right"
+          ]
+        }
       }
     },
     {

@@ -25,16 +25,87 @@
     }
   },
   "5363": {
-    "class_type": "ImagePadForOutpaintTargetSize",
+    "class_type": "ImageResizeKJv2",
     "inputs": {
       "image": [
         "5371",
         0
       ],
-      "target_width": 1536,
-      "target_height": 1536,
-      "feathering": 0,
-      "upscale_method": "nearest-exact"
+      "width": 1536,
+      "height": 1536,
+      "upscale_method": "lanczos",
+      "keep_proportion": "pad",
+      "pad_color": "0,0,0",
+      "crop_position": "center",
+      "divisible_by": 32
+    }
+  },
+  "5363f": {
+    "class_type": "ImageFromBatch",
+    "inputs": {
+      "image": [
+        "5371",
+        0
+      ],
+      "batch_index": 0,
+      "length": 1
+    }
+  },
+  "5363m": {
+    "class_type": "ImageResizeKJv2",
+    "inputs": {
+      "image": [
+        "5363f",
+        0
+      ],
+      "width": 1536,
+      "height": 1536,
+      "upscale_method": "lanczos",
+      "keep_proportion": "pad",
+      "pad_color": "0,0,0",
+      "crop_position": "center",
+      "divisible_by": 32
+    }
+  },
+  "5363sz": {
+    "class_type": "GetImageSize",
+    "inputs": {
+      "image": [
+        "5363",
+        0
+      ]
+    }
+  },
+  "5363mi": {
+    "class_type": "MaskToImage",
+    "inputs": {
+      "mask": [
+        "5363m",
+        3
+      ]
+    }
+  },
+  "5363rep": {
+    "class_type": "RepeatImageBatch",
+    "inputs": {
+      "image": [
+        "5363mi",
+        0
+      ],
+      "amount": [
+        "5363sz",
+        2
+      ]
+    }
+  },
+  "5363mo": {
+    "class_type": "ImageToMask",
+    "inputs": {
+      "image": [
+        "5363rep",
+        0
+      ],
+      "channel": "red"
     }
   },
   "2004": {
@@ -59,8 +130,8 @@
     "class_type": "ResizeImageMaskNode",
     "inputs": {
       "input": [
-        "5363",
-        1
+        "5363mo",
+        0
       ],
       "resize_type.match": [
         "5360",
