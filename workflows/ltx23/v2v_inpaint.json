@@ -299,8 +299,8 @@
         0
       ],
       "audio": [
-        "5389",
-        0
+        "5168",
+        1
       ],
       "fps": [
         "5168",
@@ -547,8 +547,8 @@
     "class_type": "LTXVAudioVAEEncode",
     "inputs": {
       "audio": [
-        "6003",
-        0
+        "5168",
+        1
       ],
       "audio_vae": [
         "5385",
@@ -681,17 +681,6 @@
       ],
       "batch_index": 0,
       "length": 97
-    }
-  },
-  "6003": {
-    "class_type": "TrimAudioDuration",
-    "inputs": {
-      "audio": [
-        "5168",
-        1
-      ],
-      "start_index": 0.0,
-      "duration": 4.041666666666667
     }
   },
   "7000": {
