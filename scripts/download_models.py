@@ -527,16 +527,6 @@ MODELS = {
             "size": "1.31 GB",
             "size_bytes": 1308778338,
         },
-        {
-            # Distilled speed LoRA (rank-384 v1.1) used by the official two-stage
-            # in/outpaint recipe @ strength 0.5. From the (gated) base-model repo.
-            "name": "LTX-2.3 22B Distilled LoRA 384-1.1 (official in/outpaint two-stage)",
-            "repo": "Lightricks/LTX-2.3",
-            "filename": "ltx-2.3-22b-distilled-lora-384-1.1.safetensors",
-            "local_path": "models/loras/ltx-2.3-22b-distilled-lora-384-1.1.safetensors",
-            "size": "7.61 GB",
-            "size_bytes": 7605507256,
-        },
     ],
     "ltx23-upscaler": [
         {

@@ -273,8 +273,6 @@ sync_ltx23_ic_lora_outpaint() {
 
     # Official Lightricks In/Outpainting IC-LoRA (~1.31 GB) - inpaint + outpaint
     sync_file "models/loras/ltx-2.3-22b-ic-lora-in-outpainting-0.9.safetensors" "models/loras"
-    # Distilled LoRA 384-1.1 used by the official two-stage recipe (~7.61 GB)
-    sync_file "models/loras/ltx-2.3-22b-distilled-lora-384-1.1.safetensors" "models/loras"
 }
 
 # =============================================================================

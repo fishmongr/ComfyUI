@@ -579,17 +579,6 @@
       "ckpt_name": "LTX23_audio_vae_bf16.safetensors"
     }
   },
-  "4922": {
-    "class_type": "LoraLoaderModelOnly",
-    "inputs": {
-      "model": [
-        "6000",
-        0
-      ],
-      "lora_name": "ltx-2.3-22b-distilled-lora-384-1.1.safetensors",
-      "strength_model": 0.5
-    }
-  },
   "5383": {
     "class_type": "LTXVConcatAVLatent",
     "inputs": {
@@ -719,7 +708,7 @@
     "class_type": "LTXICLoRALoaderModelOnly",
     "inputs": {
       "model": [
-        "4922",
+        "6000",
         0
       ],
       "lora_name": "ltx-2.3-22b-ic-lora-in-outpainting-0.9.safetensors",
@@ -762,7 +751,7 @@
   "6000": {
     "class_type": "UNETLoader",
     "inputs": {
-      "unet_name": "ltx-2.3-22b-dev_transformer_only_fp8_scaled.safetensors",
+      "unet_name": "ltx-2.3-22b-distilled_transformer_only_fp8_scaled.safetensors",
       "weight_dtype": "default"
     }
   },
