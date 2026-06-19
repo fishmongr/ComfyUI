@@ -142,19 +142,6 @@
       "scale_method": "area"
     }
   },
-  "5361": {
-    "class_type": "LTXVInpaintPreprocess",
-    "inputs": {
-      "images": [
-        "5360",
-        0
-      ],
-      "mask": [
-        "5365",
-        0
-      ]
-    }
-  },
   "5357": {
     "class_type": "ResizeImageMaskNode",
     "inputs": {
@@ -395,7 +382,7 @@
     "class_type": "CreateVideo",
     "inputs": {
       "images": [
-        "ig_composite",
+        "5226",
         0
       ],
       "audio": [
@@ -662,19 +649,6 @@
       ]
     }
   },
-  "5389": {
-    "class_type": "LTXVAudioVAEDecode",
-    "inputs": {
-      "samples": [
-        "5388",
-        1
-      ],
-      "audio_vae": [
-        "5385",
-        0
-      ]
-    }
-  },
   "5390": {
     "class_type": "LTXVSetAudioRefTokens",
     "inputs": {
@@ -772,50 +746,23 @@
       "length": 97
     }
   },
-  "ig_invert": {
-    "class_type": "InvertMask",
+  "5226": {
+    "class_type": "LTXVLaplacianPyramidBlend",
     "inputs": {
-      "mask": [
-        "5365",
-        0
-      ]
-    }
-  },
-  "ig_feather": {
-    "class_type": "GrowMaskWithBlur",
-    "inputs": {
-      "mask": [
-        "ig_invert",
-        0
-      ],
-      "expand": -30,
-      "incremental_expandrate": 0.0,
-      "tapered_corners": true,
-      "flip_input": false,
-      "blur_radius": 15.0,
-      "lerp_alpha": 1.0,
-      "decay_factor": 1.0,
-      "fill_holes": false
-    }
-  },
-  "ig_composite": {
-    "class_type": "ImageCompositeMasked",
-    "inputs": {
-      "destination": [
+      "image_a": [
         "5380",
         0
       ],
-      "source": [
+      "image_b": [
         "5360",
         0
       ],
-      "x": 0,
-      "y": 0,
-      "resize_source": false,
       "mask": [
-        "ig_feather",
+        "5365",
         0
-      ]
+      ],
+      "trim_to_shortest": true,
+      "mask_low_res_dilation": 2
     }
   }
 }

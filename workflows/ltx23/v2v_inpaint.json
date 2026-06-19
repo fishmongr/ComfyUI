@@ -282,7 +282,7 @@
     "class_type": "CreateVideo",
     "inputs": {
       "images": [
-        "ig_composite",
+        "5226",
         0
       ],
       "audio": [
@@ -711,50 +711,23 @@
       "temporal_radius": 0
     }
   },
-  "ig_invert": {
-    "class_type": "InvertMask",
+  "5226": {
+    "class_type": "LTXVLaplacianPyramidBlend",
     "inputs": {
-      "mask": [
-        "7011",
-        0
-      ]
-    }
-  },
-  "ig_feather": {
-    "class_type": "GrowMaskWithBlur",
-    "inputs": {
-      "mask": [
-        "ig_invert",
-        0
-      ],
-      "expand": -30,
-      "incremental_expandrate": 0.0,
-      "tapered_corners": true,
-      "flip_input": false,
-      "blur_radius": 15.0,
-      "lerp_alpha": 1.0,
-      "decay_factor": 1.0,
-      "fill_holes": false
-    }
-  },
-  "ig_composite": {
-    "class_type": "ImageCompositeMasked",
-    "inputs": {
-      "destination": [
+      "image_a": [
         "5380",
         0
       ],
-      "source": [
+      "image_b": [
         "5360",
         0
       ],
-      "x": 0,
-      "y": 0,
-      "resize_source": false,
       "mask": [
-        "ig_feather",
+        "7011",
         0
-      ]
+      ],
+      "trim_to_shortest": true,
+      "mask_low_res_dilation": 2
     }
   }
 }
