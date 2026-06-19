@@ -26,15 +26,15 @@ RUN apt-get update && apt-get install -y git build-essential && \
 ENV TORCH_CUDA_ARCH_LIST="8.0;8.6;8.9"
 
 # Pin to known-good commit to avoid upstream breaking changes.
-# MAX_JOBS controls ninja parallelism for CUDA kernel compilation — each nvcc process
-# uses ~3-4 GB RAM for these 255-register kernels. Default 32 will OOM on most machines.
-# 8 jobs × 3 extensions = ~24 concurrent nvcc processes peak, ~72 GB RAM — safe for 128 GB.
-# Reduce to MAX_JOBS=2 if building on a machine with <64 GB RAM.
+# MAX_JOBS controls ninja parallelism for CUDA kernel compilation. The int8/fp8 SageAttention
+# kernels (e.g. sm89_qk_int8_sv_f8_*) are far more memory-heavy to compile than they look:
+# MAX_JOBS=8 OOM-killed the build on a 128 GB machine (ninja exit 255, no compile error).
+# MAX_JOBS=4 compiles cleanly there. Reduce to 2 on <64 GB RAM. Default 32 will OOM anywhere.
 RUN git clone --depth 100 https://github.com/thu-ml/SageAttention.git /opt/SageAttention && \
     cd /opt/SageAttention && \
     git checkout d1a57a5 && \
     sed -i '/# If not provided, try to detect from local GPUs/,/compute_capabilities.add.*major.*minor/d' setup.py && \
-    MAX_JOBS=8 pip wheel . --no-build-isolation --no-deps -w /tmp/wheels
+    MAX_JOBS=4 pip wheel . --no-build-isolation --no-deps -w /tmp/wheels
 
 # =============================================================================
 # STAGE 2: Build FlashAttention wheel for Hopper (SM90)
