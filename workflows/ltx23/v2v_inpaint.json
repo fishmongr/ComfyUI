@@ -42,19 +42,6 @@
       "scale_method": "lanczos"
     }
   },
-  "5361": {
-    "class_type": "LTXVInpaintPreprocess",
-    "inputs": {
-      "images": [
-        "5360",
-        0
-      ],
-      "mask": [
-        "7011",
-        0
-      ]
-    }
-  },
   "5357": {
     "class_type": "ResizeImageMaskNode",
     "inputs": {
@@ -562,19 +549,6 @@
       ]
     }
   },
-  "5389": {
-    "class_type": "LTXVAudioVAEDecode",
-    "inputs": {
-      "samples": [
-        "5388",
-        1
-      ],
-      "audio_vae": [
-        "5385",
-        0
-      ]
-    }
-  },
   "5390": {
     "class_type": "LTXVSetAudioRefTokens",
     "inputs": {
@@ -733,7 +707,7 @@
         "7010",
         0
       ],
-      "spatial_radius": 32,
+      "spatial_radius": 30,
       "temporal_radius": 0
     }
   },
