@@ -263,6 +263,20 @@ sync_ltx23_ic_lora_union() {
 }
 
 # =============================================================================
+# LTX-2.3 Transition LoRA (ValiantCat - first/last-frame morph transitions)
+# User-attachable via loras: ['transition'] + loraStrengths. Trigger: zhuanchang.
+# =============================================================================
+sync_ltx23_transition_lora() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing LTX-2.3 Transition LoRA (ValiantCat)"
+    echo "=========================================="
+
+    # Transition LoRA (~390 MB)
+    sync_file "models/loras/ltx2.3-transition.safetensors" "models/loras"
+}
+
+# =============================================================================
 # LTX-2.3 IC-LoRA In/Outpainting (official Lightricks - inpaint + outpaint)
 # =============================================================================
 sync_ltx23_ic_lora_outpaint() {
@@ -357,6 +371,7 @@ case "$1" in
         sync_angles_lora
         sync_ltx23_ic_lora_union
         sync_ltx23_ic_lora_outpaint
+        sync_ltx23_transition_lora
         sync_ltx23_id_lora
         sync_z_image
         sync_ace_step
@@ -371,6 +386,9 @@ case "$1" in
         ;;
     --ltx23-ic-lora-outpaint)
         sync_ltx23_ic_lora_outpaint
+        ;;
+    --ltx23-transition-lora)
+        sync_ltx23_transition_lora
         ;;
     --ltx23-id-lora)
         sync_ltx23_id_lora
