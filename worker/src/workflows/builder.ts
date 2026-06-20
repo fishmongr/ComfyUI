@@ -114,7 +114,9 @@ export interface LoraSpec {
  * @throws Error if LoRA injection is not supported for the workflow
  */
 export function validateLoras(loras: string[], workflowId: string): void {
-  if (!workflowId.startsWith('qwen_image_edit_')) {
+  const supportsLoraInjection =
+    workflowId.startsWith('qwen_image_edit_') || workflowId.startsWith('ltx23-');
+  if (!supportsLoraInjection) {
     if (loras.length > 0) {
       throw new Error(`LoRA injection is not supported for workflow '${workflowId}'`);
     }
@@ -650,6 +652,32 @@ export function buildWorkflowPrompt(
         console.log(`Injected LoRAs: ${loras.map(l => `${l.name}@${l.strength}`).join(', ')}`);
       } else {
         throw new Error('Failed to inject LoRAs into Qwen workflow graph');
+      }
+    }
+  }
+
+  // Inject LoRAs from clientParams arrays for LTX-2.3 workflows.
+  // Example: loras: ['transition'], loraStrengths: [1.0] activates the ValiantCat
+  // transition LoRA. LoRA IDs are resolved to filenames before reaching the worker;
+  // injectLtxLoras chains LoraLoaderModelOnly nodes off the UNETLoader and rewires
+  // the model consumers (CFGGuider, etc.).
+  if (job.workflowId.startsWith('ltx23-')) {
+    const loraNames = job.clientParams.loras as string[] | undefined;
+    const loraStrengths = job.clientParams.loraStrengths as number[] | undefined;
+    if (loraNames && loraNames.length > 0) {
+      console.log(`[LoRA] LTX clientParams.loras=${JSON.stringify(loraNames)}, loraStrengths=${JSON.stringify(loraStrengths)}`);
+      validateLoras(loraNames, job.workflowId);
+      const loras: LoraSpec[] = loraNames.map((name, i) => {
+        const filename = name.endsWith('.safetensors') ? name : `${name}.safetensors`;
+        const strength = loraStrengths?.[i] ?? 1.0;
+        const clampedStrength = Math.max(0, Math.min(2, strength));
+        return { name: filename, strength: clampedStrength };
+      });
+      const injected = injectLtxLoras(graph, loras);
+      if (injected) {
+        console.log(`Injected LTX LoRA(s): ${loras.map(l => `${l.name}@${l.strength}`).join(', ')}`);
+      } else {
+        throw new Error('Failed to inject LoRAs into LTX-2.3 workflow graph');
       }
     }
   }
@@ -1906,6 +1934,84 @@ export function injectQwenLoras(
 
   // TextEncode nodes keep their original CLIP connection (no rewiring needed)
   // since LoraLoaderModelOnly doesn't affect CLIP
+
+  return true;
+}
+
+/**
+ * Inject one or more LoRAs into an LTX-2.3 workflow.
+ *
+ * Chains LoraLoaderModelOnly nodes off the UNETLoader (the LTX-2.3 transformer) and
+ * rewires every node that consumed the UNETLoader's model output (e.g. CFGGuider) to
+ * the end of the chain. LTX-2.3 LoRAs are model-only and do not touch CLIP/text, so
+ * only `model` connections are rewired. Works across the LTX i2v/t2v/keyframes graphs
+ * (any number of model consumers) and composes with an existing IC-LoRA chain.
+ *
+ * @param graph - The workflow graph to modify
+ * @param loras - Array of LoRA specifications with name and strength
+ * @returns true if injection was successful
+ */
+export function injectLtxLoras(
+  graph: Record<string, unknown>,
+  loras: LoraSpec[],
+): boolean {
+  if (loras.length === 0) {
+    return true;
+  }
+
+  // Find the UNETLoader node (the LTX-2.3 base transformer).
+  const unetLoaderEntry = Object.entries(graph).find(([, node]) => {
+    return (node as Record<string, unknown>).class_type === 'UNETLoader';
+  });
+  if (!unetLoaderEntry) {
+    console.warn('Cannot inject LTX LoRA: UNETLoader node not found');
+    return false;
+  }
+  const [unetLoaderId] = unetLoaderEntry;
+
+  // Collect every node consuming the UNETLoader model output BEFORE adding any LoRA
+  // nodes (otherwise the first injected LoRA would be treated as a consumer of itself).
+  const modelConsumers: { nodeId: string; inputKey: string }[] = [];
+  for (const [nodeId, node] of Object.entries(graph)) {
+    const inputs = (node as Record<string, unknown>).inputs as Record<string, unknown> | undefined;
+    if (!inputs) continue;
+    for (const [key, value] of Object.entries(inputs)) {
+      if (key === 'model' && Array.isArray(value) && value[0] === unetLoaderId) {
+        modelConsumers.push({ nodeId, inputKey: key });
+      }
+    }
+  }
+  if (modelConsumers.length === 0) {
+    console.warn('Cannot inject LTX LoRA: no model consumers of UNETLoader found');
+    return false;
+  }
+
+  // Next available numeric node id.
+  const existingIds = Object.keys(graph).map((id) => parseInt(id, 10)).filter((id) => !isNaN(id));
+  let nextNodeId = Math.max(...existingIds) + 1;
+
+  // Chain LoraLoaderModelOnly nodes off the UNETLoader.
+  let currentModelSource: [string, number] = [unetLoaderId, 0];
+  for (const lora of loras) {
+    const loraLoaderNodeId = String(nextNodeId++);
+    graph[loraLoaderNodeId] = {
+      _meta: { title: `LoRA: ${lora.name}` },
+      class_type: 'LoraLoaderModelOnly',
+      inputs: {
+        model: currentModelSource,
+        lora_name: lora.name,
+        strength_model: lora.strength,
+      },
+    };
+    currentModelSource = [loraLoaderNodeId, 0];
+    console.log(`Injected LTX LoRA '${lora.name}' (model-only) with strength ${lora.strength}`);
+  }
+
+  // Rewire all original model consumers to the end of the LoRA chain.
+  for (const { nodeId, inputKey } of modelConsumers) {
+    const inputs = (graph[nodeId] as Record<string, unknown>).inputs as Record<string, unknown>;
+    inputs[inputKey] = currentModelSource;
+  }
 
   return true;
 }
