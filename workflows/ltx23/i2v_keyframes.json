@@ -259,7 +259,7 @@
   },
   "43": {
     "inputs": {
-      "sampler_name": "euler"
+      "sampler_name": "euler_ancestral_cfg_pp"
     },
     "class_type": "KSamplerSelect",
     "_meta": {
@@ -321,7 +321,7 @@
   },
   "66": {
     "inputs": {
-      "sampler_name": "gradient_estimation"
+      "sampler_name": "euler_cfg_pp"
     },
     "class_type": "KSamplerSelect",
     "_meta": {
@@ -354,7 +354,7 @@
   },
   "73": {
     "inputs": {
-      "sigmas": "0.909375, 0.725, 0.421875, 0.0"
+      "sigmas": "0.85, 0.7250, 0.4219, 0.0"
     },
     "class_type": "ManualSigmas",
     "_meta": {
