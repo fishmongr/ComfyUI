@@ -40,7 +40,7 @@ appropriate for the Sogni worker. The worker only routes Hopper GPUs to
 FlashAttention. Ampere and Ada route to SageAttention2, and Blackwell routes to
 PyTorch SDPA while Blackwell-specific backends are evaluated separately.
 
-Therefore the worker release build should compile FlashAttention only for:
+Therefore the worker release build should include FlashAttention only for:
 
 ```text
 FLASH_ATTN_CUDA_ARCHS=90
@@ -48,6 +48,20 @@ FLASH_ATTN_CUDA_ARCHS=90
 
 This preserves H100/H200 support without spending hours compiling unused SM80,
 SM100, SM101/SM110, and SM120 FlashAttention kernels.
+
+The release Dockerfile should prefer the official FlashAttention release wheel
+for the pinned base stack instead of building FlashAttention from source:
+
+```text
+flash_attn-2.8.3+cu12torch2.7cxx11abiTRUE-cp311-cp311-linux_x86_64.whl
+```
+
+That wheel matches the worker base image's Python 3.11, PyTorch 2.7, CUDA 12.x,
+and CXX11 ABI true stack. The Dockerfile verifies those properties inside the
+build image before downloading the wheel. If the base image changes, the build
+must fail loudly or be updated to a matching upstream wheel; it must not silently
+fall back to source compilation because the final SM90 `ptxas` units can take
+multiple hours.
 
 The FlashAttention builder defaults to:
 

@@ -37,9 +37,10 @@ RUN git clone --depth 100 https://github.com/thu-ml/SageAttention.git /opt/SageA
     MAX_JOBS=4 pip wheel . --no-build-isolation --no-deps -w /tmp/wheels
 
 # =============================================================================
-# STAGE 2: Build FlashAttention wheel for Hopper (SM90)
+# STAGE 2: Fetch FlashAttention wheel for Hopper (SM90)
 # FlashAttention is required for H100/H200 GPUs (SageAttention doesn't support SM90)
-# Compilation takes 20-30+ minutes but is necessary for proper Hopper support
+# Use the upstream release wheel for the exact PyTorch/Python/CXX11 ABI stack.
+# Building from source can spend hours in ptxas on the final SM90 units.
 # Set BUILD_FLASH_ATTN=0 to skip if you don't have Hopper GPUs
 # =============================================================================
 FROM pytorch/pytorch:2.7.0-cuda12.8-cudnn9-devel AS flash-build
@@ -47,9 +48,10 @@ FROM pytorch/pytorch:2.7.0-cuda12.8-cudnn9-devel AS flash-build
 ARG BUILD_FLASH_ATTN=1
 ARG FLASH_ATTN_CUDA_ARCHS=90
 ARG FLASH_ATTN_MAX_JOBS=8
+ARG FLASH_ATTN_VERSION=2.8.3
 
-# Install build dependencies including git for cloning flash-attention
-RUN apt-get update && apt-get install -y git build-essential ninja-build && \
+# Install lightweight tooling for guarded wheel fetches.
+RUN apt-get update && apt-get install -y curl ca-certificates && \
     pip install --upgrade pip setuptools wheel packaging ninja
 
 # Target only SM90 (Hopper). FlashAttention's upstream setup.py currently defaults
@@ -61,20 +63,24 @@ RUN apt-get update && apt-get install -y git build-essential ninja-build && \
 ENV TORCH_CUDA_ARCH_LIST="9.0"
 ENV FLASH_ATTN_CUDA_ARCHS=${FLASH_ATTN_CUDA_ARCHS}
 ENV MAX_JOBS=${FLASH_ATTN_MAX_JOBS}
+ENV FLASH_ATTN_VERSION=${FLASH_ATTN_VERSION}
 
-# Build FlashAttention from source to ensure PyTorch ABI compatibility
-# CRITICAL: Must build from source against the exact PyTorch version in the base image
-# Using pre-built wheels from PyPI causes ABI mismatch errors (_ZNK3c106SymInt6sym_neERKS0_)
-# Add a cache-busting comment to force rebuild: BUILD_DATE=2025-01-01
+# Fetch the upstream wheel matching the fixed base image:
+#   Python 3.11, PyTorch 2.7, CUDA 12.x, CXX11 ABI true.
+# Do not fall back to source compilation here. If the base image changes and no
+# matching upstream wheel exists, fail loudly so release builds do not spend hours
+# in ptxas and then produce an unreviewed attention artifact.
 RUN mkdir -p /tmp/wheels && \
     if [ "$BUILD_FLASH_ATTN" = "1" ]; then \
-        echo "Building FlashAttention from source for PyTorch 2.7.0 ABI compatibility (FLASH_ATTN_CUDA_ARCHS=${FLASH_ATTN_CUDA_ARCHS})..." && \
-        git clone https://github.com/Dao-AILab/flash-attention.git /opt/flash-attention && \
-        cd /opt/flash-attention && \
-        python setup.py bdist_wheel -d /tmp/wheels && \
+        python -c 'import os, sys, torch; torch_mm = ".".join(torch.__version__.split("+", 1)[0].split(".")[:2]); py = f"cp{sys.version_info.major}{sys.version_info.minor}"; abi = "TRUE" if torch._C._GLIBCXX_USE_CXX11_ABI else "FALSE"; version = os.environ["FLASH_ATTN_VERSION"]; assert torch_mm == "2.7", f"Unsupported torch version for pinned FlashAttention wheel: {torch.__version__}"; assert py == "cp311", f"Unsupported Python ABI for pinned FlashAttention wheel: {py}"; assert abi == "TRUE", f"Unsupported CXX11 ABI for pinned FlashAttention wheel: {abi}"; print(f"flash_attn-{version}+cu12torch{torch_mm}cxx11abi{abi}-{py}-{py}-linux_x86_64.whl")' > /tmp/flash_attn_wheel_name && \
+        WHEEL_NAME="$(cat /tmp/flash_attn_wheel_name)" && \
+        WHEEL_URL="https://github.com/Dao-AILab/flash-attention/releases/download/v${FLASH_ATTN_VERSION}/${WHEEL_NAME}" && \
+        echo "Downloading FlashAttention wheel: ${WHEEL_NAME}" && \
+        curl -fL --retry 5 --retry-delay 2 -o "/tmp/wheels/${WHEEL_NAME}" "${WHEEL_URL}" && \
         ls -lh /tmp/wheels/ && \
-        echo "FlashAttention build successful" || \
-        (echo "FlashAttention build failed - Hopper will fall back to PyTorch SDPA" && exit 0); \
+        python -m pip install --no-cache-dir --no-index "/tmp/wheels/${WHEEL_NAME}" && \
+        python -c "import flash_attn; print('FlashAttention wheel import ok', flash_attn.__version__)" && \
+        echo "FlashAttention wheel fetch successful"; \
     else \
         echo "Skipping FlashAttention build (BUILD_FLASH_ATTN=0)"; \
     fi
