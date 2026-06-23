@@ -341,6 +341,9 @@ import sys
 
 sys.argv = ["ltxvideo_build_probe", "--cpu"]
 sys.path.insert(0, "/opt/comfy")
+import comfy.options
+comfy.options.enable_args_parsing()
+
 spec = importlib.util.spec_from_file_location(
     "ltxvideo_custom_build_probe",
     "/opt/comfy/custom_nodes/ComfyUI-LTXVideo/__init__.py",
