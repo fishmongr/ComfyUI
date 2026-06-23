@@ -339,6 +339,7 @@ RUN python - <<'PY'
 import importlib.util
 import sys
 
+sys.argv = ["ltxvideo_build_probe", "--cpu"]
 sys.path.insert(0, "/opt/comfy")
 spec = importlib.util.spec_from_file_location(
     "ltxvideo_custom_build_probe",
