@@ -44,6 +44,11 @@ log_error() { echo -e "${RED}[ERROR]${NC} $*" >&2; }
 
 # Configuration
 WORKER_IMAGE=${WORKER_IMAGE:-sogni/comfy-worker:latest}
+IS_WSL2=false
+if grep -qiE "(microsoft|wsl)" /proc/version /proc/sys/kernel/osrelease 2>/dev/null; then
+    IS_WSL2=true
+    log_info "Detected WSL2 environment; using runtime: nvidia with CUDA_VISIBLE_DEVICES for GPU isolation"
+fi
 
 # Check for nvidia-smi
 if ! command -v nvidia-smi &> /dev/null; then
@@ -190,6 +195,14 @@ for (( i=0; i<$NUM_GPUS; i++ )); do
       - ${OUTPUT_VOLUME}
     environment:
       - STARTUP_DELAY=${STARTUP_DELAY}
+EOF
+
+    if [ "$IS_WSL2" = true ]; then
+        cat >> docker-compose-generated.yml <<EOF
+      - CUDA_VISIBLE_DEVICES=${GPU_ID}
+EOF
+    else
+        cat >> docker-compose-generated.yml <<EOF
       - NVIDIA_DRIVER_CAPABILITIES=compute,utility
       - NVIDIA_VISIBLE_DEVICES=${GPU_ID}
     deploy:
@@ -199,6 +212,10 @@ for (( i=0; i<$NUM_GPUS; i++ )); do
             - driver: nvidia
               capabilities: [gpu]
               device_ids: ['${GPU_ID}']
+EOF
+    fi
+
+    cat >> docker-compose-generated.yml <<EOF
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s
@@ -274,6 +291,11 @@ if [ $NUM_GPUS -gt 1 ]; then
     log_info "  • Workers 1-$((NUM_GPUS-1)) (SECONDARY): Wait for models"
 fi
 log_info "  • All workers share comfy-data-models directory"
+if [ "$IS_WSL2" = true ]; then
+    log_info "  • WSL2 mode: runtime: nvidia with CUDA_VISIBLE_DEVICES"
+else
+    log_info "  • Linux mode: NVIDIA_VISIBLE_DEVICES with deploy.resources.devices"
+fi
 echo ""
 log_warn "📝 NEXT STEPS:"
 log_warn "1. Edit each .envN file with API_KEY and NFT_TOKEN_ID"
@@ -302,4 +324,3 @@ log_info "  WORKER_IMAGE=sogni/comfy-worker:blackwell ./worker-generator.sh"
 echo ""
 read -n 1 -s -r -p "Press any key to exit..."
 echo ""
-

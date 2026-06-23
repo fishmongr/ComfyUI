@@ -103,7 +103,7 @@ for /l %%i in (0,1,%NUM_GPUS%) do (
             echo [INFO] Creating directory !DATA_DIR!...
             mkdir "!DATA_DIR!"
         )
-        
+
         set "ENV_FILE=.env%%i"
         if not exist "!ENV_FILE!" (
             if exist ".env" (
@@ -116,7 +116,7 @@ for /l %%i in (0,1,%NUM_GPUS%) do (
         ) else (
             echo [INFO] Updating existing !ENV_FILE!...
         )
-        
+
         REM Update GPU_INDEX and GPU_COUNT in env file
         set "TEMP_FILE=!ENV_FILE!.tmp"
         type nul > "!TEMP_FILE!"
@@ -132,7 +132,7 @@ for /l %%i in (0,1,%NUM_GPUS%) do (
         echo GPU_INDEX=%%i>> "!TEMP_FILE!"
         echo GPU_COUNT=%NUM_GPUS%>> "!TEMP_FILE!"
         move /y "!TEMP_FILE!" "!ENV_FILE!" >nul
-        
+
         if %%i gtr 0 (
             echo   -^> Worker %%i: SECONDARY ^(GPU %%i of %NUM_GPUS% - waits for models^)
         ) else (
@@ -155,7 +155,7 @@ for /l %%i in (0,1,%NUM_GPUS%) do (
         set /a "COMFY_PORT=BASE_COMFY_PORT + %%i"
         set /a "HEALTH_PORT=BASE_HEALTH_PORT + 10 + %%i"
         set /a "STARTUP_DELAY=%%i * 30"
-        
+
         (
         echo   worker%%i:
         echo     ^<^<: *worker-base
@@ -171,16 +171,9 @@ for /l %%i in (0,1,%NUM_GPUS%) do (
         echo       - ./comfy-input:/opt/comfy/input
         echo       - ./comfy-output:/opt/comfy/output
         echo     environment:
+        echo       - CUDA_VISIBLE_DEVICES=%%i
         echo       - STARTUP_DELAY=!STARTUP_DELAY!
-        echo       - NVIDIA_DRIVER_CAPABILITIES=compute,utility
-        echo       - NVIDIA_VISIBLE_DEVICES=%%i
-        echo     deploy:
-        echo       resources:
-        echo         reservations:
-        echo           devices:
-        echo             - driver: nvidia
-        echo               capabilities: [gpu]
-        echo               device_ids: ['%%i']
+        echo     runtime: nvidia
         echo     healthcheck:
         echo       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
         echo       interval: 30s
@@ -244,4 +237,3 @@ for /l %%i in (0,1,%NUM_GPUS%) do (
 )
 echo.
 pause
-

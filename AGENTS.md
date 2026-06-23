@@ -127,6 +127,20 @@ Related codebases are available for reference when building features and integra
 
 The worker in this repo (`worker/`) connects to Sogni Socket to receive jobs and reports results back. It queries Sogni API for model configurations on startup.
 
+## Comfy Worker Docker Releases (CRITICAL)
+
+Sogni publishes a single production Comfy worker Docker image that must support
+the full GPU fleet: RTX 3090/Ampere, RTX 4090/Ada, RTX Pro 6000/Blackwell, and
+H100/Hopper. Do not tag, push, or deploy a production release built with
+`BUILD_FLASH_ATTN=0`; that build arg is only for local debugging. Release builds
+must keep FlashAttention enabled so Hopper remains supported, and must preserve
+the base image PyTorch/CUDA ABI used by SageAttention and FlashAttention.
+
+On PopOS, run only one Docker build for a given release tag at a time. Before
+starting or restarting a release build, check for existing `docker build`,
+`buildx build`, `nvcc`, and `flash-attention` processes. Duplicate interrupted
+builds can stack expensive native compilation jobs and destabilize the machine.
+
 ## Video Model FPS Handling (IMPORTANT)
 
 WAN and LTX-2 video models handle fps completely differently in `worker/src/workflows/builder.ts`:

@@ -1,0 +1,185 @@
+# NVIDIA Attention Backend Research - June 2026
+
+This note captures the production decision for the Sogni Comfy worker attention
+backends as of June 2026. The worker is a single Docker image that must support
+the GPU fleet from RTX 3090 through RTX 4090, RTX PRO 6000 Blackwell, H100/H200,
+and B200-class Blackwell systems.
+
+## Current Worker Baseline
+
+The current production worker image is based on:
+
+- PyTorch `2.7.0+cu128`
+- CUDA `12.8`
+- Python `3.11`
+- ComfyUI attention dispatch through `--use-sage-attention`,
+  `--use-flash-attention`, or `--use-pytorch-cross-attention`
+
+Current runtime policy:
+
+| GPU class | Examples | Attention backend |
+| --- | --- | --- |
+| Ampere | RTX 3090, A100/A800 | SageAttention2 |
+| Ada | RTX 4090, RTX 6000 Ada | SageAttention2 |
+| Hopper | H100, H200 | FlashAttention through ComfyUI `--use-flash-attention` |
+| Blackwell workstation/consumer | RTX 5090, RTX PRO 6000 Blackwell | PyTorch SDPA |
+| Blackwell datacenter | B200, GB200 | PyTorch SDPA |
+| Unknown/future | Any unclassified GPU | PyTorch SDPA |
+
+## FlashAttention Build Scope
+
+FlashAttention's upstream `setup.py` currently defaults to a broad architecture
+matrix:
+
+```text
+80;90;100;110;120
+```
+
+That default is appropriate for a generic upstream source build, but it is not
+appropriate for the Sogni worker. The worker only routes Hopper GPUs to
+FlashAttention. Ampere and Ada route to SageAttention2, and Blackwell routes to
+PyTorch SDPA while Blackwell-specific backends are evaluated separately.
+
+Therefore the worker release build should compile FlashAttention only for:
+
+```text
+FLASH_ATTN_CUDA_ARCHS=90
+```
+
+This preserves H100/H200 support without spending hours compiling unused SM80,
+SM100, SM101/SM110, and SM120 FlashAttention kernels.
+
+The FlashAttention builder defaults to:
+
+```text
+FLASH_ATTN_MAX_JOBS=8
+```
+
+This concurrency is intentionally scoped to the SM90-only FlashAttention build.
+Do not raise the SageAttention builder to match it: SageAttention's int8/fp8
+kernel compilation has OOM-killed 128 GB hosts at 8 jobs, so that stage remains
+at `MAX_JOBS=4`.
+
+## Blackwell Backend Research
+
+### FlashAttention-2
+
+FlashAttention-2 is not the Blackwell production backend for this worker.
+FlashAttention's README describes FlashAttention-2 CUDA support for Ampere, Ada,
+and Hopper GPUs, with examples such as A100, RTX 3090, RTX 4090, and H100. Our
+ComfyUI `--use-flash-attention` path imports the `flash_attn` package API:
+
+```python
+from flash_attn import flash_attn_func
+```
+
+Compiling that package for SM100 or SM120 does not make it the right Blackwell
+runtime path. It also expands build time substantially and does not match the
+worker's current Blackwell routing.
+
+### FlashAttention-4
+
+FlashAttention-4 is the correct performance direction for B200/GB200-class
+datacenter Blackwell, but it is not a drop-in replacement for the worker's
+current FlashAttention path.
+
+Upstream FlashAttention-4 is a separate CuTeDSL package/API:
+
+```bash
+pip install flash-attn-4
+```
+
+```python
+from flash_attn.cute import flash_attn_func
+```
+
+PyTorch's March 2026 FlashAttention-4 integration is exposed through
+FlexAttention. The current ComfyUI attention path in this worker primarily calls
+`torch.nn.functional.scaled_dot_product_attention` through `comfy.ops`, and the
+existing `--use-flash-attention` flag does not select FlashAttention-4.
+
+FlashAttention-4 should be evaluated as a separate B200/GB200 performance branch
+after the worker moves to a CUDA 13.x/PyTorch 2.11+ or newer base and after
+ComfyUI has an explicit integration path we can test.
+
+### SageAttention3
+
+SageAttention3 is the serious candidate for SM120 Blackwell GPUs such as RTX
+5090, RTX 5080, and RTX PRO 6000 Blackwell, but it is not suitable as a universal
+default in the current worker image.
+
+The official SageAttention3 instructions require:
+
+```text
+python>=3.13
+torch>=2.8.0
+CUDA>=12.8
+```
+
+The current worker is Python 3.11 and PyTorch 2.7.0. SageAttention3 also warns
+that it does not guarantee lossless acceleration for all video models, and it
+recommends selective/hybrid use for some video workloads.
+
+The official build script chooses a target based on the visible build GPU:
+
+- SM100: `compute_100a,code=sm_100a`
+- SM120: `compute_120a,code=sm_120a`
+- SM121: `compute_121a,code=sm_121a`
+
+That is not a safe naive fit for a single universal Docker image unless we
+deliberately produce and test a multi-architecture SageAttention3 artifact or
+separate per-architecture wheels.
+
+ComfyUI has a registered `"sage3"` attention function if `sageattn3` imports,
+but the existing `--use-sage-attention` flag selects SageAttention2, not
+SageAttention3. Using SageAttention3 globally would require an explicit launcher
+or workflow-level override policy plus quality gates.
+
+## Production Recommendation
+
+For the current worker line:
+
+| GPU category | Recommended backend | Notes |
+| --- | --- | --- |
+| RTX 3090 / A100 / A800 | SageAttention2 | Existing stable path |
+| RTX 4090 / RTX 6000 Ada | SageAttention2 | Existing stable path |
+| H100 / H200 | FlashAttention-2, SM90 only | Keep `FLASH_ATTN_CUDA_ARCHS=90` |
+| RTX 5090 / RTX PRO 6000 Blackwell | PyTorch SDPA | Evaluate SageAttention3 separately |
+| B200 / GB200 | PyTorch SDPA | Evaluate FlashAttention-4 separately |
+
+For the next Blackwell performance branch:
+
+1. Move the experimental image to CUDA 13.x and PyTorch 2.11+ or newer.
+2. Validate PyTorch SDPA/cuDNN attention first on SM120 and SM100.
+3. Evaluate SageAttention3 on SM120 with quality gates for Qwen, Wan, LTX, and
+   other video/image workloads.
+4. Evaluate FlashAttention-4 on SM100/SM103 through a real ComfyUI integration
+   path, not through the existing FlashAttention-2 flag.
+5. Do not ship a new Blackwell attention backend in the universal worker until it
+   passes startup, import, synthetic attention, and representative workflow
+   generation tests on both Linux and WSL2.
+
+## Sources
+
+- FlashAttention README:
+  https://github.com/Dao-AILab/flash-attention
+- FlashAttention `setup.py` architecture defaults:
+  https://github.com/Dao-AILab/flash-attention/blob/main/setup.py
+- FlashAttention-4 PyPI package:
+  https://pypi.org/project/flash-attn-4/
+- PyTorch FlexAttention + FlashAttention-4 announcement:
+  https://pytorch.org/blog/flexattention-flashattention-4-fast-and-flexible/
+- SageAttention3 README:
+  https://github.com/thu-ml/SageAttention/tree/main/sageattention3_blackwell
+- SageAttention3 Hugging Face model card:
+  https://huggingface.co/jt-zhang/SageAttention3
+- ComfyUI Blackwell support thread:
+  https://github.com/Comfy-Org/ComfyUI/discussions/6643
+- ComfyUI Blackwell startup note:
+  https://blog.comfy.org/p/how-to-get-comfyui-running-on-your
+- ComfyUI NVIDIA optimization note:
+  https://blog.comfy.org/p/new-comfyui-optimizations-for-nvidia
+- NVIDIA CUDA GPU compute capability table:
+  https://developer.nvidia.com/cuda/gpus
+- NVIDIA NVCC architecture compatibility documentation:
+  https://docs.nvidia.com/cuda/cuda-compiler-driver-nvcc/index.html
