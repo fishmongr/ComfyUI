@@ -78,7 +78,7 @@ RUN mkdir -p /tmp/wheels && \
         echo "Downloading FlashAttention wheel: ${WHEEL_NAME}" && \
         curl -fL --retry 5 --retry-delay 2 -o "/tmp/wheels/${WHEEL_NAME}" "${WHEEL_URL}" && \
         ls -lh /tmp/wheels/ && \
-        python -m pip install --no-cache-dir --no-index "/tmp/wheels/${WHEEL_NAME}" && \
+        python -m pip install --no-cache-dir --no-deps --no-index "/tmp/wheels/${WHEEL_NAME}" && \
         python -c "import flash_attn; print('FlashAttention wheel import ok', flash_attn.__version__)" && \
         echo "FlashAttention wheel fetch successful"; \
     else \
@@ -209,7 +209,7 @@ RUN pip install --no-cache-dir /tmp/sageattention-*.whl && rm -f /tmp/sageattent
 COPY --from=flash-build /tmp/wheels/ /tmp/flash-wheels/
 RUN if ls /tmp/flash-wheels/flash*.whl 1>/dev/null 2>&1; then \
         echo "Installing FlashAttention for Hopper support..." && \
-        pip install --no-cache-dir /tmp/flash-wheels/flash*.whl && rm -rf /tmp/flash-wheels; \
+        pip install --no-cache-dir --no-deps /tmp/flash-wheels/flash*.whl && rm -rf /tmp/flash-wheels; \
     else \
         echo "No FlashAttention wheel - Hopper GPUs will use PyTorch SDPA" && \
         rm -rf /tmp/flash-wheels; \
