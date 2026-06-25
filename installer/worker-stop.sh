@@ -43,5 +43,3 @@ pkill -f "worker-update-checker.sh" 2>/dev/null || true
 echo ""
 echo "To restart: ./worker-start.sh"
 echo ""
-
-
