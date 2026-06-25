@@ -300,11 +300,12 @@ RUN git clone --depth 100 https://github.com/TTPlanetPig/Comfyui_TTP_Toolset.git
 # 4f45fd6c (2026-06-17) adds LTXVLaplacianPyramidBlend, LTXVSetAudioRefTokens,
 # ImagePadForOutpaintTargetSize, LTXVInpaintPreprocess (needed by the official
 # In/Outpainting workflows). This commit imports `pad` from Kornia's pyramid
-# module; Kornia 0.8.3 removed that module export, so requirements.txt pins
-# Kornia below 0.8.3 and the build smoke test below verifies node registration.
+# module; newer Kornia releases removed that module export, so patch the custom
+# node to use torch.nn.functional.pad and verify node registration below.
 ARG LTXVIDEO_COMMIT=4f45fd6c
 RUN git clone --depth 100 https://github.com/Lightricks/ComfyUI-LTXVideo.git custom_nodes/ComfyUI-LTXVideo && \
     cd custom_nodes/ComfyUI-LTXVideo && git checkout $LTXVIDEO_COMMIT && \
+    python -c 'from pathlib import Path; p = Path("pyramid_blending.py"); t = p.read_text(); t = t.replace("    pad,\n", ""); t = t.replace("        image = pad(image,", "        image = F.pad(image,"); t = t.replace("        images = pad(images,", "        images = F.pad(images,"); p.write_text(t)' && \
     rm -rf .git && \
     if [ -f requirements.txt ]; then \
       pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
@@ -355,8 +356,10 @@ assert spec.loader is not None
 spec.loader.exec_module(module)
 
 required_nodes = {
+    "LTXVAddGuideAdvanced",
     "LTXVImgToVideoConditionOnly",
     "LTXVLaplacianPyramidBlend",
+    "LTXVTiledVAEDecode",
 }
 missing = sorted(required_nodes.difference(module.NODE_CLASS_MAPPINGS))
 if missing:

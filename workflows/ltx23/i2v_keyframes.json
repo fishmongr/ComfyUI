@@ -115,7 +115,7 @@
         0
       ],
       "first_strength": 1.0,
-      "last_strength": 1.0
+      "last_strength": 0.7
     },
     "class_type": "LTXVFirstLastFrameControl_TTP",
     "_meta": {
@@ -268,22 +268,24 @@
   },
   "50": {
     "inputs": {
-      "samples": [
-        "80",
-        0
-      ],
       "vae": [
         "12",
         0
       ],
-      "tile_size": 512,
-      "overlap": 64,
-      "temporal_size": 4096,
-      "temporal_overlap": 8
+      "latents": [
+        "89",
+        2
+      ],
+      "horizontal_tiles": 2,
+      "vertical_tiles": 2,
+      "overlap": 6,
+      "last_frame_fix": false,
+      "working_device": "auto",
+      "working_dtype": "auto"
     },
-    "class_type": "VAEDecodeTiled",
+    "class_type": "LTXVTiledVAEDecode",
     "_meta": {
-      "title": "VAE Decode Tiled"
+      "title": "LTX-V Tiled VAE Decode"
     }
   },
   "51": {
@@ -437,11 +439,11 @@
         0
       ],
       "positive": [
-        "81",
+        "88",
         0
       ],
       "negative": [
-        "81",
+        "88",
         1
       ],
       "cfg": 1.0
@@ -454,8 +456,8 @@
   "83": {
     "inputs": {
       "video_latent": [
-        "87",
-        0
+        "88",
+        2
       ],
       "audio_latent": [
         "36",
@@ -517,6 +519,14 @@
   },
   "87": {
     "inputs": {
+      "positive": [
+        "81",
+        0
+      ],
+      "negative": [
+        "81",
+        1
+      ],
       "vae": [
         "12",
         0
@@ -525,20 +535,74 @@
         "84",
         0
       ],
-      "first_image": [
+      "image": [
         "85",
         0
       ],
-      "last_image": [
+      "frame_idx": 0,
+      "strength": 1.0,
+      "crf": 0,
+      "blur_radius": 0,
+      "interpolation": "lanczos",
+      "crop": "center"
+    },
+    "class_type": "LTXVAddGuideAdvanced",
+    "_meta": {
+      "title": "Add First Frame Guide (Stage 2, Center Crop)"
+    }
+  },
+  "88": {
+    "inputs": {
+      "positive": [
+        "87",
+        0
+      ],
+      "negative": [
+        "87",
+        1
+      ],
+      "vae": [
+        "12",
+        0
+      ],
+      "latent": [
+        "87",
+        2
+      ],
+      "image": [
         "86",
         0
       ],
-      "first_strength": 1.0,
-      "last_strength": 1.0
+      "frame_idx": -1,
+      "strength": 1.0,
+      "crf": 0,
+      "blur_radius": 0,
+      "interpolation": "lanczos",
+      "crop": "center"
     },
-    "class_type": "LTXVFirstLastFrameControl_TTP",
+    "class_type": "LTXVAddGuideAdvanced",
     "_meta": {
-      "title": "First/Last Frame Control (Stage 2)"
+      "title": "Add Last Frame Guide (Stage 2, Center Crop)"
+    }
+  },
+  "89": {
+    "inputs": {
+      "positive": [
+        "88",
+        0
+      ],
+      "negative": [
+        "88",
+        1
+      ],
+      "latent": [
+        "80",
+        0
+      ]
+    },
+    "class_type": "LTXVCropGuides",
+    "_meta": {
+      "title": "Crop Stage 2 Guides"
     }
   }
 }

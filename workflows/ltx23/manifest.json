@@ -108,10 +108,10 @@
           "default": 8
         },
         "cfg": {
-          "min": 1.0,
-          "max": 2.0,
+          "min": 1,
+          "max": 2,
           "step": 0.1,
-          "default": 1.0
+          "default": 1
         }
       },
       "assets": {
@@ -133,7 +133,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 8,
-          "cfg": 1.0,
+          "cfg": 1,
           "sampler": "euler_ancestral"
         },
         "description": "LTX-2.3 Text-to-Video with Audio - 22B parameter model with 2-stage generation pipeline. Distilled fp8 for fast inference.",
@@ -141,8 +141,8 @@
           "Uses baked-in distilled fp8 model (no separate LoRA needed)",
           "2-stage pipeline: Stage 1 (8 steps, CFG 1.0) then 2x spatial upscale + Stage 2 (4 steps, CFG 1.0)",
           "Final output is 2x the input resolution (e.g., 960x544 -> 1920x1088)",
-          "Default ~4s video at half-1080p, duration 4-10s",
-          "Width & height must be divisible by 32",
+          "Default ~4s video at near-1080p, duration 4-10s",
+          "Use grid-friendly sizes such as 1280x704 or 1920x1088; Stage 1 runs at half resolution",
           "Frame count must be divisible by 8 + 1 (4s=97, 6s=153, 8s=201, 10s=257 frames at 25fps)",
           "25fps default, 50fps available (native, not interpolated)",
           "22B model requires ~24GB+ VRAM",
@@ -231,8 +231,8 @@
           "defaultAsset": "image"
         },
         "referenceAudio": {
-          "node": "90",
-          "path": "inputs.audio",
+          "node": "__dynamic_ltx_reference_audio__",
+          "path": "injectLTXVReferenceAudio",
           "jobKey": "referenceAudio",
           "optional": true,
           "dynamicInjection": true
@@ -264,14 +264,14 @@
           "default": 8
         },
         "cfg": {
-          "min": 1.0,
-          "max": 2.0,
+          "min": 1,
+          "max": 2,
           "step": 0.1,
-          "default": 1.0
+          "default": 1
         },
         "strength": {
           "min": 0.3,
-          "max": 1.0,
+          "max": 1,
           "step": 0.05,
           "default": 0.6
         }
@@ -286,7 +286,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 8,
-          "cfg": 1.0,
+          "cfg": 1,
           "strength": 0.6,
           "sampler": "euler"
         },
@@ -377,16 +377,12 @@
           },
           {
             "node": "87",
-            "path": "inputs.first_strength"
+            "path": "inputs.strength"
           }
         ],
         "lastFrameStrength": [
           {
             "node": "25",
-            "path": "inputs.last_strength"
-          },
-          {
-            "node": "87",
             "path": "inputs.last_strength"
           }
         ]
@@ -401,12 +397,12 @@
             {
               "node": "25",
               "path": "inputs.first_strength",
-              "value": 0.0
+              "value": 0
             },
             {
               "node": "87",
-              "path": "inputs.first_strength",
-              "value": 0.0
+              "path": "inputs.strength",
+              "value": 0
             }
           ]
         },
@@ -416,8 +412,8 @@
           "optional": false
         },
         "referenceAudio": {
-          "node": "90",
-          "path": "inputs.audio",
+          "node": "__dynamic_ltx_reference_audio__",
+          "path": "injectLTXVReferenceAudio",
           "jobKey": "referenceAudio",
           "optional": true,
           "dynamicInjection": true
@@ -449,22 +445,22 @@
           "default": 8
         },
         "cfg": {
-          "min": 1.0,
-          "max": 2.0,
+          "min": 1,
+          "max": 2,
           "step": 0.1,
-          "default": 1.0
+          "default": 1
         },
         "firstFrameStrength": {
-          "min": 0.0,
-          "max": 1.0,
+          "min": 0,
+          "max": 1,
           "step": 0.05,
-          "default": 1.0
+          "default": 1
         },
         "lastFrameStrength": {
-          "min": 0.0,
-          "max": 1.0,
+          "min": 0,
+          "max": 1,
           "step": 0.05,
-          "default": 1.0
+          "default": 0.7
         }
       },
       "metadata": {
@@ -472,7 +468,8 @@
         "hasAudio": true,
         "minVramGB": 24,
         "requiresCustomNodes": [
-          "Comfyui_TTP_Toolset"
+          "Comfyui_TTP_Toolset",
+          "ComfyUI-LTXVideo"
         ],
         "defaults": {
           "width": 1920,
@@ -480,14 +477,16 @@
           "frames": 97,
           "fps": 25,
           "steps": 8,
-          "cfg": 1.0,
-          "firstFrameStrength": 1.0,
-          "lastFrameStrength": 1.0,
+          "cfg": 1,
+          "firstFrameStrength": 1,
+          "lastFrameStrength": 0.7,
           "sampler": "euler"
         },
         "description": "LTX-2.3 Keyframe Image-to-Video with Audio - Interpolate between first and last frame images with synchronized audio. Supports first+last or last-only modes.",
         "tips": [
           "Requires TTP Toolset custom nodes (Comfyui_TTP_Toolset)",
+          "Uses ComfyUI-LTXVideo tiled VAE decode with the decoder last-frame workaround disabled to reduce endpoint shimmer",
+          "Last-frame strength is applied to Stage 1 only; Stage 2 uses direct cropped guide-token conditioning on the final frame at frame_idx=-1 for better tail stability",
           "Uses baked-in distilled fp8 model (no separate LoRA needed)",
           "Provide first frame (optional) and last frame (required) images",
           "For last-frame-only mode: omit first frame or set firstFrameStrength=0",
@@ -606,10 +605,10 @@
           "default": 8
         },
         "cfg": {
-          "min": 1.0,
-          "max": 2.0,
+          "min": 1,
+          "max": 2,
           "step": 0.1,
-          "default": 1.0
+          "default": 1
         }
       },
       "metadata": {
@@ -623,7 +622,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 8,
-          "cfg": 1.0,
+          "cfg": 1,
           "sampler": "euler_ancestral"
         },
         "description": "LTX-2.3 Audio-to-Video - Generate video from text prompt synchronized to an audio file input. 22B parameter model with 2-stage generation pipeline.",
@@ -751,14 +750,14 @@
           "default": 8
         },
         "cfg": {
-          "min": 1.0,
-          "max": 2.0,
+          "min": 1,
+          "max": 2,
           "step": 0.1,
-          "default": 1.0
+          "default": 1
         },
         "strength": {
           "min": 0.3,
-          "max": 1.0,
+          "max": 1,
           "step": 0.05,
           "default": 0.6
         }
@@ -774,7 +773,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 8,
-          "cfg": 1.0,
+          "cfg": 1,
           "strength": 0.6,
           "sampler": "euler"
         },
@@ -892,10 +891,10 @@
           "default": 30
         },
         "cfg": {
-          "min": 1.0,
-          "max": 10.0,
+          "min": 1,
+          "max": 10,
           "step": 0.1,
-          "default": 3.0
+          "default": 3
         }
       },
       "assets": {
@@ -917,7 +916,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 30,
-          "cfg": 3.0,
+          "cfg": 3,
           "sampler": "euler"
         },
         "description": "LTX-2.3 Text-to-Video with Audio (Dev) - 22B non-distilled model with real CFG guidance. Higher quality with more steps.",
@@ -925,8 +924,8 @@
           "Non-distilled dev model requires more steps (30 default) and real CFG guidance (3.0 default)",
           "2-stage pipeline: Stage 1 (30 steps, CFG 3.0) then 2x spatial upscale + Stage 2 (4 steps, CFG 3.0)",
           "Final output is 2x the input resolution (e.g., 960x544 -> 1920x1088)",
-          "Default ~4s video at half-1080p, duration 4-10s",
-          "Width & height must be divisible by 32",
+          "Default ~4s video at near-1080p, duration 4-10s",
+          "Use grid-friendly sizes such as 1280x704 or 1920x1088; Stage 1 runs at half resolution",
           "Frame count must be divisible by 8 + 1 (4s=97, 6s=153, 8s=201, 10s=257 frames at 25fps)",
           "25fps default, 50fps available (native, not interpolated)",
           "22B dev model requires ~32GB+ VRAM",
@@ -1015,8 +1014,8 @@
           "defaultAsset": "image"
         },
         "referenceAudio": {
-          "node": "90",
-          "path": "inputs.audio",
+          "node": "__dynamic_ltx_reference_audio__",
+          "path": "injectLTXVReferenceAudio",
           "jobKey": "referenceAudio",
           "optional": true,
           "dynamicInjection": true
@@ -1048,14 +1047,14 @@
           "default": 30
         },
         "cfg": {
-          "min": 1.0,
-          "max": 10.0,
+          "min": 1,
+          "max": 10,
           "step": 0.1,
-          "default": 3.0
+          "default": 3
         },
         "strength": {
           "min": 0.3,
-          "max": 1.0,
+          "max": 1,
           "step": 0.05,
           "default": 0.6
         }
@@ -1070,7 +1069,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 30,
-          "cfg": 3.0,
+          "cfg": 3,
           "strength": 0.6,
           "sampler": "euler"
         },
@@ -1161,16 +1160,12 @@
           },
           {
             "node": "87",
-            "path": "inputs.first_strength"
+            "path": "inputs.strength"
           }
         ],
         "lastFrameStrength": [
           {
             "node": "25",
-            "path": "inputs.last_strength"
-          },
-          {
-            "node": "87",
             "path": "inputs.last_strength"
           }
         ]
@@ -1185,12 +1180,12 @@
             {
               "node": "25",
               "path": "inputs.first_strength",
-              "value": 0.0
+              "value": 0
             },
             {
               "node": "87",
-              "path": "inputs.first_strength",
-              "value": 0.0
+              "path": "inputs.strength",
+              "value": 0
             }
           ]
         },
@@ -1200,8 +1195,8 @@
           "optional": false
         },
         "referenceAudio": {
-          "node": "90",
-          "path": "inputs.audio",
+          "node": "__dynamic_ltx_reference_audio__",
+          "path": "injectLTXVReferenceAudio",
           "jobKey": "referenceAudio",
           "optional": true,
           "dynamicInjection": true
@@ -1233,22 +1228,22 @@
           "default": 30
         },
         "cfg": {
-          "min": 1.0,
-          "max": 10.0,
+          "min": 1,
+          "max": 10,
           "step": 0.1,
-          "default": 3.0
+          "default": 3
         },
         "firstFrameStrength": {
-          "min": 0.0,
-          "max": 1.0,
+          "min": 0,
+          "max": 1,
           "step": 0.05,
-          "default": 1.0
+          "default": 1
         },
         "lastFrameStrength": {
-          "min": 0.0,
-          "max": 1.0,
+          "min": 0,
+          "max": 1,
           "step": 0.05,
-          "default": 1.0
+          "default": 0.7
         }
       },
       "metadata": {
@@ -1256,7 +1251,8 @@
         "hasAudio": true,
         "minVramGB": 32,
         "requiresCustomNodes": [
-          "Comfyui_TTP_Toolset"
+          "Comfyui_TTP_Toolset",
+          "ComfyUI-LTXVideo"
         ],
         "defaults": {
           "width": 1920,
@@ -1264,14 +1260,16 @@
           "frames": 97,
           "fps": 25,
           "steps": 30,
-          "cfg": 3.0,
-          "firstFrameStrength": 1.0,
-          "lastFrameStrength": 1.0,
+          "cfg": 3,
+          "firstFrameStrength": 1,
+          "lastFrameStrength": 0.7,
           "sampler": "euler"
         },
         "description": "LTX-2.3 Keyframe Image-to-Video with Audio (Dev) - Interpolate between first and last frame images using the 22B non-distilled model with real CFG guidance.",
         "tips": [
           "Requires TTP Toolset custom nodes (Comfyui_TTP_Toolset)",
+          "Uses ComfyUI-LTXVideo tiled VAE decode with the decoder last-frame workaround disabled to reduce endpoint shimmer",
+          "Last-frame strength is applied to Stage 1 only; Stage 2 uses direct cropped guide-token conditioning on the final frame at frame_idx=-1 for better tail stability",
           "Non-distilled dev model requires more steps (30 default) and real CFG guidance (3.0 default)",
           "Provide first frame (optional) and last frame (required) images",
           "For last-frame-only mode: omit first frame or set firstFrameStrength=0",
@@ -1390,10 +1388,10 @@
           "default": 30
         },
         "cfg": {
-          "min": 1.0,
-          "max": 10.0,
+          "min": 1,
+          "max": 10,
           "step": 0.1,
-          "default": 3.0
+          "default": 3
         }
       },
       "metadata": {
@@ -1407,7 +1405,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 30,
-          "cfg": 3.0,
+          "cfg": 3,
           "sampler": "euler"
         },
         "description": "LTX-2.3 Audio-to-Video (Dev) - Generate video from text prompt synchronized to an audio file using the 22B non-distilled model with real CFG guidance.",
@@ -1536,14 +1534,14 @@
           "default": 30
         },
         "cfg": {
-          "min": 1.0,
-          "max": 10.0,
+          "min": 1,
+          "max": 10,
           "step": 0.1,
-          "default": 3.0
+          "default": 3
         },
         "strength": {
           "min": 0.3,
-          "max": 1.0,
+          "max": 1,
           "step": 0.05,
           "default": 0.6
         }
@@ -1559,7 +1557,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 30,
-          "cfg": 3.0,
+          "cfg": 3,
           "strength": 0.6,
           "sampler": "euler"
         },
@@ -1714,14 +1712,14 @@
           "default": 8
         },
         "cfg": {
-          "min": 1.0,
-          "max": 2.0,
+          "min": 1,
+          "max": 2,
           "step": 0.1,
-          "default": 1.0
+          "default": 1
         },
         "strength": {
           "min": 0.3,
-          "max": 1.0,
+          "max": 1,
           "step": 0.05,
           "default": 0.85
         }
@@ -1741,7 +1739,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 8,
-          "cfg": 1.0,
+          "cfg": 1,
           "sampler": "euler_ancestral",
           "strength": 0.85
         },
@@ -1891,14 +1889,14 @@
           "default": 8
         },
         "cfg": {
-          "min": 1.0,
-          "max": 2.0,
+          "min": 1,
+          "max": 2,
           "step": 0.1,
-          "default": 1.0
+          "default": 1
         },
         "strength": {
           "min": 0.3,
-          "max": 1.0,
+          "max": 1,
           "step": 0.05,
           "default": 0.85
         }
@@ -1918,7 +1916,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 8,
-          "cfg": 1.0,
+          "cfg": 1,
           "sampler": "euler_ancestral",
           "strength": 0.85
         },
@@ -2075,14 +2073,14 @@
           "default": 8
         },
         "cfg": {
-          "min": 1.0,
-          "max": 2.0,
+          "min": 1,
+          "max": 2,
           "step": 0.1,
-          "default": 1.0
+          "default": 1
         },
         "strength": {
           "min": 0.3,
-          "max": 1.0,
+          "max": 1,
           "step": 0.05,
           "default": 0.85
         }
@@ -2102,7 +2100,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 8,
-          "cfg": 1.0,
+          "cfg": 1,
           "sampler": "euler_ancestral",
           "strength": 0.85
         },
@@ -2252,14 +2250,14 @@
           "default": 8
         },
         "cfg": {
-          "min": 1.0,
-          "max": 2.0,
+          "min": 1,
+          "max": 2,
           "step": 0.1,
-          "default": 1.0
+          "default": 1
         },
         "strength": {
           "min": 0.3,
-          "max": 1.0,
+          "max": 1,
           "step": 0.05,
           "default": 0.85
         }
@@ -2278,7 +2276,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 8,
-          "cfg": 1.0,
+          "cfg": 1,
           "sampler": "euler_ancestral",
           "strength": 0.85
         },
@@ -2428,14 +2426,14 @@
           "default": 30
         },
         "cfg": {
-          "min": 1.0,
-          "max": 7.0,
+          "min": 1,
+          "max": 7,
           "step": 0.5,
-          "default": 3.0
+          "default": 3
         },
         "strength": {
           "min": 0.3,
-          "max": 1.0,
+          "max": 1,
           "step": 0.05,
           "default": 0.85
         }
@@ -2455,7 +2453,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 30,
-          "cfg": 3.0,
+          "cfg": 3,
           "sampler": "euler",
           "strength": 0.85
         },
@@ -2606,14 +2604,14 @@
           "default": 30
         },
         "cfg": {
-          "min": 1.0,
-          "max": 7.0,
+          "min": 1,
+          "max": 7,
           "step": 0.5,
-          "default": 3.0
+          "default": 3
         },
         "strength": {
           "min": 0.3,
-          "max": 1.0,
+          "max": 1,
           "step": 0.05,
           "default": 0.85
         }
@@ -2633,7 +2631,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 30,
-          "cfg": 3.0,
+          "cfg": 3,
           "sampler": "euler",
           "strength": 0.85
         },
@@ -2791,14 +2789,14 @@
           "default": 30
         },
         "cfg": {
-          "min": 1.0,
-          "max": 7.0,
+          "min": 1,
+          "max": 7,
           "step": 0.5,
-          "default": 3.0
+          "default": 3
         },
         "strength": {
           "min": 0.3,
-          "max": 1.0,
+          "max": 1,
           "step": 0.05,
           "default": 0.85
         }
@@ -2818,7 +2816,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 30,
-          "cfg": 3.0,
+          "cfg": 3,
           "sampler": "euler",
           "strength": 0.85
         },
@@ -2969,14 +2967,14 @@
           "default": 30
         },
         "cfg": {
-          "min": 1.0,
-          "max": 5.0,
+          "min": 1,
+          "max": 5,
           "step": 0.5,
-          "default": 3.0
+          "default": 3
         },
         "strength": {
           "min": 0.3,
-          "max": 1.0,
+          "max": 1,
           "step": 0.05,
           "default": 0.85
         }
@@ -2995,7 +2993,7 @@
           "frames": 97,
           "fps": 25,
           "steps": 30,
-          "cfg": 3.0,
+          "cfg": 3,
           "sampler": "euler",
           "strength": 0.85
         },
@@ -3114,10 +3112,10 @@
           "default": 97
         },
         "cfg": {
-          "min": 1.0,
-          "max": 6.0,
+          "min": 1,
+          "max": 6,
           "step": 0.5,
-          "default": 1.0
+          "default": 1
         }
       },
       "metadata": {
@@ -3133,7 +3131,7 @@
           "width": 1536,
           "height": 1536,
           "frames": 97,
-          "cfg": 1.0,
+          "cfg": 1,
           "outpaintPosition": "center"
         },
         "description": "LTX-2.3 Video-to-Video Outpaint (official in-graph) - expands the source video onto a larger canvas (target_width x target_height) and fills the new margins via the official Outpaint IC-LoRA. The kept region is composited back from the original frames in-graph (no ffmpeg). 2-stage distilled pipeline.",
@@ -3228,10 +3226,10 @@
           "default": 97
         },
         "cfg": {
-          "min": 1.0,
-          "max": 6.0,
+          "min": 1,
+          "max": 6,
           "step": 0.5,
-          "default": 1.0
+          "default": 1
         }
       },
       "metadata": {
@@ -3245,7 +3243,7 @@
         ],
         "defaults": {
           "frames": 97,
-          "cfg": 1.0
+          "cfg": 1
         },
         "description": "LTX-2.3 Video-to-Video Inpaint (official in-graph) - regenerates the masked region of the source video while compositing the unmasked region back from the original frames in-graph (no ffmpeg). Driven by a mask video (white = regenerate). 2-stage distilled pipeline.",
         "tips": [
