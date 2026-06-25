@@ -24,10 +24,15 @@
       ]
     }
   },
-  "2004": {
-    "class_type": "LoadImage",
+  "5363f": {
+    "class_type": "ImageFromBatch",
     "inputs": {
-      "image": "example.png"
+      "image": [
+        "5371",
+        0
+      ],
+      "batch_index": 0,
+      "length": 1
     }
   },
   "5360": {
@@ -105,7 +110,7 @@
     "class_type": "ResizeImageMaskNode",
     "inputs": {
       "input": [
-        "2004",
+        "5363f",
         0
       ],
       "resize_type": "scale longer dimension",
