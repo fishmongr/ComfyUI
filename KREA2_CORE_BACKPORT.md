@@ -16,6 +16,17 @@ Krea 2 is a Qwen-lineage DiT: **Qwen3-VL-4B** text encoder (12-layer tap) + **Qw
 
 The two `[Partner Nodes]` Krea2 commits (`175e8546`, `1f9e7df5`) are **Krea cloud-API nodes — skip** (we self-host).
 
+## Investigation update (2026-06-26) — the chain is one level deeper than "two commits"
+
+A dry-run `git cherry-pick -x fc964047` (then aborted) + import tracing confirmed the exact scope:
+
+- **`comfy/text_encoders/qwen3vl.py` (new) imports `from .qwen35 import Qwen35VisionModel`** and **`from .llama import BaseLlama, BaseQwen3, BaseGenerate, Llama2_, Qwen3VL_4BConfig, Qwen3VL_8BConfig`**. So the backport must ALSO bring **`comfy/text_encoders/qwen35.py`** (a whole file our fork lacks) and the **`llama.py` refactor** (adds `BaseGenerate`, `MLP`, `RMSNorm`, `apply_rope`, the `Qwen3VL_*Config`s). `qwen35.py` in turn imports those same llama symbols — so `llama.py` is the linchpin.
+- **`llama.py` is shared** by flux / z_image / qwen_image / etc. Its hunk auto-merged in the dry run, but a wrong merge silently breaks those models → **regression-test flux + z_image + qwen after the backport.**
+- **Cherry-pick conflict map** (fc964047): `sd.py` + `llama.py` = content conflicts (resolve); `comfy/text_encoders/ideogram4.py` + `qwen35.py` = modify/delete (we lack them — **drop ideogram4**, but **keep/add qwen35** by taking the upstream file: `git checkout fc964047 -- comfy/text_encoders/qwen35.py`); `comfy_extras/nodes_textgen.py` = conflict, **take ours** (textgen nodes unused by Krea 2); `qwen3vl.py`/`qwen_vl.py` applied clean.
+- **Enum renumbering:** upstream assigns `TEModel.QWEN3VL_4B=34/8B=35` and `CLIPType.KREA2=32` against an enum space far ahead of ours (our `TEModel` ends ~22, `CLIPType` at `LONGCAT_IMAGE=26`). **Assign the next free integers in OUR sequence**, not upstream's — and drop the `CLIPType.IDEOGRAM4` sub-branch in the QWEN3VL load path (we don't host Ideogram4).
+- **Validation access:** the agent has **no SSH to `popos`** (`Permission denied (publickey)` for `ksaurus@…`), so the GPU validation + benchmark below are **owner-run** — this is why the core backport is not applied on the `krea2-turbo` branch (an unvalidated `llama.py` change must not poison the otherwise-deployable branch). Apply this recipe on a box with the GPU.
+- **Already done (not pending):** R2 hosting of `krea2_turbo_fp8_scaled` + `qwen3vl_4b_fp8_scaled` (Qwen-Image VAE already hosted), and the real `bytes`/`sha256` are filled in `sogni-api` (from HF LFS) and `download_models.py`. Only `benchmark.sec` (socket) still needs a measured value.
+
 ## Procedure (on the GPU box, e.g. popos)
 
 1. `git cherry-pick -x fc964047` — resolve conflicts. This is the big/risky one (Qwen3-VL may itself depend on intervening tokenizer/llama refactors between our base and upstream v0.25; pull the minimal supporting hunks until it imports cleanly). Adjust `TEModel`/`CLIPType` enum numbers to continue our sequence (ours ends at `CLIPType.LONGCAT_IMAGE = 26`; assign the next free integers rather than upstream's 27–32).
