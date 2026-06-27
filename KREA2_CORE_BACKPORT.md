@@ -1,4 +1,11 @@
-# Krea 2 — ComfyUI core enablement (GATING, GPU-validated)
+# Krea 2 — ComfyUI core enablement (GATING)
+
+> **STATUS (2026-06-27): DONE + partially GPU-validated.** The backport is applied on this `krea2-turbo` branch (commits `9a591a78` + `d0df9b22`). Validated in the real `sogni/comfy-worker` container on the popos 4090 (throwaway container — the live production worker was never touched):
+> - **Imports clean** (`KREA2_IMPORT_OK`, `CLIPType.KREA2=27`, `TEModel.QWEN3VL_4B=23`).
+> - **Qwen3-VL-4B text encoder loads + encodes correctly**: `(1, seq, 30720)` 12-layer tap, finite/no-NaN — confirms the interleaved-MRoPE addition to the shared `precompute_freqs_cis` is mathematically correct (this was the riskiest, most novel piece).
+> - **Still pending:** full diffusion t2i/i2i generation + flux/z_image/qwen regression + `benchmark.sec`. These need ~16 GB free VRAM; popos's single 4090 runs a **live production worker** (`SOGNI_ENV=production`), so they require a maintenance window where that worker is drained — not doable without disrupting production.
+>
+> The rest of this file is the original recipe / rationale, kept for reference.
 
 The worker integration in this branch (`krea2-turbo`) is complete, but Krea 2 **cannot run until the ComfyUI core in this fork understands the model + its text encoder.** Our fork is ~v0.18.x; `CLIPType` stops at `LONGCAT_IMAGE = 26` with no `KREA2`. This file is the actionable recipe.
 
