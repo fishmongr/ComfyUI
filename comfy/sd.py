@@ -2188,21 +2188,6 @@ def load_text_encoder_state_dicts(
                 clip_target.tokenizer = (
                     comfy.text_encoders.hunyuan_image.HunyuanImageTokenizer
                 )
-            elif (
-                clip_type == CLIPType.KREA2 and te_model == TEModel.QWEN3VL_4B
-            ):  # Krea2: Qwen3-VL-4B (12-layer tap)
-                clip_data[0] = comfy.utils.state_dict_prefix_replace(
-                    clip_data[0],
-                    {
-                        "model.language_model.": "model.",
-                        "model.visual.": "visual.",
-                        "lm_head.": "model.lm_head.",
-                    },
-                )
-                clip_target.clip = comfy.text_encoders.krea2.te(
-                    **llama_detect(clip_data)
-                )
-                clip_target.tokenizer = comfy.text_encoders.krea2.Krea2Tokenizer
             elif clip_type == CLIPType.LONGCAT_IMAGE:
                 clip_target.clip = comfy.text_encoders.longcat_image.te(
                     **llama_detect(clip_data)
@@ -2238,6 +2223,17 @@ def load_text_encoder_state_dicts(
                     **llama_detect(clip_data)
                 )
                 clip_target.tokenizer = comfy.text_encoders.z_image.ZImageTokenizer
+        elif te_model == TEModel.QWEN3VL_4B:  # Krea2: Qwen3-VL-4B (12-layer tap)
+            clip_data[0] = comfy.utils.state_dict_prefix_replace(
+                clip_data[0],
+                {
+                    "model.language_model.": "model.",
+                    "model.visual.": "visual.",
+                    "lm_head.": "model.lm_head.",
+                },
+            )
+            clip_target.clip = comfy.text_encoders.krea2.te(**llama_detect(clip_data))
+            clip_target.tokenizer = comfy.text_encoders.krea2.Krea2Tokenizer
         elif te_model == TEModel.QWEN3_2B:
             clip_target.clip = comfy.text_encoders.ovis.te(**llama_detect(clip_data))
             clip_target.tokenizer = comfy.text_encoders.ovis.OvisTokenizer
