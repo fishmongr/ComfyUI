@@ -1497,6 +1497,7 @@ class CLIPLoader:
                         "flux2",
                         "ovis",
                         "longcat_image",
+                        "krea2",
                     ],
                 ),
             },

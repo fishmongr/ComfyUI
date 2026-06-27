@@ -61,6 +61,8 @@ import comfy.text_encoders.newbie
 import comfy.text_encoders.anima
 import comfy.text_encoders.ace15
 import comfy.text_encoders.longcat_image
+import comfy.text_encoders.qwen3vl
+import comfy.text_encoders.krea2
 
 import comfy.model_patcher
 import comfy.lora
@@ -1874,6 +1876,7 @@ class CLIPType(Enum):
     NEWBIE = 24
     FLUX2 = 25
     LONGCAT_IMAGE = 26
+    KREA2 = 27
 
 
 def load_clip_model_patcher(
@@ -1943,6 +1946,8 @@ class TEModel(Enum):
     QWEN3_8B = 20
     QWEN3_06B = 21
     GEMMA_3_4B_VISION = 22
+    QWEN3VL_4B = 23
+    QWEN3VL_8B = 24
 
 
 def detect_te_model(sd):
@@ -1982,6 +1987,14 @@ def detect_te_model(sd):
             return TEModel.QWEN25_3B
         if weight.shape[0] == 512:
             return TEModel.QWEN25_7B
+    if (
+        "model.visual.deepstack_merger_list.0.norm.weight" in sd
+    ):  # DeepStack is unique to Qwen3-VL
+        return (
+            TEModel.QWEN3VL_4B
+            if sd["model.visual.merger.linear_fc2.weight"].shape[0] == 2560
+            else TEModel.QWEN3VL_8B
+        )
     if "model.layers.0.post_attention_layernorm.weight" in sd:
         weight = sd["model.layers.0.post_attention_layernorm.weight"]
         if "model.layers.0.self_attn.q_norm.weight" in sd:
@@ -2175,6 +2188,21 @@ def load_text_encoder_state_dicts(
                 clip_target.tokenizer = (
                     comfy.text_encoders.hunyuan_image.HunyuanImageTokenizer
                 )
+            elif (
+                clip_type == CLIPType.KREA2 and te_model == TEModel.QWEN3VL_4B
+            ):  # Krea2: Qwen3-VL-4B (12-layer tap)
+                clip_data[0] = comfy.utils.state_dict_prefix_replace(
+                    clip_data[0],
+                    {
+                        "model.language_model.": "model.",
+                        "model.visual.": "visual.",
+                        "lm_head.": "model.lm_head.",
+                    },
+                )
+                clip_target.clip = comfy.text_encoders.krea2.te(
+                    **llama_detect(clip_data)
+                )
+                clip_target.tokenizer = comfy.text_encoders.krea2.Krea2Tokenizer
             elif clip_type == CLIPType.LONGCAT_IMAGE:
                 clip_target.clip = comfy.text_encoders.longcat_image.te(
                     **llama_detect(clip_data)
