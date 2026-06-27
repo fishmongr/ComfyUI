@@ -47,6 +47,9 @@ export type WorkflowId =
   // Image: Z-Image Turbo BF16 (16GB+ VRAM)
   // Uses templateVariant='i2i' for image-to-image, default is t2i
   | 'z_image_turbo_bf16'
+  // Image: Krea 2 Turbo FP8 (16GB+ VRAM, distilled 8-step DiT, Qwen3-VL-4B text encoder)
+  // Uses templateVariant='i2i' for image-to-image, default is t2i
+  | 'krea2_turbo_fp8_scaled'
   // Image: Flux.2 Dev FP8 (24GB+ VRAM, FP8 quantized)
   // Uses templateVariant='context-1ref', 'context-2ref', 'context-3ref' for context images
   | 'flux2_dev_fp8'
@@ -241,6 +244,7 @@ export function isImageWorkflow(workflowId: WorkflowId): boolean {
   // Image workflow IDs don't have suffixes - t2i/i2i/edit are template variants
   // Note: Multi-angle workflows use qwen_image_edit_2511_fp8 with variants
   return workflowId === 'z_image_turbo_bf16' ||
+    workflowId === 'krea2_turbo_fp8_scaled' ||
     workflowId === 'flux2_dev_fp8' ||
     // Qwen Image Edit 2511 (also handles multi-angle variants)
     workflowId === 'qwen_image_edit_2511_fp8' ||

@@ -126,6 +126,23 @@ sync_z_image() {
 }
 
 # =============================================================================
+# Krea 2 Turbo (distilled text-to-image)
+# - Qwen3-VL-4B text encoder (NEW) + diffusion model; Qwen-Image VAE already in R2
+# =============================================================================
+sync_krea2_turbo() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing Krea 2 Turbo Models"
+    echo "=========================================="
+    echo_skip "VAE (qwen_image_vae.safetensors) - already in R2 from qwen_image_edit_2511"
+
+    # Diffusion model (~12 GB) - NEW
+    sync_file "models/diffusion_models/krea2_turbo_fp8_scaled.safetensors" "models/diffusion_models"
+    # Text encoder Qwen3-VL-4B (~5 GB) - NEW
+    sync_file "models/text_encoders/qwen3vl_4b_fp8_scaled.safetensors" "models/text_encoders"
+}
+
+# =============================================================================
 # ACE-Step 1.5 Music Generation
 # - SFT: Split files with 4B LM (UNETLoader + DualCLIPLoader, 50+ steps)
 # =============================================================================
@@ -338,6 +355,7 @@ print_usage() {
     echo "  --qwen-image-2512      Sync Qwen Image 2512 models (diffusion, lightning LoRA)"
     echo "  --angles-lora          Sync Multiple Angles LoRA for Qwen Image Edit 2511"
     echo "  --z-image              Sync Z-Image non-turbo diffusion model"
+    echo "  --krea2-turbo          Sync Krea 2 Turbo diffusion + Qwen3-VL-4B encoder (VAE shared)"
     echo "  --ace-step             Sync ACE-Step 1.5 music generation models (SFT + shared)"
     echo "  --ace-step-turbo       Sync ACE-Step 1.5 Turbo DiT only"
     echo "  --ace-step-xl          Sync ACE-Step 1.5 XL SFT + XL Turbo DiTs"
@@ -374,6 +392,7 @@ case "$1" in
         sync_ltx23_transition_lora
         sync_ltx23_id_lora
         sync_z_image
+        sync_krea2_turbo
         sync_ace_step
         sync_ace_step_turbo
         sync_ace_step_xl
@@ -404,6 +423,9 @@ case "$1" in
         ;;
     --z-image)
         sync_z_image
+        ;;
+    --krea2-turbo)
+        sync_krea2_turbo
         ;;
     --ace-step)
         sync_ace_step

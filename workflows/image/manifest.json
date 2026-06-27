@@ -1,9 +1,266 @@
 {
-  "version": "2025-12-08",
+  "version": "2026-06-26",
   "defaultAssets": {
     "image": "../../worker/test-assets/placeholder.jpg"
   },
   "templates": [
+    {
+      "id": "krea2-turbo-fp8-t2i",
+      "workflowId": "krea2_turbo_fp8_scaled",
+      "variant": "t2i",
+      "isDefault": true,
+      "path": "krea2_turbo_t2i.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "45",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "42",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "41",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "41",
+          "path": "inputs.height"
+        },
+        "seed": {
+          "node": "44",
+          "path": "inputs.seed"
+        },
+        "steps": {
+          "node": "44",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "44",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "44",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "44",
+          "path": "inputs.scheduler"
+        },
+        "shift": {
+          "node": "47",
+          "path": "inputs.shift"
+        },
+        "filenamePrefix": {
+          "node": "9",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 256,
+          "max": 2560,
+          "step": 16,
+          "default": 1024
+        },
+        "height": {
+          "min": 256,
+          "max": 2560,
+          "step": 16,
+          "default": 1024
+        },
+        "steps": {
+          "min": 4,
+          "max": 12,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 0.6,
+          "max": 1.6,
+          "step": 0.1,
+          "default": 1.0
+        },
+        "shift": {
+          "min": 0.5,
+          "max": 6.0,
+          "step": 0.05,
+          "default": 1.15
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler",
+          "res_multistep",
+          "dpmpp_2m",
+          "dpmpp_2m_sde"
+        ],
+        "scheduler": [
+          "simple",
+          "normal",
+          "sgm_uniform",
+          "beta"
+        ]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 16,
+        "defaults": {
+          "width": 1024,
+          "height": 1024,
+          "steps": 8,
+          "cfg": 1.0,
+          "shift": 1.15,
+          "sampler": "euler",
+          "scheduler": "simple"
+        },
+        "description": "Krea 2 Turbo - Fast 8-step text-to-image (distilled DiT, Qwen3-VL-4B text encoder, Qwen-Image VAE).",
+        "tips": [
+          "8 steps is the distilled default; 4-12 trade speed for detail",
+          "CFG ~1.0 (distilled model; higher values may cause artifacts)",
+          "shift 1.15 matches the model's default flow shift",
+          "Confirm sampler/shift against the official Krea 2 example during GPU validation"
+        ]
+      }
+    },
+    {
+      "id": "krea2-turbo-fp8-i2i",
+      "workflowId": "krea2_turbo_fp8_scaled",
+      "variant": "i2i",
+      "path": "krea2_turbo_i2i.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "45",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "42",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "49",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "49",
+          "path": "inputs.height"
+        },
+        "seed": {
+          "node": "44",
+          "path": "inputs.seed"
+        },
+        "steps": {
+          "node": "44",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "44",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "44",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "44",
+          "path": "inputs.scheduler"
+        },
+        "strength": {
+          "node": "44",
+          "path": "inputs.denoise"
+        },
+        "shift": {
+          "node": "47",
+          "path": "inputs.shift"
+        },
+        "filenamePrefix": {
+          "node": "9",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "assets": {
+        "startingImage": {
+          "node": "41",
+          "path": "inputs.image",
+          "jobKey": "startingImage",
+          "optional": true
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 256,
+          "max": 2560,
+          "step": 16,
+          "default": 1024
+        },
+        "height": {
+          "min": 256,
+          "max": 2560,
+          "step": 16,
+          "default": 1024
+        },
+        "steps": {
+          "min": 4,
+          "max": 12,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 0.6,
+          "max": 1.6,
+          "step": 0.1,
+          "default": 1.0
+        },
+        "denoise": {
+          "min": 0.1,
+          "max": 1.0,
+          "step": 0.05,
+          "default": 0.7
+        },
+        "shift": {
+          "min": 0.5,
+          "max": 6.0,
+          "step": 0.05,
+          "default": 1.15
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler",
+          "res_multistep",
+          "dpmpp_2m",
+          "dpmpp_2m_sde"
+        ],
+        "scheduler": [
+          "simple",
+          "normal",
+          "sgm_uniform",
+          "beta"
+        ]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 16,
+        "defaults": {
+          "width": 1024,
+          "height": 1024,
+          "steps": 8,
+          "cfg": 1.0,
+          "denoise": 0.7,
+          "shift": 1.15,
+          "sampler": "euler",
+          "scheduler": "simple"
+        },
+        "description": "Krea 2 Turbo - Image-to-image with a guide image. Lower denoise preserves more of the original.",
+        "tips": [
+          "denoise 0.3-0.5: subtle changes; 0.7-0.9: stronger reinterpretation",
+          "CFG ~1.0 (distilled model)",
+          "Confirm sampler/shift against the official Krea 2 example during GPU validation"
+        ]
+      }
+    },
     {
       "id": "z-image-turbo-bf16-t2i",
       "workflowId": "z_image_turbo_bf16",
