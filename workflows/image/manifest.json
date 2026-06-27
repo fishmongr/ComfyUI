@@ -120,6 +120,9 @@
           "8 steps is the distilled default; 4-12 trade speed for detail",
           "CFG ~1.0 (distilled model; higher values may cause artifacts)",
           "shift 1.15 matches the model's default flow shift",
+          "Use natural-language prompts; long detailed prompts yield the best results (short prompts also work)",
+          "For text in the image, wrap the exact words in quotes, e.g. a sign reading \"OPEN\"",
+          "Supports up to ~2K (2560px) resolution",
           "Confirm sampler/shift against the official Krea 2 example during GPU validation"
         ]
       }
@@ -257,6 +260,7 @@
         "tips": [
           "denoise 0.3-0.5: subtle changes; 0.7-0.9: stronger reinterpretation",
           "CFG ~1.0 (distilled model)",
+          "Natural-language prompts; for text in the image, wrap the words in quotes, e.g. \"OPEN\"",
           "Confirm sampler/shift against the official Krea 2 example during GPU validation"
         ]
       }
