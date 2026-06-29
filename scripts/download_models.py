@@ -341,6 +341,37 @@ MODELS = {
             "size": "168 MB",
         },
     ],
+    # Krea 2 Turbo (distilled text-to-image, 16GB+ VRAM)
+    # Qwen-lineage: Qwen3-VL-4B text encoder + Qwen-Image VAE (VAE shared with Qwen Image workflows).
+    # Requires ComfyUI core Krea 2 support (krea2 CLIP type) - see KREA2_CORE_BACKPORT.md.
+    # NOTE: confirm exact HF paths/sizes against the Comfy-Org/Krea-2 file tree before download.
+    "krea2-turbo": [
+        {
+            "name": "Krea 2 Turbo Diffusion Model (FP8 scaled)",
+            "repo": "Comfy-Org/Krea-2",
+            "filename": "diffusion_models/krea2_turbo_fp8_scaled.safetensors",
+            "local_path": "models/diffusion_models/krea2_turbo_fp8_scaled.safetensors",
+            "size": "12.2 GB",
+            "size_bytes": 13141730784,
+            "sha256": "eb4dd8c612cfd10f64f25b057e6e6bbcb5737c94a7372177e456dbf7579502f1",
+        },
+        {
+            "name": "Krea 2 Text Encoder (Qwen3-VL-4B FP8 scaled)",
+            "repo": "Comfy-Org/Krea-2",
+            "filename": "text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+            "local_path": "models/text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+            "size": "4.9 GB",
+            "size_bytes": 5242467968,
+            "sha256": "54bd5144df0bbc25dd6ccadfcb826b521445a1b06ae5a42570bdd2974ca87094",
+        },
+        {
+            "name": "Krea 2 VAE (Qwen Image VAE - shared with Qwen Image workflows)",
+            "repo": "Comfy-Org/Krea-2",
+            "filename": "vae/qwen_image_vae.safetensors",
+            "local_path": "models/vae/qwen_image_vae.safetensors",
+            "size": "242 MB",
+        },
+    ],
     # Flux.2 Dev models (high-quality text/image-to-image, 32GB+ VRAM)
     "flux2-dev": [
         {
@@ -749,6 +780,9 @@ WORKFLOW_MODELS = {
     "z-image-turbo": ["z-image-turbo"],
     "z-image": ["z-image-shared", "z-image"],  # Shares text encoder and VAE with turbo
     "flux2-dev": ["flux2-dev"],
+    "krea2-turbo": [
+        "krea2-turbo"
+    ],  # Self-contained: diffusion + Qwen3-VL-4B encoder + Qwen-Image VAE
     # Qwen Image 2512 (text-to-image)
     # Note: Shares text encoder and VAE with Qwen Image Edit 2511
     "qwen-image-2512": ["qwen-image-edit-shared", "qwen-image-2512"],
@@ -814,6 +848,7 @@ WORKFLOW_MODELS = {
         "z-image-shared",
         "z-image",
         "flux2-dev",
+        "krea2-turbo",
         "qwen-image-edit-shared",
         "qwen-image-2512",
         "qwen-image-2512-lightning",
@@ -843,6 +878,7 @@ WORKFLOW_MODELS = {
         "z-image-shared",
         "z-image",
         "flux2-dev",
+        "krea2-turbo",
         "qwen-image-edit-shared",
         "qwen-image-2512",
         "qwen-image-2512-lightning",

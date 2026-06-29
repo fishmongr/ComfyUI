@@ -124,6 +124,8 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   // Image workflows: 1 phase (single diffusion pass)
   // Z-Image Turbo: Fast 6B param model (16GB+ VRAM)
   'z_image_turbo_bf16': 1,
+  // Krea 2 Turbo: distilled 8-step DiT (16GB+ VRAM)
+  'krea2_turbo_fp8_scaled': 1,
   // Flux.2 Dev FP8: High-quality 32B param model (32GB+ VRAM)
   'flux2_dev_fp8': 1,
   // Qwen Image Edit 2511 FP8: 20-step full quality (24GB+ VRAM)
@@ -189,6 +191,7 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
 
   // Image workflows
   'z_image_turbo_bf16': 4,  // Turbo model uses fewer steps
+  'krea2_turbo_fp8_scaled': 8,  // Krea 2 Turbo: distilled 8-step
   'flux2_dev_fp8': 20,      // Full quality
   // Qwen Image Edit 2511
   'qwen_image_edit_2511_fp8': 20,  // Full quality
