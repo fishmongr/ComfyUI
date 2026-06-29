@@ -6,6 +6,8 @@ import { WorkerConfig } from '../config.js';
 import { ComfySession, RemoteModelInfo } from '../comfy/session.js';
 import { httpClient } from '../utils/httpClient.js';
 
+const BYTES_PER_GB = 1024 * 1024 * 1024;
+
 /**
  * Model file descriptor from the Sogni API config.
  */
@@ -139,29 +141,56 @@ export class WorkflowConfigLoader {
   }
 
   /**
-   * Check if a workflow meets the VRAM requirements.
+   * Return a human-readable reason when a workflow should be excluded for VRAM.
    */
-  private workflowMeetsVramRequirement(workflowId: WorkflowId): boolean {
+  private getWorkflowVramExclusionReason(workflowId: WorkflowId): string | null {
     if (this.vramGB === null) {
       // No VRAM info available - allow all workflows
-      return true;
+      return null;
+    }
+
+    const oversizedFile = this.getFirstRequiredFileLargerThanVram(workflowId);
+    if (oversizedFile) {
+      return `${oversizedFile.file.tensorFile} is ${oversizedFile.sizeGB.toFixed(2)}GB, ` +
+        `larger than detected VRAM (${this.vramGB}GB)`;
     }
 
     // Check exact workflow ID match first
     const exactMatch = WORKFLOW_VRAM_REQUIREMENTS[workflowId];
-    if (exactMatch) {
-      return this.vramGB >= exactMatch.minVramGB;
+    if (exactMatch && this.vramGB < exactMatch.minVramGB) {
+      return `${exactMatch.label} requires ${exactMatch.minVramGB}GB VRAM (have ${this.vramGB}GB)`;
     }
 
     // Check each model size pattern
-    for (const { pattern, minVramGB } of MODEL_VRAM_REQUIREMENTS) {
-      if (pattern.test(workflowId)) {
-        return this.vramGB >= minVramGB;
+    for (const { pattern, minVramGB, label } of MODEL_VRAM_REQUIREMENTS) {
+      if (pattern.test(workflowId) && this.vramGB < minVramGB) {
+        return `${label} model requires ${minVramGB}GB VRAM (have ${this.vramGB}GB)`;
       }
     }
 
     // No specific pattern matched - use default minimum
-    return this.vramGB >= DEFAULT_MIN_VRAM_GB;
+    if (this.vramGB < DEFAULT_MIN_VRAM_GB) {
+      return `Workflow requires ${DEFAULT_MIN_VRAM_GB}GB VRAM (have ${this.vramGB}GB)`;
+    }
+
+    return null;
+  }
+
+  /**
+   * Find the first required model file that is larger than the detected GPU VRAM.
+   */
+  private getFirstRequiredFileLargerThanVram(
+    workflowId: WorkflowId
+  ): { file: ModelFileDescriptor; sizeGB: number } | null {
+    if (!this.config || this.vramGB === null) {
+      return null;
+    }
+
+    const maxBytes = this.vramGB * BYTES_PER_GB;
+    const files = this.getRequiredFilesForWorkflow(workflowId);
+    return files
+      .map(file => ({ file, sizeGB: file.bytes / BYTES_PER_GB }))
+      .find(({ file }) => file.bytes > maxBytes) || null;
   }
 
   /**
@@ -177,27 +206,14 @@ export class WorkflowConfigLoader {
     const excluded: { workflowId: WorkflowId; reason: string }[] = [];
 
     for (const workflowId of workflows) {
-      if (this.workflowMeetsVramRequirement(workflowId)) {
+      const exclusionReason = this.getWorkflowVramExclusionReason(workflowId);
+      if (!exclusionReason) {
         filtered.push(workflowId);
       } else {
-        // Find the requirement that excluded this workflow
-        const exactMatch = WORKFLOW_VRAM_REQUIREMENTS[workflowId];
-        if (exactMatch) {
-          excluded.push({
-            workflowId,
-            reason: `${exactMatch.label} requires ${exactMatch.minVramGB}GB VRAM (have ${this.vramGB}GB)`,
-          });
-        } else {
-          for (const { pattern, minVramGB, label } of MODEL_VRAM_REQUIREMENTS) {
-            if (pattern.test(workflowId)) {
-              excluded.push({
-                workflowId,
-                reason: `${label} model requires ${minVramGB}GB VRAM (have ${this.vramGB}GB)`,
-              });
-              break;
-            }
-          }
-        }
+        excluded.push({
+          workflowId,
+          reason: exclusionReason,
+        });
       }
     }
 

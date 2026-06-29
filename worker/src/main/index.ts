@@ -174,6 +174,7 @@ async function main() {
     maxConcurrentDownloads: 1,
     maxRetries: 3,
     maxModelFolderSizeGB: config.maxModelFolderSizeGB,
+    maxDownloadFileSizeGB: hardwareInfo.vram,
   });
 
   // Initialize LoRA manager for runtime LoRA downloads

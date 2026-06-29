@@ -7,6 +7,8 @@ import { ModelFileDescriptor } from '../workflows/configLoader.js';
 import { getHttpsAgent } from '../utils/httpClient.js';
 import { checkDownloadAllowed } from '../utils/disk.js';
 
+const BYTES_PER_GB = 1024 * 1024 * 1024;
+
 /**
  * Download result for a single file.
  */
@@ -32,7 +34,7 @@ function normalizeDestinationFolder(destinationFolder: string): string {
 
 /**
  * Model Download Manager
- * 
+ *
  * Handles real-time model downloads with:
  * - Race condition prevention via active download tracking
  * - Temp file management for atomic writes
@@ -40,7 +42,7 @@ function normalizeDestinationFolder(destinationFolder: string): string {
  * - Concurrent download control
  * - Retry logic with exponential backoff
  * - Progress tracking
- * 
+ *
  * Based on automatic-query's downloadManager.js pattern.
  */
 export class ModelDownloadManager {
@@ -49,6 +51,7 @@ export class ModelDownloadManager {
   private readonly maxRetries: number;
   private readonly retryDelayMs: number;
   private readonly maxModelFolderSizeGB: number | undefined;
+  private readonly maxDownloadFileSizeGB: number | null;
 
   // Track active downloads to prevent duplicates
   private activeDownloads: Map<string, Promise<DownloadResult>> = new Map();
@@ -59,14 +62,27 @@ export class ModelDownloadManager {
     maxRetries?: number;
     retryDelayMs?: number;
     maxModelFolderSizeGB?: number;
+    maxDownloadFileSizeGB?: number | null;
   } = {}) {
     this.tempDir = options.tempDir || path.join(process.cwd(), '.tmp-downloads');
     this.maxConcurrentDownloads = options.maxConcurrentDownloads || 3;
     this.maxRetries = options.maxRetries || 2;
     this.retryDelayMs = options.retryDelayMs || 1000;
     this.maxModelFolderSizeGB = options.maxModelFolderSizeGB;
+    this.maxDownloadFileSizeGB =
+      typeof options.maxDownloadFileSizeGB === 'number' &&
+      Number.isFinite(options.maxDownloadFileSizeGB) &&
+      options.maxDownloadFileSizeGB > 0
+        ? options.maxDownloadFileSizeGB
+        : null;
 
     this.ensureTempDir();
+
+    if (this.maxDownloadFileSizeGB !== null) {
+      logger.info(
+        `Model download file size limit: skipping files larger than ${this.maxDownloadFileSizeGB}GB VRAM`
+      );
+    }
   }
 
   /**
@@ -111,6 +127,23 @@ export class ModelDownloadManager {
     } catch (error: any) {
       logger.warn(`Failed to cleanup temp file ${tempPath}: ${error?.message}`);
     }
+  }
+
+  /**
+   * Return an error message when a model file is larger than the detected GPU VRAM.
+   */
+  private getVramSizeLimitError(filename: string, sizeBytes?: number): string | null {
+    if (this.maxDownloadFileSizeGB === null || !sizeBytes || sizeBytes <= 0) {
+      return null;
+    }
+
+    const maxBytes = this.maxDownloadFileSizeGB * BYTES_PER_GB;
+    if (sizeBytes <= maxBytes) {
+      return null;
+    }
+
+    const sizeGB = sizeBytes / BYTES_PER_GB;
+    return `${filename} is ${sizeGB.toFixed(2)}GB, larger than detected VRAM (${this.maxDownloadFileSizeGB}GB)`;
   }
 
   /**
@@ -197,6 +230,12 @@ export class ModelDownloadManager {
       return { success: true, skipped: true, path: destinationPath };
     }
 
+    const expectedSizeLimitError = this.getVramSizeLimitError(filename, expectedSize);
+    if (expectedSizeLimitError) {
+      logger.warn(`Skipping model download: ${expectedSizeLimitError}`);
+      return { success: false, skipped: true, error: expectedSizeLimitError };
+    }
+
     // Check if download is already in progress
     const existingDownload = this.activeDownloads.get(fileKey);
     if (existingDownload) {
@@ -268,6 +307,13 @@ export class ModelDownloadManager {
       });
 
       const totalSize = parseInt(response.headers['content-length'], 10) || expectedSize || 0;
+      const contentLengthLimitError = this.getVramSizeLimitError(filename, totalSize);
+      if (contentLengthLimitError) {
+        response.data.destroy();
+        logger.warn(`Skipping model download: ${contentLengthLimitError}`);
+        return { success: false, skipped: true, error: contentLengthLimitError };
+      }
+
       let downloadedSize = 0;
       let lastLoggedPercent = 0;
 
@@ -450,7 +496,7 @@ export class ModelDownloadManager {
       onFileComplete: options.onFileComplete,
     });
 
-    const failedRequired = results.filter(r => !r.success && !r.skipped);
+    const failedRequired = results.filter(r => !r.success);
     if (failedRequired.length > 0) {
       logger.error(`Failed to download ${failedRequired.length} required model(s)`);
       return false;
@@ -503,4 +549,3 @@ process.on('SIGTERM', async () => {
   modelDownloadManager.cleanup();
   await gracefulExit(0);
 });
-
