@@ -115,7 +115,9 @@ export interface LoraSpec {
  */
 export function validateLoras(loras: string[], workflowId: string): void {
   const supportsLoraInjection =
-    workflowId.startsWith('qwen_image_edit_') || workflowId.startsWith('ltx23-');
+    workflowId.startsWith('qwen_image_edit_') ||
+    workflowId.startsWith('ltx23-') ||
+    workflowId.startsWith('krea2');
   if (!supportsLoraInjection) {
     if (loras.length > 0) {
       throw new Error(`LoRA injection is not supported for workflow '${workflowId}'`);
@@ -678,6 +680,32 @@ export function buildWorkflowPrompt(
         console.log(`Injected LTX LoRA(s): ${loras.map(l => `${l.name}@${l.strength}`).join(', ')}`);
       } else {
         throw new Error('Failed to inject LoRAs into LTX-2.3 workflow graph');
+      }
+    }
+  }
+
+  // Inject LoRAs from clientParams arrays for Krea 2 Turbo (image) workflows.
+  // Krea 2's model chain (UNETLoader -> ModelSamplingAuraFlow -> KSampler) matches the
+  // Qwen Image Edit shape, so we reuse injectQwenLoras, which splices a model-only
+  // LoraLoaderModelOnly node between UNETLoader and ModelSamplingAuraFlow.
+  // Example: loras: ['krea2-filter-bypass-3'], loraStrengths: [1.0]
+  if (job.workflowId.startsWith('krea2')) {
+    const loraNames = job.clientParams.loras as string[] | undefined;
+    const loraStrengths = job.clientParams.loraStrengths as number[] | undefined;
+    if (loraNames && loraNames.length > 0) {
+      console.log(`[LoRA] Krea2 clientParams.loras=${JSON.stringify(loraNames)}, loraStrengths=${JSON.stringify(loraStrengths)}`);
+      validateLoras(loraNames, job.workflowId);
+      const loras: LoraSpec[] = loraNames.map((name, i) => {
+        const filename = name.endsWith('.safetensors') ? name : `${name}.safetensors`;
+        const strength = loraStrengths?.[i] ?? 1.0;
+        const clampedStrength = Math.max(0, Math.min(2, strength));
+        return { name: filename, strength: clampedStrength };
+      });
+      const injected = injectQwenLoras(graph, loras);
+      if (injected) {
+        console.log(`Injected Krea2 LoRA(s): ${loras.map(l => `${l.name}@${l.strength}`).join(', ')}`);
+      } else {
+        throw new Error('Failed to inject LoRAs into Krea2 workflow graph');
       }
     }
   }
