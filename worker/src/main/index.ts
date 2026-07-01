@@ -15,7 +15,7 @@ import { JobQueue } from '../jobQueue.js';
 import { ComfySession } from '../comfy/session.js';
 import { SogniJobPayload, WorkflowId } from '../types.js';
 import { startHealthServer, HealthStatus } from '../health.js';
-import { initializeNSFWModel } from '../services/safety.js';
+import { initializeNSFWModel, initializeNSFWTextTerms } from '../services/safety.js';
 import { getHardwareInfo } from '../hardware.js';
 import { initializeETASystem, shutdownETASystem, getLastCompletedWorkflow } from '../eta.js';
 import { JobAssetManager } from '../assets/manager.js';
@@ -121,9 +121,6 @@ async function main() {
     logger.info('Secondary worker - will scan for models downloaded by primary');
   }
 
-  // Initialize NSFW model (currently a stub for video workflows)
-  await initializeNSFWModel();
-
   // Initialize ETA system with GPU info for accurate predictions
   // Store benchmark data in ComfyUI's user directory for automatic Docker persistence
   // (user/ directory is typically mounted alongside models/)
@@ -159,7 +156,11 @@ async function main() {
 
   // Load workflow configuration from Sogni API
   const configLoader = new WorkflowConfigLoader(config);
-  await configLoader.loadConfiguration();
+  const workflowConfig = await configLoader.loadConfiguration();
+  initializeNSFWTextTerms(workflowConfig.promptSafety?.nsfwTextTerms);
+
+  // Initialize NSFW image model (prompt text terms are loaded from API config above)
+  await initializeNSFWModel();
 
   // Set VRAM constraint for workflow filtering
   // This filters out workflows that require more VRAM than available

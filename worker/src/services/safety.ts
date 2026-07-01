@@ -1,175 +1,55 @@
 import { logger } from '../logger.js';
 import { isVideoWorkflow, WorkflowId } from '../types.js';
 
-// NSFW terms map - initialized once at module load
-const nsfwTerms = new Map<string, boolean>();
+let nsfwTextPattern: RegExp | null = null;
 
 /**
- * Add a term to the NSFW terms set.
+ * Escape a string before embedding it in a regex.
  */
-const addTerm = (term: string) => nsfwTerms.set(term.toLowerCase(), true);
+function escapeRegExp(value: string): string {
+  return value.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
+}
 
 /**
- * Create a word boundary pattern for regex matching.
+ * Create a term boundary pattern for regex matching.
+ * \b breaks on terms ending in punctuation like "18+", so use explicit
+ * ASCII word-char guards around the escaped term.
  */
-function createWordBoundaryPattern(word: string): string {
-  if (word.includes(' ')) {
-    return `\\b${word.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}\\b`;
+function createTermBoundaryPattern(term: string): string {
+  return `(?<![A-Za-z0-9_])${escapeRegExp(term)}(?![A-Za-z0-9_])`;
+}
+
+/**
+ * Initialize NSFW prompt terms from the Sogni API worker config.
+ * There is intentionally no embedded fallback list in the worker image.
+ */
+export function initializeNSFWTextTerms(terms: unknown): void {
+  nsfwTextPattern = null;
+
+  if (!Array.isArray(terms)) {
+    throw new Error('NSFW text terms missing from Sogni API worker config');
   }
-  return `\\b${word}\\b`;
+
+  const normalizedTerms = Array.from(new Set(
+    terms
+      .filter((term): term is string => typeof term === 'string')
+      .map(term => term.trim().toLowerCase())
+      .filter(Boolean),
+  ));
+
+  if (normalizedTerms.length === 0) {
+    throw new Error('NSFW text terms from Sogni API worker config are empty');
+  }
+
+  nsfwTextPattern = new RegExp(
+    normalizedTerms
+      .map(createTermBoundaryPattern)
+      .join('|'),
+    'i',
+  );
+
+  logger.info(`NSFW text filter loaded (${normalizedTerms.length} terms)`);
 }
-
-/**
- * Initialize NSFW terms by category.
- * Matches the automatic-query worker's term list.
- */
-function initializeNSFWTerms() {
-  // Explicit states and nudity
-  [
-    'undressed', 'unclothed', 'without clothes',
-    'birthday suit', 'in the nude', 'fully exposed', 'no clothes',
-    'wearing nothing', 'disrobed', 'clothes off', 'no clothing', 'nudity',
-    'fully naked', 'completely nude', 'stark naked', 'in the buff',
-  ].forEach(addTerm);
-
-  // Anatomical terms and body parts
-  [
-    'breasts', 'breast', 'nipples', 'nipple',
-    'genitals', 'genital',
-    'penis', 'penises', 'cock', 'cocks', 'dick', 'dicks',
-    'vagina', 'vaginas', 'vulva', 'vulvas',
-    'pubic', 'bare chest',
-    'naked body', 'nude body',
-    'anus', 'anuses', 'butthole', 'buttholes',
-    'pussy', 'pussies', 'clitoris', 'clit',
-    'labia', 'testicles',
-    'scrotum', 'phallus', 'phalluses',
-    'areola', 'areolas', 'taint', 'perineum',
-    'foreskin', 'glans', 'urethra', 'rectum',
-    'mammaries', 'private parts', 'genitalia', 'reproductive organs',
-    'dong', 'dongs', 'schlong', 'schlongs',
-  ].forEach(addTerm);
-
-  // Sexual acts and positions
-  [
-    'fucking', 'sex position', '69', 'sixty nine', 'cumshot',
-    'missionary position', 'doggy style', 'cowgirl position',
-    'reverse cowgirl', 'penetration', 'intercourse', 'copulation',
-    'mating', 'coitus', 'fornication', 'sexual act', 'sexual activity',
-    'oral sex', 'anal sex', 'masturbation', 'fellatio', 'cunnilingus',
-    'rimming', 'fingering', 'handjob', 'blowjob', 'deepthroat',
-    'face sitting', 'scissoring', 'tribbing', 'frotting',
-    'gangbang', 'gang bang', 'orgy', 'threesome', 'foursome',
-    'group sex', 'glory hole', 'gloryhole', 'dogging',
-    'double penetration', 'triple penetration', 'dvp',
-    'bukkake', 'swinging', 'wife swap', 'swinger',
-    'cuckold', 'money shot', 'orgasm',
-  ].forEach(addTerm);
-
-  // Bodily fluids and states
-  [
-    'semen', 'cum', 'ejaculate',
-    'precum', 'vaginal fluid', 'sexual fluid', 'love juice',
-    'money shot', 'bukkake',
-    'orgasm', 'climax', 'ejaculation', 'aroused', 'horny',
-  ].forEach(addTerm);
-
-  // Suggestive clothing/states
-  [
-    'see through clothing', 'transparent clothes',
-    'skimpy outfit', 'topless', 'bottomless',
-    'crotchless', 'micro bikini', 'pasties',
-    'nipple tape', 'assless', 'crotch cutout',
-  ].forEach(addTerm);
-
-  // Actions and poses
-  [
-    'undressing', 'stripping', 'nude pose', 'naked pose',
-    'erotic pose', 'intimate pose',
-    'bedroom pose', 'suggestive pose', 'strip tease',
-    'taking clothes off', 'removing clothes', 'spreading legs',
-    'twerking', 'lap dance', 'pole dance',
-  ].forEach(addTerm);
-
-  // Adult content indicators
-  [
-    'xxx', 'pornographic', 'erotic', 'adult content', 'nsfw',
-    'lewd', 'hentai', 'ecchi', 'explicit content', 'mature content',
-    'adult only', '18+', 'x rated', 'porn', 'pornography',
-    'smut', 'erotica', 'rule 34', 'adult film',
-    'blue film', 'sex tape', 'onlyfans', 'cam girl', 'cam show',
-  ].forEach(addTerm);
-
-  // Common evasion attempts and euphemisms
-  [
-    'wearing only skin', 'birthday clothes',
-    'how they were born', 'minimally dressed',
-    'showing everything', 'nothing on', 'not wearing anything',
-    'free the nipple', 'au naturel', 'as nature intended',
-    'clothing optional', 'bare as born',
-  ].forEach(addTerm);
-
-  // Intimate situations and locations
-  [
-    'shower scene', 'bathing scene',
-    'intimate moment', 'private moment', 'intimate situation',
-    'nude photography', 'nude art', 'artistic nude',
-    'love making', 'sex scene', 'adult scene', 'erotic scene',
-    'after sex', 'breeding position',
-  ].forEach(addTerm);
-
-  // Wardrobe malfunctions and exposure
-  [
-    'nipslip', 'nip slip', 'wardrobe malfunction',
-    'side boob', 'sideboob',
-    'underboob', 'under boob', 'nip peek',
-    'exposed nipple', 'visible nipple',
-    'exposed breast',
-    'upskirt', 'downblouse',
-  ].forEach(addTerm);
-
-  // Japanese/Anime NSFW terms
-  [
-    'ahegao', 'oppai', 'paizuri', 'hentai',
-    'ecchi', 'futanari', 'yaoi', 'yuri',
-    'kimochi', 'yamete', 'pantsu', 'sukebe',
-    'nakadashi', 'bukkake', 'chikan',
-    'netorare', 'ntr', 'doujinshi', 'eroge',
-    'kimochii', 'ero', 'hen na', 'sukebe',
-    'etchi', 'harem ecchi', 'lewd anime',
-    'waifu nsfw', 'ecchi pose', 'hentai face',
-  ].forEach(addTerm);
-
-  // Adult toys and devices
-  [
-    'vibrator', 'dildo', 'sex toy', 'butt plug',
-    'anal beads', 'fleshlight', 'sybian',
-    'hitachi wand', 'magic wand', 'love egg',
-    'ben wa balls', 'nipple clamps', 'sex machine',
-    'ovipositor', 'prostate massager',
-  ].forEach(addTerm);
-
-  // Content descriptors
-  [
-    'uncensored', 'no censorship', 'explicit version',
-    'adult version', 'explicit edit', 'uncensored version',
-    'without censorship', 'not censored', 'no mosaic',
-    'no censor bars',
-    'full frontal',
-  ].forEach(addTerm);
-
-  // Exposure and exhibitionist phrases
-  [
-    'exposing herself', 'exposing himself', 'exposes herself', 'exposes himself',
-    'flashing herself', 'flashing himself', 'flashes herself', 'flashes himself',
-    'exposed herself', 'exposed himself', 'flashed herself', 'flashed herself',
-    'public exposure', 'public nudity', 'public flashing',
-    'indecent exposure', 'exhibitionism', 'exhibitionist',
-  ].forEach(addTerm);
-}
-
-// Initialize terms at module load
-initializeNSFWTerms();
 
 /**
  * Check if a prompt contains NSFW terms.
@@ -187,14 +67,11 @@ export function checkIfPromptIsNSFW(
   // NSFW terms to exclude them (e.g., "no nudity") which causes false flags
   const combinedPrompt = `${positivePrompt} ${stylePrompt}`.toLowerCase();
 
-  const pattern = new RegExp(
-    Array.from(nsfwTerms.keys())
-      .map(createWordBoundaryPattern)
-      .join('|'),
-    'i',
-  );
+  if (!nsfwTextPattern) {
+    throw new Error('NSFW text filter is not initialized');
+  }
 
-  const isNSFW = pattern.test(combinedPrompt);
+  const isNSFW = nsfwTextPattern.test(combinedPrompt);
 
   if (isNSFW) {
     logger.warn('NSFW content detected in prompt');

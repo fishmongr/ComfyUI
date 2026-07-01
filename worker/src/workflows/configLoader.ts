@@ -33,6 +33,10 @@ export interface DownloadGroup {
  */
 export interface WorkflowConfig {
   lastUpdated: string;
+  promptSafety?: {
+    lastUpdated?: string;
+    nsfwTextTerms?: string[];
+  };
   downloads: Record<string, DownloadGroup>;
   workflowDependencies: Record<string, string[]>;
 }

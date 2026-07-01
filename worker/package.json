@@ -1,6 +1,6 @@
 {
   "name": "comfy-worker",
-  "version": "1.0.128",
+  "version": "1.0.129",
   "description": "Sogni ComfyUI worker - supports LTX-2.3, Wan video, Flux, and other models",
   "private": true,
   "type": "module",
