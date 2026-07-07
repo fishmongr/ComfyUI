@@ -284,7 +284,7 @@
     },
     "class_type": "LTXVTiledVAEDecode",
     "_meta": {
-      "title": "VAE Decode Tiled"
+      "title": "LTXV Tiled VAE Decode"
     }
   },
   "51": {
