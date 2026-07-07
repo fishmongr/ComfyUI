@@ -366,20 +366,22 @@
   },
   "50": {
     "inputs": {
-      "samples": [
-        "80",
-        0
-      ],
       "vae": [
         "12",
         0
       ],
-      "tile_size": 512,
-      "overlap": 64,
-      "temporal_size": 4096,
-      "temporal_overlap": 8
+      "latents": [
+        "80",
+        0
+      ],
+      "horizontal_tiles": 2,
+      "vertical_tiles": 2,
+      "overlap": 6,
+      "last_frame_fix": false,
+      "working_device": "auto",
+      "working_dtype": "auto"
     },
-    "class_type": "VAEDecodeTiled",
+    "class_type": "LTXVTiledVAEDecode",
     "_meta": {
       "title": "VAE Decode Tiled"
     }
