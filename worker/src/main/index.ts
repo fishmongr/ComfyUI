@@ -17,6 +17,7 @@ import { SogniJobPayload, WorkflowId } from '../types.js';
 import { startHealthServer, HealthStatus } from '../health.js';
 import { initializeNSFWModel, initializeNSFWTextTerms } from '../services/safety.js';
 import { getHardwareInfo } from '../hardware.js';
+import { checkLtxVideoBudget } from '../workflows/videoBudget.js';
 import { initializeETASystem, shutdownETASystem, getLastCompletedWorkflow } from '../eta.js';
 import { JobAssetManager } from '../assets/manager.js';
 import { startIntegrityWatcher, stopIntegrityWatcher } from '../services/integrityWatcher.js';
@@ -429,6 +430,20 @@ async function main() {
         sogniSocket.sendJobError(job.jobID, job.imageId, {
           error: 'insufficientVRAM',
           error_message: `Workflow ${workflowId} requires more VRAM than this GPU has available`,
+          isFromWorker: true,
+        });
+        return;
+      }
+
+      // Per-job memory budget check for LTX-2.3 long videos: rejecting up front
+      // lets sogni-socket reroute to a bigger worker instead of this worker
+      // grinding ~10 minutes into a host OOM kill (see videoBudget.ts).
+      const budgetVerdict = checkLtxVideoBudget(workflowId, job.clientParams || {}, hardwareInfo.vram, hardwareInfo.ram);
+      if (!budgetVerdict.allowed) {
+        logger.warn(`Rejecting job ${job.jobID}: ${budgetVerdict.reason}`);
+        sogniSocket.sendJobError(job.jobID, job.imageId, {
+          error: 'insufficientVRAM',
+          error_message: `Job exceeds this worker's memory budget: ${budgetVerdict.reason}`,
           isFromWorker: true,
         });
         return;
