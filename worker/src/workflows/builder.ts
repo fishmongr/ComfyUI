@@ -869,7 +869,11 @@ function pickPrompt(job: SogniJobPayload) {
 }
 
 function pickNegative(job: SogniJobPayload, defaults: Record<string, unknown>) {
-  return job.clientParams.negativePrompt ?? defaults.negativePrompt ?? '';
+  const negativePrompt = job.clientParams.negativePrompt;
+  if (typeof negativePrompt === 'string' && negativePrompt.trim().length > 0) {
+    return negativePrompt;
+  }
+  return stringDefault(defaults.negativePrompt) ?? '';
 }
 
 function numberDefault(value: unknown): number | undefined {

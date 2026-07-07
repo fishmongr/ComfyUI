@@ -2825,26 +2825,14 @@
           "node": "6",
           "path": "inputs.text"
         },
-        "width": [
-          {
-            "node": "27",
-            "path": "inputs.width"
-          },
-          {
-            "node": "10",
-            "path": "inputs.width"
-          }
-        ],
-        "height": [
-          {
-            "node": "27",
-            "path": "inputs.height"
-          },
-          {
-            "node": "10",
-            "path": "inputs.height"
-          }
-        ],
+        "width": {
+          "node": "27",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "27",
+          "path": "inputs.height"
+        },
         "seed": {
           "node": "25",
           "path": "inputs.noise_seed"
@@ -2861,13 +2849,13 @@
           "node": "16",
           "path": "inputs.sampler_name"
         },
-        "maxShift": {
-          "node": "10",
-          "path": "inputs.max_shift"
+        "scheduler": {
+          "node": "50",
+          "path": "inputs.scheduler"
         },
-        "baseShift": {
+        "shift": {
           "node": "10",
-          "path": "inputs.base_shift"
+          "path": "inputs.shift"
         },
         "filenamePrefix": {
           "node": "9",
@@ -2899,17 +2887,11 @@
           "step": 0.1,
           "default": 1.0
         },
-        "maxShift": {
-          "min": 0.5,
+        "shift": {
+          "min": 0.0,
           "max": 3.0,
           "step": 0.1,
-          "default": 1.5
-        },
-        "baseShift": {
-          "min": 0.0,
-          "max": 1.5,
-          "step": 0.1,
-          "default": 0.5
+          "default": 1.0
         }
       },
       "allowedValues": {
@@ -2919,6 +2901,15 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "dpmpp_sde"
+        ],
+        "scheduler": [
+          "simple",
+          "karras",
+          "normal",
+          "sgm_uniform",
+          "beta",
+          "ddim_uniform",
+          "kl_optimal"
         ]
       },
       "metadata": {
@@ -2929,15 +2920,15 @@
           "height": 1024,
           "steps": 10,
           "cfg": 1.0,
-          "sampler": "euler_ancestral",
-          "maxShift": 1.5,
-          "baseShift": 0.5
+          "sampler": "euler",
+          "scheduler": "simple",
+          "shift": 1.0
         },
         "description": "Chroma v.46 [flash] - Fast high-quality text-to-image with optimized scheduling to reduce moire/aliasing.",
         "tips": [
-          "Uses OptimalStepsScheduler with Chroma-specific noise levels",
-          "ModelSamplingFlux with maxShift=1.5/baseShift=0.5 reduces moire artifacts",
-          "euler_ancestral sampler recommended for best quality",
+          "Uses configurable Comfy scheduling; Simple is the default for Flash",
+          "Uses AuraFlow model sampling with shift=1.0 for cleaner detail",
+          "Euler sampler with Simple scheduler matches the model default",
           "CFG 1.0-1.5 produces best results",
           "Excellent for vibrant, stylized images"
         ]
@@ -2954,26 +2945,14 @@
           "node": "6",
           "path": "inputs.text"
         },
-        "width": [
-          {
-            "node": "52",
-            "path": "inputs.width"
-          },
-          {
-            "node": "10",
-            "path": "inputs.width"
-          }
-        ],
-        "height": [
-          {
-            "node": "52",
-            "path": "inputs.height"
-          },
-          {
-            "node": "10",
-            "path": "inputs.height"
-          }
-        ],
+        "width": {
+          "node": "52",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "52",
+          "path": "inputs.height"
+        },
         "seed": {
           "node": "25",
           "path": "inputs.noise_seed"
@@ -2990,17 +2969,17 @@
           "node": "16",
           "path": "inputs.sampler_name"
         },
+        "scheduler": {
+          "node": "50",
+          "path": "inputs.scheduler"
+        },
         "strength": {
           "node": "50",
           "path": "inputs.denoise"
         },
-        "maxShift": {
+        "shift": {
           "node": "10",
-          "path": "inputs.max_shift"
-        },
-        "baseShift": {
-          "node": "10",
-          "path": "inputs.base_shift"
+          "path": "inputs.shift"
         },
         "filenamePrefix": {
           "node": "9",
@@ -3046,17 +3025,11 @@
           "step": 0.05,
           "default": 0.7
         },
-        "maxShift": {
-          "min": 0.5,
+        "shift": {
+          "min": 0.0,
           "max": 3.0,
           "step": 0.1,
-          "default": 1.5
-        },
-        "baseShift": {
-          "min": 0.0,
-          "max": 1.5,
-          "step": 0.1,
-          "default": 0.5
+          "default": 1.0
         }
       },
       "allowedValues": {
@@ -3066,6 +3039,15 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "dpmpp_sde"
+        ],
+        "scheduler": [
+          "simple",
+          "karras",
+          "normal",
+          "sgm_uniform",
+          "beta",
+          "ddim_uniform",
+          "kl_optimal"
         ]
       },
       "metadata": {
@@ -3077,9 +3059,9 @@
           "steps": 10,
           "cfg": 1.0,
           "strength": 0.7,
-          "sampler": "euler_ancestral",
-          "maxShift": 1.5,
-          "baseShift": 0.5
+          "sampler": "euler",
+          "scheduler": "simple",
+          "shift": 1.0
         },
         "description": "Chroma v.46 [flash] - Fast image-to-image generation with starting image guidance.",
         "tips": [
@@ -3087,7 +3069,7 @@
           "strength 0.5-0.7: Moderate transformation (default)",
           "strength 0.7-0.9: Major changes, less of original preserved",
           "strength 1.0: Ignore starting image completely (same as t2i)",
-          "Uses OptimalStepsScheduler with Chroma-specific noise levels"
+          "Uses AuraFlow model sampling with configurable Comfy scheduling"
         ]
       }
     },
@@ -3103,26 +3085,18 @@
           "node": "6",
           "path": "inputs.text"
         },
-        "width": [
-          {
-            "node": "27",
-            "path": "inputs.width"
-          },
-          {
-            "node": "10",
-            "path": "inputs.width"
-          }
-        ],
-        "height": [
-          {
-            "node": "27",
-            "path": "inputs.height"
-          },
-          {
-            "node": "10",
-            "path": "inputs.height"
-          }
-        ],
+        "negativePrompt": {
+          "node": "42",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "27",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "27",
+          "path": "inputs.height"
+        },
         "seed": {
           "node": "25",
           "path": "inputs.noise_seed"
@@ -3139,13 +3113,13 @@
           "node": "16",
           "path": "inputs.sampler_name"
         },
-        "maxShift": {
-          "node": "10",
-          "path": "inputs.max_shift"
+        "scheduler": {
+          "node": "50",
+          "path": "inputs.scheduler"
         },
-        "baseShift": {
+        "shift": {
           "node": "10",
-          "path": "inputs.base_shift"
+          "path": "inputs.shift"
         },
         "filenamePrefix": {
           "node": "9",
@@ -3169,7 +3143,7 @@
           "min": 20,
           "max": 40,
           "step": 1,
-          "default": 25
+          "default": 26
         },
         "cfg": {
           "min": 3.0,
@@ -3177,17 +3151,11 @@
           "step": 0.1,
           "default": 5.0
         },
-        "maxShift": {
-          "min": 0.5,
+        "shift": {
+          "min": 0.0,
           "max": 3.0,
           "step": 0.1,
-          "default": 1.5
-        },
-        "baseShift": {
-          "min": 0.0,
-          "max": 1.5,
-          "step": 0.1,
-          "default": 0.5
+          "default": 1.0
         }
       },
       "allowedValues": {
@@ -3197,6 +3165,15 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "dpmpp_sde"
+        ],
+        "scheduler": [
+          "simple",
+          "karras",
+          "normal",
+          "sgm_uniform",
+          "beta",
+          "ddim_uniform",
+          "kl_optimal"
         ]
       },
       "metadata": {
@@ -3205,18 +3182,18 @@
         "defaults": {
           "width": 1024,
           "height": 1024,
-          "steps": 25,
+          "steps": 26,
           "cfg": 5.0,
-          "sampler": "euler_ancestral",
-          "maxShift": 1.5,
-          "baseShift": 0.5
+          "sampler": "euler",
+          "scheduler": "beta",
+          "shift": 1.0
         },
         "description": "Chroma v.48 [detail] - High-detail text-to-image with SVD enhancement and optimized scheduling to reduce moire/aliasing.",
         "tips": [
-          "Uses OptimalStepsScheduler with Chroma-specific noise levels for smoother results",
-          "ModelSamplingFlux with maxShift=1.5/baseShift=0.5 reduces moire artifacts",
-          "euler_ancestral sampler recommended over euler for better quality",
-          "Use 25-40 steps for maximum detail",
+          "Uses AuraFlow model sampling with shift=1.0 for cleaner high-frequency detail",
+          "Euler with BasicScheduler beta is the default quality profile",
+          "Alternative schedulers remain configurable for saved samples and advanced tuning",
+          "Use 26-40 steps for maximum detail",
           "CFG 4-6 recommended for balanced detail",
           "Excellent for complex scenes and fine details"
         ]
@@ -3233,26 +3210,18 @@
           "node": "6",
           "path": "inputs.text"
         },
-        "width": [
-          {
-            "node": "52",
-            "path": "inputs.width"
-          },
-          {
-            "node": "10",
-            "path": "inputs.width"
-          }
-        ],
-        "height": [
-          {
-            "node": "52",
-            "path": "inputs.height"
-          },
-          {
-            "node": "10",
-            "path": "inputs.height"
-          }
-        ],
+        "negativePrompt": {
+          "node": "42",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "52",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "52",
+          "path": "inputs.height"
+        },
         "seed": {
           "node": "25",
           "path": "inputs.noise_seed"
@@ -3269,17 +3238,17 @@
           "node": "16",
           "path": "inputs.sampler_name"
         },
+        "scheduler": {
+          "node": "50",
+          "path": "inputs.scheduler"
+        },
         "strength": {
           "node": "50",
           "path": "inputs.denoise"
         },
-        "maxShift": {
+        "shift": {
           "node": "10",
-          "path": "inputs.max_shift"
-        },
-        "baseShift": {
-          "node": "10",
-          "path": "inputs.base_shift"
+          "path": "inputs.shift"
         },
         "filenamePrefix": {
           "node": "9",
@@ -3311,7 +3280,7 @@
           "min": 20,
           "max": 40,
           "step": 1,
-          "default": 25
+          "default": 26
         },
         "cfg": {
           "min": 3.0,
@@ -3325,17 +3294,11 @@
           "step": 0.05,
           "default": 0.7
         },
-        "maxShift": {
-          "min": 0.5,
+        "shift": {
+          "min": 0.0,
           "max": 3.0,
           "step": 0.1,
-          "default": 1.5
-        },
-        "baseShift": {
-          "min": 0.0,
-          "max": 1.5,
-          "step": 0.1,
-          "default": 0.5
+          "default": 1.0
         }
       },
       "allowedValues": {
@@ -3345,6 +3308,15 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "dpmpp_sde"
+        ],
+        "scheduler": [
+          "simple",
+          "karras",
+          "normal",
+          "sgm_uniform",
+          "beta",
+          "ddim_uniform",
+          "kl_optimal"
         ]
       },
       "metadata": {
@@ -3353,12 +3325,12 @@
         "defaults": {
           "width": 1024,
           "height": 1024,
-          "steps": 25,
+          "steps": 26,
           "cfg": 5.0,
           "strength": 0.7,
-          "sampler": "euler_ancestral",
-          "maxShift": 1.5,
-          "baseShift": 0.5
+          "sampler": "euler",
+          "scheduler": "beta",
+          "shift": 1.0
         },
         "description": "Chroma v.48 [detail] - High-detail image-to-image with SVD enhancement and starting image guidance.",
         "tips": [
@@ -3366,7 +3338,7 @@
           "strength 0.5-0.7: Moderate transformation (default)",
           "strength 0.7-0.9: Major changes, less of original preserved",
           "strength 1.0: Ignore starting image completely (same as t2i)",
-          "Uses OptimalStepsScheduler with Chroma-specific noise levels",
+          "Uses AuraFlow model sampling with Euler and BasicScheduler beta defaults",
           "Higher steps (25-40) recommended for detailed transformations"
         ]
       }
@@ -3399,10 +3371,6 @@
           "node": "31",
           "path": "inputs.steps"
         },
-        "cfg": {
-          "node": "31",
-          "path": "inputs.cfg"
-        },
         "sampler": {
           "node": "31",
           "path": "inputs.sampler_name"
@@ -3434,12 +3402,6 @@
           "max": 40,
           "step": 1,
           "default": 20
-        },
-        "cfg": {
-          "min": 1.0,
-          "max": 5.0,
-          "step": 0.1,
-          "default": 1.0
         }
       },
       "allowedValues": {
@@ -3474,7 +3436,7 @@
         "description": "FLUX.1 Krea [dev] - Premium high-quality text-to-image generation. Developed by Black Forest Labs and Krea.",
         "tips": [
           "Use 20 steps for optimal quality/speed balance (official recommendation)",
-          "CFG 1.0 is the official recommended setting",
+          "Uses fixed CFG 1.0, matching the official ComfyUI template",
           "Euler sampler with simple scheduler (default) works best",
           "Excellent prompt following and photorealism",
           "Supports diverse styles from photorealistic to artistic",
@@ -3508,10 +3470,6 @@
         "steps": {
           "node": "31",
           "path": "inputs.steps"
-        },
-        "cfg": {
-          "node": "31",
-          "path": "inputs.cfg"
         },
         "sampler": {
           "node": "31",
@@ -3556,12 +3514,6 @@
           "max": 40,
           "step": 1,
           "default": 20
-        },
-        "cfg": {
-          "min": 1.0,
-          "max": 5.0,
-          "step": 0.1,
-          "default": 1.0
         },
         "strength": {
           "min": 0.1,
@@ -3606,7 +3558,7 @@
           "strength 0.5-0.7: Moderate transformation (default)",
           "strength 0.7-0.9: Major changes, less of original preserved",
           "strength 1.0: Ignore starting image completely (same as t2i)",
-          "CFG 1.0 is the official recommended setting",
+          "Uses fixed CFG 1.0, matching the official ComfyUI template",
           "Euler sampler with simple scheduler works best"
         ]
       }
