@@ -3443,13 +3443,13 @@
           "steps": 26,
           "cfg": 3.8,
           "sampler": "euler",
-          "scheduler": "beta",
+          "scheduler": "beta_sampling",
           "shift": 1
         },
         "description": "Chroma1-HD - Final high-resolution Chroma release using the default-loader FP8 scaled hybrid large quantization.",
         "tips": [
-          "Uses AuraFlow model sampling with Euler and BasicScheduler beta defaults",
-          "BetaSamplingScheduler is available as beta_sampling for creator-recommended scheduler comparisons",
+          "Uses AuraFlow model sampling with Euler and BetaSamplingScheduler defaults",
+          "BasicScheduler beta is still available as beta for v48-compatible comparisons",
           "Simple and SGM Uniform schedulers are also available for v48-compatible comparisons",
           "CFG around 3.8 is the creator workflow default",
           "Chroma1-HD was retrained from v48 for higher-resolution inference",
@@ -3587,7 +3587,7 @@
           "cfg": 3.8,
           "strength": 0.7,
           "sampler": "euler",
-          "scheduler": "beta",
+          "scheduler": "beta_sampling",
           "shift": 1
         },
         "description": "Chroma1-HD image-to-image with starting image guidance.",
@@ -4206,8 +4206,8 @@
       }
     },
     {
-      "id": "dark-beast-z-image-turbo-bf16-t2i",
-      "workflowId": "dark_beast_z_image_turbo_bf16",
+      "id": "dark-beast-z-image-turbo-v9-bf16-t2i",
+      "workflowId": "dark_beast_z_image_turbo_v9_bf16",
       "variant": "t2i",
       "isDefault": true,
       "path": "dark_beast_z_image_turbo_t2i.json",
@@ -4290,7 +4290,6 @@
         "sampler": [
           "euler",
           "res_multistep",
-          "res_multistep_cfg_pp",
           "dpmpp_2m",
           "dpmpp_2m_sde"
         ],
@@ -4313,11 +4312,11 @@
           "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Dark Beast Z-Image Turbo BF16 community fine-tune. Author defaults: Euler + Simple, 8 steps, CFG 1.",
+        "description": "Dark Beast Z-Image Turbo v9 BF16 community fine-tune. Author defaults: Euler + Simple, 8 steps, CFG 1.",
         "tips": [
           "Euler + Simple, 8 steps, CFG 1 matches the author recommendation",
           "Uses the shared Z-Image Qwen 3 4B text encoder and ae VAE",
-          "shift 1.73 matches the embedded Civitai workflow sample"
+          "shift 1.73 matches the embedded CivitAI workflow sample"
         ]
       }
     },
@@ -4384,7 +4383,7 @@
           "default": 1024
         },
         "steps": {
-          "min": 10,
+          "min": 8,
           "max": 20,
           "step": 1,
           "default": 16
@@ -4428,10 +4427,10 @@
           "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Dark Beast Krea 2 FP8 community fine-tune using the smaller primary FP8 diffusion-model file.",
+        "description": "Dark Beast KREA 2 \u9ed1\u517d FP8 community fine-tune using the smaller primary FP8 diffusion-model file.",
         "tips": [
-          "Euler + Simple and CFG 1 match the embedded Civitai workflow sample",
-          "16 steps is the embedded sample default; the model is labeled for roughly 10-20 steps",
+          "Euler + Simple and CFG 1 match the embedded CivitAI workflow sample",
+          "16 steps is the embedded sample default; the model is labeled for roughly 8-20 steps",
           "Uses stock qwen3vl_4b_fp8_scaled text encoder and krea2RealVae_v10 VAE"
         ]
       }
@@ -4508,7 +4507,7 @@
           "min": 3,
           "max": 6,
           "step": 0.1,
-          "default": 5
+          "default": 6
         }
       },
       "allowedValues": {
@@ -4530,7 +4529,7 @@
           "width": 832,
           "height": 1216,
           "steps": 28,
-          "cfg": 5,
+          "cfg": 6,
           "sampler": "euler",
           "scheduler": "karras"
         },
@@ -4543,8 +4542,8 @@
       }
     },
     {
-      "id": "dark-beast-z-image-turbo-bf16-i2i",
-      "workflowId": "dark_beast_z_image_turbo_bf16",
+      "id": "dark-beast-z-image-turbo-v9-bf16-i2i",
+      "workflowId": "dark_beast_z_image_turbo_v9_bf16",
       "variant": "i2i",
       "path": "dark_beast_z_image_turbo_i2i.json",
       "version": "1.0.0",
@@ -4644,7 +4643,6 @@
         "sampler": [
           "euler",
           "res_multistep",
-          "res_multistep_cfg_pp",
           "dpmpp_2m",
           "dpmpp_2m_sde"
         ],
@@ -4668,11 +4666,11 @@
           "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Dark Beast Z-Image Turbo BF16 image-to-image fine-tune with guide image support.",
+        "description": "Dark Beast Z-Image Turbo v9 BF16 image-to-image fine-tune with guide image support.",
         "tips": [
           "Euler + Simple, 8 steps, CFG 1 matches the author recommendation",
           "Uses the shared Z-Image Qwen 3 4B text encoder and ae VAE",
-          "shift 1.73 matches the embedded Civitai workflow sample"
+          "shift 1.73 matches the embedded CivitAI workflow sample"
         ]
       }
     },
@@ -4750,7 +4748,7 @@
           "default": 1024
         },
         "steps": {
-          "min": 10,
+          "min": 8,
           "max": 20,
           "step": 1,
           "default": 16
@@ -4801,10 +4799,10 @@
           "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Dark Beast Krea 2 FP8 image-to-image fine-tune with guide image support.",
+        "description": "Dark Beast KREA 2 \u9ed1\u517d FP8 image-to-image fine-tune with guide image support.",
         "tips": [
-          "Euler + Simple and CFG 1 match the embedded Civitai workflow sample",
-          "16 steps is the embedded sample default; the model is labeled for roughly 10-20 steps",
+          "Euler + Simple and CFG 1 match the embedded CivitAI workflow sample",
+          "16 steps is the embedded sample default; the model is labeled for roughly 8-20 steps",
           "Uses stock qwen3vl_4b_fp8_scaled text encoder and krea2RealVae_v10 VAE"
         ]
       }
@@ -4892,7 +4890,7 @@
           "min": 3,
           "max": 6,
           "step": 0.1,
-          "default": 5
+          "default": 6
         },
         "strength": {
           "min": 0.1,
@@ -4920,7 +4918,7 @@
           "width": 832,
           "height": 1216,
           "steps": 28,
-          "cfg": 5,
+          "cfg": 6,
           "strength": 0.7,
           "sampler": "euler",
           "scheduler": "karras"

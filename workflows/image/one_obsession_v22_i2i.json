@@ -68,7 +68,7 @@
       ],
       "seed": 410513707389275,
       "steps": 28,
-      "cfg": 5,
+      "cfg": 6,
       "sampler_name": "euler",
       "scheduler": "karras",
       "denoise": 0.7

@@ -127,7 +127,7 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   // Krea 2 Turbo: distilled 8-step DiT (16GB+ VRAM)
   'krea2_turbo_fp8_scaled': 1,
   // Community image fine-tunes and checkpoints
-  'dark_beast_z_image_turbo_bf16': 1,
+  'dark_beast_z_image_turbo_v9_bf16': 1,
   'dark_beast_krea2_fp8': 1,
   'one_obsession_v22_fp16': 1,
   // Flux.2 Dev FP8: High-quality 32B param model (32GB+ VRAM)
@@ -197,7 +197,7 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   // Image workflows
   'z_image_turbo_bf16': 4,  // Turbo model uses fewer steps
   'krea2_turbo_fp8_scaled': 8,  // Krea 2 Turbo: distilled 8-step
-  'dark_beast_z_image_turbo_bf16': 8,  // Author default: 8 steps
+  'dark_beast_z_image_turbo_v9_bf16': 8,  // Author default: 8 steps
   'dark_beast_krea2_fp8': 16,  // Embedded workflow default: 16 steps
   'one_obsession_v22_fp16': 28,  // Author range: 25-35 steps
   'flux2_dev_fp8': 20,      // Full quality
