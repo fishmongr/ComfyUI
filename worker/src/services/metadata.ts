@@ -119,9 +119,10 @@ function extractMetadataFromComfyUIWorkflow(workflow: ComfyUIWorkflow): PngMetad
           // We'll extract from the referenced nodes below
           break;
 
-        // Flux.2 scheduler contains steps
+        // Flux.2 and custom scheduler nodes contain steps
         case 'Flux2Scheduler':
         case 'BasicScheduler':
+        case 'BetaSamplingScheduler':
           if (typeof inputs.steps === 'number') steps = inputs.steps;
           break;
 
