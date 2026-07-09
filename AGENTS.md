@@ -136,10 +136,25 @@ H100/Hopper. Do not tag, push, or deploy a production release built with
 must keep FlashAttention enabled so Hopper remains supported, and must preserve
 the base image PyTorch/CUDA ABI used by SageAttention and FlashAttention.
 
-On PopOS, run only one Docker build for a given release tag at a time. Before
-starting or restarting a release build, check for existing `docker build`,
+On remote build hosts such as `allen` or PopOS, run only one Docker build for a
+given release tag at a time. Before starting or restarting a release build,
+check for existing `docker build`,
 `buildx build`, `nvcc`, and `flash-attention` processes. Duplicate interrupted
 builds can stack expensive native compilation jobs and destabilize the machine.
+
+When building on `allen`, take the production worker offline first with
+`~/repos/ComfyUI/installer/worker-stop.sh`. After pushing the versioned and
+`latest` tags, bring it back with `~/repos/ComfyUI/installer/worker-start.sh`
+so it pulls the freshly published `latest` image.
+
+On remote worker hosts such as `allen` or PopOS, treat `~/repos/ComfyUI/installer/` as
+protected state, not disposable source checkout clutter. The installer compose
+file mounts `./data` and `./data-models`; these directories can contain hundreds
+of gigabytes of downloaded model files. Never run broad cleanup/reset commands
+that remove or overwrite `installer/`, `installer/data/`, or
+`installer/data-models/`. If the checkout needs to be reset for a release build,
+limit cleanup to known temporary test directories and preserve the installer
+tree unless the user explicitly asks to delete it.
 
 ## Video Model FPS Handling (IMPORTANT)
 

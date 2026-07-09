@@ -48,13 +48,13 @@ benchmarks/
 pytest.ini
 
 # Runtime data directories (mounted as volumes)
-output/
-input/
-temp/
-models/
-custom_nodes/ComfyUI-Manager/
-user/
-downloads/
+/output/
+/input/
+/temp/
+/models/
+/custom_nodes/ComfyUI-Manager/
+/user/
+/downloads/
 
 # pip wheel cache (copied separately, don't include in COPY . .)
 pip-packages/

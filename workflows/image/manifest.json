@@ -44,10 +44,6 @@
           "node": "44",
           "path": "inputs.scheduler"
         },
-        "shift": {
-          "node": "47",
-          "path": "inputs.shift"
-        },
         "filenamePrefix": {
           "node": "9",
           "path": "inputs.filename_prefix"
@@ -77,12 +73,6 @@
           "max": 1,
           "step": 0.1,
           "default": 1
-        },
-        "shift": {
-          "min": 0.5,
-          "max": 6,
-          "step": 0.05,
-          "default": 1.15
         }
       },
       "allowedValues": {
@@ -107,7 +97,6 @@
           "height": 1024,
           "steps": 8,
           "cfg": 1,
-          "shift": 1.15,
           "sampler": "euler",
           "scheduler": "simple"
         },
@@ -115,11 +104,10 @@
         "tips": [
           "8 steps is the distilled default; 4-12 trade speed for detail",
           "CFG ~1.0 (distilled model; higher values may cause artifacts)",
-          "shift 1.15 matches the model's default flow shift",
+          "Uses direct UNET sampling, matching the official Comfy Krea 2 Turbo template",
           "Use natural-language prompts; long detailed prompts yield the best results (short prompts also work)",
           "For text in the image, wrap the exact words in quotes, e.g. a sign reading \"OPEN\"",
-          "Supports up to ~2K (2560px) resolution",
-          "Confirm sampler/shift against the official Krea 2 example during GPU validation"
+          "Supports up to ~2K (2560px) resolution"
         ]
       }
     },
@@ -166,10 +154,6 @@
           "node": "44",
           "path": "inputs.denoise"
         },
-        "shift": {
-          "node": "47",
-          "path": "inputs.shift"
-        },
         "filenamePrefix": {
           "node": "9",
           "path": "inputs.filename_prefix"
@@ -213,12 +197,6 @@
           "max": 1,
           "step": 0.05,
           "default": 0.7
-        },
-        "shift": {
-          "min": 0.5,
-          "max": 6,
-          "step": 0.05,
-          "default": 1.15
         }
       },
       "allowedValues": {
@@ -244,7 +222,6 @@
           "steps": 8,
           "cfg": 1,
           "denoise": 0.7,
-          "shift": 1.15,
           "sampler": "euler",
           "scheduler": "simple"
         },
@@ -253,7 +230,7 @@
           "denoise 0.3-0.5: subtle changes; 0.7-0.9: stronger reinterpretation",
           "CFG ~1.0 (distilled model)",
           "Natural-language prompts; for text in the image, wrap the words in quotes, e.g. \"OPEN\"",
-          "Confirm sampler/shift against the official Krea 2 example during GPU validation"
+          "Uses direct UNET sampling, matching the official Comfy Krea 2 Turbo template"
         ]
       }
     },
@@ -4363,10 +4340,6 @@
         "filenamePrefix": {
           "node": "9",
           "path": "inputs.filename_prefix"
-        },
-        "shift": {
-          "node": "47",
-          "path": "inputs.shift"
         }
       },
       "limits": {
@@ -4393,12 +4366,6 @@
           "max": 1,
           "step": 0.1,
           "default": 1
-        },
-        "shift": {
-          "min": 0.5,
-          "max": 6,
-          "step": 0.05,
-          "default": 1.15
         }
       },
       "allowedValues": {
@@ -4423,7 +4390,6 @@
           "height": 1024,
           "steps": 16,
           "cfg": 1,
-          "shift": 1.15,
           "sampler": "euler",
           "scheduler": "simple"
         },
@@ -4431,7 +4397,7 @@
         "tips": [
           "Euler + Simple and CFG 1 match the embedded CivitAI workflow sample",
           "16 steps is the embedded sample default; the model is labeled for roughly 8-20 steps",
-          "Uses stock qwen3vl_4b_fp8_scaled text encoder and krea2RealVae_v10 VAE"
+          "Uses stock qwen3vl_4b_fp8_scaled text encoder, krea2RealVae_v10 VAE, and direct UNET sampling"
         ]
       }
     },
@@ -4487,13 +4453,13 @@
       "limits": {
         "width": {
           "min": 256,
-          "max": 1536,
+          "max": 1920,
           "step": 16,
           "default": 832
         },
         "height": {
           "min": 256,
-          "max": 1536,
+          "max": 1920,
           "step": 16,
           "default": 1216
         },
@@ -4505,7 +4471,7 @@
         },
         "cfg": {
           "min": 3,
-          "max": 6,
+          "max": 10,
           "step": 0.1,
           "default": 6
         }
@@ -4535,7 +4501,7 @@
         },
         "description": "One Obsession v22 fp16 Illustrious checkpoint for stylized anime and semi-real illustration.",
         "tips": [
-          "Author recommendation is 25-35 steps and CFG 3-6",
+          "Default CFG is 6; Sogni allows CFG 3-10",
           "832x1216 is one of the recommended portrait resolutions",
           "Euler/Euler a are the recommended samplers for this checkpoint"
         ]
@@ -4720,10 +4686,6 @@
         "strength": {
           "node": "44",
           "path": "inputs.denoise"
-        },
-        "shift": {
-          "node": "47",
-          "path": "inputs.shift"
         }
       },
       "assets": {
@@ -4759,12 +4721,6 @@
           "step": 0.1,
           "default": 1
         },
-        "shift": {
-          "min": 0.5,
-          "max": 6,
-          "step": 0.05,
-          "default": 1.15
-        },
         "strength": {
           "min": 0.1,
           "max": 1,
@@ -4795,7 +4751,6 @@
           "steps": 16,
           "cfg": 1,
           "strength": 0.7,
-          "shift": 1.15,
           "sampler": "euler",
           "scheduler": "simple"
         },
@@ -4803,7 +4758,7 @@
         "tips": [
           "Euler + Simple and CFG 1 match the embedded CivitAI workflow sample",
           "16 steps is the embedded sample default; the model is labeled for roughly 8-20 steps",
-          "Uses stock qwen3vl_4b_fp8_scaled text encoder and krea2RealVae_v10 VAE"
+          "Uses stock qwen3vl_4b_fp8_scaled text encoder, krea2RealVae_v10 VAE, and direct UNET sampling"
         ]
       }
     },
@@ -4870,13 +4825,13 @@
       "limits": {
         "width": {
           "min": 256,
-          "max": 1536,
+          "max": 1920,
           "step": 16,
           "default": 832
         },
         "height": {
           "min": 256,
-          "max": 1536,
+          "max": 1920,
           "step": 16,
           "default": 1216
         },
@@ -4888,7 +4843,7 @@
         },
         "cfg": {
           "min": 3,
-          "max": 6,
+          "max": 10,
           "step": 0.1,
           "default": 6
         },
@@ -4925,7 +4880,7 @@
         },
         "description": "One Obsession v22 fp16 Illustrious checkpoint image-to-image workflow.",
         "tips": [
-          "Author recommendation is 25-35 steps and CFG 3-6",
+          "Default CFG is 6; Sogni allows CFG 3-10",
           "832x1216 is one of the recommended portrait resolutions",
           "Euler/Euler a are the recommended samplers for this checkpoint"
         ]

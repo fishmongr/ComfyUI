@@ -61,7 +61,7 @@
     "class_type": "KSampler",
     "inputs": {
       "model": [
-        "47",
+        "46",
         0
       ],
       "positive": [
@@ -102,16 +102,6 @@
     "inputs": {
       "unet_name": "dark_beast_krea2_fp8.safetensors",
       "weight_dtype": "default"
-    }
-  },
-  "47": {
-    "class_type": "ModelSamplingAuraFlow",
-    "inputs": {
-      "model": [
-        "46",
-        0
-      ],
-      "shift": 1.15
     }
   }
 }

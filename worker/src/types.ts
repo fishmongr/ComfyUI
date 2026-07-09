@@ -48,8 +48,9 @@ export type WorkflowId =
   | 'ltx23-22b-fp8_i2v_dev'
   | 'ltx23-22b-fp8_a2v_dev'
   | 'ltx23-22b-fp8_ia2v_dev'
-  // Image: Z-Image Turbo BF16 (16GB+ VRAM)
+  // Image: Z-Image BF16 models (16GB+ VRAM)
   // Uses templateVariant='i2i' for image-to-image, default is t2i
+  | 'z_image_bf16'
   | 'z_image_turbo_bf16'
   // Image: Krea 2 Turbo FP8 (16GB+ VRAM, distilled 8-step DiT, Qwen3-VL-4B text encoder)
   // Uses templateVariant='i2i' for image-to-image, default is t2i
@@ -253,7 +254,8 @@ export function isVideoWorkflow(workflowId: WorkflowId): boolean {
 export function isImageWorkflow(workflowId: WorkflowId): boolean {
   // Image workflow IDs don't have suffixes - t2i/i2i/edit are template variants
   // Note: Multi-angle workflows use qwen_image_edit_2511_fp8 with variants
-  return workflowId === 'z_image_turbo_bf16' ||
+  return workflowId === 'z_image_bf16' ||
+    workflowId === 'z_image_turbo_bf16' ||
     workflowId === 'krea2_turbo_fp8_scaled' ||
     workflowId === 'dark_beast_z_image_turbo_v9_bf16' ||
     workflowId === 'dark_beast_krea2_fp8' ||
