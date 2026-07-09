@@ -475,7 +475,7 @@ export function buildWorkflowPrompt(
     }
   }
 
-  applyBetaSamplingSchedulerOverride(graph, template.descriptor, job);
+  applyBetaSamplingSchedulerOverride(graph, template.descriptor, job, defaults);
 
   // Process assets and track which job keys are present
   const providedAssetKeys = new Set<string>();
@@ -920,8 +920,10 @@ function applyBetaSamplingSchedulerOverride(
   graph: Record<string, unknown>,
   descriptor: WorkflowTemplateDescriptor,
   job: SogniJobPayload,
+  defaults: Record<string, unknown>,
 ) {
-  if (job.clientParams.scheduler !== 'beta_sampling') {
+  const scheduler = (job.clientParams.scheduler as string | undefined) ?? stringDefault(defaults.scheduler);
+  if (scheduler !== 'beta_sampling') {
     return;
   }
   if (!['chroma-v48-detail-svd_fp8', 'chroma1-hd_fp8_scaled'].includes(descriptor.workflowId)) {

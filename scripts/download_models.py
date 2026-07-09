@@ -6,8 +6,8 @@ This script downloads models for:
 - Wan 2.2 video workflows (T2V, I2V, S2V, Animate)
 - Z-Image Turbo (fast text-to-image, 16GB+ VRAM)
 - Z-Image (high-quality text-to-image, 16GB+ VRAM)
-- Dark Beast Z-Image Turbo (community fine-tune, 16GB+ VRAM)
-- Dark Beast Krea 2 (community fine-tune, 16GB+ VRAM)
+- Dark Beast Z-Image Turbo v9 (community fine-tune, 16GB+ VRAM)
+- Dark Beast KREA 2 黑兽 (community fine-tune, 16GB+ VRAM)
 - One Obsession v22 (Illustrious checkpoint, 16GB+ VRAM)
 - Flux.2 Dev (high-quality text/image-to-image, 32GB+ VRAM)
 - Chroma1-HD (final high-resolution Chroma image model, 16GB+ VRAM)
@@ -403,7 +403,7 @@ MODELS = {
     # Uses the existing Z-Image text encoder and VAE from z-image-shared.
     "dark-beast-z-image-turbo": [
         {
-            "name": "Dark Beast Z-Image Turbo Diffusion Model (BF16)",
+            "name": "Dark Beast Z-Image Turbo v9 Diffusion Model (BF16)",
             "url": "https://civitai.com/api/download/models/2788849",
             "local_path": "models/diffusion_models/dark_beast_z_image_turbo_bf16.safetensors",
             "size": "11.46 GB",
@@ -417,7 +417,7 @@ MODELS = {
     # Uses the stock Krea 2 Qwen3-VL FP8 text encoder and author-specified real VAE.
     "dark-beast-krea2": [
         {
-            "name": "Dark Beast Krea 2 Diffusion Model (FP8)",
+            "name": "Dark Beast KREA 2 黑兽 Diffusion Model (FP8)",
             "url": "https://civitai.com/api/download/models/3078453",
             "local_path": "models/diffusion_models/dark_beast_krea2_fp8.safetensors",
             "size": "11.94 GB",
@@ -1218,8 +1218,8 @@ Examples:
     python scripts/download_models.py --workflow z-image-turbo  # Z-Image Turbo models
     python scripts/download_models.py --workflow flux2-dev      # Flux.2 Dev (32GB+ VRAM)
     python scripts/download_models.py --workflow chroma1-hd     # Chroma1-HD final release
-    python scripts/download_models.py --workflow dark-beast-z-image-turbo  # Dark Beast Z-Image Turbo
-    python scripts/download_models.py --workflow dark-beast-krea2          # Dark Beast Krea 2
+    python scripts/download_models.py --workflow dark-beast-z-image-turbo  # Dark Beast Z-Image Turbo v9
+    python scripts/download_models.py --workflow dark-beast-krea2          # Dark Beast KREA 2 黑兽
     python scripts/download_models.py --workflow one-obsession-v22         # One Obsession v22
     python scripts/download_models.py --workflow qwen-image-2512       # Qwen Image 2512 (t2i)
     python scripts/download_models.py --workflow qwen-image-2512-all   # With Lightning LoRA

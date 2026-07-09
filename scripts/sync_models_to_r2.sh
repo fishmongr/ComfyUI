@@ -397,7 +397,7 @@ print_usage() {
     echo "  --ltx23-dev            Sync LTX-2.3 22B Dev model (non-distilled fp8)"
     echo "  --qwen-image-2512      Sync Qwen Image 2512 models (diffusion, lightning LoRA)"
     echo "  --chroma1-hd           Sync Chroma1-HD diffusion model"
-    echo "  --dark-beast           Sync Dark Beast Z-Image Turbo + Krea 2 diffusion models"
+    echo "  --dark-beast           Sync Dark Beast Z-Image Turbo v9 + KREA 2 黑兽 diffusion models"
     echo "  --one-obsession        Sync One Obsession v22 checkpoint"
     echo "  --angles-lora          Sync Multiple Angles LoRA for Qwen Image Edit 2511"
     echo "  --z-image              Sync Z-Image non-turbo diffusion model"

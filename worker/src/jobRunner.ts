@@ -814,8 +814,8 @@ export class JobRunner {
     // Workflows that support i2i variant:
     // - z_image_turbo_bf16: Z-Image Turbo
     // - krea2_turbo_fp8_scaled: Krea 2 Turbo
-    // - dark_beast_z_image_turbo_bf16: Dark Beast Z-Image Turbo
-    // - dark_beast_krea2_fp8: Dark Beast Krea 2
+    // - dark_beast_z_image_turbo_v9_bf16: Dark Beast Z-Image Turbo v9
+    // - dark_beast_krea2_fp8: Dark Beast KREA 2 黑兽
     // - one_obsession_v22_fp16: One Obsession v22
     // - chroma-v.46-flash_fp8: Chroma Flash
     // - chroma-v48-detail-svd_fp8: Chroma Detail
@@ -827,7 +827,7 @@ export class JobRunner {
       'z_image_bf16',
       'z_image_turbo_bf16',
       'krea2_turbo_fp8_scaled',
-      'dark_beast_z_image_turbo_bf16',
+      'dark_beast_z_image_turbo_v9_bf16',
       'dark_beast_krea2_fp8',
       'one_obsession_v22_fp16',
       'chroma-v.46-flash_fp8',
