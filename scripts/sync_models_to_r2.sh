@@ -15,7 +15,7 @@
 #   - Models already downloaded locally via download_models.py
 #
 # Usage:
-#   ./scripts/sync_models_to_r2.sh [--all|--ltx23|--ltx23-dev|--qwen-image-2512|--angles-lora|--ace-step-xl]
+#   ./scripts/sync_models_to_r2.sh [--all|--ltx23|--ltx23-dev|--qwen-image-2512|--chroma1-hd|--dark-beast|--one-obsession|--angles-lora|--ace-step-xl]
 #
 # Examples:
 #   ./scripts/sync_models_to_r2.sh --all              # Sync all new models
@@ -76,6 +76,21 @@ sync_file() {
     else
         echo_warn "File not found: $full_local (skipping)"
     fi
+}
+
+# =============================================================================
+# Chroma1-HD (final high-resolution Chroma release)
+# =============================================================================
+sync_chroma1_hd() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing Chroma1-HD Models"
+    echo "=========================================="
+    echo_skip "Text encoder (t5xxl_fp8_e4m3fn_scaled.safetensors) - already in R2 via flux1_shared"
+    echo_skip "VAE (ae.safetensors) - already in R2 via flux1_shared"
+
+    # Diffusion model (~9.19 GB) - NEW
+    sync_file "models/diffusion_models/Chroma1-HD-fp8_scaled_defaultloader_hybrid_large_rev2.safetensors" "models/diffusion_models"
 }
 
 # =============================================================================
@@ -140,6 +155,34 @@ sync_krea2_turbo() {
     sync_file "models/diffusion_models/krea2_turbo_fp8_scaled.safetensors" "models/diffusion_models"
     # Text encoder Qwen3-VL-4B (~5 GB) - NEW
     sync_file "models/text_encoders/qwen3vl_4b_fp8_scaled.safetensors" "models/text_encoders"
+}
+
+# =============================================================================
+# Dark Beast community fine-tunes (Z-Image Turbo BF16 + Krea 2 FP8)
+# =============================================================================
+sync_dark_beast() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing Dark Beast Image Models"
+    echo "=========================================="
+    echo_skip "Z-Image shared text encoder/VAE - already in R2"
+
+    sync_file "models/diffusion_models/dark_beast_z_image_turbo_bf16.safetensors" "models/diffusion_models"
+    sync_file "models/diffusion_models/dark_beast_krea2_fp8.safetensors" "models/diffusion_models"
+    sync_file "models/text_encoders/qwen3vl_4b_fp8_scaled.safetensors" "models/text_encoders"
+    sync_file "models/vae/krea2RealVae_v10.safetensors" "models/vae"
+}
+
+# =============================================================================
+# One Obsession v22 (Illustrious/SDXL-style checkpoint)
+# =============================================================================
+sync_one_obsession() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing One Obsession v22 Checkpoint"
+    echo "=========================================="
+
+    sync_file "models/checkpoints/oneObsession_v22.safetensors" "models/checkpoints"
 }
 
 # =============================================================================
@@ -341,7 +384,7 @@ sync_ltx23_dev() {
 # Main
 # =============================================================================
 print_usage() {
-    echo "Usage: $0 [--all|--ltx23|--ltx23-id-lora|--qwen-image-2512|--angles-lora|--z-image|--ace-step|--ace-step-turbo|--ace-step-xl]"
+    echo "Usage: $0 [--all|--ltx23|--ltx23-id-lora|--qwen-image-2512|--chroma1-hd|--dark-beast|--one-obsession|--angles-lora|--z-image|--ace-step|--ace-step-turbo|--ace-step-xl]"
     echo ""
     echo "Syncs NEW models to R2 (models not already in the bucket)"
     echo ""
@@ -353,6 +396,9 @@ print_usage() {
     echo "  --ltx23-id-lora        Sync LTX-2.3 ID-LoRA TalkVid-3K (speaker identity transfer)"
     echo "  --ltx23-dev            Sync LTX-2.3 22B Dev model (non-distilled fp8)"
     echo "  --qwen-image-2512      Sync Qwen Image 2512 models (diffusion, lightning LoRA)"
+    echo "  --chroma1-hd           Sync Chroma1-HD diffusion model"
+    echo "  --dark-beast           Sync Dark Beast Z-Image Turbo + Krea 2 diffusion models"
+    echo "  --one-obsession        Sync One Obsession v22 checkpoint"
     echo "  --angles-lora          Sync Multiple Angles LoRA for Qwen Image Edit 2511"
     echo "  --z-image              Sync Z-Image non-turbo diffusion model"
     echo "  --krea2-turbo          Sync Krea 2 Turbo diffusion + Qwen3-VL-4B encoder (VAE shared)"
@@ -393,6 +439,9 @@ case "$1" in
         sync_ltx23_id_lora
         sync_z_image
         sync_krea2_turbo
+        sync_dark_beast
+        sync_one_obsession
+        sync_chroma1_hd
         sync_ace_step
         sync_ace_step_turbo
         sync_ace_step_xl
@@ -417,6 +466,15 @@ case "$1" in
         ;;
     --qwen-image-2512)
         sync_qwen_image_2512
+        ;;
+    --chroma1-hd)
+        sync_chroma1_hd
+        ;;
+    --dark-beast)
+        sync_dark_beast
+        ;;
+    --one-obsession)
+        sync_one_obsession
         ;;
     --angles-lora)
         sync_angles_lora
@@ -469,6 +527,20 @@ echo "    (uses existing text_encoder and vae from qwen_image_edit_2511_fp8)"
 echo ""
 echo "  Multiple Angles LoRA (qwen_image_edit_2511_fp8_angles):"
 echo "    - models/loras/qwen-image-edit-2511-multiple-angles-lora.safetensors"
+echo ""
+echo "  Chroma1-HD (chroma1-hd_fp8_scaled):"
+echo "    - models/diffusion_models/Chroma1-HD-fp8_scaled_defaultloader_hybrid_large_rev2.safetensors"
+echo "    (uses existing flux1_shared text encoder and VAE files)"
+echo ""
+echo "  Dark Beast image fine-tunes:"
+echo "    - models/diffusion_models/dark_beast_z_image_turbo_bf16.safetensors"
+echo "    - models/diffusion_models/dark_beast_krea2_fp8.safetensors"
+echo "    - models/text_encoders/qwen3vl_4b_fp8_scaled.safetensors"
+echo "    - models/vae/krea2RealVae_v10.safetensors"
+echo "    (uses existing Z-Image shared files and stock Krea 2 text encoder)"
+echo ""
+echo "  One Obsession v22:"
+echo "    - models/checkpoints/oneObsession_v22.safetensors"
 echo ""
 echo "  ACE-Step 1.5 XL (ace_step_1.5_xl_sft + ace_step_1.5_xl_turbo):"
 echo "    - models/diffusion_models/acestep_v1.5_xl_sft_bf16.safetensors"

@@ -8,6 +8,9 @@
  *
  * Image Workflows:
  * - z_image_turbo_bf16: Fast text-to-image (6B params, 16GB+ VRAM)
+ * - dark_beast_z_image_turbo_bf16: Dark Beast community fine-tune of Z-Image Turbo (16GB+ VRAM)
+ * - dark_beast_krea2_fp8: Dark Beast community fine-tune of Krea 2 (16GB+ VRAM)
+ * - one_obsession_v22_fp16: One Obsession v22 Illustrious checkpoint (16GB+ VRAM)
  * - flux2_dev_fp8: High-quality text/image-to-image (FP8 quantized, 24GB+ VRAM)
  * - qwen_image_edit_2511_fp8: Image editing with natural language (24GB+ VRAM)
  * - qwen_image_edit_2511_fp8_lightning: Fast 4-step image editing with LoRA (24GB+ VRAM)
@@ -21,6 +24,7 @@
  * - flux1-schnell-fp8: Fast 4-step text-to-image (16GB+ VRAM)
  * - chroma-v.46-flash_fp8: Fast 10-step high-quality text-to-image (16GB+ VRAM)
  * - chroma-v48-detail-svd_fp8: High-detail 20-step text-to-image (16GB+ VRAM)
+ * - chroma1-hd_fp8_scaled: Final Chroma1-HD high-resolution text-to-image (16GB+ VRAM)
  * - flux1-krea-dev_fp8_scaled: Premium high-quality text-to-image (16GB+ VRAM)
  */
 export type WorkflowId =
@@ -50,6 +54,11 @@ export type WorkflowId =
   // Image: Krea 2 Turbo FP8 (16GB+ VRAM, distilled 8-step DiT, Qwen3-VL-4B text encoder)
   // Uses templateVariant='i2i' for image-to-image, default is t2i
   | 'krea2_turbo_fp8_scaled'
+  // Image: Dark Beast community fine-tunes + One Obsession checkpoint (16GB+ VRAM)
+  // Use templateVariant='i2i' for image-to-image, default is t2i
+  | 'dark_beast_z_image_turbo_bf16'
+  | 'dark_beast_krea2_fp8'
+  | 'one_obsession_v22_fp16'
   // Image: Flux.2 Dev FP8 (24GB+ VRAM, FP8 quantized)
   // Uses templateVariant='context-1ref', 'context-2ref', 'context-3ref' for context images
   | 'flux2_dev_fp8'
@@ -68,6 +77,7 @@ export type WorkflowId =
   | 'flux1-schnell-fp8'
   | 'chroma-v.46-flash_fp8'
   | 'chroma-v48-detail-svd_fp8'
+  | 'chroma1-hd_fp8_scaled'
   | 'flux1-krea-dev_fp8_scaled'
   // Audio: ACE-Step 1.5 (8GB+ VRAM)
   // High-fidelity music generation with 4B LM composer
@@ -245,6 +255,9 @@ export function isImageWorkflow(workflowId: WorkflowId): boolean {
   // Note: Multi-angle workflows use qwen_image_edit_2511_fp8 with variants
   return workflowId === 'z_image_turbo_bf16' ||
     workflowId === 'krea2_turbo_fp8_scaled' ||
+    workflowId === 'dark_beast_z_image_turbo_bf16' ||
+    workflowId === 'dark_beast_krea2_fp8' ||
+    workflowId === 'one_obsession_v22_fp16' ||
     workflowId === 'flux2_dev_fp8' ||
     // Qwen Image Edit 2511 (also handles multi-angle variants)
     workflowId === 'qwen_image_edit_2511_fp8' ||
@@ -256,6 +269,7 @@ export function isImageWorkflow(workflowId: WorkflowId): boolean {
     workflowId === 'flux1-schnell-fp8' ||
     workflowId === 'chroma-v.46-flash_fp8' ||
     workflowId === 'chroma-v48-detail-svd_fp8' ||
+    workflowId === 'chroma1-hd_fp8_scaled' ||
     workflowId === 'flux1-krea-dev_fp8_scaled';
 }
 

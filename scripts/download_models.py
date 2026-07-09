@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
 """
-Download all required models for ComfyUI workflows from Hugging Face.
+Download all required models for ComfyUI workflows from Hugging Face and Civitai.
 
 This script downloads models for:
 - Wan 2.2 video workflows (T2V, I2V, S2V, Animate)
 - Z-Image Turbo (fast text-to-image, 16GB+ VRAM)
 - Z-Image (high-quality text-to-image, 16GB+ VRAM)
+- Dark Beast Z-Image Turbo (community fine-tune, 16GB+ VRAM)
+- Dark Beast Krea 2 (community fine-tune, 16GB+ VRAM)
+- One Obsession v22 (Illustrious checkpoint, 16GB+ VRAM)
 - Flux.2 Dev (high-quality text/image-to-image, 32GB+ VRAM)
+- Chroma1-HD (final high-resolution Chroma image model, 16GB+ VRAM)
 - Qwen Image 2512 (text-to-image, 16GB+ VRAM)
 - Qwen Image Edit 2511 (image editing, 16GB+ VRAM)
 - ACE-Step 1.5 SFT/Turbo (music generation, 8GB+ VRAM)
 - ACE-Step 1.5 XL SFT/Turbo (music generation, 24GB+ VRAM)
 - LTX-2.3 22B video workflows (T2V, I2V, 24GB+ VRAM)
 
-Requires: huggingface_hub package and HF_TOKEN environment variable or login.
+Requires: huggingface_hub package and HF_TOKEN environment variable or login for
+Hugging Face models. Civitai downloads use CIVITAI_API_TOKEN when a model
+requires authentication.
 
 Usage:
     # First time setup - login to Hugging Face
@@ -27,7 +33,11 @@ Usage:
     python scripts/download_models.py --workflow ltx23
     python scripts/download_models.py --workflow z-image-turbo
     python scripts/download_models.py --workflow z-image
+    python scripts/download_models.py --workflow dark-beast-z-image-turbo
+    python scripts/download_models.py --workflow dark-beast-krea2
+    python scripts/download_models.py --workflow one-obsession-v22
     python scripts/download_models.py --workflow flux2-dev
+    python scripts/download_models.py --workflow chroma1-hd
     python scripts/download_models.py --workflow qwen-image-2512
     python scripts/download_models.py --workflow qwen-image-edit-2511
     python scripts/download_models.py --workflow ace-step-1.5
@@ -43,10 +53,14 @@ Usage:
 """
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
 from typing import List, Dict, Optional, Tuple
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode, urlparse, urlunparse, parse_qsl
+from urllib.request import Request, urlopen
 
 try:
     from huggingface_hub import hf_hub_download
@@ -370,6 +384,108 @@ MODELS = {
             "filename": "vae/qwen_image_vae.safetensors",
             "local_path": "models/vae/qwen_image_vae.safetensors",
             "size": "242 MB",
+        },
+    ],
+    # Shared Krea 2 text encoder for community Krea 2 fine-tunes.
+    "krea2-shared": [
+        {
+            "name": "Krea 2 Text Encoder (Qwen3-VL-4B FP8 scaled)",
+            "repo": "Comfy-Org/Krea-2",
+            "filename": "text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+            "local_path": "models/text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+            "size": "4.9 GB",
+            "size_bytes": 5242467968,
+            "sha256": "54bd5144df0bbc25dd6ccadfcb826b521445a1b06ae5a42570bdd2974ca87094",
+        },
+    ],
+    # Community fine-tune of Z-Image Turbo.
+    # Recommended settings from the author: Euler + Simple, 8 steps, CFG 1.
+    # Uses the existing Z-Image text encoder and VAE from z-image-shared.
+    "dark-beast-z-image-turbo": [
+        {
+            "name": "Dark Beast Z-Image Turbo Diffusion Model (BF16)",
+            "url": "https://civitai.com/api/download/models/2788849",
+            "local_path": "models/diffusion_models/dark_beast_z_image_turbo_bf16.safetensors",
+            "size": "11.46 GB",
+            "size_bytes": 12309878456,
+            "sha256": "bf2937ae4edc0183ebfe180834208ea7ac0624cd933aafa6cda05a21fdb8e927",
+            "source": "civitai",
+        },
+    ],
+    # Community fine-tune of Krea 2. The primary Civitai file is the smaller
+    # 11.94 GiB FP8 diffusion-model download, not the larger full model entry.
+    # Uses the stock Krea 2 Qwen3-VL FP8 text encoder and author-specified real VAE.
+    "dark-beast-krea2": [
+        {
+            "name": "Dark Beast Krea 2 Diffusion Model (FP8)",
+            "url": "https://civitai.com/api/download/models/3078453",
+            "local_path": "models/diffusion_models/dark_beast_krea2_fp8.safetensors",
+            "size": "11.94 GB",
+            "size_bytes": 12820167396,
+            "sha256": "0c005bb2da4aa249ceb4e9a90c3914da9280660cf480f780c7386b92a8cffc1b",
+            "source": "civitai",
+        },
+        {
+            "name": "Krea 2 Text Encoder (Qwen3-VL-4B FP8 scaled)",
+            "repo": "Comfy-Org/Krea-2",
+            "filename": "text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+            "local_path": "models/text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+            "size": "4.9 GB",
+            "size_bytes": 5242467968,
+            "sha256": "54bd5144df0bbc25dd6ccadfcb826b521445a1b06ae5a42570bdd2974ca87094",
+        },
+        {
+            "name": "Krea 2 Real VAE v1.0",
+            "repo": "martineux/altkreas",
+            "filename": "krea2RealVae_v10.safetensors",
+            "local_path": "models/vae/krea2RealVae_v10.safetensors",
+            "size": "508 MB",
+            "sha256": "0dbbe0baeca04c2b98d2f3809c6f595608939809c88b695ba971368f17c874b8",
+        },
+    ],
+    # One Obsession v22 (Illustrious/SDXL-style fp16 checkpoint).
+    "one-obsession-v22": [
+        {
+            "name": "One Obsession v22 Checkpoint (FP16)",
+            "url": "https://civitai.com/api/download/models/3016651",
+            "local_path": "models/checkpoints/oneObsession_v22.safetensors",
+            "size": "6.46 GB",
+            "size_bytes": 6938041144,
+            "sha256": "42cba375d474febcdbea5422624121c295142ac1b0feaa153271ca2cd387ed10",
+            "source": "civitai",
+        },
+    ],
+    # Chroma shared models (used by Chroma1-HD and already present in worker flux1_shared downloads)
+    "chroma-shared": [
+        {
+            "name": "Chroma T5-XXL Text Encoder (FP8)",
+            "repo": "comfyanonymous/flux_text_encoders",
+            "filename": "t5xxl_fp8_e4m3fn_scaled.safetensors",
+            "local_path": "models/text_encoders/t5xxl_fp8_e4m3fn_scaled.safetensors",
+            "size": "5.16 GB",
+        },
+        {
+            "name": "Chroma/FLUX VAE",
+            "repo": "Comfy-Org/Lumina_Image_2.0_Repackaged",
+            "filename": "split_files/vae/ae.safetensors",
+            "local_path": "models/vae/ae.safetensors",
+            "size": "335 MB",
+            "size_bytes": 335304388,
+            "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
+        },
+    ],
+    # Chroma1-HD final high-resolution Chroma release.
+    # The older original_hybrid files are kept under do_not_use upstream and require
+    # a custom loader; use the top-level default-loader hybrid large rev2 file.
+    "chroma1-hd": [
+        {
+            "name": "Chroma1-HD Diffusion Model (FP8 scaled default-loader hybrid large rev2)",
+            "repo": "silveroxides/Chroma1-HD-fp8-scaled",
+            "filename": "Chroma1-HD-fp8_scaled_defaultloader_hybrid_large_rev2.safetensors",
+            "local_path": "models/diffusion_models/Chroma1-HD-fp8_scaled_defaultloader_hybrid_large_rev2.safetensors",
+            "size": "9.19 GB",
+            "size_bytes": 9193371409,
+            "sha256": "f8df6efac8f9c4e778ec07b9c9362d43612cd6874271d602df90b34f72552931",
         },
     ],
     # Flux.2 Dev models (high-quality text/image-to-image, 32GB+ VRAM)
@@ -783,6 +899,15 @@ WORKFLOW_MODELS = {
     "krea2-turbo": [
         "krea2-turbo"
     ],  # Self-contained: diffusion + Qwen3-VL-4B encoder + Qwen-Image VAE
+    "dark-beast-z-image-turbo": [
+        "z-image-shared",
+        "dark-beast-z-image-turbo",
+    ],
+    "dark-beast-krea2": [
+        "dark-beast-krea2",
+    ],
+    "one-obsession-v22": ["one-obsession-v22"],
+    "chroma1-hd": ["chroma-shared", "chroma1-hd"],
     # Qwen Image 2512 (text-to-image)
     # Note: Shares text encoder and VAE with Qwen Image Edit 2511
     "qwen-image-2512": ["qwen-image-edit-shared", "qwen-image-2512"],
@@ -849,6 +974,12 @@ WORKFLOW_MODELS = {
         "z-image",
         "flux2-dev",
         "krea2-turbo",
+        "krea2-shared",
+        "dark-beast-z-image-turbo",
+        "dark-beast-krea2",
+        "one-obsession-v22",
+        "chroma-shared",
+        "chroma1-hd",
         "qwen-image-edit-shared",
         "qwen-image-2512",
         "qwen-image-2512-lightning",
@@ -879,6 +1010,12 @@ WORKFLOW_MODELS = {
         "z-image",
         "flux2-dev",
         "krea2-turbo",
+        "krea2-shared",
+        "dark-beast-z-image-turbo",
+        "dark-beast-krea2",
+        "one-obsession-v22",
+        "chroma-shared",
+        "chroma1-hd",
         "qwen-image-edit-shared",
         "qwen-image-2512",
         "qwen-image-2512-lightning",
@@ -929,8 +1066,71 @@ def get_models_for_workflow(workflow: str) -> List[Dict]:
     return models
 
 
+def _url_with_civitai_token(url: str) -> Tuple[str, Optional[str]]:
+    """Attach CIVITAI_API_TOKEN to Civitai URLs without storing it in config."""
+    token = os.environ.get("CIVITAI_API_TOKEN")
+    if not token or "civitai." not in url:
+        return url, token
+
+    parsed = urlparse(url)
+    query = dict(parse_qsl(parsed.query, keep_blank_values=True))
+    query.setdefault("token", token)
+    return urlunparse(parsed._replace(query=urlencode(query))), token
+
+
+def download_http_model(model: Dict, local_path: Path) -> bool:
+    """Download a model from an HTTP URL, supporting authenticated Civitai URLs."""
+    url, token = _url_with_civitai_token(model["url"])
+    temp_path = local_path.with_suffix(local_path.suffix + ".part")
+
+    headers = {
+        "User-Agent": "Sogni-ComfyUI-model-downloader/1.0",
+    }
+    if token and "civitai." in model["url"]:
+        headers["Authorization"] = f"Bearer {token}"
+
+    request = Request(url, headers=headers)
+    try:
+        with urlopen(request, timeout=60) as response:
+            expected = int(response.headers.get("Content-Length") or 0)
+            downloaded = 0
+            next_progress = 1024 * 1024 * 1024
+            with temp_path.open("wb") as out:
+                while True:
+                    chunk = response.read(8 * 1024 * 1024)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    downloaded += len(chunk)
+                    if downloaded >= next_progress:
+                        if expected:
+                            pct = downloaded / expected * 100
+                            print(
+                                f"    ... {downloaded / (1024**3):.1f} GiB / {expected / (1024**3):.1f} GiB ({pct:.0f}%)"
+                            )
+                        else:
+                            print(f"    ... {downloaded / (1024**3):.1f} GiB")
+                        next_progress += 1024 * 1024 * 1024
+
+        if local_path.exists():
+            local_path.unlink()
+        temp_path.rename(local_path)
+        return True
+    except HTTPError as e:
+        if e.code == 401 and "civitai." in model["url"] and not token:
+            print("    Civitai returned 401. Set CIVITAI_API_TOKEN and retry.")
+        else:
+            print(f"    HTTP error {e.code}: {e.reason}")
+    except (URLError, TimeoutError, OSError) as e:
+        print(f"    Download error: {e}")
+
+    if temp_path.exists():
+        temp_path.unlink()
+    return False
+
+
 def download_model(model: Dict, base_dir: Path, force: bool = False) -> bool:
-    """Download a single model from Hugging Face."""
+    """Download a single model."""
     local_path = base_dir / model["local_path"]
 
     # Cleanup old/incorrect files if specified
@@ -953,6 +1153,23 @@ def download_model(model: Dict, base_dir: Path, force: bool = False) -> bool:
     local_path.parent.mkdir(parents=True, exist_ok=True)
 
     print(f"  ↓ Downloading {model['name']} ({model['size']})...")
+    if "url" in model:
+        print(f"    From: {model['url']}")
+        try:
+            if download_http_model(model, local_path):
+                print(f"  ✓ {model['name']} downloaded successfully")
+                return True
+            print(f"  ✗ Failed to download {model['name']}")
+            return False
+        except Exception as e:
+            print(f"  ✗ Failed to download {model['name']}: {e}")
+            return False
+
+    if not HF_AVAILABLE:
+        print("  ✗ huggingface_hub package not installed.")
+        print("    Install with: pip install huggingface_hub")
+        return False
+
     print(f"    From: {model['repo']}/{model['filename']}")
 
     try:
@@ -1000,6 +1217,10 @@ Examples:
     python scripts/download_models.py --workflow t2v            # Wan 2.2 T2V models
     python scripts/download_models.py --workflow z-image-turbo  # Z-Image Turbo models
     python scripts/download_models.py --workflow flux2-dev      # Flux.2 Dev (32GB+ VRAM)
+    python scripts/download_models.py --workflow chroma1-hd     # Chroma1-HD final release
+    python scripts/download_models.py --workflow dark-beast-z-image-turbo  # Dark Beast Z-Image Turbo
+    python scripts/download_models.py --workflow dark-beast-krea2          # Dark Beast Krea 2
+    python scripts/download_models.py --workflow one-obsession-v22         # One Obsession v22
     python scripts/download_models.py --workflow qwen-image-2512       # Qwen Image 2512 (t2i)
     python scripts/download_models.py --workflow qwen-image-2512-all   # With Lightning LoRA
     python scripts/download_models.py --workflow qwen-image-edit-2511  # Qwen Image Edit 2511
@@ -1043,12 +1264,6 @@ Examples:
         help="Check GPU VRAM and show compatible workflows",
     )
     args = parser.parse_args()
-
-    # Check for huggingface_hub (only required for actual downloads)
-    if not HF_AVAILABLE and not args.check_vram and not args.list:
-        print("Error: huggingface_hub package not installed.")
-        print("Install with: pip install huggingface_hub")
-        return 1
 
     # Detect VRAM
     vram_gb = get_gpu_vram_gb()

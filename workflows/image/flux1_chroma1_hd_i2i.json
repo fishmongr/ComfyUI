@@ -1,0 +1,210 @@
+{
+  "6": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": [
+        "41",
+        0
+      ],
+      "text": "A beautiful landscape"
+    }
+  },
+  "8": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "13",
+        0
+      ],
+      "vae": [
+        "39",
+        0
+      ]
+    }
+  },
+  "9": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "Chroma1HD-i2i",
+      "images": [
+        "8",
+        0
+      ]
+    }
+  },
+  "10": {
+    "class_type": "ModelSamplingAuraFlow",
+    "inputs": {
+      "model": [
+        "38",
+        0
+      ],
+      "shift": 1.0
+    },
+    "_meta": {
+      "title": "ModelSamplingAuraFlow (Chroma1-HD)"
+    }
+  },
+  "13": {
+    "class_type": "SamplerCustomAdvanced",
+    "inputs": {
+      "noise": [
+        "25",
+        0
+      ],
+      "guider": [
+        "22",
+        0
+      ],
+      "sampler": [
+        "16",
+        0
+      ],
+      "sigmas": [
+        "50",
+        0
+      ],
+      "latent_image": [
+        "55",
+        0
+      ]
+    }
+  },
+  "16": {
+    "class_type": "KSamplerSelect",
+    "inputs": {
+      "sampler_name": "euler"
+    }
+  },
+  "22": {
+    "class_type": "CFGGuider",
+    "inputs": {
+      "model": [
+        "10",
+        0
+      ],
+      "positive": [
+        "6",
+        0
+      ],
+      "negative": [
+        "42",
+        0
+      ],
+      "cfg": 3.8
+    }
+  },
+  "25": {
+    "class_type": "RandomNoise",
+    "inputs": {
+      "noise_seed": 277251746703202
+    }
+  },
+  "38": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "Chroma1-HD-fp8_scaled_defaultloader_hybrid_large_rev2.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "39": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "ae.safetensors"
+    }
+  },
+  "40": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "t5xxl_fp8_e4m3fn_scaled.safetensors",
+      "type": "chroma",
+      "device": "default"
+    },
+    "_meta": {
+      "title": "CLIPLoader (Chroma)"
+    }
+  },
+  "41": {
+    "class_type": "T5TokenizerOptions",
+    "inputs": {
+      "clip": [
+        "40",
+        0
+      ],
+      "min_padding": 0,
+      "min_length": 0
+    },
+    "_meta": {
+      "title": "T5 Tokenizer Options"
+    }
+  },
+  "42": {
+    "_meta": {
+      "title": "Negative Prompt"
+    },
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": [
+        "41",
+        0
+      ],
+      "text": ""
+    }
+  },
+  "50": {
+    "class_type": "BasicScheduler",
+    "inputs": {
+      "model": [
+        "10",
+        0
+      ],
+      "scheduler": "beta",
+      "steps": 26,
+      "denoise": 0.7
+    },
+    "_meta": {
+      "title": "BasicScheduler (Chroma1-HD i2i)"
+    }
+  },
+  "51": {
+    "_meta": {
+      "title": "Load Starting Image"
+    },
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "placeholder.jpg"
+    }
+  },
+  "52": {
+    "_meta": {
+      "title": "Scale Starting Image to Target Size"
+    },
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": [
+        "51",
+        0
+      ],
+      "upscale_method": "lanczos",
+      "width": 1024,
+      "height": 1024,
+      "crop": "center"
+    }
+  },
+  "55": {
+    "_meta": {
+      "title": "Encode Starting Image to Latent"
+    },
+    "class_type": "VAEEncode",
+    "inputs": {
+      "pixels": [
+        "52",
+        0
+      ],
+      "vae": [
+        "39",
+        0
+      ]
+    }
+  }
+}

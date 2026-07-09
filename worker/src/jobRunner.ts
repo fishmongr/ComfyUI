@@ -814,8 +814,12 @@ export class JobRunner {
     // Workflows that support i2i variant:
     // - z_image_turbo_bf16: Z-Image Turbo
     // - krea2_turbo_fp8_scaled: Krea 2 Turbo
+    // - dark_beast_z_image_turbo_bf16: Dark Beast Z-Image Turbo
+    // - dark_beast_krea2_fp8: Dark Beast Krea 2
+    // - one_obsession_v22_fp16: One Obsession v22
     // - chroma-v.46-flash_fp8: Chroma Flash
     // - chroma-v48-detail-svd_fp8: Chroma Detail
+    // - chroma1-hd_fp8_scaled: Chroma1-HD
     // - flux1-krea-dev_fp8_scaled: Flux.1 Krea Dev
     // - qwen_image_2512_fp8: Qwen Image 2512
     // - qwen_image_2512_fp8_lightning: Qwen Image 2512 Lightning
@@ -823,8 +827,12 @@ export class JobRunner {
       'z_image_bf16',
       'z_image_turbo_bf16',
       'krea2_turbo_fp8_scaled',
+      'dark_beast_z_image_turbo_bf16',
+      'dark_beast_krea2_fp8',
+      'one_obsession_v22_fp16',
       'chroma-v.46-flash_fp8',
       'chroma-v48-detail-svd_fp8',
+      'chroma1-hd_fp8_scaled',
       'flux1-krea-dev_fp8_scaled',
       'qwen_image_2512_fp8',
       'qwen_image_2512_fp8_lightning',

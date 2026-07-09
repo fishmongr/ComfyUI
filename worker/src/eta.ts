@@ -126,6 +126,10 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'z_image_turbo_bf16': 1,
   // Krea 2 Turbo: distilled 8-step DiT (16GB+ VRAM)
   'krea2_turbo_fp8_scaled': 1,
+  // Community image fine-tunes and checkpoints
+  'dark_beast_z_image_turbo_bf16': 1,
+  'dark_beast_krea2_fp8': 1,
+  'one_obsession_v22_fp16': 1,
   // Flux.2 Dev FP8: High-quality 32B param model (32GB+ VRAM)
   'flux2_dev_fp8': 1,
   // Qwen Image Edit 2511 FP8: 20-step full quality (24GB+ VRAM)
@@ -139,6 +143,7 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'flux1-schnell-fp8': 1,
   'chroma-v.46-flash_fp8': 1,
   'chroma-v48-detail-svd_fp8': 1,
+  'chroma1-hd_fp8_scaled': 1,
   'flux1-krea-dev_fp8_scaled': 1,
 
   // ACE-Step audio workflows: 2 phases (LM text encoding + KSampler diffusion)
@@ -192,6 +197,9 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   // Image workflows
   'z_image_turbo_bf16': 4,  // Turbo model uses fewer steps
   'krea2_turbo_fp8_scaled': 8,  // Krea 2 Turbo: distilled 8-step
+  'dark_beast_z_image_turbo_bf16': 8,  // Author default: 8 steps
+  'dark_beast_krea2_fp8': 16,  // Embedded workflow default: 16 steps
+  'one_obsession_v22_fp16': 28,  // Author range: 25-35 steps
   'flux2_dev_fp8': 20,      // Full quality
   // Qwen Image Edit 2511
   'qwen_image_edit_2511_fp8': 20,  // Full quality
@@ -204,6 +212,7 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'flux1-schnell-fp8': 4,           // Fast 4-step model
   'chroma-v.46-flash_fp8': 10,      // Fast 10-step model
   'chroma-v48-detail-svd_fp8': 20,  // High-detail 20-step model
+  'chroma1-hd_fp8_scaled': 26,      // Chroma1-HD official workflow default
   'flux1-krea-dev_fp8_scaled': 20,  // Premium 20-step model
 
   // ACE-Step audio workflows

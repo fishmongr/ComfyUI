@@ -475,6 +475,8 @@ export function buildWorkflowPrompt(
     }
   }
 
+  applyBetaSamplingSchedulerOverride(graph, template.descriptor, job);
+
   // Process assets and track which job keys are present
   const providedAssetKeys = new Set<string>();
   const defaultAssets = template.defaultAssets ?? {};
@@ -912,6 +914,49 @@ function setParam(
     return;
   }
   setNodeValue(graph, ref, value);
+}
+
+function applyBetaSamplingSchedulerOverride(
+  graph: Record<string, unknown>,
+  descriptor: WorkflowTemplateDescriptor,
+  job: SogniJobPayload,
+) {
+  if (job.clientParams.scheduler !== 'beta_sampling') {
+    return;
+  }
+  if (!['chroma-v48-detail-svd_fp8', 'chroma1-hd_fp8_scaled'].includes(descriptor.workflowId)) {
+    return;
+  }
+
+  const schedulerRef = descriptor.parameters?.scheduler as NodeFieldRef | NodeFieldRef[] | undefined;
+  if (!schedulerRef || Array.isArray(schedulerRef)) {
+    return;
+  }
+
+  const node = graph[schedulerRef.node] as Record<string, unknown> | undefined;
+  const inputs = node?.inputs as Record<string, unknown> | undefined;
+  if (!node || node.class_type !== 'BasicScheduler' || !inputs) {
+    return;
+  }
+
+  if (descriptor.variant === 'i2i') {
+    inputs.scheduler = 'beta';
+    return;
+  }
+
+  graph[schedulerRef.node] = {
+    ...node,
+    class_type: 'BetaSamplingScheduler',
+    inputs: {
+      model: inputs.model,
+      steps: inputs.steps,
+      alpha: 0.45,
+      beta: 0.45,
+    },
+    _meta: {
+      title: 'BetaSamplingScheduler',
+    },
+  };
 }
 
 function resolveTemplateParamValue(
