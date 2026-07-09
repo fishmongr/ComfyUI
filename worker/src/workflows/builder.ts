@@ -687,9 +687,8 @@ export function buildWorkflowPrompt(
   }
 
   // Inject LoRAs from clientParams arrays for Krea 2 Turbo (image) workflows.
-  // Krea 2's model chain (UNETLoader -> ModelSamplingAuraFlow -> KSampler) matches the
-  // Qwen Image Edit shape, so we reuse injectQwenLoras, which splices a model-only
-  // LoraLoaderModelOnly node between UNETLoader and ModelSamplingAuraFlow.
+  // The official Krea 2 Turbo graph feeds UNETLoader directly into KSampler, so
+  // inject a model-only LoRA chain and rewire the current UNET model consumers.
   // Example: loras: ['krea2-filter-bypass-3'], loraStrengths: [1.0]
   if (job.workflowId.startsWith('krea2')) {
     const loraNames = job.clientParams.loras as string[] | undefined;
@@ -703,7 +702,7 @@ export function buildWorkflowPrompt(
         const clampedStrength = Math.max(0, Math.min(2, strength));
         return { name: filename, strength: clampedStrength };
       });
-      const injected = injectQwenLoras(graph, loras);
+      const injected = injectKrea2Loras(graph, loras);
       if (injected) {
         console.log(`Injected Krea2 LoRA(s): ${loras.map(l => `${l.name}@${l.strength}`).join(', ')}`);
       } else {
@@ -2013,6 +2012,88 @@ export function injectQwenLoras(
 
   // TextEncode nodes keep their original CLIP connection (no rewiring needed)
   // since LoraLoaderModelOnly doesn't affect CLIP
+
+  return true;
+}
+
+/**
+ * Inject one or more LoRAs into a Krea 2 workflow.
+ *
+ * Krea 2 LoRAs are model-only here. Current Krea 2 templates use direct
+ * UNETLoader -> KSampler sampling, but this also supports older graphs where
+ * UNETLoader feeds ModelSamplingAuraFlow before the sampler.
+ *
+ * @param graph - The workflow graph to modify
+ * @param loras - Array of LoRA specifications with name and strength
+ * @returns true if injection was successful
+ */
+export function injectKrea2Loras(
+  graph: Record<string, unknown>,
+  loras: LoraSpec[],
+): boolean {
+  return injectModelOnlyLoras(graph, loras, 'Krea2');
+}
+
+/**
+ * Chain model-only LoRA nodes after UNETLoader and rewire all current direct
+ * model consumers to the final LoRA output.
+ */
+function injectModelOnlyLoras(
+  graph: Record<string, unknown>,
+  loras: LoraSpec[],
+  label: string,
+): boolean {
+  if (loras.length === 0) {
+    return true;
+  }
+
+  const unetLoaderEntry = Object.entries(graph).find(([, node]) => {
+    return (node as Record<string, unknown>).class_type === 'UNETLoader';
+  });
+  if (!unetLoaderEntry) {
+    console.warn(`Cannot inject ${label} LoRA: UNETLoader node not found`);
+    return false;
+  }
+  const [unetLoaderId] = unetLoaderEntry;
+
+  const modelConsumers: { nodeId: string; inputKey: string }[] = [];
+  for (const [nodeId, node] of Object.entries(graph)) {
+    const inputs = (node as Record<string, unknown>).inputs as Record<string, unknown> | undefined;
+    if (!inputs) continue;
+    for (const [key, value] of Object.entries(inputs)) {
+      if (key === 'model' && Array.isArray(value) && value[0] === unetLoaderId) {
+        modelConsumers.push({ nodeId, inputKey: key });
+      }
+    }
+  }
+  if (modelConsumers.length === 0) {
+    console.warn(`Cannot inject ${label} LoRA: no model consumers of UNETLoader found`);
+    return false;
+  }
+
+  const existingIds = Object.keys(graph).map((id) => parseInt(id, 10)).filter((id) => !isNaN(id));
+  let nextNodeId = Math.max(...existingIds) + 1;
+
+  let currentModelSource: [string, number] = [unetLoaderId, 0];
+  for (const lora of loras) {
+    const loraLoaderNodeId = String(nextNodeId++);
+    graph[loraLoaderNodeId] = {
+      _meta: { title: `LoRA: ${lora.name}` },
+      class_type: 'LoraLoaderModelOnly',
+      inputs: {
+        model: currentModelSource,
+        lora_name: lora.name,
+        strength_model: lora.strength,
+      },
+    };
+    currentModelSource = [loraLoaderNodeId, 0];
+    console.log(`Injected ${label} LoRA '${lora.name}' (model-only) with strength ${lora.strength}`);
+  }
+
+  for (const { nodeId, inputKey } of modelConsumers) {
+    const inputs = (graph[nodeId] as Record<string, unknown>).inputs as Record<string, unknown>;
+    inputs[inputKey] = currentModelSource;
+  }
 
   return true;
 }
