@@ -399,7 +399,7 @@ MODELS = {
         },
     ],
     # Community fine-tune of Z-Image Turbo.
-    # Recommended settings from the author: Euler + Simple, 8 steps, CFG 1.
+    # Recommended settings from the author: Euler or ER_SDE + Simple, 8 steps, CFG 1.
     # Uses the existing Z-Image text encoder and VAE from z-image-shared.
     "dark-beast-z-image-turbo": [
         {

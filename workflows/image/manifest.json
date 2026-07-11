@@ -78,6 +78,7 @@
       "allowedValues": {
         "sampler": [
           "euler",
+          "er_sde",
           "res_multistep",
           "dpmpp_2m",
           "dpmpp_2m_sde"
@@ -202,6 +203,7 @@
       "allowedValues": {
         "sampler": [
           "euler",
+          "er_sde",
           "res_multistep",
           "dpmpp_2m",
           "dpmpp_2m_sde"
@@ -2858,6 +2860,7 @@
       "allowedValues": {
         "sampler": [
           "euler",
+          "er_sde",
           "euler_ancestral",
           "dpmpp_2m",
           "dpmpp_2m_sde",
@@ -2997,6 +3000,7 @@
       "allowedValues": {
         "sampler": [
           "euler",
+          "er_sde",
           "euler_ancestral",
           "dpmpp_2m",
           "dpmpp_2m_sde",
@@ -3123,6 +3127,7 @@
       "allowedValues": {
         "sampler": [
           "euler",
+          "er_sde",
           "euler_ancestral",
           "dpmpp_2m",
           "dpmpp_2m_sde",
@@ -3268,6 +3273,7 @@
       "allowedValues": {
         "sampler": [
           "euler",
+          "er_sde",
           "euler_ancestral",
           "dpmpp_2m",
           "dpmpp_2m_sde",
@@ -3395,6 +3401,7 @@
       "allowedValues": {
         "sampler": [
           "euler",
+          "er_sde",
           "euler_ancestral",
           "dpmpp_2m",
           "dpmpp_2m_sde",
@@ -3539,6 +3546,7 @@
       "allowedValues": {
         "sampler": [
           "euler",
+          "er_sde",
           "euler_ancestral",
           "dpmpp_2m",
           "dpmpp_2m_sde",
@@ -4266,6 +4274,7 @@
       "allowedValues": {
         "sampler": [
           "euler",
+          "er_sde",
           "res_multistep",
           "dpmpp_2m",
           "dpmpp_2m_sde"
@@ -4289,9 +4298,9 @@
           "sampler": "euler",
           "scheduler": "simple"
         },
-        "description": "Dark Beast Z-Image Turbo v9 BF16 community fine-tune. Author defaults: Euler + Simple, 8 steps, CFG 1.",
+        "description": "Dark Beast Z-Image Turbo v9 BF16 community fine-tune. Author defaults: Euler or ER_SDE + Simple, 8 steps, CFG 1.",
         "tips": [
-          "Euler + Simple, 8 steps, CFG 1 matches the author recommendation",
+          "Euler or ER_SDE + Simple, 8 steps, CFG 1 matches the author recommendation",
           "Uses the shared Z-Image Qwen 3 4B text encoder and ae VAE",
           "shift 1.73 matches the embedded CivitAI workflow sample"
         ]
@@ -4371,6 +4380,7 @@
       "allowedValues": {
         "sampler": [
           "euler",
+          "er_sde",
           "res_multistep",
           "dpmpp_2m",
           "dpmpp_2m_sde"
@@ -4608,6 +4618,7 @@
       "allowedValues": {
         "sampler": [
           "euler",
+          "er_sde",
           "res_multistep",
           "dpmpp_2m",
           "dpmpp_2m_sde"
@@ -4634,7 +4645,7 @@
         },
         "description": "Dark Beast Z-Image Turbo v9 BF16 image-to-image fine-tune with guide image support.",
         "tips": [
-          "Euler + Simple, 8 steps, CFG 1 matches the author recommendation",
+          "Euler or ER_SDE + Simple, 8 steps, CFG 1 matches the author recommendation",
           "Uses the shared Z-Image Qwen 3 4B text encoder and ae VAE",
           "shift 1.73 matches the embedded CivitAI workflow sample"
         ]
@@ -4731,6 +4742,7 @@
       "allowedValues": {
         "sampler": [
           "euler",
+          "er_sde",
           "res_multistep",
           "dpmpp_2m",
           "dpmpp_2m_sde"
