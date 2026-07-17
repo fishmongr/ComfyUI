@@ -5,8 +5,11 @@ import { logger } from '../logger.js';
 import { WorkerConfig } from '../config.js';
 import { ComfySession, RemoteModelInfo } from '../comfy/session.js';
 import { httpClient } from '../utils/httpClient.js';
-
-const BYTES_PER_GB = 1024 * 1024 * 1024;
+import {
+  BYTES_PER_GIB,
+  getVramDownloadFileLimitBytes,
+  getVramDownloadFileLimitGB,
+} from '../utils/vramDownloadLimit.js';
 
 /**
  * Model file descriptor from the Sogni API config.
@@ -160,8 +163,12 @@ export class WorkflowConfigLoader {
 
     const oversizedFile = this.getFirstRequiredFileLargerThanVram(workflowId);
     if (oversizedFile) {
+      const limitGB = getVramDownloadFileLimitGB(this.vramGB);
+      const limitDescription = limitGB === this.vramGB
+        ? `detected VRAM (${this.vramGB}GB)`
+        : `${limitGB}GB-class file limit for detected VRAM (${this.vramGB}GB)`;
       return `${oversizedFile.file.tensorFile} is ${oversizedFile.sizeGB.toFixed(2)}GB, ` +
-        `larger than detected VRAM (${this.vramGB}GB)`;
+        `larger than ${limitDescription}`;
     }
 
     // Check exact workflow ID match first
@@ -195,10 +202,10 @@ export class WorkflowConfigLoader {
       return null;
     }
 
-    const maxBytes = this.vramGB * BYTES_PER_GB;
+    const maxBytes = getVramDownloadFileLimitBytes(this.vramGB);
     const files = this.getRequiredFilesForWorkflow(workflowId);
     return files
-      .map(file => ({ file, sizeGB: file.bytes / BYTES_PER_GB }))
+      .map(file => ({ file, sizeGB: file.bytes / BYTES_PER_GIB }))
       .find(({ file }) => file.bytes > maxBytes) || null;
   }
 

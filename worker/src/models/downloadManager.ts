@@ -6,8 +6,11 @@ import { logger, logErrorAndExit, gracefulExit } from '../logger.js';
 import { ModelFileDescriptor } from '../workflows/configLoader.js';
 import { getHttpsAgent } from '../utils/httpClient.js';
 import { checkDownloadAllowed } from '../utils/disk.js';
-
-const BYTES_PER_GB = 1024 * 1024 * 1024;
+import {
+  BYTES_PER_GIB,
+  getVramDownloadFileLimitBytes,
+  getVramDownloadFileLimitGB,
+} from '../utils/vramDownloadLimit.js';
 
 /**
  * Download result for a single file.
@@ -79,8 +82,12 @@ export class ModelDownloadManager {
     this.ensureTempDir();
 
     if (this.maxDownloadFileSizeGB !== null) {
+      const limitGB = getVramDownloadFileLimitGB(this.maxDownloadFileSizeGB);
+      const limitDescription = limitGB === this.maxDownloadFileSizeGB
+        ? `${this.maxDownloadFileSizeGB}GB VRAM`
+        : `${limitGB}GB-class file limit for detected ${this.maxDownloadFileSizeGB}GB VRAM`;
       logger.info(
-        `Model download file size limit: skipping files larger than ${this.maxDownloadFileSizeGB}GB VRAM`
+        `Model download file size limit: skipping files larger than ${limitDescription}`
       );
     }
   }
@@ -137,13 +144,17 @@ export class ModelDownloadManager {
       return null;
     }
 
-    const maxBytes = this.maxDownloadFileSizeGB * BYTES_PER_GB;
+    const maxBytes = getVramDownloadFileLimitBytes(this.maxDownloadFileSizeGB);
     if (sizeBytes <= maxBytes) {
       return null;
     }
 
-    const sizeGB = sizeBytes / BYTES_PER_GB;
-    return `${filename} is ${sizeGB.toFixed(2)}GB, larger than detected VRAM (${this.maxDownloadFileSizeGB}GB)`;
+    const sizeGB = sizeBytes / BYTES_PER_GIB;
+    const limitGB = getVramDownloadFileLimitGB(this.maxDownloadFileSizeGB);
+    const limitDescription = limitGB === this.maxDownloadFileSizeGB
+      ? `${this.maxDownloadFileSizeGB}GB`
+      : `${limitGB}GB-class limit for detected ${this.maxDownloadFileSizeGB}GB VRAM`;
+    return `${filename} is ${sizeGB.toFixed(2)}GB, larger than ${limitDescription}`;
   }
 
   /**
@@ -287,7 +298,7 @@ export class ModelDownloadManager {
     const { filename, expectedSize, required, onProgress, retryCount } = options;
 
     const tempPath = this.generateTempPath(filename);
-    const sizeGB = (expectedSize || 0) / (1024 * 1024 * 1024);
+    const sizeGB = (expectedSize || 0) / BYTES_PER_GIB;
     const attemptText = retryCount > 0 ? ` (attempt ${retryCount + 1}/${this.maxRetries + 1})` : '';
 
     logger.info(`Starting download: ${filename} (${sizeGB.toFixed(2)} GB)${attemptText}`);
