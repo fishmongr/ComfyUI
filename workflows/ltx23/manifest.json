@@ -134,7 +134,8 @@
           "fps": 25,
           "steps": 8,
           "cfg": 1,
-          "sampler": "euler_ancestral"
+          "sampler": "euler_ancestral",
+          "generateAudio": true
         },
         "description": "LTX-2.3 Text-to-Video with Audio - 22B parameter model with 2-stage generation pipeline. Distilled fp8 for fast inference.",
         "tips": [
@@ -288,7 +289,8 @@
           "steps": 8,
           "cfg": 1,
           "strength": 0.6,
-          "sampler": "euler"
+          "sampler": "euler",
+          "generateAudio": true
         },
         "description": "LTX-2.3 Image-to-Video with Audio - Animate a starting image using the 22B parameter model with 2-stage pipeline and audio generation.",
         "tips": [
@@ -480,7 +482,8 @@
           "cfg": 1,
           "firstFrameStrength": 1,
           "lastFrameStrength": 0.7,
-          "sampler": "euler"
+          "sampler": "euler",
+          "generateAudio": true
         },
         "description": "LTX-2.3 Keyframe Image-to-Video with Audio - Interpolate between first and last frame images with synchronized audio. Supports first+last or last-only modes.",
         "tips": [
@@ -623,7 +626,8 @@
           "fps": 25,
           "steps": 8,
           "cfg": 1,
-          "sampler": "euler_ancestral"
+          "sampler": "euler_ancestral",
+          "generateAudio": true
         },
         "description": "LTX-2.3 Audio-to-Video - Generate video from text prompt synchronized to an audio file input. 22B parameter model with 2-stage generation pipeline.",
         "tips": [
@@ -775,7 +779,8 @@
           "steps": 8,
           "cfg": 1,
           "strength": 0.6,
-          "sampler": "euler"
+          "sampler": "euler",
+          "generateAudio": true
         },
         "description": "LTX-2.3 Image+Audio-to-Video - Animate a starting image synchronized to an audio file input. 22B parameter model with 2-stage generation pipeline.",
         "tips": [
@@ -917,7 +922,8 @@
           "fps": 25,
           "steps": 30,
           "cfg": 3,
-          "sampler": "euler"
+          "sampler": "euler",
+          "generateAudio": true
         },
         "description": "LTX-2.3 Text-to-Video with Audio (Dev) - 22B non-distilled model with real CFG guidance. Higher quality with more steps.",
         "tips": [
@@ -1071,7 +1077,8 @@
           "steps": 30,
           "cfg": 3,
           "strength": 0.6,
-          "sampler": "euler"
+          "sampler": "euler",
+          "generateAudio": true
         },
         "description": "LTX-2.3 Image-to-Video with Audio (Dev) - Animate a starting image using the 22B non-distilled model with real CFG guidance.",
         "tips": [
@@ -1263,7 +1270,8 @@
           "cfg": 3,
           "firstFrameStrength": 1,
           "lastFrameStrength": 0.7,
-          "sampler": "euler"
+          "sampler": "euler",
+          "generateAudio": true
         },
         "description": "LTX-2.3 Keyframe Image-to-Video with Audio (Dev) - Interpolate between first and last frame images using the 22B non-distilled model with real CFG guidance.",
         "tips": [
@@ -1406,7 +1414,8 @@
           "fps": 25,
           "steps": 30,
           "cfg": 3,
-          "sampler": "euler"
+          "sampler": "euler",
+          "generateAudio": true
         },
         "description": "LTX-2.3 Audio-to-Video (Dev) - Generate video from text prompt synchronized to an audio file using the 22B non-distilled model with real CFG guidance.",
         "tips": [
@@ -1559,7 +1568,8 @@
           "steps": 30,
           "cfg": 3,
           "strength": 0.6,
-          "sampler": "euler"
+          "sampler": "euler",
+          "generateAudio": true
         },
         "description": "LTX-2.3 Image+Audio-to-Video (Dev) - Animate a starting image synchronized to an audio file using the 22B non-distilled model with real CFG guidance.",
         "tips": [
@@ -1741,7 +1751,8 @@
           "steps": 8,
           "cfg": 1,
           "sampler": "euler_ancestral",
-          "strength": 0.85
+          "strength": 0.85,
+          "generateAudio": true
         },
         "description": "LTX-2.3 Video-to-Video with Canny Edge Control - Union IC-LoRA with half-resolution reference. 2-stage pipeline.",
         "tips": [
@@ -1918,7 +1929,8 @@
           "steps": 8,
           "cfg": 1,
           "sampler": "euler_ancestral",
-          "strength": 0.85
+          "strength": 0.85,
+          "generateAudio": true
         },
         "description": "LTX-2.3 Video-to-Video with Depth Control - Union IC-LoRA with half-resolution reference. 2-stage pipeline.",
         "tips": [
@@ -2102,7 +2114,8 @@
           "steps": 8,
           "cfg": 1,
           "sampler": "euler_ancestral",
-          "strength": 0.85
+          "strength": 0.85,
+          "generateAudio": true
         },
         "description": "LTX-2.3 Video-to-Video with Pose Control - Union IC-LoRA with half-resolution reference. 2-stage pipeline.",
         "tips": [
@@ -2278,7 +2291,8 @@
           "steps": 8,
           "cfg": 1,
           "sampler": "euler_ancestral",
-          "strength": 0.85
+          "strength": 0.85,
+          "generateAudio": true
         },
         "description": "LTX-2.3 Video-to-Video with Detailer Control - Union IC-LoRA using compressed reference frames for detail enhancement. 2-stage pipeline.",
         "tips": [
@@ -2455,7 +2469,8 @@
           "steps": 30,
           "cfg": 3,
           "sampler": "euler",
-          "strength": 0.85
+          "strength": 0.85,
+          "generateAudio": true
         },
         "description": "LTX-2.3 Video-to-Video with Canny Edge Control (Dev) - Union IC-LoRA with half-resolution reference. Non-distilled 2-stage pipeline.",
         "tips": [
@@ -2633,7 +2648,8 @@
           "steps": 30,
           "cfg": 3,
           "sampler": "euler",
-          "strength": 0.85
+          "strength": 0.85,
+          "generateAudio": true
         },
         "description": "LTX-2.3 Video-to-Video with Depth Control (Dev) - Union IC-LoRA with half-resolution reference. Non-distilled 2-stage pipeline.",
         "tips": [
@@ -2818,7 +2834,8 @@
           "steps": 30,
           "cfg": 3,
           "sampler": "euler",
-          "strength": 0.85
+          "strength": 0.85,
+          "generateAudio": true
         },
         "description": "LTX-2.3 Video-to-Video with Pose Control (Dev) - Union IC-LoRA with half-resolution reference. Non-distilled 2-stage pipeline.",
         "tips": [
@@ -2995,7 +3012,8 @@
           "steps": 30,
           "cfg": 3,
           "sampler": "euler",
-          "strength": 0.85
+          "strength": 0.85,
+          "generateAudio": true
         },
         "description": "LTX-2.3 Video-to-Video with Detailer Control (Dev) - Union IC-LoRA using compressed reference frames for detail enhancement. Non-distilled 2-stage pipeline.",
         "tips": [
@@ -3132,7 +3150,8 @@
           "height": 1536,
           "frames": 97,
           "cfg": 1,
-          "outpaintPosition": "center"
+          "outpaintPosition": "center",
+          "generateAudio": true
         },
         "description": "LTX-2.3 Video-to-Video Outpaint (official in-graph) - expands the source video onto a larger canvas (target_width x target_height) and fills the new margins via the official Outpaint IC-LoRA. The kept region is composited back from the original frames in-graph (no ffmpeg). 2-stage distilled pipeline.",
         "tips": [
@@ -3243,7 +3262,8 @@
         ],
         "defaults": {
           "frames": 97,
-          "cfg": 1
+          "cfg": 1,
+          "generateAudio": true
         },
         "description": "LTX-2.3 Video-to-Video Inpaint (official in-graph) - regenerates the masked region of the source video while compositing the unmasked region back from the original frames in-graph (no ffmpeg). Driven by a mask video (white = regenerate). 2-stage distilled pipeline.",
         "tips": [

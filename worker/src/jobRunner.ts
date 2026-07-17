@@ -16,7 +16,7 @@ import { logger, logErrorAndExit } from './logger.js';
 import { checkIfPromptIsNSFW, detectNSFW } from './services/safety.js';
 import { validateMetadata, validateVideoSize, validateImageSize, MIN_VALID_IMAGE_SIZE } from './services/metadata.js';
 import { convertImageFormat } from './services/imageConvert.js';
-import { trimVideoFrames, getVideoMetadata, interpolateVideoToFps, convertAudioFormat } from './utils/video.js';
+import { trimVideoFrames, getVideoMetadata, interpolateVideoToFps, convertAudioFormat, stripAudioFromVideo } from './utils/video.js';
 import {
   ETAState,
   createETAState,
@@ -2210,10 +2210,12 @@ export class JobRunner {
 
     for (const artifact of artifacts) {
       // For remote ComfyUI, download via API; for local, read from filesystem
-      const buffer = this.config.isRemoteComfy
+      let buffer = this.config.isRemoteComfy
         ? await session.downloadArtifact(artifact)
         : await fs.readFile(artifact.path);
       const resource = this.detectResource(artifact.path);
+      const videoExtension = path.extname(artifact.path).toLowerCase();
+      const isVideoArtifact = ['.mp4', '.mov'].includes(videoExtension);
 
       // Validate file size to detect corrupt/malformed artifacts
       if (resource === 'image' && !validateImageSize(buffer)) {
@@ -2237,10 +2239,7 @@ export class JobRunner {
           // Local ComfyUI: trim the file directly
           logger.info('Trimming last frame from video');
           await trimVideoFrames(artifact.path, true, fps);
-          // Re-read the trimmed file
-          const trimmedBuffer = await fs.readFile(artifact.path);
-          // Update buffer reference for upload
-          Object.assign(buffer, trimmedBuffer);
+          buffer = await fs.readFile(artifact.path);
         } else {
           // Remote ComfyUI: write buffer to temp file, trim, read back
           const tempDir = path.join(__dirname, '../temp');
@@ -2251,11 +2250,32 @@ export class JobRunner {
             await fs.writeFile(tempPath, buffer);
             logger.info('Trimming last frame from remote video');
             await trimVideoFrames(tempPath, true, fps);
-            const trimmedBuffer = await fs.readFile(tempPath);
-            // Update buffer reference for upload
-            Object.assign(buffer, trimmedBuffer);
+            buffer = await fs.readFile(tempPath);
           } finally {
             // Clean up temp file
+            await fs.unlink(tempPath).catch(() => {});
+          }
+        }
+      }
+
+      // Audio-capable video models generate audio in-step with the video. When
+      // clients opt out, strip the final video audio stream without re-encoding.
+      if (resource === 'media' && isVideoArtifact && isVideoWorkflow(job.workflowId) && job.clientParams.generateAudio === false) {
+        if (!this.config.isRemoteComfy) {
+          logger.info('Stripping audio from generated video');
+          await stripAudioFromVideo(artifact.path);
+          buffer = await fs.readFile(artifact.path);
+        } else {
+          const tempDir = path.join(__dirname, '../temp');
+          await fs.mkdir(tempDir, { recursive: true });
+          const tempPath = path.join(tempDir, `strip_audio_${randomUUID()}${videoExtension || '.mp4'}`);
+
+          try {
+            await fs.writeFile(tempPath, buffer);
+            logger.info('Stripping audio from remote generated video');
+            await stripAudioFromVideo(tempPath);
+            buffer = await fs.readFile(tempPath);
+          } finally {
             await fs.unlink(tempPath).catch(() => {});
           }
         }

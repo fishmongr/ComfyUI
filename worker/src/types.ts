@@ -152,6 +152,7 @@ export interface WorkflowParameters {
   videoStart?: number; // Start time in video file (seconds) - converted to frames in builder
   // Frame trimming for seamless video stitching
   trimEndFrame?: boolean; // Trim last frame from output video
+  generateAudio?: boolean; // For audio-capable video workflows, false strips audio before upload
   [key: string]: unknown;
 }
 

@@ -462,6 +462,7 @@ export function buildWorkflowPrompt(
     'steps', // Handled above
     'hasStartingImage', // Asset metadata, not workflow params
     'teacacheThreshold', // Handled above (via clientParams or teaCache property)
+    'generateAudio', // Output post-processing option handled in jobRunner
     'videoStart', // Handled above (converted to videoFrameOffset)
     'audioStart', // Handled above (S2V and LTX-2 audio workflows)
     'audioDuration', // Handled above (animate, S2V, LTX-2 v2v, and LTX-2 audio workflows)

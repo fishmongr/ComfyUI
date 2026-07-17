@@ -1,10 +1,11 @@
-import { exec } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { logger } from '../logger.js';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 /**
  * WebM magic bytes: 0x1A 0x45 0xDF 0xA3 (EBML header)
@@ -284,6 +285,62 @@ export async function trimVideoFrames(
     logger.error(`Video trimming failed: ${errorMessage}`);
     // Return original file path on failure (don't break the job)
     return inputPath;
+  }
+}
+
+/**
+ * Remove audio streams from a video without re-encoding the video stream.
+ *
+ * This is intentionally a stream-copy remux (`-c:v copy -an`) so audio-capable
+ * video workflows can still generate audio in-step with the model, then discard
+ * the audio cheaply when the client requests a silent upload.
+ *
+ * @param inputPath - Path to the input video file
+ * @returns Path to the stripped video file (replaces original)
+ * @throws Error if ffmpeg is unavailable or stripping fails
+ */
+export async function stripAudioFromVideo(inputPath: string): Promise<string> {
+  const ffmpegAvailable = await isFFmpegAvailable();
+  if (!ffmpegAvailable) {
+    throw new Error('ffmpeg not available for audio stripping');
+  }
+
+  const ext = path.extname(inputPath) || '.mp4';
+  const baseName = path.basename(inputPath, path.extname(inputPath));
+  const dir = path.dirname(inputPath);
+  const tempPath = path.join(dir, `${baseName}_noaudio${ext}`);
+
+  try {
+    logger.info(`Stripping audio from video: ${inputPath}`);
+    const startMs = Date.now();
+
+    await execFileAsync('ffmpeg', [
+      '-y',
+      '-i', inputPath,
+      '-map', '0:v:0',
+      '-c:v', 'copy',
+      '-an',
+      '-movflags', '+faststart',
+      tempPath,
+    ], { timeout: 300000 });
+
+    const durationSec = ((Date.now() - startMs) / 1000).toFixed(1);
+    logger.info(`Audio stripping completed in ${durationSec}s`);
+
+    const stats = await fs.stat(tempPath);
+    if (stats.size < 1000) {
+      await fs.unlink(tempPath).catch(() => {});
+      throw new Error(`Audio-stripped file is suspiciously small (${stats.size} bytes)`);
+    }
+
+    await fs.rename(tempPath, inputPath);
+
+    return inputPath;
+  } catch (error) {
+    await fs.unlink(tempPath).catch(() => {});
+    const errorMessage = (error as Error).message || String(error);
+    logger.error(`Audio stripping failed: ${errorMessage}`);
+    throw new Error(`Audio stripping failed: ${errorMessage}`);
   }
 }
 

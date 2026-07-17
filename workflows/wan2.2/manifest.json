@@ -12,46 +12,125 @@
       "path": "i2v_default.json",
       "version": "2.2.0",
       "parameters": {
-        "positivePrompt": { "node": "90", "path": "inputs.text" },
-        "negativePrompt": { "node": "78", "path": "inputs.text" },
-        "width": { "node": "81", "path": "inputs.width" },
-        "height": { "node": "81", "path": "inputs.height" },
-        "frames": { "node": "81", "path": "inputs.length" },
-        "seed": { "node": "84", "path": "inputs.noise_seed" },
+        "positivePrompt": {
+          "node": "90",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "78",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "81",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "81",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "81",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "84",
+          "path": "inputs.noise_seed"
+        },
         "shift": [
-          { "node": "73", "path": "inputs.shift" },
-          { "node": "74", "path": "inputs.shift" }
+          {
+            "node": "73",
+            "path": "inputs.shift"
+          },
+          {
+            "node": "74",
+            "path": "inputs.shift"
+          }
         ],
-        "fps": { "node": "86", "path": "inputs.fps" },
-        "filenamePrefix": { "node": "83", "path": "inputs.filename_prefix" },
+        "fps": {
+          "node": "86",
+          "path": "inputs.fps"
+        },
+        "filenamePrefix": {
+          "node": "83",
+          "path": "inputs.filename_prefix"
+        },
         "steps": [
-          { "node": "84", "path": "inputs.steps" },
-          { "node": "87", "path": "inputs.steps" }
+          {
+            "node": "84",
+            "path": "inputs.steps"
+          },
+          {
+            "node": "87",
+            "path": "inputs.steps"
+          }
         ],
         "cfg": [
-          { "node": "84", "path": "inputs.cfg" },
-          { "node": "87", "path": "inputs.cfg" }
+          {
+            "node": "84",
+            "path": "inputs.cfg"
+          },
+          {
+            "node": "87",
+            "path": "inputs.cfg"
+          }
         ],
         "sampler": [
-          { "node": "84", "path": "inputs.sampler_name" },
-          { "node": "87", "path": "inputs.sampler_name" }
+          {
+            "node": "84",
+            "path": "inputs.sampler_name"
+          },
+          {
+            "node": "87",
+            "path": "inputs.sampler_name"
+          }
         ],
         "scheduler": [
-          { "node": "84", "path": "inputs.scheduler" },
-          { "node": "87", "path": "inputs.scheduler" }
+          {
+            "node": "84",
+            "path": "inputs.scheduler"
+          },
+          {
+            "node": "87",
+            "path": "inputs.scheduler"
+          }
         ]
       },
       "assets": {
-        "start_image": { "node": "80", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
-        "end_image": { "node": "89", "path": "inputs.image", "jobKey": "referenceImageEnd", "optional": true }
+        "start_image": {
+          "node": "80",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": true,
+          "defaultAsset": "image"
+        },
+        "end_image": {
+          "node": "89",
+          "path": "inputs.image",
+          "jobKey": "referenceImageEnd",
+          "optional": true
+        }
       },
       "validation": {
-        "requireAtLeastOneOf": ["referenceImage", "referenceImageEnd"]
+        "requireAtLeastOneOf": [
+          "referenceImage",
+          "referenceImageEnd"
+        ]
       },
       "limits": {
-        "width": { "min": 480, "max": 1536, "step": 16 },
-        "height": { "min": 480, "max": 1536, "step": 16 },
-        "frames": { "min": 1, "max": 161 }
+        "width": {
+          "min": 480,
+          "max": 1536,
+          "step": 16
+        },
+        "height": {
+          "min": 480,
+          "max": 1536,
+          "step": 16
+        },
+        "frames": {
+          "min": 1,
+          "max": 161
+        }
       },
       "metadata": {
         "defaults": {
@@ -73,46 +152,125 @@
       "path": "i2v_full.json",
       "version": "2.2.0",
       "parameters": {
-        "positivePrompt": { "node": "90", "path": "inputs.text" },
-        "negativePrompt": { "node": "78", "path": "inputs.text" },
-        "width": { "node": "81", "path": "inputs.width" },
-        "height": { "node": "81", "path": "inputs.height" },
-        "frames": { "node": "81", "path": "inputs.length" },
-        "seed": { "node": "84", "path": "inputs.noise_seed" },
+        "positivePrompt": {
+          "node": "90",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "78",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "81",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "81",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "81",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "84",
+          "path": "inputs.noise_seed"
+        },
         "shift": [
-          { "node": "73", "path": "inputs.shift" },
-          { "node": "74", "path": "inputs.shift" }
+          {
+            "node": "73",
+            "path": "inputs.shift"
+          },
+          {
+            "node": "74",
+            "path": "inputs.shift"
+          }
         ],
-        "fps": { "node": "86", "path": "inputs.fps" },
-        "filenamePrefix": { "node": "83", "path": "inputs.filename_prefix" },
+        "fps": {
+          "node": "86",
+          "path": "inputs.fps"
+        },
+        "filenamePrefix": {
+          "node": "83",
+          "path": "inputs.filename_prefix"
+        },
         "steps": [
-          { "node": "84", "path": "inputs.steps" },
-          { "node": "87", "path": "inputs.steps" }
+          {
+            "node": "84",
+            "path": "inputs.steps"
+          },
+          {
+            "node": "87",
+            "path": "inputs.steps"
+          }
         ],
         "cfg": [
-          { "node": "84", "path": "inputs.cfg" },
-          { "node": "87", "path": "inputs.cfg" }
+          {
+            "node": "84",
+            "path": "inputs.cfg"
+          },
+          {
+            "node": "87",
+            "path": "inputs.cfg"
+          }
         ],
         "sampler": [
-          { "node": "84", "path": "inputs.sampler_name" },
-          { "node": "87", "path": "inputs.sampler_name" }
+          {
+            "node": "84",
+            "path": "inputs.sampler_name"
+          },
+          {
+            "node": "87",
+            "path": "inputs.sampler_name"
+          }
         ],
         "scheduler": [
-          { "node": "84", "path": "inputs.scheduler" },
-          { "node": "87", "path": "inputs.scheduler" }
+          {
+            "node": "84",
+            "path": "inputs.scheduler"
+          },
+          {
+            "node": "87",
+            "path": "inputs.scheduler"
+          }
         ]
       },
       "assets": {
-        "start_image": { "node": "80", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
-        "end_image": { "node": "89", "path": "inputs.image", "jobKey": "referenceImageEnd", "optional": true }
+        "start_image": {
+          "node": "80",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": true,
+          "defaultAsset": "image"
+        },
+        "end_image": {
+          "node": "89",
+          "path": "inputs.image",
+          "jobKey": "referenceImageEnd",
+          "optional": true
+        }
       },
       "validation": {
-        "requireAtLeastOneOf": ["referenceImage", "referenceImageEnd"]
+        "requireAtLeastOneOf": [
+          "referenceImage",
+          "referenceImageEnd"
+        ]
       },
       "limits": {
-        "width": { "min": 480, "max": 1536, "step": 16 },
-        "height": { "min": 480, "max": 1536, "step": 16 },
-        "frames": { "min": 1, "max": 161 }
+        "width": {
+          "min": 480,
+          "max": 1536,
+          "step": 16
+        },
+        "height": {
+          "min": 480,
+          "max": 1536,
+          "step": 16
+        },
+        "frames": {
+          "min": 1,
+          "max": 161
+        }
       },
       "metadata": {
         "defaults": {
@@ -135,39 +293,104 @@
       "path": "t2v_default.json",
       "version": "2.2.0",
       "parameters": {
-        "positivePrompt": { "node": "89", "path": "inputs.text" },
-        "negativePrompt": { "node": "72", "path": "inputs.text" },
-        "width": { "node": "74", "path": "inputs.width" },
-        "height": { "node": "74", "path": "inputs.height" },
-        "frames": { "node": "74", "path": "inputs.length" },
-        "seed": { "node": "81", "path": "inputs.noise_seed" },
+        "positivePrompt": {
+          "node": "89",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "72",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "74",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "74",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "74",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "81",
+          "path": "inputs.noise_seed"
+        },
         "shift": [
-          { "node": "82", "path": "inputs.shift" },
-          { "node": "86", "path": "inputs.shift" }
+          {
+            "node": "82",
+            "path": "inputs.shift"
+          },
+          {
+            "node": "86",
+            "path": "inputs.shift"
+          }
         ],
-        "fps": { "node": "88", "path": "inputs.fps" },
-        "filenamePrefix": { "node": "80", "path": "inputs.filename_prefix" },
+        "fps": {
+          "node": "88",
+          "path": "inputs.fps"
+        },
+        "filenamePrefix": {
+          "node": "80",
+          "path": "inputs.filename_prefix"
+        },
         "steps": [
-          { "node": "81", "path": "inputs.steps" },
-          { "node": "78", "path": "inputs.steps" }
+          {
+            "node": "81",
+            "path": "inputs.steps"
+          },
+          {
+            "node": "78",
+            "path": "inputs.steps"
+          }
         ],
         "cfg": [
-          { "node": "81", "path": "inputs.cfg" },
-          { "node": "78", "path": "inputs.cfg" }
+          {
+            "node": "81",
+            "path": "inputs.cfg"
+          },
+          {
+            "node": "78",
+            "path": "inputs.cfg"
+          }
         ],
         "sampler": [
-          { "node": "81", "path": "inputs.sampler_name" },
-          { "node": "78", "path": "inputs.sampler_name" }
+          {
+            "node": "81",
+            "path": "inputs.sampler_name"
+          },
+          {
+            "node": "78",
+            "path": "inputs.sampler_name"
+          }
         ],
         "scheduler": [
-          { "node": "81", "path": "inputs.scheduler" },
-          { "node": "78", "path": "inputs.scheduler" }
+          {
+            "node": "81",
+            "path": "inputs.scheduler"
+          },
+          {
+            "node": "78",
+            "path": "inputs.scheduler"
+          }
         ]
       },
       "limits": {
-        "width": { "min": 480, "max": 1536, "step": 16 },
-        "height": { "min": 480, "max": 1536, "step": 16 },
-        "frames": { "min": 1, "max": 161 }
+        "width": {
+          "min": 480,
+          "max": 1536,
+          "step": 16
+        },
+        "height": {
+          "min": 480,
+          "max": 1536,
+          "step": 16
+        },
+        "frames": {
+          "min": 1,
+          "max": 161
+        }
       },
       "metadata": {
         "defaults": {
@@ -189,39 +412,104 @@
       "path": "t2v_full.json",
       "version": "2.2.0",
       "parameters": {
-        "positivePrompt": { "node": "89", "path": "inputs.text" },
-        "negativePrompt": { "node": "72", "path": "inputs.text" },
-        "width": { "node": "74", "path": "inputs.width" },
-        "height": { "node": "74", "path": "inputs.height" },
-        "frames": { "node": "74", "path": "inputs.length" },
-        "seed": { "node": "81", "path": "inputs.noise_seed" },
+        "positivePrompt": {
+          "node": "89",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "72",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "74",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "74",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "74",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "81",
+          "path": "inputs.noise_seed"
+        },
         "shift": [
-          { "node": "82", "path": "inputs.shift" },
-          { "node": "86", "path": "inputs.shift" }
+          {
+            "node": "82",
+            "path": "inputs.shift"
+          },
+          {
+            "node": "86",
+            "path": "inputs.shift"
+          }
         ],
-        "fps": { "node": "88", "path": "inputs.fps" },
-        "filenamePrefix": { "node": "80", "path": "inputs.filename_prefix" },
+        "fps": {
+          "node": "88",
+          "path": "inputs.fps"
+        },
+        "filenamePrefix": {
+          "node": "80",
+          "path": "inputs.filename_prefix"
+        },
         "steps": [
-          { "node": "81", "path": "inputs.steps" },
-          { "node": "78", "path": "inputs.steps" }
+          {
+            "node": "81",
+            "path": "inputs.steps"
+          },
+          {
+            "node": "78",
+            "path": "inputs.steps"
+          }
         ],
         "cfg": [
-          { "node": "81", "path": "inputs.cfg" },
-          { "node": "78", "path": "inputs.cfg" }
+          {
+            "node": "81",
+            "path": "inputs.cfg"
+          },
+          {
+            "node": "78",
+            "path": "inputs.cfg"
+          }
         ],
         "sampler": [
-          { "node": "81", "path": "inputs.sampler_name" },
-          { "node": "78", "path": "inputs.sampler_name" }
+          {
+            "node": "81",
+            "path": "inputs.sampler_name"
+          },
+          {
+            "node": "78",
+            "path": "inputs.sampler_name"
+          }
         ],
         "scheduler": [
-          { "node": "81", "path": "inputs.scheduler" },
-          { "node": "78", "path": "inputs.scheduler" }
+          {
+            "node": "81",
+            "path": "inputs.scheduler"
+          },
+          {
+            "node": "78",
+            "path": "inputs.scheduler"
+          }
         ]
       },
       "limits": {
-        "width": { "min": 480, "max": 1536, "step": 16 },
-        "height": { "min": 480, "max": 1536, "step": 16 },
-        "frames": { "min": 1, "max": 161 }
+        "width": {
+          "min": 480,
+          "max": 1536,
+          "step": 16
+        },
+        "height": {
+          "min": 480,
+          "max": 1536,
+          "step": 16
+        },
+        "frames": {
+          "min": 1,
+          "max": 161
+        }
       },
       "metadata": {
         "defaults": {
@@ -244,30 +532,98 @@
       "path": "s2v_default.json",
       "version": "2.2.0",
       "parameters": {
-        "positivePrompt": { "node": "93", "path": "inputs.text" },
-        "negativePrompt": { "node": "89", "path": "inputs.text" },
-        "width": { "node": "98", "path": "inputs.width" },
-        "height": { "node": "98", "path": "inputs.height" },
-        "frames": { "node": "98", "path": "inputs.length" },
-        "seed": { "node": "86", "path": "inputs.seed" },
-        "shift": { "node": "103", "path": "inputs.shift" },
-        "fps": { "node": "94", "path": "inputs.fps" },
-        "filenamePrefix": { "node": "108", "path": "inputs.filename_prefix" },
-        "audioStart": { "node": "121", "path": "inputs.start_index" },
-        "audioDuration": { "node": "121", "path": "inputs.duration" },
-        "steps": { "node": "86", "path": "inputs.steps" },
-        "cfg": { "node": "86", "path": "inputs.cfg" },
-        "sampler": { "node": "86", "path": "inputs.sampler_name" },
-        "scheduler": { "node": "86", "path": "inputs.scheduler" }
+        "positivePrompt": {
+          "node": "93",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "89",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "98",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "98",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "98",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "86",
+          "path": "inputs.seed"
+        },
+        "shift": {
+          "node": "103",
+          "path": "inputs.shift"
+        },
+        "fps": {
+          "node": "94",
+          "path": "inputs.fps"
+        },
+        "filenamePrefix": {
+          "node": "108",
+          "path": "inputs.filename_prefix"
+        },
+        "audioStart": {
+          "node": "121",
+          "path": "inputs.start_index"
+        },
+        "audioDuration": {
+          "node": "121",
+          "path": "inputs.duration"
+        },
+        "steps": {
+          "node": "86",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "86",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "86",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "86",
+          "path": "inputs.scheduler"
+        }
       },
       "assets": {
-        "audio": { "node": "119", "path": "inputs.audio", "jobKey": "audio", "optional": true, "defaultAsset": "audio" },
-        "reference_image": { "node": "97", "path": "inputs.image", "optional": true, "jobKey": "referenceImage", "defaultAsset": "image" }
+        "audio": {
+          "node": "119",
+          "path": "inputs.audio",
+          "jobKey": "audio",
+          "optional": true,
+          "defaultAsset": "audio"
+        },
+        "reference_image": {
+          "node": "97",
+          "path": "inputs.image",
+          "optional": true,
+          "jobKey": "referenceImage",
+          "defaultAsset": "image"
+        }
       },
       "limits": {
-        "width": { "min": 480, "max": 1536, "step": 16 },
-        "height": { "min": 480, "max": 1536, "step": 16 },
-        "frames": { "min": 1, "max": 616 }
+        "width": {
+          "min": 480,
+          "max": 1536,
+          "step": 16
+        },
+        "height": {
+          "min": 480,
+          "max": 1536,
+          "step": 16
+        },
+        "frames": {
+          "min": 1,
+          "max": 616
+        }
       },
       "metadata": {
         "defaults": {
@@ -279,9 +635,11 @@
           "steps": 4,
           "cfg": 1.0,
           "sampler": "uni_pc",
-          "scheduler": "simple"
+          "scheduler": "simple",
+          "generateAudio": true
         },
-        "description": "S2V workflow with LightX2V (4-step). Supports any duration via dynamic 77-frame batching."
+        "description": "S2V workflow with LightX2V (4-step). Supports any duration via dynamic 77-frame batching.",
+        "hasAudio": true
       }
     },
     {
@@ -290,30 +648,98 @@
       "path": "s2v_full.json",
       "version": "2.2.0",
       "parameters": {
-        "positivePrompt": { "node": "93", "path": "inputs.text" },
-        "negativePrompt": { "node": "89", "path": "inputs.text" },
-        "width": { "node": "98", "path": "inputs.width" },
-        "height": { "node": "98", "path": "inputs.height" },
-        "frames": { "node": "98", "path": "inputs.length" },
-        "seed": { "node": "86", "path": "inputs.seed" },
-        "shift": { "node": "103", "path": "inputs.shift" },
-        "fps": { "node": "94", "path": "inputs.fps" },
-        "filenamePrefix": { "node": "108", "path": "inputs.filename_prefix" },
-        "audioStart": { "node": "121", "path": "inputs.start_index" },
-        "audioDuration": { "node": "121", "path": "inputs.duration" },
-        "steps": { "node": "86", "path": "inputs.steps" },
-        "cfg": { "node": "86", "path": "inputs.cfg" },
-        "sampler": { "node": "86", "path": "inputs.sampler_name" },
-        "scheduler": { "node": "86", "path": "inputs.scheduler" }
+        "positivePrompt": {
+          "node": "93",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "89",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "98",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "98",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "98",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "86",
+          "path": "inputs.seed"
+        },
+        "shift": {
+          "node": "103",
+          "path": "inputs.shift"
+        },
+        "fps": {
+          "node": "94",
+          "path": "inputs.fps"
+        },
+        "filenamePrefix": {
+          "node": "108",
+          "path": "inputs.filename_prefix"
+        },
+        "audioStart": {
+          "node": "121",
+          "path": "inputs.start_index"
+        },
+        "audioDuration": {
+          "node": "121",
+          "path": "inputs.duration"
+        },
+        "steps": {
+          "node": "86",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "86",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "86",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "86",
+          "path": "inputs.scheduler"
+        }
       },
       "assets": {
-        "audio": { "node": "119", "path": "inputs.audio", "jobKey": "audio", "optional": true, "defaultAsset": "audio" },
-        "reference_image": { "node": "97", "path": "inputs.image", "optional": true, "jobKey": "referenceImage", "defaultAsset": "image" }
+        "audio": {
+          "node": "119",
+          "path": "inputs.audio",
+          "jobKey": "audio",
+          "optional": true,
+          "defaultAsset": "audio"
+        },
+        "reference_image": {
+          "node": "97",
+          "path": "inputs.image",
+          "optional": true,
+          "jobKey": "referenceImage",
+          "defaultAsset": "image"
+        }
       },
       "limits": {
-        "width": { "min": 480, "max": 1536, "step": 16 },
-        "height": { "min": 480, "max": 1536, "step": 16 },
-        "frames": { "min": 1, "max": 616 }
+        "width": {
+          "min": 480,
+          "max": 1536,
+          "step": 16
+        },
+        "height": {
+          "min": 480,
+          "max": 1536,
+          "step": 16
+        },
+        "frames": {
+          "min": 1,
+          "max": 616
+        }
       },
       "metadata": {
         "defaults": {
@@ -325,9 +751,11 @@
           "steps": 20,
           "cfg": 6.0,
           "sampler": "uni_pc",
-          "scheduler": "simple"
+          "scheduler": "simple",
+          "generateAudio": true
         },
-        "description": "S2V workflow (full quality, 20-step). Supports any duration via dynamic 77-frame batching."
+        "description": "S2V workflow (full quality, 20-step). Supports any duration via dynamic 77-frame batching.",
+        "hasAudio": true
       }
     },
     {
@@ -336,37 +764,114 @@
       "path": "animate_move_default.json",
       "version": "2.2.0",
       "parameters": {
-        "positivePrompt": { "node": "6", "path": "inputs.text" },
-        "negativePrompt": { "node": "7", "path": "inputs.text" },
+        "positivePrompt": {
+          "node": "6",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "7",
+          "path": "inputs.text"
+        },
         "width": [
-          { "node": "100", "path": "inputs.width" },
-          { "node": "98", "path": "inputs.width" }
+          {
+            "node": "100",
+            "path": "inputs.width"
+          },
+          {
+            "node": "98",
+            "path": "inputs.width"
+          }
         ],
         "height": [
-          { "node": "100", "path": "inputs.height" },
-          { "node": "98", "path": "inputs.height" }
+          {
+            "node": "100",
+            "path": "inputs.height"
+          },
+          {
+            "node": "98",
+            "path": "inputs.height"
+          }
         ],
-        "frames": { "node": "100", "path": "inputs.length" },
-        "fps": { "node": "109", "path": "inputs.fps" },
-        "seed": { "node": "57", "path": "inputs.noise_seed" },
-        "shift": { "node": "54", "path": "inputs.shift" },
-        "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" },
-        "videoFrameOffset": { "node": "100", "path": "inputs.video_frame_offset" },
-        "audioStart": { "node": "116", "path": "inputs.start_index" },
-        "audioDuration": { "node": "116", "path": "inputs.duration" },
-        "steps": { "node": "57", "path": "inputs.steps" },
-        "cfg": { "node": "57", "path": "inputs.cfg" },
-        "sampler": { "node": "57", "path": "inputs.sampler_name" },
-        "scheduler": { "node": "57", "path": "inputs.scheduler" }
+        "frames": {
+          "node": "100",
+          "path": "inputs.length"
+        },
+        "fps": {
+          "node": "109",
+          "path": "inputs.fps"
+        },
+        "seed": {
+          "node": "57",
+          "path": "inputs.noise_seed"
+        },
+        "shift": {
+          "node": "54",
+          "path": "inputs.shift"
+        },
+        "filenamePrefix": {
+          "node": "61",
+          "path": "inputs.filename_prefix"
+        },
+        "videoFrameOffset": {
+          "node": "100",
+          "path": "inputs.video_frame_offset"
+        },
+        "audioStart": {
+          "node": "116",
+          "path": "inputs.start_index"
+        },
+        "audioDuration": {
+          "node": "116",
+          "path": "inputs.duration"
+        },
+        "steps": {
+          "node": "57",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "57",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "57",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "57",
+          "path": "inputs.scheduler"
+        }
       },
       "assets": {
-        "character_image": { "node": "62", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
-        "driving_video": { "node": "90", "path": "inputs.file", "jobKey": "video", "optional": true, "defaultAsset": "video" }
+        "character_image": {
+          "node": "62",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": true,
+          "defaultAsset": "image"
+        },
+        "driving_video": {
+          "node": "90",
+          "path": "inputs.file",
+          "jobKey": "video",
+          "optional": true,
+          "defaultAsset": "video"
+        }
       },
       "limits": {
-        "width": { "min": 480, "max": 1536, "step": 16 },
-        "height": { "min": 480, "max": 1536, "step": 16 },
-        "frames": { "min": 1, "max": 321 }
+        "width": {
+          "min": 480,
+          "max": 1536,
+          "step": 16
+        },
+        "height": {
+          "min": 480,
+          "max": 1536,
+          "step": 16
+        },
+        "frames": {
+          "min": 1,
+          "max": 321
+        }
       },
       "metadata": {
         "defaults": {
@@ -378,8 +883,10 @@
           "steps": 6,
           "cfg": 1.0,
           "sampler": "euler",
-          "scheduler": "simple"
-        }
+          "scheduler": "simple",
+          "generateAudio": true
+        },
+        "hasAudio": true
       }
     },
     {
@@ -388,38 +895,118 @@
       "path": "animate_mix_default.json",
       "version": "2.2.0",
       "parameters": {
-        "positivePrompt": { "node": "6", "path": "inputs.text" },
-        "negativePrompt": { "node": "7", "path": "inputs.text" },
+        "positivePrompt": {
+          "node": "6",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "7",
+          "path": "inputs.text"
+        },
         "width": [
-          { "node": "100", "path": "inputs.width" },
-          { "node": "98", "path": "inputs.width" }
+          {
+            "node": "100",
+            "path": "inputs.width"
+          },
+          {
+            "node": "98",
+            "path": "inputs.width"
+          }
         ],
         "height": [
-          { "node": "100", "path": "inputs.height" },
-          { "node": "98", "path": "inputs.height" }
+          {
+            "node": "100",
+            "path": "inputs.height"
+          },
+          {
+            "node": "98",
+            "path": "inputs.height"
+          }
         ],
-        "frames": { "node": "100", "path": "inputs.length" },
-        "fps": { "node": "109", "path": "inputs.fps" },
-        "seed": { "node": "57", "path": "inputs.noise_seed" },
-        "shift": { "node": "54", "path": "inputs.shift" },
-        "filenamePrefix": { "node": "61", "path": "inputs.filename_prefix" },
-        "videoFrameOffset": { "node": "100", "path": "inputs.video_frame_offset" },
-        "audioStart": { "node": "116", "path": "inputs.start_index" },
-        "audioDuration": { "node": "116", "path": "inputs.duration" },
-        "sam2Coordinates": { "node": "95", "path": "inputs.coordinates_positive" },
-        "steps": { "node": "57", "path": "inputs.steps" },
-        "cfg": { "node": "57", "path": "inputs.cfg" },
-        "sampler": { "node": "57", "path": "inputs.sampler_name" },
-        "scheduler": { "node": "57", "path": "inputs.scheduler" }
+        "frames": {
+          "node": "100",
+          "path": "inputs.length"
+        },
+        "fps": {
+          "node": "109",
+          "path": "inputs.fps"
+        },
+        "seed": {
+          "node": "57",
+          "path": "inputs.noise_seed"
+        },
+        "shift": {
+          "node": "54",
+          "path": "inputs.shift"
+        },
+        "filenamePrefix": {
+          "node": "61",
+          "path": "inputs.filename_prefix"
+        },
+        "videoFrameOffset": {
+          "node": "100",
+          "path": "inputs.video_frame_offset"
+        },
+        "audioStart": {
+          "node": "116",
+          "path": "inputs.start_index"
+        },
+        "audioDuration": {
+          "node": "116",
+          "path": "inputs.duration"
+        },
+        "sam2Coordinates": {
+          "node": "95",
+          "path": "inputs.coordinates_positive"
+        },
+        "steps": {
+          "node": "57",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "57",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "57",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "57",
+          "path": "inputs.scheduler"
+        }
       },
       "assets": {
-        "character_image": { "node": "62", "path": "inputs.image", "jobKey": "referenceImage", "optional": true, "defaultAsset": "image" },
-        "source_video": { "node": "90", "path": "inputs.file", "jobKey": "video", "optional": true, "defaultAsset": "video" }
+        "character_image": {
+          "node": "62",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": true,
+          "defaultAsset": "image"
+        },
+        "source_video": {
+          "node": "90",
+          "path": "inputs.file",
+          "jobKey": "video",
+          "optional": true,
+          "defaultAsset": "video"
+        }
       },
       "limits": {
-        "width": { "min": 480, "max": 1536, "step": 16 },
-        "height": { "min": 480, "max": 1536, "step": 16 },
-        "frames": { "min": 1, "max": 321 }
+        "width": {
+          "min": 480,
+          "max": 1536,
+          "step": 16
+        },
+        "height": {
+          "min": 480,
+          "max": 1536,
+          "step": 16
+        },
+        "frames": {
+          "min": 1,
+          "max": 321
+        }
       },
       "metadata": {
         "defaults": {
@@ -431,8 +1018,10 @@
           "steps": 6,
           "cfg": 1.0,
           "sampler": "euler",
-          "scheduler": "simple"
-        }
+          "scheduler": "simple",
+          "generateAudio": true
+        },
+        "hasAudio": true
       }
     }
   ]
