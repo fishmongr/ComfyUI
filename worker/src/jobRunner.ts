@@ -96,17 +96,16 @@ interface TestJobDetectionResult {
 /**
  * Detect if an image workflow job is a test job based on missing required assets.
  *
- * For image workflows (Flux2 Dev, Z-Image Turbo i2i, Qwen Image Edit, Krea 2 Identity Edit), test jobs
- * are detected when the clientParams indicate an asset should be present
- * (e.g., hasContextImage1=true) but no corresponding asset is in job.assets.
+ * For image workflows (Flux2 Dev, Z-Image Turbo i2i, Qwen Image Edit, Krea 2 Identity Edit),
+ * explicit socket test jobs can omit required assets and use placeholders.
  *
  * For Flux.2 Dev, Qwen Image Edit, and Krea 2 Identity Edit workflows, contextImage1 is implicitly
  * required even if hasContextImage1 isn't explicitly set. This enables test job
  * detection for these workflows without requiring the flag to be passed.
  * Set hasContextImage1=false explicitly to use text-to-image mode.
  *
- * This allows Sogni Socket to send test jobs with the flags set but no actual
- * asset URLs, enabling warmup/validation without real user assets.
+ * Real user jobs must include the required asset entries. Missing all expected
+ * context assets is not enough to infer a test job.
  *
  * @param job - The job payload from Sogni Socket
  * @returns Detection result with isTestJob flag, substitute assets, or validation error
@@ -114,6 +113,7 @@ interface TestJobDetectionResult {
 function detectImageWorkflowTestJob(job: SogniJobPayload): TestJobDetectionResult {
   const { workflowId, clientParams, assets } = job;
   const providedAssets = assets || [];
+  const isExplicitTestJob = job.isTest === true;
 
   // Build a set of provided asset jobFields for quick lookup
   const presentAssets = new Set(
@@ -194,8 +194,16 @@ function detectImageWorkflowTestJob(job: SogniJobPayload): TestJobDetectionResul
     return { isTestJob: false, substituteAssets: null, validationError: null };
   }
 
-  // ALL expected assets missing = test job
+  // ALL expected assets missing = explicit test job only
   if (missingAssets.length === expectedAssets.length) {
+    if (!isExplicitTestJob) {
+      return {
+        isTestJob: false,
+        substituteAssets: null,
+        validationError: `${workflowId} workflow expects [${expectedAssets.join(', ')}] but no matching assets were provided`,
+      };
+    }
+
     const substituteAssets: AssetMap = {};
     const placeholderPath = path.join(__dirname, '../test-assets/placeholder.jpg');
 

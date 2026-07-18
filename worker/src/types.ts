@@ -194,6 +194,8 @@ export interface SogniJobPayload {
   cancelToken?: string;
   createdAt?: string;
   metadata?: Record<string, unknown>;
+  /** True for socket-assigned worker validation/priming jobs. */
+  isTest?: boolean;
   disableSafety?: boolean;
   /** Output format for images - 'png' (default) or 'jpg' for smaller file sizes */
   outputFormat?: ImageOutputFormat;

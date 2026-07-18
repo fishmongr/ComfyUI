@@ -534,8 +534,10 @@ export function buildWorkflowPrompt(
     } else if (ref.defaultAsset && defaultAssets[ref.defaultAsset]) {
       // Only use defaultAsset fallback if:
       // - This asset is NOT part of a requireAtLeastOneOf group, OR
-      // - This asset IS part of a requireAtLeastOneOf group but NONE of those assets are provided (test job)
-      const shouldUseDefault = !isPartOfRequireAtLeastOneOf || !hasAnyRequiredAsset;
+      // - This is an explicit socket test job with none of those assets provided.
+      // Real jobs must not silently render against placeholder context images.
+      const shouldUseDefault = !isPartOfRequireAtLeastOneOf ||
+        (!hasAnyRequiredAsset && job.isTest === true);
 
       if (shouldUseDefault) {
         // Use default asset from manifest (for test jobs only)
