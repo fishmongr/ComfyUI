@@ -1,7 +1,7 @@
 import extractChunks from 'png-chunks-extract';
 import { decode as decodeText } from 'png-chunk-text';
 import { logger } from '../logger.js';
-import { isVideoWorkflow, WorkflowId } from '../types.js';
+import { isKrea2IdentityEditWorkflow, isVideoWorkflow, WorkflowId } from '../types.js';
 
 /**
  * Decode iTXt (international text) PNG chunk.
@@ -378,6 +378,21 @@ export function validateMetadata(
         Steps: { valid: false, reason: 'File size too small' },
         Size: { valid: false, reason: 'File size too small' },
         Seed: { valid: false, reason: 'File size too small' },
+      },
+    };
+  }
+
+  // Krea2Edit's output path produces valid still images without ComfyUI's
+  // prompt/workflow PNG text chunks. Keep the corruption size check above, but
+  // do not reject these identity-edit images for missing generation metadata.
+  if (workflowId && isKrea2IdentityEditWorkflow(workflowId)) {
+    return {
+      valid: true,
+      results: {
+        krea2IdentityEditWorkflow: {
+          valid: true,
+          reason: 'Metadata validation skipped for Krea 2 Identity Edit output',
+        },
       },
     };
   }

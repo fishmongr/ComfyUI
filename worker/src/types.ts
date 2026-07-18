@@ -288,6 +288,14 @@ export function isImageWorkflow(workflowId: WorkflowId): boolean {
 }
 
 /**
+ * Checks if a workflow uses the Krea 2 Identity Edit LoRA flow.
+ */
+export function isKrea2IdentityEditWorkflow(workflowId: WorkflowId): boolean {
+  return workflowId === 'krea2_identity_edit_v1_2' ||
+    workflowId === 'dark_beast_krea2_identity_edit_v1_2';
+}
+
+/**
  * Checks if a workflow produces audio output.
  */
 export function isAudioWorkflow(workflowId: WorkflowId): boolean {

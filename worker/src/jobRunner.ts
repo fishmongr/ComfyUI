@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { WorkerConfig } from './config.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-import { SogniJobPayload, JobTimings, JobResultPayload, isVideoWorkflow, isImageWorkflow, isQwenImageEditWorkflow, WorkflowId, AssetReference } from './types.js';
+import { SogniJobPayload, JobTimings, JobResultPayload, isVideoWorkflow, isImageWorkflow, isQwenImageEditWorkflow, isKrea2IdentityEditWorkflow, WorkflowId, AssetReference } from './types.js';
 import { WorkflowTemplateManager } from './workflows/templateManager.js';
 import { buildWorkflowPrompt, AssetMap } from './workflows/builder.js';
 import { SogniClient, ensureCompleteTimings } from './sogni/client.js';
@@ -58,11 +58,6 @@ function getVideoWorkflowType(workflowId: WorkflowId): VideoWorkflowType {
   if (workflowId.includes('_t2v')) return 't2v';
   if (workflowId.includes('_v2v')) return 'v2v';
   return null;
-}
-
-function isKrea2IdentityEditWorkflow(workflowId: WorkflowId): boolean {
-  return workflowId === 'krea2_identity_edit_v1_2' ||
-    workflowId === 'dark_beast_krea2_identity_edit_v1_2';
 }
 
 /**
