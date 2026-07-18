@@ -284,6 +284,14 @@ RUN git clone --depth 100 https://github.com/welltop-cn/ComfyUI-TeaCache.git cus
     cd custom_nodes/ComfyUI-TeaCache && git checkout $TEACACHE_COMMIT && \
     rm -rf .git
 
+# --- LAYER: Krea 2 Identity Edit nodes (no pip deps, small) ---
+# Provides Krea2EditModelPatch + Krea2EditGroundedEncode required by
+# krea2_identity_edit_v1_2. Pinned to the v1.2 node release commit.
+ARG KREA2EDIT_COMMIT=207c52d52b25f5ed23cd9bc5c2d88c6cf3026686
+RUN git clone --depth 20 https://github.com/lbouaraba/comfyui-krea2edit.git custom_nodes/comfyui-krea2edit && \
+    cd custom_nodes/comfyui-krea2edit && git checkout $KREA2EDIT_COMMIT && \
+    rm -rf .git
+
 # --- LAYER: TTP Toolset (for LTXVFirstLastFrameControl_TTP node) ---
 # Provides exact first/last frame control for LTX-2 i2v keyframes workflow
 ARG TTP_TOOLSET_COMMIT=981ae40
@@ -364,6 +372,36 @@ required_nodes = {
 missing = sorted(required_nodes.difference(module.NODE_CLASS_MAPPINGS))
 if missing:
     raise SystemExit(f"ComfyUI-LTXVideo missing required nodes: {missing}")
+PY
+
+# Guard Krea 2 Identity Edit node registration. The workflow depends on both
+# custom nodes from comfyui-krea2edit v1.2.
+RUN python - <<'PY'
+import importlib.util
+import sys
+
+sys.argv = ["krea2edit_build_probe", "--cpu"]
+sys.path.insert(0, "/opt/comfy")
+import comfy.options
+comfy.options.enable_args_parsing()
+
+spec = importlib.util.spec_from_file_location(
+    "krea2edit_custom_build_probe",
+    "/opt/comfy/custom_nodes/comfyui-krea2edit/__init__.py",
+    submodule_search_locations=["/opt/comfy/custom_nodes/comfyui-krea2edit"],
+)
+module = importlib.util.module_from_spec(spec)
+sys.modules["krea2edit_custom_build_probe"] = module
+assert spec.loader is not None
+spec.loader.exec_module(module)
+
+required_nodes = {
+    "Krea2EditModelPatch",
+    "Krea2EditGroundedEncode",
+}
+missing = sorted(required_nodes.difference(module.NODE_CLASS_MAPPINGS))
+if missing:
+    raise SystemExit(f"comfyui-krea2edit missing required nodes: {missing}")
 PY
 
 # --- LAYER: Scripts and config (changes occasionally) ---

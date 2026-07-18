@@ -158,6 +158,20 @@ sync_krea2_turbo() {
 }
 
 # =============================================================================
+# Krea 2 Identity Edit v1.2 LoRA
+# - Requires Krea 2 Turbo base assets and ComfyUI-Krea2Edit custom nodes
+# =============================================================================
+sync_krea2_identity_edit() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing Krea 2 Identity Edit v1.2 LoRA"
+    echo "=========================================="
+    echo_skip "Krea 2 Turbo base model, Qwen3-VL encoder, and Qwen Image VAE are synced via --krea2-turbo"
+
+    sync_file "models/loras/krea2_identity_edit_v1_2.safetensors" "models/loras"
+}
+
+# =============================================================================
 # Dark Beast community fine-tunes (Z-Image Turbo BF16 + Krea 2 FP8)
 # =============================================================================
 sync_dark_beast() {
@@ -384,7 +398,7 @@ sync_ltx23_dev() {
 # Main
 # =============================================================================
 print_usage() {
-    echo "Usage: $0 [--all|--ltx23|--ltx23-id-lora|--qwen-image-2512|--chroma1-hd|--dark-beast|--one-obsession|--angles-lora|--z-image|--ace-step|--ace-step-turbo|--ace-step-xl]"
+    echo "Usage: $0 [--all|--ltx23|--ltx23-id-lora|--qwen-image-2512|--chroma1-hd|--dark-beast|--one-obsession|--angles-lora|--z-image|--krea2-identity-edit|--ace-step|--ace-step-turbo|--ace-step-xl]"
     echo ""
     echo "Syncs NEW models to R2 (models not already in the bucket)"
     echo ""
@@ -402,6 +416,7 @@ print_usage() {
     echo "  --angles-lora          Sync Multiple Angles LoRA for Qwen Image Edit 2511"
     echo "  --z-image              Sync Z-Image non-turbo diffusion model"
     echo "  --krea2-turbo          Sync Krea 2 Turbo diffusion + Qwen3-VL-4B encoder (VAE shared)"
+    echo "  --krea2-identity-edit  Sync Krea 2 Identity Edit v1.2 LoRA"
     echo "  --ace-step             Sync ACE-Step 1.5 music generation models (SFT + shared)"
     echo "  --ace-step-turbo       Sync ACE-Step 1.5 Turbo DiT only"
     echo "  --ace-step-xl          Sync ACE-Step 1.5 XL SFT + XL Turbo DiTs"
@@ -439,6 +454,7 @@ case "$1" in
         sync_ltx23_id_lora
         sync_z_image
         sync_krea2_turbo
+        sync_krea2_identity_edit
         sync_dark_beast
         sync_one_obsession
         sync_chroma1_hd
@@ -484,6 +500,9 @@ case "$1" in
         ;;
     --krea2-turbo)
         sync_krea2_turbo
+        ;;
+    --krea2-identity-edit)
+        sync_krea2_identity_edit
         ;;
     --ace-step)
         sync_ace_step

@@ -398,6 +398,19 @@ MODELS = {
             "sha256": "54bd5144df0bbc25dd6ccadfcb826b521445a1b06ae5a42570bdd2974ca87094",
         },
     ],
+    # Krea 2 Identity Edit v1.2 LoRA.
+    # Requires the ComfyUI-Krea2Edit v1.2 nodes for grounded Qwen3-VL + VAE reference conditioning.
+    "krea2-identity-edit": [
+        {
+            "name": "Krea 2 Identity Edit v1.2 LoRA",
+            "repo": "conradlocke/krea2-identity-edit",
+            "filename": "krea2_identity_edit_v1_2.safetensors",
+            "local_path": "models/loras/krea2_identity_edit_v1_2.safetensors",
+            "size": "1.83 GB",
+            "size_bytes": 1828256432,
+            "sha256": "6adf9a69cc9502d286db7b69964d37da7e9cfe4b05b4d004bc275f087d3fd3cf",
+        },
+    ],
     # Community fine-tune of Z-Image Turbo.
     # Recommended settings from the author: Euler or ER_SDE + Simple, 8 steps, CFG 1.
     # Uses the existing Z-Image text encoder and VAE from z-image-shared.
@@ -899,12 +912,20 @@ WORKFLOW_MODELS = {
     "krea2-turbo": [
         "krea2-turbo"
     ],  # Self-contained: diffusion + Qwen3-VL-4B encoder + Qwen-Image VAE
+    "krea2-identity-edit": [
+        "krea2-turbo",
+        "krea2-identity-edit",
+    ],
     "dark-beast-z-image-turbo": [
         "z-image-shared",
         "dark-beast-z-image-turbo",
     ],
     "dark-beast-krea2": [
         "dark-beast-krea2",
+    ],
+    "dark-beast-krea2-identity-edit": [
+        "dark-beast-krea2",
+        "krea2-identity-edit",
     ],
     "one-obsession-v22": ["one-obsession-v22"],
     "chroma1-hd": ["chroma-shared", "chroma1-hd"],
@@ -974,9 +995,11 @@ WORKFLOW_MODELS = {
         "z-image",
         "flux2-dev",
         "krea2-turbo",
+        "krea2-identity-edit",
         "krea2-shared",
         "dark-beast-z-image-turbo",
         "dark-beast-krea2",
+        "dark-beast-krea2-identity-edit",
         "one-obsession-v22",
         "chroma-shared",
         "chroma1-hd",
@@ -1010,9 +1033,11 @@ WORKFLOW_MODELS = {
         "z-image",
         "flux2-dev",
         "krea2-turbo",
+        "krea2-identity-edit",
         "krea2-shared",
         "dark-beast-z-image-turbo",
         "dark-beast-krea2",
+        "dark-beast-krea2-identity-edit",
         "one-obsession-v22",
         "chroma-shared",
         "chroma1-hd",
@@ -1217,6 +1242,7 @@ Examples:
     python scripts/download_models.py --workflow t2v            # Wan 2.2 T2V models
     python scripts/download_models.py --workflow z-image-turbo  # Z-Image Turbo models
     python scripts/download_models.py --workflow flux2-dev      # Flux.2 Dev (32GB+ VRAM)
+    python scripts/download_models.py --workflow krea2-identity-edit  # Krea 2 Identity Edit v1.2
     python scripts/download_models.py --workflow chroma1-hd     # Chroma1-HD final release
     python scripts/download_models.py --workflow dark-beast-z-image-turbo  # Dark Beast Z-Image Turbo v9
     python scripts/download_models.py --workflow dark-beast-krea2          # Dark Beast KREA 2 黑兽

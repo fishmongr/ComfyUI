@@ -126,6 +126,9 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'z_image_turbo_bf16': 1,
   // Krea 2 Turbo: distilled 8-step DiT (16GB+ VRAM)
   'krea2_turbo_fp8_scaled': 1,
+  // Krea 2 Identity Edit v1.2: Krea2Edit node patch + LoRA
+  'krea2_identity_edit_v1_2': 1,
+  'dark_beast_krea2_identity_edit_v1_2': 1,
   // Community image fine-tunes and checkpoints
   'dark_beast_z_image_turbo_v9_bf16': 1,
   'dark_beast_krea2_fp8': 1,
@@ -197,6 +200,8 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   // Image workflows
   'z_image_turbo_bf16': 4,  // Turbo model uses fewer steps
   'krea2_turbo_fp8_scaled': 8,  // Krea 2 Turbo: distilled 8-step
+  'krea2_identity_edit_v1_2': 10,  // Krea 2 Identity Edit v1.2 recommended Turbo default
+  'dark_beast_krea2_identity_edit_v1_2': 10,  // Dark Beast Krea identity edit validation default
   'dark_beast_z_image_turbo_v9_bf16': 8,  // Author default: 8 steps
   'dark_beast_krea2_fp8': 16,  // Embedded workflow default: 16 steps
   'one_obsession_v22_fp16': 28,  // Author range: 25-35 steps

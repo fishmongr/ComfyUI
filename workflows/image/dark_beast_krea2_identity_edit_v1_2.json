@@ -1,0 +1,179 @@
+{
+  "9": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "dark-beast-krea2-identity-edit",
+      "images": [
+        "43",
+        0
+      ]
+    }
+  },
+  "39": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+      "type": "krea2",
+      "device": "default"
+    }
+  },
+  "40": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "krea2RealVae_v10.safetensors"
+    }
+  },
+  "41": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "placeholder.jpg"
+    }
+  },
+  "42": {
+    "_meta": {
+      "title": "Krea2 Edit Grounded Encode (Negative)"
+    },
+    "class_type": "Krea2EditGroundedEncode",
+    "inputs": {
+      "clip": [
+        "39",
+        0
+      ],
+      "prompt": "",
+      "image": [
+        "41",
+        0
+      ],
+      "grounding_px": 768,
+      "system_prompt": ""
+    }
+  },
+  "43": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "44",
+        0
+      ],
+      "vae": [
+        "40",
+        0
+      ]
+    }
+  },
+  "44": {
+    "class_type": "KSampler",
+    "inputs": {
+      "model": [
+        "79",
+        0
+      ],
+      "positive": [
+        "45",
+        0
+      ],
+      "negative": [
+        "42",
+        0
+      ],
+      "latent_image": [
+        "82",
+        0
+      ],
+      "seed": 410513707389275,
+      "steps": 10,
+      "cfg": 1,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1
+    }
+  },
+  "45": {
+    "_meta": {
+      "title": "Krea2 Edit Grounded Encode (Positive)"
+    },
+    "class_type": "Krea2EditGroundedEncode",
+    "inputs": {
+      "clip": [
+        "39",
+        0
+      ],
+      "prompt": "Change her outfit to a red raincoat.",
+      "image": [
+        "41",
+        0
+      ],
+      "grounding_px": 768,
+      "system_prompt": ""
+    }
+  },
+  "46": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "dark_beast_krea2_fp8.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "48": {
+    "class_type": "VAEEncode",
+    "inputs": {
+      "pixels": [
+        "41",
+        0
+      ],
+      "vae": [
+        "40",
+        0
+      ]
+    }
+  },
+  "71": {
+    "_meta": {
+      "title": "Krea 2 Identity Edit LoRA v1.2"
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "46",
+        0
+      ],
+      "lora_name": "krea2_identity_edit_v1_2.safetensors",
+      "strength_model": 1
+    }
+  },
+  "79": {
+    "_meta": {
+      "title": "Krea2 Edit Source Patch"
+    },
+    "class_type": "Krea2EditModelPatch",
+    "inputs": {
+      "model": [
+        "71",
+        0
+      ],
+      "source_latent": [
+        "48",
+        0
+      ],
+      "ref_boost": 4,
+      "ref_boost_a": 1,
+      "fit_mode": "fit",
+      "vae": [
+        "40",
+        0
+      ],
+      "source_image": [
+        "41",
+        0
+      ]
+    }
+  },
+  "82": {
+    "class_type": "EmptySD3LatentImage",
+    "inputs": {
+      "width": 1024,
+      "height": 1024,
+      "batch_size": 1
+    }
+  }
+}
