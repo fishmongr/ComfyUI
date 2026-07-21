@@ -34,6 +34,7 @@ export interface WorkflowTemplateDescriptor {
   validation?: AssetValidation;
   metadata?: Record<string, unknown>;
   limits?: Record<string, { min?: number; max?: number; step?: number; default?: unknown }>;
+  allowedValues?: Record<string, unknown[]>;
 }
 
 export interface WorkflowManifest {

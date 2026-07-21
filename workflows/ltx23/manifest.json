@@ -53,16 +53,10 @@
           "node": "42",
           "path": "inputs.cfg"
         },
-        "sampler": [
-          {
-            "node": "43",
-            "path": "inputs.sampler_name"
-          },
-          {
-            "node": "66",
-            "path": "inputs.sampler_name"
-          }
-        ],
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
         "fps": [
           {
             "node": "60",
@@ -131,10 +125,10 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 8,
           "cfg": 1,
-          "sampler": "euler_ancestral",
+          "sampler": "euler_ancestral_cfg_pp",
           "generateAudio": true
         },
         "description": "LTX-2.3 Text-to-Video with Audio - 22B parameter model with 2-stage generation pipeline. Distilled fp8 for fast inference.",
@@ -144,8 +138,8 @@
           "Final output is 2x the input resolution (e.g., 960x544 -> 1920x1088)",
           "Default ~4s video at near-1080p, duration 4-10s",
           "Use grid-friendly sizes such as 1280x704 or 1920x1088; Stage 1 runs at half resolution",
-          "Frame count must be divisible by 8 + 1 (4s=97, 6s=153, 8s=201, 10s=257 frames at 25fps)",
-          "25fps default, 50fps available (native, not interpolated)",
+          "Frame count must be divisible by 8 + 1 (4s=97, 6s=145, 8s=193, 10s=241 frames at 24fps)",
+          "24fps default; higher fps values are passed through natively, not interpolated",
           "22B model requires ~24GB+ VRAM",
           "Audio is generated from the text prompt (dialogue, SFX, music)"
         ]
@@ -285,17 +279,17 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 8,
           "cfg": 1,
           "strength": 0.6,
-          "sampler": "euler",
+          "sampler": "euler_ancestral_cfg_pp",
           "generateAudio": true
         },
         "description": "LTX-2.3 Image-to-Video with Audio - Animate a starting image using the 22B parameter model with 2-stage pipeline and audio generation.",
         "tips": [
           "Uses baked-in distilled fp8 model (no separate LoRA needed)",
-          "Stage 1 uses euler sampler, Stage 2 uses gradient_estimation (hardcoded)",
+          "Stage 1 defaults to euler_ancestral_cfg_pp; Stage 2 is fixed to euler_cfg_pp",
           "LTXVImgToVideoInplace injects the image into both stages for coherence",
           "LTXVPreprocess applies JPEG compression to improve model compatibility",
           "Final output is 2x the input resolution",
@@ -477,12 +471,12 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 8,
           "cfg": 1,
           "firstFrameStrength": 1,
           "lastFrameStrength": 0.7,
-          "sampler": "euler",
+          "sampler": "euler_ancestral_cfg_pp",
           "generateAudio": true
         },
         "description": "LTX-2.3 Keyframe Image-to-Video with Audio - Interpolate between first and last frame images with synchronized audio. Supports first+last or last-only modes.",
@@ -540,16 +534,10 @@
           "node": "42",
           "path": "inputs.cfg"
         },
-        "sampler": [
-          {
-            "node": "43",
-            "path": "inputs.sampler_name"
-          },
-          {
-            "node": "66",
-            "path": "inputs.sampler_name"
-          }
-        ],
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
         "fps": [
           {
             "node": "60",
@@ -623,10 +611,10 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 8,
           "cfg": 1,
-          "sampler": "euler_ancestral",
+          "sampler": "euler_ancestral_cfg_pp",
           "generateAudio": true
         },
         "description": "LTX-2.3 Audio-to-Video - Generate video from text prompt synchronized to an audio file input. 22B parameter model with 2-stage generation pipeline.",
@@ -636,7 +624,7 @@
           "Uses baked-in distilled fp8 model (no separate LoRA needed)",
           "2-stage pipeline: Stage 1 (8 steps, CFG 1.0) then 2x spatial upscale + Stage 2 (4 steps, CFG 1.0)",
           "Final output is 2x the input resolution",
-          "Default ~4s video, duration up to 20s at 25fps",
+          "Default ~4s video, duration up to 20s at 24fps",
           "Describe visual content in the prompt - audio provides the sound",
           "Audio duration is automatically calculated from frames/fps"
         ]
@@ -775,11 +763,11 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 8,
           "cfg": 1,
           "strength": 0.6,
-          "sampler": "euler",
+          "sampler": "euler_ancestral_cfg_pp",
           "generateAudio": true
         },
         "description": "LTX-2.3 Image+Audio-to-Video - Animate a starting image synchronized to an audio file input. 22B parameter model with 2-stage generation pipeline.",
@@ -787,7 +775,7 @@
           "Provide a starting image AND an audio file",
           "Audio is encoded into latent space and processed alongside video",
           "Uses baked-in distilled fp8 model (no separate LoRA needed)",
-          "Stage 1 uses euler sampler, Stage 2 uses gradient_estimation (hardcoded)",
+          "Stage 1 defaults to euler_ancestral_cfg_pp; Stage 2 is fixed to euler_cfg_pp",
           "LTXVImgToVideoInplace injects the image into both stages for coherence",
           "LTXVPreprocess applies JPEG compression to improve model compatibility",
           "Final output is 2x the input resolution",
@@ -841,16 +829,10 @@
           "node": "42",
           "path": "inputs.cfg"
         },
-        "sampler": [
-          {
-            "node": "43",
-            "path": "inputs.sampler_name"
-          },
-          {
-            "node": "66",
-            "path": "inputs.sampler_name"
-          }
-        ],
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
         "fps": [
           {
             "node": "60",
@@ -919,10 +901,10 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 30,
           "cfg": 3,
-          "sampler": "euler",
+          "sampler": "euler_ancestral_cfg_pp",
           "generateAudio": true
         },
         "description": "LTX-2.3 Text-to-Video with Audio (Dev) - 22B non-distilled model with real CFG guidance. Higher quality with more steps.",
@@ -932,8 +914,8 @@
           "Final output is 2x the input resolution (e.g., 960x544 -> 1920x1088)",
           "Default ~4s video at near-1080p, duration 4-10s",
           "Use grid-friendly sizes such as 1280x704 or 1920x1088; Stage 1 runs at half resolution",
-          "Frame count must be divisible by 8 + 1 (4s=97, 6s=153, 8s=201, 10s=257 frames at 25fps)",
-          "25fps default, 50fps available (native, not interpolated)",
+          "Frame count must be divisible by 8 + 1 (4s=97, 6s=145, 8s=193, 10s=241 frames at 24fps)",
+          "24fps default; higher fps values are passed through natively, not interpolated",
           "22B dev model requires ~32GB+ VRAM",
           "Audio is generated from the text prompt (dialogue, SFX, music)"
         ]
@@ -1073,17 +1055,17 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 30,
           "cfg": 3,
           "strength": 0.6,
-          "sampler": "euler",
+          "sampler": "euler_ancestral_cfg_pp",
           "generateAudio": true
         },
         "description": "LTX-2.3 Image-to-Video with Audio (Dev) - Animate a starting image using the 22B non-distilled model with real CFG guidance.",
         "tips": [
           "Non-distilled dev model requires more steps (30 default) and real CFG guidance (3.0 default)",
-          "Stage 1 uses euler sampler, Stage 2 uses gradient_estimation (hardcoded)",
+          "Stage 1 defaults to euler_ancestral_cfg_pp; Stage 2 is fixed to euler_cfg_pp",
           "LTXVImgToVideoInplace injects the image into both stages for coherence",
           "LTXVPreprocess applies JPEG compression to improve model compatibility",
           "Final output is 2x the input resolution",
@@ -1265,12 +1247,12 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 30,
           "cfg": 3,
           "firstFrameStrength": 1,
           "lastFrameStrength": 0.7,
-          "sampler": "euler",
+          "sampler": "euler_ancestral_cfg_pp",
           "generateAudio": true
         },
         "description": "LTX-2.3 Keyframe Image-to-Video with Audio (Dev) - Interpolate between first and last frame images using the 22B non-distilled model with real CFG guidance.",
@@ -1328,16 +1310,10 @@
           "node": "42",
           "path": "inputs.cfg"
         },
-        "sampler": [
-          {
-            "node": "43",
-            "path": "inputs.sampler_name"
-          },
-          {
-            "node": "66",
-            "path": "inputs.sampler_name"
-          }
-        ],
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
         "fps": [
           {
             "node": "60",
@@ -1411,10 +1387,10 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 30,
           "cfg": 3,
-          "sampler": "euler",
+          "sampler": "euler_ancestral_cfg_pp",
           "generateAudio": true
         },
         "description": "LTX-2.3 Audio-to-Video (Dev) - Generate video from text prompt synchronized to an audio file using the 22B non-distilled model with real CFG guidance.",
@@ -1424,7 +1400,7 @@
           "Non-distilled dev model requires more steps (30 default) and real CFG guidance (3.0 default)",
           "2-stage pipeline: Stage 1 (30 steps, CFG 3.0) then 2x spatial upscale + Stage 2 (4 steps, CFG 3.0)",
           "Final output is 2x the input resolution",
-          "Default ~4s video, duration up to 20s at 25fps",
+          "Default ~4s video, duration up to 20s at 24fps",
           "Describe visual content in the prompt - audio provides the sound",
           "22B dev model requires ~32GB+ VRAM",
           "Audio duration is automatically calculated from frames/fps"
@@ -1564,11 +1540,11 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 30,
           "cfg": 3,
           "strength": 0.6,
-          "sampler": "euler",
+          "sampler": "euler_ancestral_cfg_pp",
           "generateAudio": true
         },
         "description": "LTX-2.3 Image+Audio-to-Video (Dev) - Animate a starting image synchronized to an audio file using the 22B non-distilled model with real CFG guidance.",
@@ -1576,7 +1552,7 @@
           "Provide a starting image AND an audio file",
           "Audio is encoded into latent space and processed alongside video",
           "Non-distilled dev model requires more steps (30 default) and real CFG guidance (3.0 default)",
-          "Stage 1 uses euler sampler, Stage 2 uses gradient_estimation (hardcoded)",
+          "Stage 1 defaults to euler_ancestral_cfg_pp; Stage 2 is fixed to euler_cfg_pp",
           "LTXVImgToVideoInplace injects the image into both stages for coherence",
           "LTXVPreprocess applies JPEG compression to improve model compatibility",
           "Final output is 2x the input resolution",
@@ -1747,10 +1723,10 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 8,
           "cfg": 1,
-          "sampler": "euler_ancestral",
+          "sampler": "euler_ancestral_cfg_pp",
           "strength": 0.85,
           "generateAudio": true
         },
@@ -1925,10 +1901,10 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 8,
           "cfg": 1,
-          "sampler": "euler_ancestral",
+          "sampler": "euler_ancestral_cfg_pp",
           "strength": 0.85,
           "generateAudio": true
         },
@@ -2110,10 +2086,10 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 8,
           "cfg": 1,
-          "sampler": "euler_ancestral",
+          "sampler": "euler_ancestral_cfg_pp",
           "strength": 0.85,
           "generateAudio": true
         },
@@ -2287,10 +2263,10 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 8,
           "cfg": 1,
-          "sampler": "euler_ancestral",
+          "sampler": "euler_ancestral_cfg_pp",
           "strength": 0.85,
           "generateAudio": true
         },
@@ -2465,10 +2441,10 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 30,
           "cfg": 3,
-          "sampler": "euler",
+          "sampler": "euler_ancestral_cfg_pp",
           "strength": 0.85,
           "generateAudio": true
         },
@@ -2644,10 +2620,10 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 30,
           "cfg": 3,
-          "sampler": "euler",
+          "sampler": "euler_ancestral_cfg_pp",
           "strength": 0.85,
           "generateAudio": true
         },
@@ -2830,10 +2806,10 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 30,
           "cfg": 3,
-          "sampler": "euler",
+          "sampler": "euler_ancestral_cfg_pp",
           "strength": 0.85,
           "generateAudio": true
         },
@@ -3008,10 +2984,10 @@
           "width": 1920,
           "height": 1088,
           "frames": 97,
-          "fps": 25,
+          "fps": 24,
           "steps": 30,
           "cfg": 3,
-          "sampler": "euler",
+          "sampler": "euler_ancestral_cfg_pp",
           "strength": 0.85,
           "generateAudio": true
         },

@@ -132,6 +132,8 @@ MODELS = {
             "filename": "split_files/vae/wan_2.1_vae.safetensors",
             "local_path": "models/vae/wan_2.1_vae.safetensors",
             "size": "242 MB",
+            "size_bytes": 253815318,
+            "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b",
         },
         {
             "name": "Text Encoder (UMT5-XXL)",
@@ -356,7 +358,7 @@ MODELS = {
         },
     ],
     # Krea 2 Turbo (distilled text-to-image, 16GB+ VRAM)
-    # Qwen-lineage: Qwen3-VL-4B text encoder + Qwen-Image VAE (VAE shared with Qwen Image workflows).
+    # Qwen-lineage: Qwen3-VL-4B text encoder + selectable Qwen Image / Krea 2 Real VAEs.
     # Requires ComfyUI core Krea 2 support (krea2 CLIP type) - see KREA2_CORE_BACKPORT.md.
     # NOTE: confirm exact HF paths/sizes against the Comfy-Org/Krea-2 file tree before download.
     "krea2-turbo": [
@@ -384,6 +386,26 @@ MODELS = {
             "filename": "vae/qwen_image_vae.safetensors",
             "local_path": "models/vae/qwen_image_vae.safetensors",
             "size": "242 MB",
+            "size_bytes": 253806246,
+            "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
+        },
+        {
+            "name": "Krea 2 Real VAE v1.0",
+            "repo": "martineux/altkreas",
+            "filename": "krea2RealVae_v10.safetensors",
+            "local_path": "models/vae/krea2RealVae_v10.safetensors",
+            "size": "508 MB",
+            "size_bytes": 507591212,
+            "sha256": "0dbbe0baeca04c2b98d2f3809c6f595608939809c88b695ba971368f17c874b8",
+        },
+        {
+            "name": "WAN 2.1 VAE (popular alternate Krea 2 VAE)",
+            "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
+            "filename": "split_files/vae/wan_2.1_vae.safetensors",
+            "local_path": "models/vae/wan_2.1_vae.safetensors",
+            "size": "242 MB",
+            "size_bytes": 253815318,
+            "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b",
         },
     ],
     # Shared Krea 2 text encoder for community Krea 2 fine-tunes.
@@ -427,7 +449,7 @@ MODELS = {
     ],
     # Community fine-tune of Krea 2. The primary Civitai file is the smaller
     # 11.94 GiB FP8 diffusion-model download, not the larger full model entry.
-    # Uses the stock Krea 2 Qwen3-VL FP8 text encoder and author-specified real VAE.
+    # Uses the stock Krea 2 Qwen3-VL FP8 text encoder with selectable real/native VAEs.
     "dark-beast-krea2": [
         {
             "name": "Dark Beast KREA 2 黑兽 Diffusion Model (FP8)",
@@ -453,7 +475,26 @@ MODELS = {
             "filename": "krea2RealVae_v10.safetensors",
             "local_path": "models/vae/krea2RealVae_v10.safetensors",
             "size": "508 MB",
+            "size_bytes": 507591212,
             "sha256": "0dbbe0baeca04c2b98d2f3809c6f595608939809c88b695ba971368f17c874b8",
+        },
+        {
+            "name": "Krea 2 VAE (Qwen Image VAE - native Krea 2 option)",
+            "repo": "Comfy-Org/Krea-2",
+            "filename": "vae/qwen_image_vae.safetensors",
+            "local_path": "models/vae/qwen_image_vae.safetensors",
+            "size": "242 MB",
+            "size_bytes": 253806246,
+            "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
+        },
+        {
+            "name": "WAN 2.1 VAE (popular alternate Krea 2 VAE)",
+            "repo": "Comfy-Org/Wan_2.2_ComfyUI_repackaged",
+            "filename": "split_files/vae/wan_2.1_vae.safetensors",
+            "local_path": "models/vae/wan_2.1_vae.safetensors",
+            "size": "242 MB",
+            "size_bytes": 253815318,
+            "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b",
         },
     ],
     # One Obsession v22 (Illustrious/SDXL-style fp16 checkpoint).

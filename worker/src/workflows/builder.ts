@@ -61,11 +61,11 @@ export type InterpolationMethod = 'film' | 'rife' | 'none';
 const WAN_NATIVE_FPS = 16;
 
 /**
- * Native/base fps for LTX-2 video generation models.
- * LTX-2 natively supports both 25fps and 50fps generation (no interpolation needed).
- * This constant is used for fps defaults only; interpolation is disabled for LTX-2.
+ * Default fps for LTX-2 video generation models.
+ * LTX-2 accepts fps directly, so no interpolation is needed for higher frame rates.
+ * This constant is used only as a fallback when a template does not declare fps.
  */
-const LTX2_NATIVE_FPS = 25;
+const LTX2_NATIVE_FPS = 24;
 
 /**
  * Get the native fps for a given workflow.
@@ -80,7 +80,7 @@ function getNativeFps(workflowId: string): number {
 
 /**
  * Check if a workflow is an LTX-2 video workflow.
- * LTX-2 natively supports 25fps and 50fps, so no interpolation is ever needed.
+ * LTX-2 accepts fps directly, so no interpolation is ever needed.
  */
 function isLtx2Workflow(workflowId: string): boolean {
   return workflowId.startsWith('ltx23-');
@@ -175,7 +175,7 @@ export function buildWorkflowPrompt(
   console.log(`[BUILDER] Seed: clientParams.seed=${rawSeed}, resolved=${seed} (${rawSeed === seed ? 'user-provided' : 'randomized'}) for ${job.workflowId}`);
 
   // Determine interpolation method:
-  // 1. LTX-2 workflows NEVER use interpolation (natively supports 25fps and 50fps)
+  // 1. LTX-2 workflows NEVER use interpolation (fps is passed directly)
   // 2. Explicit interpolation parameter takes precedence for other workflows
   // 3. Auto-enable FILM when requested fps > native fps for WAN workflows
   //    This maintains video duration: 81 frames @ 16fps = 5s, doubled to ~161 frames @ 32fps = 5s
@@ -184,7 +184,7 @@ export function buildWorkflowPrompt(
   let interpolationMethod: InterpolationMethod;
   let shouldInterpolate: boolean;
 
-  // LTX-2 natively supports both 25fps and 50fps - never interpolate
+  // LTX-2 passes fps directly to the workflow - never interpolate
   const isLtx2 = isLtx2Workflow(job.workflowId);
 
   if (isLtx2) {
@@ -472,6 +472,7 @@ export function buildWorkflowPrompt(
     if (handledParams.has(key)) continue;
     const value = resolveTemplateParamValue(job, template.descriptor, defaults, key);
     if (value !== undefined) {
+      validateAllowedValue(template.descriptor, key, value);
       setParam(graph, template.descriptor, key, clampIfNumeric(value, limits[key]));
     }
   }
@@ -994,6 +995,20 @@ function clampIfNumeric(value: unknown, bounds?: { min?: number; max?: number })
     return value;
   }
   return clamp(value, bounds);
+}
+
+function validateAllowedValue(
+  descriptor: WorkflowTemplateDescriptor,
+  key: string,
+  value: unknown,
+): void {
+  const allowed = descriptor.allowedValues?.[key];
+  if (!allowed?.length || allowed.includes(value)) {
+    return;
+  }
+  throw new Error(
+    `Invalid value for ${key}: ${String(value)}. Allowed values: ${allowed.map(String).join(', ')}`,
+  );
 }
 
 function setNodeValue(

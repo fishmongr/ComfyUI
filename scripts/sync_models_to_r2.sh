@@ -142,7 +142,8 @@ sync_z_image() {
 
 # =============================================================================
 # Krea 2 Turbo (distilled text-to-image)
-# - Qwen3-VL-4B text encoder (NEW) + diffusion model; Qwen-Image VAE already in R2
+# - Qwen3-VL-4B text encoder + diffusion model + alternate Krea 2 Real VAE.
+# - Qwen-Image and WAN 2.1 VAEs are already in R2 from existing workflows.
 # =============================================================================
 sync_krea2_turbo() {
     echo ""
@@ -150,11 +151,14 @@ sync_krea2_turbo() {
     echo "Syncing Krea 2 Turbo Models"
     echo "=========================================="
     echo_skip "VAE (qwen_image_vae.safetensors) - already in R2 from qwen_image_edit_2511"
+    echo_skip "VAE (wan_2.1_vae.safetensors) - already in R2 from Wan workflows"
 
-    # Diffusion model (~12 GB) - NEW
+    # Diffusion model (~12 GB)
     sync_file "models/diffusion_models/krea2_turbo_fp8_scaled.safetensors" "models/diffusion_models"
-    # Text encoder Qwen3-VL-4B (~5 GB) - NEW
+    # Text encoder Qwen3-VL-4B (~5 GB)
     sync_file "models/text_encoders/qwen3vl_4b_fp8_scaled.safetensors" "models/text_encoders"
+    # Alternate VAE option shared with Dark Beast KREA 2
+    sync_file "models/vae/krea2RealVae_v10.safetensors" "models/vae"
 }
 
 # =============================================================================
@@ -166,7 +170,7 @@ sync_krea2_identity_edit() {
     echo "=========================================="
     echo "Syncing Krea 2 Identity Edit v1.2 LoRA"
     echo "=========================================="
-    echo_skip "Krea 2 Turbo base model, Qwen3-VL encoder, and Qwen Image VAE are synced via --krea2-turbo"
+    echo_skip "Krea 2 Turbo base model, Qwen3-VL encoder, and both VAE options are synced via --krea2-turbo"
 
     sync_file "models/loras/krea2_identity_edit_v1_2.safetensors" "models/loras"
 }
@@ -180,6 +184,8 @@ sync_dark_beast() {
     echo "Syncing Dark Beast Image Models"
     echo "=========================================="
     echo_skip "Z-Image shared text encoder/VAE - already in R2"
+    echo_skip "Krea 2 native VAE (qwen_image_vae.safetensors) - already in R2"
+    echo_skip "WAN 2.1 VAE (wan_2.1_vae.safetensors) - already in R2"
 
     sync_file "models/diffusion_models/dark_beast_z_image_turbo_bf16.safetensors" "models/diffusion_models"
     sync_file "models/diffusion_models/dark_beast_krea2_fp8.safetensors" "models/diffusion_models"
@@ -415,7 +421,7 @@ print_usage() {
     echo "  --one-obsession        Sync One Obsession v22 checkpoint"
     echo "  --angles-lora          Sync Multiple Angles LoRA for Qwen Image Edit 2511"
     echo "  --z-image              Sync Z-Image non-turbo diffusion model"
-    echo "  --krea2-turbo          Sync Krea 2 Turbo diffusion + Qwen3-VL-4B encoder (VAE shared)"
+    echo "  --krea2-turbo          Sync Krea 2 Turbo diffusion + Qwen3-VL-4B encoder + Real VAE"
     echo "  --krea2-identity-edit  Sync Krea 2 Identity Edit v1.2 LoRA"
     echo "  --ace-step             Sync ACE-Step 1.5 music generation models (SFT + shared)"
     echo "  --ace-step-turbo       Sync ACE-Step 1.5 Turbo DiT only"
@@ -556,7 +562,7 @@ echo "    - models/diffusion_models/dark_beast_z_image_turbo_bf16.safetensors"
 echo "    - models/diffusion_models/dark_beast_krea2_fp8.safetensors"
 echo "    - models/text_encoders/qwen3vl_4b_fp8_scaled.safetensors"
 echo "    - models/vae/krea2RealVae_v10.safetensors"
-echo "    (uses existing Z-Image shared files and stock Krea 2 text encoder)"
+echo "    (uses existing Z-Image shared files and qwen_image_vae.safetensors)"
 echo ""
 echo "  One Obsession v22:"
 echo "    - models/checkpoints/oneObsession_v22.safetensors"
