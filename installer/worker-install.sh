@@ -20,11 +20,16 @@ done
 
 if [ "$SKIP_UPDATE_CHECK" = false ]; then
   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  if [ -x "$SCRIPT_DIR/check-installer-update.sh" ]; then
-    "$SCRIPT_DIR/check-installer-update.sh"
+  if [ -f "$SCRIPT_DIR/check-installer-update.sh" ]; then
+    set +e
+    bash "$SCRIPT_DIR/check-installer-update.sh"
     UPDATE_EXIT_CODE=$?
+    set -e
     if [ $UPDATE_EXIT_CODE -eq 2 ]; then
       exit 0
+    fi
+    if [ $UPDATE_EXIT_CODE -ne 0 ]; then
+      echo "[WARN] Installer update check failed (exit $UPDATE_EXIT_CODE). Continuing with current version."
     fi
   fi
 fi
@@ -561,18 +566,31 @@ configure_worker() {
         read -p "Enter your API Key: " API_KEY
         read -p "Enter your NFT Token ID: " NFT_TOKEN_ID
 
-        RESPONSE=$(curl -s -w "%{http_code}" -X POST "https://api.sogni.ai/v1/account/api-key/token" \
+        set +e
+        RESPONSE=$(curl -sS -m 15 -w "%{http_code}" -X POST "https://api.sogni.ai/v1/account/api-key/token" \
             -H "Content-Type: application/json" \
             -d "{\"apiKey\":\"$API_KEY\",\"tokenId\":\"$NFT_TOKEN_ID\"}")
+        CURL_CODE=$?
+        set -e
 
-        HTTP_CODE=${RESPONSE: -3}
+        if [ $CURL_CODE -ne 0 ]; then
+            log_warn "Credential validation request failed (network/timeout). Continuing anyway."
+        else
+            HTTP_CODE=${RESPONSE: -3}
 
-        if [ "$HTTP_CODE" != "200" ]; then
-            log_error "Invalid API Key or NFT Token ID. Please check your credentials."
-            exit 1
+            case "$HTTP_CODE" in
+                200)
+                    log_success "Credentials validated successfully"
+                    ;;
+                000|429|5??)
+                    log_warn "Credential validation service unavailable (HTTP $HTTP_CODE). Continuing anyway."
+                    ;;
+                *)
+                    log_error "Invalid API Key or NFT Token ID. Please check your credentials. (HTTP $HTTP_CODE)"
+                    exit 1
+                    ;;
+            esac
         fi
-
-        log_success "Credentials validated successfully"
     fi
 
     TEMP_ENV=$(mktemp)

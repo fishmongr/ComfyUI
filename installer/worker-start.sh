@@ -17,11 +17,16 @@ done
 
 if [ "$SKIP_UPDATE_CHECK" = false ]; then
   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  if [ -x "$SCRIPT_DIR/check-installer-update.sh" ]; then
-    "$SCRIPT_DIR/check-installer-update.sh"
+  if [ -f "$SCRIPT_DIR/check-installer-update.sh" ]; then
+    set +e
+    bash "$SCRIPT_DIR/check-installer-update.sh"
     UPDATE_EXIT_CODE=$?
+    set -e
     if [ $UPDATE_EXIT_CODE -eq 2 ]; then
       exit 0
+    fi
+    if [ $UPDATE_EXIT_CODE -ne 0 ]; then
+      echo "[WARN] Installer update check failed (exit $UPDATE_EXIT_CODE). Continuing with current version."
     fi
   fi
 fi
@@ -79,12 +84,18 @@ validate_credentials() {
   fi
 
   HTTP_CODE="${RESPONSE: -3}"
-  if [ "$HTTP_CODE" != "200" ]; then
-    log_error "Invalid credentials (HTTP $HTTP_CODE). Please run ./worker-install.sh to update."
-    exit 1
-  fi
-
-  log_success "Credentials validated"
+  case "$HTTP_CODE" in
+    200)
+      log_success "Credentials validated"
+      ;;
+    000|429|5??)
+      log_warn "Credential validation service unavailable (HTTP $HTTP_CODE). Continuing anyway."
+      ;;
+    *)
+      log_error "Invalid credentials (HTTP $HTTP_CODE). Please run ./worker-install.sh to update."
+      exit 1
+      ;;
+  esac
 }
 
 validate_credentials
@@ -153,18 +164,18 @@ UPDATE_CHECKER="./worker-update-checker.sh"
 PID_FILE=".worker-update-checker.pid"
 LOG_FILE="update-checker.log"
 
-if [ -x "$UPDATE_CHECKER" ]; then
+if [ -f "$UPDATE_CHECKER" ]; then
   # Don’t spawn duplicates
   if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE" 2>/dev/null)" 2>/dev/null; then
     log_info "Background update checker already running (pid $(cat "$PID_FILE"))."
   else
     log_info "Starting background update checker..."
-    nohup "$UPDATE_CHECKER" >>"$LOG_FILE" 2>&1 &
+    nohup bash "$UPDATE_CHECKER" >>"$LOG_FILE" 2>&1 &
     echo $! > "$PID_FILE"
     log_info "Background update checker started (pid $!)"
   fi
 else
-  log_info "No update checker found/executable at $UPDATE_CHECKER (skipping)."
+  log_info "No update checker found at $UPDATE_CHECKER (skipping)."
 fi
 
 exit 0

@@ -106,14 +106,15 @@ set /p "NFT_TOKEN_ID=Enter your NFT Token ID: "
 
 call :api_validate_3state "%API_KEY%" "%NFT_TOKEN_ID%"
 if "%ERRORLEVEL%"=="2" (
-  echo [WARN] Validation request failed. Network or timeout. Try again.
-  goto :prompt_again
+  echo [WARN] Credential validation unavailable. Saving credentials and continuing anyway.
+  goto :save_prompted_credentials
 )
 if not "%ERRORLEVEL%"=="0" (
   echo [ERROR] The combination of API Key and NFT Token ID is invalid. Please try again.
   goto :prompt_again
 )
 
+:save_prompted_credentials
 call :write_env_credentials_ps "%API_KEY%" "%NFT_TOKEN_ID%"
 if errorlevel 1 (
   echo [ERROR] Failed to write .env
@@ -149,6 +150,9 @@ if exist "%TMP_HTTP%" del "%TMP_HTTP%" >nul 2>&1
 if exist "%TMP_BODY%" del "%TMP_BODY%" >nul 2>&1
 
 if "%HTTP_CODE%"=="200" exit /b 0
+if "%HTTP_CODE%"=="000" exit /b 2
+if "%HTTP_CODE%"=="429" exit /b 2
+if "%HTTP_CODE:~0,1%"=="5" exit /b 2
 exit /b 1
 
 :write_env_credentials_ps

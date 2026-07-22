@@ -48,18 +48,18 @@ get_local_version() {
 get_remote_version() {
   local response
   set +e
-  response=$(curl -sS -m 10 "$API_URL" 2>/dev/null)
+  response=$(curl -fsS -m 10 "$API_URL" 2>/dev/null)
   local curl_code=$?
   set -e
 
   if [ $curl_code -ne 0 ]; then
     echo ""
-    return
+    return 0
   fi
 
   # Extract downloadSogniWorker value from JSON
-  # Using grep and sed for portability (no jq dependency)
-  echo "$response" | grep -o '"downloadSogniWorker":"[^"]*"' | sed 's/"downloadSogniWorker":"\([^"]*\)"/\1/'
+  # Using sed for portability (no jq dependency). Accepts optional JSON whitespace.
+  printf '%s\n' "$response" | sed -nE 's/.*"downloadSogniWorker"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -n 1 || true
 }
 
 # ------------------------------------------------------------------------------
@@ -148,7 +148,7 @@ main() {
   log_info "Current installer version: $local_version"
 
   log_info "Checking for installer updates..."
-  remote_version=$(get_remote_version)
+  remote_version=$(get_remote_version || true)
 
   if [ -z "$remote_version" ]; then
     log_warn "Could not check for updates (network error). Continuing with current version."
@@ -162,7 +162,15 @@ main() {
     log_warn "A newer version of the Sogni installer is available!"
     log_warn "Current: $local_version → Latest: $remote_version"
     echo ""
-    read -p "Would you like to update now? (Y/N): " UPDATE_CHOICE
+    if [ ! -t 0 ]; then
+      log_warn "Update available, but input is not interactive. Continuing with current version."
+      exit 0
+    fi
+
+    if ! read -r -p "Would you like to update now? (Y/N): " UPDATE_CHOICE; then
+      log_warn "Could not read update choice. Continuing with current version."
+      exit 0
+    fi
 
     if [[ "$UPDATE_CHOICE" =~ ^[Yy]$ ]]; then
       if perform_update; then
