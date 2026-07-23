@@ -296,7 +296,10 @@ class ACE15Tokenizer(sd1_clip.SD1Tokenizer):
         )
         meta_cap = self._metas_to_cap(**kwargs)
 
-        lm_template = "<|im_start|>system\n# Instruction\nGenerate audio semantic tokens based on the given conditions:\n\n<|im_end|>\n<|im_start|>user\n# Caption\n{}\n\n# Lyric\n{}\n<|im_end|>\n<|im_start|>assistant\n{}\n\n<|im_end|>\n"
+        # Keep the assistant turn open while sampling audio codes. The ACE-Step
+        # LM was trained on `<think>...</think>\n\n{codes}<|im_end|>`; closing
+        # the turn before sampling makes generation continue after end-of-turn.
+        lm_template = "<|im_start|>system\n# Instruction\nGenerate audio semantic tokens based on the given conditions:\n\n<|im_end|>\n<|im_start|>user\n# Caption\n{}\n\n# Lyric\n{}\n<|im_end|>\n<|im_start|>assistant\n{}\n\n"
         lyrics_template = "# Languages\n{}\n\n# Lyric\n{}<|endoftext|><|endoftext|>"
         qwen3_06b_template = "# Instruction\nGenerate audio semantic tokens based on the given conditions:\n\n# Caption\n{}\n\n# Metas\n{}\n<|endoftext|>\n<|endoftext|>"
 
@@ -470,7 +473,11 @@ class ACE15TEModel(torch.nn.Module):
             token_weight_pairs_lyrics
         )
 
-        out = {"conditioning_lyrics": lyrics_embeds}
+        # The layer-selecting text encoder retains a singleton layer axis:
+        # [batch, layer, tokens, width]. ACE-Step's lyric encoder expects
+        # [batch, tokens, width], so remove the layer axis without truncating
+        # the token sequence.
+        out = {"conditioning_lyrics": lyrics_embeds[:, 0]}
 
         lm_metadata = token_weight_pairs["lm_metadata"]
         if lm_metadata["generate_audio_codes"]:

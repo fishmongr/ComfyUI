@@ -68,6 +68,14 @@ const WAN_NATIVE_FPS = 16;
 const LTX2_NATIVE_FPS = 24;
 
 /**
+ * ACE-Step's LM plans a musical ending inside the duration stated in its CoT
+ * metadata. Give that plan a small look-ahead while still generating exactly
+ * five semantic codes per requested output second.
+ */
+const ACE_COMPOSER_HORIZON_MULTIPLIER = 1.25;
+const ACE_SEMANTIC_CODES_PER_SECOND = 5;
+
+/**
  * Get the native fps for a given workflow.
  * Different video models have different native generation rates.
  */
@@ -468,6 +476,48 @@ export function buildWorkflowPrompt(
     'audioDuration', // Handled above (animate, S2V, LTX-2 v2v, and LTX-2 audio workflows)
     'identityGuidanceScale', // Handled by injectLTXVReferenceAudio (ID-LoRA)
   ]);
+
+  if (isAudioWorkflowId(job.workflowId)) {
+    const duration = resolveTemplateParamValue(
+      job,
+      template.descriptor,
+      defaults,
+      'duration',
+    );
+    const outputDuration = clampIfNumeric(duration, limits.duration);
+    const durationRefs = template.descriptor.parameters?.duration;
+    const composerMode = job.clientParams.composerMode
+      ?? (typeof defaults.composerMode === 'boolean' ? defaults.composerMode : true);
+
+    if (
+      composerMode
+      && typeof outputDuration === 'number'
+      && Array.isArray(durationRefs)
+      && durationRefs.length > 1
+    ) {
+      const plannerDuration = clampIfNumeric(
+        Math.ceil(outputDuration * ACE_COMPOSER_HORIZON_MULTIPLIER),
+        limits.duration,
+      );
+      const semanticTokenCount =
+        Math.ceil(outputDuration) * ACE_SEMANTIC_CODES_PER_SECOND;
+
+      setNodeValue(graph, durationRefs[0], plannerDuration);
+      setNodeValue(graph, {
+        node: durationRefs[0].node,
+        path: 'inputs.min_tokens',
+      }, semanticTokenCount);
+      setNodeValue(graph, {
+        node: durationRefs[0].node,
+        path: 'inputs.max_tokens',
+      }, semanticTokenCount);
+      durationRefs.slice(1).forEach((ref) => {
+        setNodeValue(graph, ref, outputDuration);
+      });
+      handledParams.add('duration');
+    }
+  }
+
   for (const [key, ref] of Object.entries(template.descriptor.parameters ?? {})) {
     if (handledParams.has(key)) continue;
     const value = resolveTemplateParamValue(job, template.descriptor, defaults, key);
