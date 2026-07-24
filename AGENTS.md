@@ -130,13 +130,25 @@ The worker in this repo (`worker/`) connects to Sogni Socket to receive jobs and
 ## Comfy Worker Docker Releases (CRITICAL)
 
 Sogni publishes a single production Comfy worker Docker image that must support
-the full GPU fleet: RTX 3090/Ampere, RTX 4090/Ada, RTX Pro 6000/Blackwell, and
-H100/Hopper. Do not tag, push, or deploy a production release built with
+the full GPU fleet: RTX 3090/Ampere, RTX 4090/Ada, RTX 5090/Blackwell, RTX Pro
+6000/Blackwell, and H100/Hopper. Do not tag, push, or deploy a production
+release built with
 `BUILD_FLASH_ATTN=0`; that build arg is only for local debugging. Release builds
 must keep FlashAttention enabled so Hopper remains supported, and must preserve
 the base image PyTorch/CUDA ABI used by SageAttention and FlashAttention.
 
-On remote build hosts such as `allen` or PopOS, run only one Docker build for a
+Remote GPU development and testing hosts are available through the local SSH
+config:
+
+- `ssh allen` and `ssh popos`: Linux RTX 4090 hosts with established
+  Docker/Comfy worker layouts and shared-worker precautions.
+- `ssh nvidia-5090`: Windows 11 RTX 5090 host (32 GB VRAM), reached through the
+  dedicated non-administrator `codex-ssh` account on the local network. Native
+  PowerShell commands and `nvidia-smi` work. Do not assume Linux paths, the
+  4090 Docker layout, WSL availability, or an existing ComfyUI checkout; inspect
+  and bootstrap the Windows/WSL environment deliberately for each task.
+
+On remote build hosts such as `allen` or `popos`, run only one Docker build for a
 given release tag at a time. Before starting or restarting a release build,
 check for existing `docker build`,
 `buildx build`, `nvcc`, and `flash-attention` processes. Duplicate interrupted
@@ -147,7 +159,7 @@ When building on `allen`, take the production worker offline first with
 `latest` tags, bring it back with `~/repos/ComfyUI/installer/worker-start.sh`
 so it pulls the freshly published `latest` image.
 
-On remote worker hosts such as `allen` or PopOS, treat `~/repos/ComfyUI/installer/` as
+On remote Linux worker hosts such as `allen` or `popos`, treat `~/repos/ComfyUI/installer/` as
 protected state, not disposable source checkout clutter. The installer compose
 file mounts `./data` and `./data-models`; these directories can contain hundreds
 of gigabytes of downloaded model files. Never run broad cleanup/reset commands
