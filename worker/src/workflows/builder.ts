@@ -132,6 +132,12 @@ export function getKrea2LoraMaxStrength(filename: string): number {
     : KREA2_DEFAULT_LORA_MAX_STRENGTH;
 }
 
+export function getKrea2LoraNodeClass(filename: string): string {
+  return filename.toLowerCase() === KREA2_FILTER_BYPASS_FILENAME
+    ? 'Krea2FilterBypassLoraLoaderModelOnly'
+    : 'LoraLoaderModelOnly';
+}
+
 /**
  * Validate that LoRA injection is supported for the given workflow.
  * LoRA availability is validated via the config API during download in main/index.ts,
@@ -2168,7 +2174,10 @@ function injectModelOnlyLoras(
     const loraLoaderNodeId = String(nextNodeId++);
     graph[loraLoaderNodeId] = {
       _meta: { title: `LoRA: ${lora.name}` },
-      class_type: 'LoraLoaderModelOnly',
+      class_type:
+        label === 'Krea2'
+          ? getKrea2LoraNodeClass(lora.name)
+          : 'LoraLoaderModelOnly',
       inputs: {
         model: currentModelSource,
         lora_name: lora.name,
