@@ -70,6 +70,9 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   { pattern: /14b/i, minVramGB: 23, label: '14B' },
   { pattern: /19b/i, minVramGB: 23, label: '19B' },  // LTX2 models
   { pattern: /22b/i, minVramGB: 23, label: '22B' },  // LTX2.3 models
+  // LTX-2.3 10Eros v1.4 (~27GB fp8mixed full checkpoint must sit resident): 32GB-class GPUs only.
+  // Every matching pattern is enforced, so this composes with the generic /22b/ rule above.
+  { pattern: /10eros/i, minVramGB: 32, label: 'LTX-2.3 10Eros' },
   { pattern: /6b/i, minVramGB: 16, label: '6B' },
   // Image models (workflow IDs use underscore format from Sogni API)
   // Flux.2 Dev FP8 requires 32GB+ VRAM in production (RTX 5090 level)

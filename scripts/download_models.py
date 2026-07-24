@@ -79,6 +79,7 @@ WORKFLOW_VRAM_REQUIREMENTS: Dict[str, int] = {
     "ltx23-all": 23,  # LTX-2.3 all workflows require 24GB GPU (23GB usable)
     "ltx23-dev": 32,  # LTX-2.3 22B Dev requires 32GB+ VRAM (5090+)
     "ltx23-dev-all": 32,  # LTX-2.3 22B Dev all workflows require 32GB+ VRAM
+    "ltx23-10eros": 32,  # 10Eros v1.4 full fp8mixed checkpoint (~27GB) requires 32GB+ VRAM
     "ace-step-1.5-xl-sft": 23,  # ACE-Step XL full-quality path requires a 24GB-class GPU
     "ace-step-1.5-xl-turbo": 23,  # ACE-Step XL full-quality path requires a 24GB-class GPU
     "ace-step-1.5-xl": 23,
@@ -686,6 +687,48 @@ MODELS = {
             "size_bytes": 25200000000,
         },
     ],
+    "ltx23-10eros": [
+        # 10Eros v1.4 (uncensored i2v finetune). Full checkpoint carries DiT + video/audio
+        # VAEs + text projection; only the Gemma TE loads from a separate file.
+        {
+            "name": "LTX-2.3 10Eros v1.4 Checkpoint (fp8mixed learned)",
+            "repo": "TenStrip/LTX2.3-10Eros",
+            "filename": "10Eros_v1.4_fp8mixed_learned.safetensors",
+            "local_path": "models/checkpoints/10Eros_v1.4_fp8mixed_learned.safetensors",
+            "size": "27.2 GB",
+            "size_bytes": 29161843630,
+            "sha256": "54bcb40427ff1a3e54cfa6087df765b617bee238d58aa49947c517a727722ad2",
+        },
+        {
+            "name": "10Eros Abliterated Gemma-3-12B Text Encoder (fp8mixed)",
+            "repo": "TenStrip/LTX2.3-10Eros",
+            "filename": "text_encoders/gemma-3-12b-it-ablit-norms-biproj-fp8mixed.safetensors",
+            "local_path": "models/text_encoders/gemma-3-12b-it-ablit-norms-biproj-fp8mixed.safetensors",
+            "size": "11.9 GB",
+            "size_bytes": 12778566778,
+            "sha256": "0d76ceae7c1e8cb87dc88c29f37f171819e3bda0d605f196cd5daa1d3cdfd008",
+        },
+        {
+            "name": "LTX-2.3 DMD Distillation LoRA (reshaped r256)",
+            "repo": "TenStrip/LTX2.3_DMD_Lora",
+            "filename": "LTX2.3_DMD_reshaped_r256.safetensors",
+            "local_path": "models/loras/LTX2.3_DMD_reshaped_r256.safetensors",
+            "size": "5.1 GB",
+            "size_bytes": 5095405082,
+            "sha256": "4543ac32e5a3d1b28dac62a956987cced24311a54710d6e175f6fd607a59c46d",
+        },
+        {
+            # Same file as in ltx23-shared (embeddings connector for LTXAVTextEncoderLoader);
+            # duplicated here so --workflow ltx23-10eros is self-contained without pulling
+            # the stock Gemma fp4 + standalone VAEs from ltx23-shared.
+            "name": "LTX-2.3 Text Projection",
+            "repo": "Kijai/LTX2.3_comfy",
+            "filename": "text_encoders/ltx-2.3_text_projection_bf16.safetensors",
+            "local_path": "models/text_encoders/ltx-2.3_text_projection_bf16.safetensors",
+            "size": "2.31 GB",
+            "size_bytes": 2480000000,
+        },
+    ],
     "ltx23-distilled-lora": [
         {
             "name": "LTX-2.3 22B Distilled LoRA (Stage 2 refinement)",
@@ -903,6 +946,8 @@ WORKFLOW_MODELS = {
         "ltx23-ic-lora-union",
         "ltx23-ic-lora-outpaint",
     ],
+    # Video workflow (LTX-2.3 10Eros v1.4 - uncensored i2v finetune, 32GB+ VRAM)
+    "ltx23-10eros": ["ltx23-10eros", "ltx23-upscaler"],
     # Video workflows (LTX-2.3 22B Dev - non-distilled, uses distilled LoRA for Stage 2)
     "ltx23-dev": [
         "ltx23-shared",
@@ -1105,6 +1150,7 @@ VRAM_GATED_WORKFLOWS = [
     "ltx23-all",
     "ltx23-dev",
     "ltx23-dev-all",
+    "ltx23-10eros",
     "ace-step-1.5-xl",
     "ace-step-1.5-xl-sft",
     "ace-step-1.5-xl-turbo",

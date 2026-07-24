@@ -50,6 +50,8 @@ export type WorkflowId =
   | 'ltx23-22b-fp8_i2v_dev'
   | 'ltx23-22b-fp8_a2v_dev'
   | 'ltx23-22b-fp8_ia2v_dev'
+  // Video: LTX-2.3 10Eros v1.4 finetune (uncensored i2v, full fp8mixed checkpoint, 32GB+ VRAM)
+  | 'ltx23-22b-10eros-v1.4-fp8mixed_i2v'
   // Image: Z-Image BF16 models (16GB+ VRAM)
   // Uses templateVariant='i2i' for image-to-image, default is t2i
   | 'z_image_bf16'
