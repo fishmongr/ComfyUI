@@ -112,6 +112,17 @@ export interface LoraSpec {
   strength: number;
 }
 
+const KREA2_LORA_WORKFLOW_IDS = new Set([
+  'krea2_turbo_fp8_scaled',
+  'krea2_identity_edit_v1_2',
+  'dark_beast_krea2_fp8',
+  'dark_beast_krea2_identity_edit_v1_2',
+]);
+
+function isKrea2LoraWorkflow(workflowId: string): boolean {
+  return KREA2_LORA_WORKFLOW_IDS.has(workflowId);
+}
+
 /**
  * Validate that LoRA injection is supported for the given workflow.
  * LoRA availability is validated via the config API during download in main/index.ts,
@@ -125,7 +136,7 @@ export function validateLoras(loras: string[], workflowId: string): void {
   const supportsLoraInjection =
     workflowId.startsWith('qwen_image_edit_') ||
     workflowId.startsWith('ltx23-') ||
-    workflowId.startsWith('krea2');
+    isKrea2LoraWorkflow(workflowId);
   if (!supportsLoraInjection) {
     if (loras.length > 0) {
       throw new Error(`LoRA injection is not supported for workflow '${workflowId}'`);
@@ -740,11 +751,11 @@ export function buildWorkflowPrompt(
     }
   }
 
-  // Inject LoRAs from clientParams arrays for Krea 2 Turbo (image) workflows.
-  // The official Krea 2 Turbo graph feeds UNETLoader directly into KSampler, so
-  // inject a model-only LoRA chain and rewire the current UNET model consumers.
+  // Inject LoRAs from clientParams arrays for supported Krea 2 image workflows.
+  // This composes with both direct UNETLoader consumers and the Identity Edit
+  // LoRA chain by inserting a model-only LoRA before the current consumers.
   // Example: loras: ['krea2-filter-bypass-3'], loraStrengths: [1.0]
-  if (job.workflowId.startsWith('krea2')) {
+  if (isKrea2LoraWorkflow(job.workflowId)) {
     const loraNames = job.clientParams.loras as string[] | undefined;
     const loraStrengths = job.clientParams.loraStrengths as number[] | undefined;
     if (loraNames && loraNames.length > 0) {
