@@ -29,6 +29,16 @@ export interface ModelFileDescriptor {
 export interface DownloadGroup {
   description: string;
   files: ModelFileDescriptor[];
+  /**
+   * Minimum GPU VRAM (GB) required to host this whole dependency pack. Workers
+   * below this skip every workflow that depends on the pack. Absent = no minimum.
+   */
+  minVramGB?: number;
+  /**
+   * When true, this pack belongs to a "spicy" (uncensored/mature) model. Hosts
+   * that opt out via COMFY_HOST_SPICY_MODELS=0 skip workflows depending on it.
+   */
+  spicy?: boolean;
 }
 
 /**
@@ -161,9 +171,28 @@ export class WorkflowConfigLoader {
    * Return a human-readable reason when a workflow should be excluded for VRAM.
    */
   private getWorkflowVramExclusionReason(workflowId: WorkflowId): string | null {
+    // Host-level "spicy" opt-out (independent of VRAM): a host with
+    // COMFY_HOST_SPICY_MODELS=0 skips any workflow whose dependency packs are
+    // flagged spicy (10Eros, dark_beast, etc.).
+    if (this.workerConfig.hostSpicyModels === false) {
+      const spicy = this.getRequiredGroupsForWorkflow(workflowId).find(([, g]) => g.spicy);
+      if (spicy) {
+        return `spicy pack '${spicy[0]}' skipped (COMFY_HOST_SPICY_MODELS=0)`;
+      }
+    }
+
     if (this.vramGB === null) {
       // No VRAM info available - allow all workflows
       return null;
+    }
+
+    // Data-driven per-pack VRAM gate: skip if any required dependency pack
+    // declares a minVramGB above the detected VRAM.
+    const underVram = this.getRequiredGroupsForWorkflow(workflowId).find(
+      ([, g]) => typeof g.minVramGB === 'number' && this.vramGB! < g.minVramGB,
+    );
+    if (underVram) {
+      return `dependency pack '${underVram[0]}' requires ${underVram[1].minVramGB}GB VRAM (have ${this.vramGB}GB)`;
     }
 
     const oversizedFile = this.getFirstRequiredFileLargerThanVram(workflowId);
@@ -371,6 +400,25 @@ export class WorkflowConfigLoader {
     }
 
     return files;
+  }
+
+  /**
+   * Return the [key, group] pairs of the download packs a workflow depends on.
+   * Used for pack-level gating (minVramGB, spicy).
+   */
+  private getRequiredGroupsForWorkflow(workflowId: WorkflowId): [string, DownloadGroup][] {
+    if (!this.config) {
+      return [];
+    }
+    const dependencies = this.config.workflowDependencies[workflowId] ?? [];
+    const groups: [string, DownloadGroup][] = [];
+    for (const depKey of dependencies) {
+      const group = this.config.downloads[depKey];
+      if (group) {
+        groups.push([depKey, group]);
+      }
+    }
+    return groups;
   }
 
   /**
