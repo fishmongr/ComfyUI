@@ -3367,7 +3367,6 @@
         "type": "video",
         "hasAudio": true,
         "minVramGB": 32,
-        "matureContent": true,
         "defaults": {
           "width": 1920,
           "height": 1088,
@@ -3538,7 +3537,6 @@
         "type": "video",
         "hasAudio": true,
         "minVramGB": 32,
-        "matureContent": true,
         "requiresCustomNodes": [
           "Comfyui_TTP_Toolset",
           "ComfyUI-LTXVideo"

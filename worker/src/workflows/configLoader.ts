@@ -81,8 +81,9 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   { pattern: /19b/i, minVramGB: 23, label: '19B' },  // LTX2 models
   { pattern: /22b/i, minVramGB: 23, label: '22B' },  // LTX2.3 models
   // LTX-2.3 10Eros v1.4 (~27GB fp8mixed full checkpoint must sit resident): 32GB-class GPUs only.
-  // Every matching pattern is enforced, so this composes with the generic /22b/ rule above.
-  { pattern: /10eros/i, minVramGB: 32, label: 'LTX-2.3 10Eros' },
+  // Threshold 30 (not 32) matches the socket router's LTX23_10EROS_MIN_VRAM_GB and tolerates
+  // 32GB cards that report slightly under 32 (ECC/VM) after rounding; still excludes 24GB cards.
+  { pattern: /10eros/i, minVramGB: 30, label: 'LTX-2.3 10Eros' },
   { pattern: /6b/i, minVramGB: 16, label: '6B' },
   // Image models (workflow IDs use underscore format from Sogni API)
   // Flux.2 Dev FP8 requires 32GB+ VRAM in production (RTX 5090 level)
@@ -248,7 +249,10 @@ export class WorkflowConfigLoader {
    * Returns the filtered list and logs any excluded workflows (only on first call).
    */
   private filterWorkflowsByVram(workflows: WorkflowId[]): WorkflowId[] {
-    if (this.vramGB === null) {
+    // Nothing to exclude only when there is no VRAM constraint AND this host is
+    // willing to serve spicy models. When VRAM is unknown but the host opted out
+    // of spicy models, we must still run the loop so the spicy gate applies.
+    if (this.vramGB === null && this.workerConfig.hostSpicyModels !== false) {
       return workflows;
     }
 
@@ -270,7 +274,8 @@ export class WorkflowConfigLoader {
     // Log excluded workflows only once
     if (excluded.length > 0 && !this.hasLoggedVramFiltering) {
       this.hasLoggedVramFiltering = true;
-      logger.info(`VRAM filtering: excluded ${excluded.length} workflow(s) due to insufficient VRAM (${this.vramGB}GB):`);
+      const vramLabel = this.vramGB === null ? 'unknown' : `${this.vramGB}GB`;
+      logger.info(`Workflow filtering: excluded ${excluded.length} workflow(s) (VRAM ${vramLabel}, hostSpicyModels=${this.workerConfig.hostSpicyModels !== false}):`);
       for (const { workflowId, reason } of excluded) {
         logger.info(`  - ${workflowId}: ${reason}`);
       }
