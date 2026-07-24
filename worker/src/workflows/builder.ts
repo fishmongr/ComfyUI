@@ -108,7 +108,7 @@ function isLtx2AudioWorkflow(workflowId: string): boolean {
 export interface LoraSpec {
   /** LoRA filename (must be in models/loras/) */
   name: string;
-  /** LoRA strength (0.0-2.0, default 1.0) */
+  /** LoRA strength (workflow-specific range, default 1.0) */
   strength: number;
 }
 
@@ -753,7 +753,7 @@ export function buildWorkflowPrompt(
       const loras: LoraSpec[] = loraNames.map((name, i) => {
         const filename = name.endsWith('.safetensors') ? name : `${name}.safetensors`;
         const strength = loraStrengths?.[i] ?? 1.0;
-        const clampedStrength = Math.max(0, Math.min(2, strength));
+        const clampedStrength = Math.max(0, Math.min(100, strength));
         return { name: filename, strength: clampedStrength };
       });
       const injected = injectKrea2Loras(graph, loras);

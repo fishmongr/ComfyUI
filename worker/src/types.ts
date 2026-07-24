@@ -155,7 +155,9 @@ export interface WorkflowParameters {
   // Arrays allow multiple LoRAs to be chained in sequence
   // Example: loras: ['multiple-angles-lora.safetensors'], loraStrengths: [0.9]
   loras?: string[]; // Array of LoRA filenames to load (must be in models/loras/)
-  loraStrengths?: number[]; // Array of LoRA strengths (0.0-2.0, default 1.0 for each)
+  // Array of LoRA strengths (default 1.0). Most workflows clamp to 0-2;
+  // Krea 2 Turbo supports the native ComfyUI model-only range of 0-100.
+  loraStrengths?: number[];
   // Audio/video start parameters (in seconds)
   audioStart?: number; // Start time in audio file (seconds)
   audioDuration?: number; // Duration of audio to use (seconds)
