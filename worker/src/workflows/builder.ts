@@ -118,9 +118,18 @@ const KREA2_LORA_WORKFLOW_IDS = new Set([
   'dark_beast_krea2_fp8',
   'dark_beast_krea2_identity_edit_v1_2',
 ]);
+const KREA2_FILTER_BYPASS_FILENAME = 'krea2filterbypass3.safetensors';
+const KREA2_DEFAULT_LORA_MAX_STRENGTH = 100;
+const KREA2_FILTER_BYPASS_MAX_STRENGTH = 40000;
 
 function isKrea2LoraWorkflow(workflowId: string): boolean {
   return KREA2_LORA_WORKFLOW_IDS.has(workflowId);
+}
+
+export function getKrea2LoraMaxStrength(filename: string): number {
+  return filename.toLowerCase() === KREA2_FILTER_BYPASS_FILENAME
+    ? KREA2_FILTER_BYPASS_MAX_STRENGTH
+    : KREA2_DEFAULT_LORA_MAX_STRENGTH;
 }
 
 /**
@@ -764,7 +773,8 @@ export function buildWorkflowPrompt(
       const loras: LoraSpec[] = loraNames.map((name, i) => {
         const filename = name.endsWith('.safetensors') ? name : `${name}.safetensors`;
         const strength = loraStrengths?.[i] ?? 1.0;
-        const clampedStrength = Math.max(0, Math.min(100, strength));
+        const maxStrength = getKrea2LoraMaxStrength(filename);
+        const clampedStrength = Math.max(0, Math.min(maxStrength, strength));
         return { name: filename, strength: clampedStrength };
       });
       const injected = injectKrea2Loras(graph, loras);

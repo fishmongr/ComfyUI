@@ -156,7 +156,8 @@ export interface WorkflowParameters {
   // Example: loras: ['multiple-angles-lora.safetensors'], loraStrengths: [0.9]
   loras?: string[]; // Array of LoRA filenames to load (must be in models/loras/)
   // Array of LoRA strengths (default 1.0). Most workflows clamp to 0-2;
-  // Krea 2 Turbo supports the native ComfyUI model-only range of 0-100.
+  // Krea 2 workflows support 0-100 by default, while Krea2FilterBypass
+  // supports its creator-specified range up to 40000.
   loraStrengths?: number[];
   // Audio/video start parameters (in seconds)
   audioStart?: number; // Start time in audio file (seconds)
