@@ -272,7 +272,7 @@
         0
       ],
       "spatial_tiles": 4,
-      "spatial_overlap": 1,
+      "spatial_overlap": 4,
       "temporal_tile_length": 16,
       "temporal_overlap": 1,
       "last_frame_fix": false,
