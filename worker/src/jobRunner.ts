@@ -721,14 +721,21 @@ export class JobRunner {
   private startRenderWatchdog(activeJob: ActiveJob): void {
     const wdConfig = this.config.renderWatchdog;
     if (!wdConfig.enabled) return;
+    // Restarting this container cannot reset a REMOTE ComfyUI's GPU state, so
+    // the abort would only churn jobs against a still-wedged server.
+    if (this.config.isRemoteComfy) return;
     this.stopRenderWatchdog(activeJob);
 
     activeJob.watchdogInterval = setInterval(() => {
-      // Self-clearing guards: job finished, was cancelled, or map was cleaned
+      // Self-clearing guards: job finished, was cancelled, or this attempt is
+      // no longer the registered one. The IDENTITY comparison (not .has())
+      // matters: OOM/transient retries re-run the same jobID with a fresh
+      // ActiveJob, and a stale interval evaluating the old attempt's frozen
+      // timestamps would false-abort the healthy retry.
       if (
         activeJob.cancelled ||
         activeJob.watchdogTriggered ||
-        !this.activeJobs.has(activeJob.job.jobID)
+        this.activeJobs.get(activeJob.job.jobID) !== activeJob
       ) {
         this.stopRenderWatchdog(activeJob);
         return;
@@ -782,26 +789,37 @@ export class JobRunner {
       elapsedSec: Math.round((Date.now() - activeJob.startTime) / 1000),
     });
 
-    // Make sure the socket's state machine is consistent before the error
-    this.ensureJobStartedSent(activeJob, job, 'watchdog');
-    stopETALogging(activeJob.etaState);
+    // Best-effort reporting: whatever happens here, we MUST still exit below —
+    // a throw that left the process alive would strand a wedged job with the
+    // watchdog already disarmed (the worst possible state). The socket also
+    // handles workerDisconnected on our exit, so a failed report still refunds.
+    try {
+      // Make sure the socket's state machine is consistent before the error
+      this.ensureJobStartedSent(activeJob, job, 'watchdog');
+      stopETALogging(activeJob.etaState);
 
-    this.sogniSocket.jobResult({
-      jobID: job.jobID,
-      imgID: job.imageId,
-      performedStepCount: activeJob.lastStep,
-      lastSeed: activeJob.seed,
-      userCanceled: false,
-      triggeredNSFWFilter: false,
-      timings: ensureCompleteTimings(activeJob.timings),
-    });
-    this.sogniSocket.jobError({
-      error_message: message,
-      jobID: job.jobID,
-      error: 'genfailure',
-      isFromWorker: true,
-      imgID: job.imageId,
-    });
+      this.sogniSocket.jobResult({
+        jobID: job.jobID,
+        imgID: job.imageId,
+        performedStepCount: activeJob.lastStep,
+        lastSeed: activeJob.seed,
+        userCanceled: false,
+        triggeredNSFWFilter: false,
+        timings: ensureCompleteTimings(activeJob.timings),
+      });
+      this.sogniSocket.jobError({
+        error_message: message,
+        jobID: job.jobID,
+        error: 'genfailure',
+        isFromWorker: true,
+        imgID: job.imageId,
+      });
+    } catch (reportError) {
+      logger.error('Render watchdog: failed to report job failure before restart', {
+        jobID: job.jobID,
+        error: (reportError as Error).message,
+      });
+    }
 
     await logErrorAndExit(
       `Render watchdog abort: ${message} — exiting so the container restarts with clean GPU state`,
@@ -1662,6 +1680,7 @@ export class JobRunner {
 
           this.activeJobs.delete(job.jobID);
           stopETALogging(activeJob.etaState);
+          this.stopRenderWatchdog(activeJob); // this attempt is dead; the retry gets its own
 
           const recoverySuccess = await this.attemptOOMRecovery(job.jobID, 0);
           if (recoverySuccess) {
@@ -1706,8 +1725,10 @@ export class JobRunner {
           // Clean up this job from active jobs before retry
           this.activeJobs.delete(job.jobID);
 
-          // Stop ETA logging for the failed attempt
+          // Stop ETA logging and the watchdog for the failed attempt
+          // (the retry's fresh ActiveJob starts its own watchdog)
           stopETALogging(activeJob.etaState);
+          this.stopRenderWatchdog(activeJob);
 
           // Attempt memory recovery with progressive wait time
           const recoverySuccess = await this.attemptOOMRecovery(job.jobID, oomRetryCount);
@@ -1766,6 +1787,7 @@ export class JobRunner {
 
           this.activeJobs.delete(job.jobID);
           stopETALogging(activeJob.etaState);
+          this.stopRenderWatchdog(activeJob); // this attempt is dead; the retry gets its own
 
           await new Promise(resolve => setTimeout(resolve, 3000));
 
