@@ -44,12 +44,19 @@ export interface DownloadGroup {
 /**
  * Workflow configuration from the Sogni API.
  */
+export interface PromptSafetyConfig {
+  lastUpdated?: string;
+  nsfwTextTerms?: string[];
+}
+
 export interface WorkflowConfig {
   lastUpdated: string;
-  promptSafety?: {
-    lastUpdated?: string;
-    nsfwTextTerms?: string[];
-  };
+  /**
+   * DEPRECATED embed: the vocabulary now has its own endpoint
+   * (/v1/worker/config/prompt-safety, see loadPromptSafety). Still read as a
+   * fallback while older sogni-api deployments lack the dedicated endpoint.
+   */
+  promptSafety?: PromptSafetyConfig;
   downloads: Record<string, DownloadGroup>;
   workflowDependencies: Record<string, string[]>;
 }
@@ -328,6 +335,30 @@ export class WorkflowConfigLoader {
       }
 
       throw new Error('Failed to load workflow configuration after 3 attempts');
+    }
+  }
+
+  /**
+   * Load the prompt-safety vocabulary from its dedicated endpoint.
+   * Returns null when the endpoint is unavailable (older sogni-api) so the
+   * caller can fall back to the promptSafety field embedded in the workflow
+   * config. The worker still hard-fails if neither source yields terms —
+   * there is intentionally no embedded vocabulary in the worker image.
+   */
+  async loadPromptSafety(): Promise<PromptSafetyConfig | null> {
+    const configUrl = `${this.workerConfig.sogniHosts.api}/v1/worker/config/prompt-safety`;
+
+    try {
+      const response = await httpClient.get(configUrl);
+      if (response.data.status !== 'success' || !Array.isArray(response.data.data?.nsfwTextTerms)) {
+        throw new Error(`API returned status: ${response.data.status}`);
+      }
+      const promptSafety = response.data.data as PromptSafetyConfig;
+      logger.info(`Prompt-safety vocabulary loaded from dedicated endpoint (lastUpdated: ${promptSafety.lastUpdated})`);
+      return promptSafety;
+    } catch (error: any) {
+      logger.warn(`Dedicated prompt-safety endpoint unavailable (${error?.message}); falling back to workflow config embed`);
+      return null;
     }
   }
 

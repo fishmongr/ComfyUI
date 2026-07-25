@@ -157,7 +157,12 @@ async function main() {
   // Load workflow configuration from Sogni API
   const configLoader = new WorkflowConfigLoader(config);
   const workflowConfig = await configLoader.loadConfiguration();
-  initializeNSFWTextTerms(workflowConfig.promptSafety?.nsfwTextTerms);
+  // Prompt-safety vocabulary comes from its dedicated endpoint, with the
+  // legacy comfy-config embed as fallback for older sogni-api deployments.
+  // initializeNSFWTextTerms still throws when both sources come up empty:
+  // a worker must never run unfiltered.
+  const promptSafety = (await configLoader.loadPromptSafety()) ?? workflowConfig.promptSafety;
+  initializeNSFWTextTerms(promptSafety?.nsfwTextTerms);
 
   // Initialize NSFW image model (prompt text terms are loaded from API config above)
   await initializeNSFWModel();
