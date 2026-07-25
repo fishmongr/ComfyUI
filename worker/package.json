@@ -1,6 +1,6 @@
 {
   "name": "comfy-worker",
-  "version": "1.0.143",
+  "version": "1.0.144",
   "description": "Sogni ComfyUI worker - supports LTX-2.3, Wan video, Flux, and other models",
   "private": true,
   "type": "module",
@@ -11,6 +11,7 @@
     "dev": "tsx watch src/main/index.ts",
     "test:workflows": "tsx src/test-workflows.ts",
     "test:10eros": "tsx test/10eros-build.ts",
+    "test:watchdog": "tsx test/watchdog-test.ts",
     "lint": "eslint . --ext .ts",
     "pack-installer": "node scripts/pack-installer.js",
     "pack-installer:windows": "node scripts/pack-installer.js windows",

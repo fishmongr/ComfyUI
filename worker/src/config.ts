@@ -126,6 +126,22 @@ export interface WorkerConfig {
    * Default: true
    */
   enableLoraDownloads: boolean;
+  /**
+   * Render watchdog: aborts the worker (and therefore the container, which
+   * Docker restarts fresh) when a render is pathologically slow — e.g. the
+   * Windows/WDDM VRAM-spill state where sampling steps take 50-100x longer
+   * than normal, or a wedged decode that emits no progress for many minutes.
+   * A restart fully resets ComfyUI, the CUDA context, and the allocator.
+   *
+   * Tune via env (all optional):
+   * - COMFY_RENDER_WATCHDOG=0            disable entirely
+   * - COMFY_WATCHDOG_STEP_RATIO          stall = ratio x EWMA step (default 40)
+   * - COMFY_WATCHDOG_STALL_FLOOR_SEC     min silent gap to abort (default 600)
+   * - COMFY_WATCHDOG_COLD_FLOOR_SEC      pre-first-progress floor (default 1500)
+   * - COMFY_WATCHDOG_OVERRUN_MULT        overrun = mult x initial ETA (default 6)
+   * - COMFY_WATCHDOG_OVERRUN_FLOOR_SEC   min elapsed to abort (default 2400)
+   */
+  renderWatchdog: import('./watchdog.js').WatchdogConfig;
 
   // Note: ComfyUI health monitoring is configured via environment variables:
   // - COMFY_HEALTH_CHECK_INTERVAL_MS: Interval between health checks (default: 5000)
@@ -239,6 +255,15 @@ export function loadConfig(): WorkerConfig {
   // Set ENABLE_LORA_DOWNLOADS=0 to disable
   const enableLoraDownloads = process.env.ENABLE_LORA_DOWNLOADS !== '0';
 
+  const renderWatchdog = {
+    enabled: process.env.COMFY_RENDER_WATCHDOG !== '0',
+    stepCliffRatio: numeric(process.env.COMFY_WATCHDOG_STEP_RATIO, 40),
+    stallFloorSec: numeric(process.env.COMFY_WATCHDOG_STALL_FLOOR_SEC, 600),
+    coldStartFloorSec: numeric(process.env.COMFY_WATCHDOG_COLD_FLOOR_SEC, 1500),
+    overrunMultiplier: numeric(process.env.COMFY_WATCHDOG_OVERRUN_MULT, 6),
+    overrunFloorSec: numeric(process.env.COMFY_WATCHDOG_OVERRUN_FLOOR_SEC, 2400),
+  };
+
   return {
     apiKey,
     nftTokenId,
@@ -273,5 +298,6 @@ export function loadConfig(): WorkerConfig {
     warmupDelayMs,
     maxModelFolderSizeGB,
     enableLoraDownloads,
+    renderWatchdog,
   };
 }

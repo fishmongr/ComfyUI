@@ -13,6 +13,7 @@ import { SogniAssetClient } from './sogni/assets.js';
 import { JobAssetManager } from './assets/manager.js';
 import { ComfySession, PreviewData } from './comfy/session.js';
 import { logger, logErrorAndExit } from './logger.js';
+import { evaluateWatchdog, WATCHDOG_CHECK_INTERVAL_MS, WATCHDOG_EXIT_CODE, WatchdogVerdict } from './watchdog.js';
 import { checkIfPromptIsNSFW, detectNSFW } from './services/safety.js';
 import { validateMetadata, validateVideoSize, validateImageSize, MIN_VALID_IMAGE_SIZE } from './services/metadata.js';
 import { convertImageFormat } from './services/imageConvert.js';
@@ -376,6 +377,11 @@ interface ActiveJob {
   previewUploadedPendingNotification: boolean;
   // ETA tracking
   etaState: ETAState | null;
+  // Render watchdog: last ComfyUI liveness signal (progress step or preview
+  // frame received), the periodic check timer, and a one-shot trigger latch.
+  lastComfyActivityMs: number;
+  watchdogInterval?: NodeJS.Timeout;
+  watchdogTriggered?: boolean;
 }
 
 export class JobRunner {
@@ -701,6 +707,106 @@ export class JobRunner {
       logger.error(`OOM recovery failed for job ${jobId}`, { error: (error as Error).message });
       return false;
     }
+  }
+
+  /**
+   * Start the periodic render watchdog for an active job.
+   *
+   * Detects renders that are pathologically slow — the Windows/WDDM VRAM-spill
+   * state where steps run 50-100x slower, or a silent wedge with no progress —
+   * and self-aborts the worker process. The boot script's EXIT trap then stops
+   * ComfyUI and the container exits; Docker's `restart: unless-stopped` brings
+   * it back with a clean CUDA context and allocator.
+   */
+  private startRenderWatchdog(activeJob: ActiveJob): void {
+    const wdConfig = this.config.renderWatchdog;
+    if (!wdConfig.enabled) return;
+    this.stopRenderWatchdog(activeJob);
+
+    activeJob.watchdogInterval = setInterval(() => {
+      // Self-clearing guards: job finished, was cancelled, or map was cleaned
+      if (
+        activeJob.cancelled ||
+        activeJob.watchdogTriggered ||
+        !this.activeJobs.has(activeJob.job.jobID)
+      ) {
+        this.stopRenderWatchdog(activeJob);
+        return;
+      }
+      const eta = activeJob.etaState;
+      if (!eta) return;
+
+      const verdict = evaluateWatchdog(
+        {
+          nowMs: Date.now(),
+          inferenceStartMs: eta.inferenceStartTimestamp,
+          lastActivityMs: activeJob.lastComfyActivityMs,
+          ewmaStepDurationMs: eta.ewmaStepDurationMs,
+          sampleCount: eta.sampleCount,
+          initialETASeconds: eta.initialETASeconds,
+        },
+        wdConfig,
+      );
+      if (verdict) {
+        activeJob.watchdogTriggered = true;
+        this.stopRenderWatchdog(activeJob);
+        // Fire and forget: this reports the failure and exits the process.
+        void this.handleWatchdogTrigger(activeJob, verdict);
+      }
+    }, WATCHDOG_CHECK_INTERVAL_MS);
+  }
+
+  private stopRenderWatchdog(activeJob: ActiveJob): void {
+    if (activeJob.watchdogInterval) {
+      clearInterval(activeJob.watchdogInterval);
+      activeJob.watchdogInterval = undefined;
+    }
+  }
+
+  /**
+   * A watchdog rule fired: report the job as failed so sogni-socket can refund
+   * and reschedule it elsewhere, then exit the process. Mirrors the existing
+   * allocator-corruption restart path. We deliberately do NOT try to interrupt
+   * ComfyUI first — the whole container is about to die, and a wedged ComfyUI
+   * may not answer the interrupt anyway.
+   */
+  private async handleWatchdogTrigger(activeJob: ActiveJob, verdict: WatchdogVerdict): Promise<void> {
+    const { job } = activeJob;
+    const message = `Render watchdog (${verdict.rule}): ${verdict.reason}`;
+    logger.error('Render watchdog triggered - restarting worker container', {
+      jobID: job.jobID,
+      workflowId: job.workflowId,
+      rule: verdict.rule,
+      reason: verdict.reason,
+      lastStep: activeJob.lastStep,
+      elapsedSec: Math.round((Date.now() - activeJob.startTime) / 1000),
+    });
+
+    // Make sure the socket's state machine is consistent before the error
+    this.ensureJobStartedSent(activeJob, job, 'watchdog');
+    stopETALogging(activeJob.etaState);
+
+    this.sogniSocket.jobResult({
+      jobID: job.jobID,
+      imgID: job.imageId,
+      performedStepCount: activeJob.lastStep,
+      lastSeed: activeJob.seed,
+      userCanceled: false,
+      triggeredNSFWFilter: false,
+      timings: ensureCompleteTimings(activeJob.timings),
+    });
+    this.sogniSocket.jobError({
+      error_message: message,
+      jobID: job.jobID,
+      error: 'genfailure',
+      isFromWorker: true,
+      imgID: job.imageId,
+    });
+
+    await logErrorAndExit(
+      `Render watchdog abort: ${message} — exiting so the container restarts with clean GPU state`,
+      WATCHDOG_EXIT_CODE,
+    );
   }
 
   /**
@@ -1095,6 +1201,8 @@ export class JobRunner {
       previewUploadedPendingNotification: false,
       // ETA tracking - will be created below after cold start detection
       etaState: null, // Created after we know if this is a cold start
+      // Render watchdog liveness clock (updated on every progress/preview event)
+      lastComfyActivityMs: Date.now(),
     };
 
     this.activeJobs.set(job.jobID, activeJob);
@@ -1333,6 +1441,11 @@ export class JobRunner {
         }
       });
 
+      // Start the render watchdog: periodically checks for pathologically slow
+      // renders (WDDM VRAM spill, wedged decode) and restarts the container to
+      // reset GPU state. See watchdog.ts for the detection rules.
+      this.startRenderWatchdog(activeJob);
+
       // Queue the prompt with preview streaming enabled when requested
       // Preview streaming is enabled when job.previews > 0 (or default true for image workflows)
       const enablePreviews = activeJob.previewsEnabled;
@@ -1362,6 +1475,10 @@ export class JobRunner {
 
       // Wait for completion with progress
       await this.awaitCompletion(activeJob);
+
+      // Render finished: stop the watchdog before post-processing/upload,
+      // which emit no ComfyUI events and have their own timeouts.
+      this.stopRenderWatchdog(activeJob);
 
       // Check for cancellation during execution
       if (activeJob.cancelled) {
@@ -1684,8 +1801,9 @@ export class JobRunner {
       }
       // Don't re-throw - error has been fully handled (logged + sent to Sogni)
     } finally {
-      // Ensure ETA logging is stopped
+      // Ensure ETA logging and the render watchdog are stopped
       stopETALogging(activeJob.etaState);
+      this.stopRenderWatchdog(activeJob);
 
       // Clean up downloaded assets (always, even on failure/cancellation)
       // This ensures disk space is freed for Docker deployments
@@ -2058,6 +2176,7 @@ export class JobRunner {
         // Called for EVERY step from ComfyUI - sends progress to socket immediately
         onProgress: async (progress: { value: number; max: number; node: string }) => {
           activeJob.lastStep = progress.value;
+          activeJob.lastComfyActivityMs = Date.now(); // Render watchdog liveness
           lastComfyProgress = progress; // Store for use in sendProgressUpdate
 
           // Check if we have a preview that was uploaded and needs to be notified
@@ -2092,6 +2211,7 @@ export class JobRunner {
           try {
             const currentStep = previewData.step;
             const now = Date.now();
+            activeJob.lastComfyActivityMs = now; // Render watchdog liveness
             const timeSinceLastPreview = now - activeJob.lastPreviewUploadTime;
 
             // Skip if job is done/cancelled
