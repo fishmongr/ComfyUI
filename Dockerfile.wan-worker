@@ -19,11 +19,14 @@ RUN apt-get update && apt-get install -y git build-essential && \
     pip install --upgrade pip setuptools wheel packaging ninja
 
 # Target architectures for SageAttention CUDA kernels:
-# 8.0=A100/A800 (Ampere datacenter), 8.6=RTX 3090 (Ampere consumer), 8.9=RTX 4090 (Ada)
-# H100 (9.0) and RTX 5090/Blackwell (12.0) are NOT supported by SageAttention v2:
-#   - H100 uses FlashAttention (separate build stage)
-#   - Blackwell uses PyTorch SDPA or SageAttention3 (sageattn3 package, separate)
-ENV TORCH_CUDA_ARCH_LIST="8.0;8.6;8.9"
+# 8.0=A100/A800 (Ampere datacenter), 8.6=RTX 3090 (Ampere consumer),
+# 8.9=RTX 4090 (Ada), 12.0=RTX 5090/RTX PRO 6000 Blackwell.
+# Hopper (9.0) continues to use FlashAttention from the separate build stage.
+#
+# SageAttention 2.2/2++ at the pinned commit has an explicit SM120 CUDA path
+# and selects it from sageattn(). CUDA 12.8 is the minimum toolkit version for
+# compiling that path and matches this image's PyTorch base.
+ENV TORCH_CUDA_ARCH_LIST="8.0;8.6;8.9;12.0"
 
 # Pin to known-good commit to avoid upstream breaking changes.
 # MAX_JOBS controls ninja parallelism for CUDA kernel compilation. The int8/fp8 SageAttention
@@ -56,7 +59,7 @@ RUN apt-get update && apt-get install -y curl ca-certificates && \
 
 # Target only SM90 (Hopper). FlashAttention's upstream setup.py currently defaults
 # to a broad "80;90;100;110;120" build matrix; that is not appropriate for this
-# worker because Ada/Ampere use SageAttention and Blackwell uses PyTorch SDPA.
+# worker because Ada/Ampere/Blackwell use SageAttention.
 # The SM90-only matrix has enough headroom to build with more parallel jobs than
 # SageAttention. Keep SageAttention at 4 because its int8/fp8 kernels have
 # OOM-killed 128 GB hosts at 8 jobs.
@@ -145,7 +148,7 @@ RUN pip install --upgrade pip==24.0 packaging==24.2 setuptools wheel
 # Torch-adjacent helper packages are downloaded without dependencies below so
 # pip cannot pull a newer torch/CUDA stack through transitive requirements.
 RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then \
-        grep -vE '^(torch|torchvision|torchaudio|torchsde|kornia|spandrel)([<>=~! ].*)?$' requirements.txt > /tmp/requirements_download.txt && \
+        sed 's/\r$//' requirements.txt | grep -vE '^(torch|torchvision|torchaudio|torchsde|kornia|spandrel)([<>=~! ].*)?$' > /tmp/requirements_download.txt && \
         pip download -r /tmp/requirements_download.txt -d /wheels && \
         pip download --no-deps torchsde 'kornia>=0.7.1,<0.8.3' spandrel -d /wheels && \
         pip download trampoline 'kornia_rs>=0.1.9' -d /wheels && \
@@ -154,7 +157,7 @@ RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then \
 
 # Download interpolation deps (filter torch/torchvision - already in base image)
 RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then \
-        grep -vE '^torch|^torchvision' requirements_interpolation.txt > /tmp/requirements_interp_download.txt && \
+        sed 's/\r$//' requirements_interpolation.txt | grep -vE '^torch|^torchvision' > /tmp/requirements_interp_download.txt && \
         pip download -r /tmp/requirements_interp_download.txt -d /wheels && \
         rm /tmp/requirements_interp_download.txt; \
     else echo "Using /pip-packages for requirements_interpolation.txt"; fi
@@ -172,7 +175,7 @@ RUN if [ "$USE_LOCAL_WHEELS" != "1" ]; then \
 
 # Filter out torch/torchvision/torchaudio from requirements.txt to preserve the
 # base image's PyTorch 2.7.0+cu128 stack.
-RUN grep -vE '^torch$|^torchvision$|^torchaudio$' requirements.txt > requirements_no_torch.txt && \
+RUN sed 's/\r$//' requirements.txt | grep -vE '^torch$|^torchvision$|^torchaudio$' > requirements_no_torch.txt && \
     pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_no_torch.txt && \
     rm requirements_no_torch.txt
 RUN python - <<'PY'
@@ -189,14 +192,14 @@ for package, version in expected.items():
         raise SystemExit(f"{package} version drifted: expected {version}, got {actual}")
 PY
 # Filter torch/torchvision from interpolation deps too (uses '^torch' to match 'torch>=2.0.0' etc.)
-RUN grep -vE '^torch|^torchvision' requirements_interpolation.txt > requirements_interp_no_torch.txt && \
+RUN sed 's/\r$//' requirements_interpolation.txt | grep -vE '^torch|^torchvision' > requirements_interp_no_torch.txt && \
     pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_interp_no_torch.txt && \
     rm requirements_interp_no_torch.txt
 RUN pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels accelerate huggingface_hub diffusers matplotlib hydra-core antlr4-python3-runtime omegaconf
 
 # Install pre-built SageAttention v2 wheel from builder stage
 # SageAttention v2 is used on Ada (RTX 4090) and Ampere (RTX 3090, A100, A800) GPUs
-# Blackwell GPUs (RTX 5090, RTX Pro 6000) fall back to PyTorch SDPA (kernels not compiled for SM 12.0)
+# Blackwell GPUs (RTX 5090, RTX PRO 6000) use the SM120 SageAttention2++ CUDA path
 # Hopper GPUs (H100/H200) use FlashAttention instead (SageAttention doesn't support SM 9.0)
 # Provides 1.5-2x attention speedup on supported architectures
 COPY --from=sage-build /tmp/wheels/sageattention-*.whl /tmp/

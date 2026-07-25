@@ -400,6 +400,23 @@ sync_ltx23_dev() {
     sync_file "models/loras/ltx-2.3-22b-distilled-lora-dynamic_fro09_avg_rank_105_bf16.safetensors" "models/loras"
 }
 
+sync_ltx23_10eros() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing LTX-2.3 10Eros v1.4 Models"
+    echo "=========================================="
+    echo_skip "Text projection + spatial upscaler already in R2 from LTX-2.3 distilled"
+
+    # 10Eros v1.4 full checkpoint - fp8mixed learned (~27.2 GB)
+    sync_file "models/checkpoints/10Eros_v1.4_fp8mixed_learned.safetensors" "models/checkpoints"
+
+    # Abliterated Gemma-3-12B text encoder - fp8mixed (~11.9 GB)
+    sync_file "models/text_encoders/gemma-3-12b-it-ablit-norms-biproj-fp8mixed.safetensors" "models/text_encoders"
+
+    # DMD distillation LoRA - reshaped r256 (~5.1 GB)
+    sync_file "models/loras/LTX2.3_DMD_reshaped_r256.safetensors" "models/loras"
+}
+
 # =============================================================================
 # Main
 # =============================================================================
@@ -415,6 +432,7 @@ print_usage() {
     echo "  --ltx23-ic-lora-outpaint  Sync LTX-2.3 IC-LoRA Outpaint (video canvas expansion)"
     echo "  --ltx23-id-lora        Sync LTX-2.3 ID-LoRA TalkVid-3K (speaker identity transfer)"
     echo "  --ltx23-dev            Sync LTX-2.3 22B Dev model (non-distilled fp8)"
+    echo "  --ltx23-10eros         Sync LTX-2.3 10Eros v1.4 (checkpoint, ablit TE, DMD LoRA)"
     echo "  --qwen-image-2512      Sync Qwen Image 2512 models (diffusion, lightning LoRA)"
     echo "  --chroma1-hd           Sync Chroma1-HD diffusion model"
     echo "  --dark-beast           Sync Dark Beast Z-Image Turbo v9 + KREA 2 黑兽 diffusion models"
@@ -452,6 +470,7 @@ case "$1" in
     --all)
         sync_ltx23
         sync_ltx23_dev
+        sync_ltx23_10eros
         sync_qwen_image_2512
         sync_angles_lora
         sync_ltx23_ic_lora_union
@@ -485,6 +504,9 @@ case "$1" in
         ;;
     --ltx23-dev)
         sync_ltx23_dev
+        ;;
+    --ltx23-10eros)
+        sync_ltx23_10eros
         ;;
     --qwen-image-2512)
         sync_qwen_image_2512

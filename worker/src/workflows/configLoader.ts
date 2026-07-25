@@ -29,6 +29,16 @@ export interface ModelFileDescriptor {
 export interface DownloadGroup {
   description: string;
   files: ModelFileDescriptor[];
+  /**
+   * Minimum GPU VRAM (GB) required to host this whole dependency pack. Workers
+   * below this skip every workflow that depends on the pack. Absent = no minimum.
+   */
+  minVramGB?: number;
+  /**
+   * When true, this pack belongs to a "spicy" (uncensored/mature) model. Hosts
+   * that opt out via COMFY_HOST_SPICY_MODELS=0 skip workflows depending on it.
+   */
+  spicy?: boolean;
 }
 
 /**
@@ -70,6 +80,10 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   { pattern: /14b/i, minVramGB: 23, label: '14B' },
   { pattern: /19b/i, minVramGB: 23, label: '19B' },  // LTX2 models
   { pattern: /22b/i, minVramGB: 23, label: '22B' },  // LTX2.3 models
+  // LTX-2.3 10Eros v1.4 (~27GB fp8mixed full checkpoint must sit resident): 32GB-class GPUs only.
+  // Threshold 30 (not 32) matches the socket router's LTX23_10EROS_MIN_VRAM_GB and tolerates
+  // 32GB cards that report slightly under 32 (ECC/VM) after rounding; still excludes 24GB cards.
+  { pattern: /10eros/i, minVramGB: 30, label: 'LTX-2.3 10Eros' },
   { pattern: /6b/i, minVramGB: 16, label: '6B' },
   // Image models (workflow IDs use underscore format from Sogni API)
   // Flux.2 Dev FP8 requires 32GB+ VRAM in production (RTX 5090 level)
@@ -158,9 +172,28 @@ export class WorkflowConfigLoader {
    * Return a human-readable reason when a workflow should be excluded for VRAM.
    */
   private getWorkflowVramExclusionReason(workflowId: WorkflowId): string | null {
+    // Host-level "spicy" opt-out (independent of VRAM): a host with
+    // COMFY_HOST_SPICY_MODELS=0 skips any workflow whose dependency packs are
+    // flagged spicy (10Eros, dark_beast, etc.).
+    if (this.workerConfig.hostSpicyModels === false) {
+      const spicy = this.getRequiredGroupsForWorkflow(workflowId).find(([, g]) => g.spicy);
+      if (spicy) {
+        return `spicy pack '${spicy[0]}' skipped (COMFY_HOST_SPICY_MODELS=0)`;
+      }
+    }
+
     if (this.vramGB === null) {
       // No VRAM info available - allow all workflows
       return null;
+    }
+
+    // Data-driven per-pack VRAM gate: skip if any required dependency pack
+    // declares a minVramGB above the detected VRAM.
+    const underVram = this.getRequiredGroupsForWorkflow(workflowId).find(
+      ([, g]) => typeof g.minVramGB === 'number' && this.vramGB! < g.minVramGB,
+    );
+    if (underVram) {
+      return `dependency pack '${underVram[0]}' requires ${underVram[1].minVramGB}GB VRAM (have ${this.vramGB}GB)`;
     }
 
     const oversizedFile = this.getFirstRequiredFileLargerThanVram(workflowId);
@@ -216,7 +249,10 @@ export class WorkflowConfigLoader {
    * Returns the filtered list and logs any excluded workflows (only on first call).
    */
   private filterWorkflowsByVram(workflows: WorkflowId[]): WorkflowId[] {
-    if (this.vramGB === null) {
+    // Nothing to exclude only when there is no VRAM constraint AND this host is
+    // willing to serve spicy models. When VRAM is unknown but the host opted out
+    // of spicy models, we must still run the loop so the spicy gate applies.
+    if (this.vramGB === null && this.workerConfig.hostSpicyModels !== false) {
       return workflows;
     }
 
@@ -238,7 +274,8 @@ export class WorkflowConfigLoader {
     // Log excluded workflows only once
     if (excluded.length > 0 && !this.hasLoggedVramFiltering) {
       this.hasLoggedVramFiltering = true;
-      logger.info(`VRAM filtering: excluded ${excluded.length} workflow(s) due to insufficient VRAM (${this.vramGB}GB):`);
+      const vramLabel = this.vramGB === null ? 'unknown' : `${this.vramGB}GB`;
+      logger.info(`Workflow filtering: excluded ${excluded.length} workflow(s) (VRAM ${vramLabel}, hostSpicyModels=${this.workerConfig.hostSpicyModels !== false}):`);
       for (const { workflowId, reason } of excluded) {
         logger.info(`  - ${workflowId}: ${reason}`);
       }
@@ -368,6 +405,25 @@ export class WorkflowConfigLoader {
     }
 
     return files;
+  }
+
+  /**
+   * Return the [key, group] pairs of the download packs a workflow depends on.
+   * Used for pack-level gating (minVramGB, spicy).
+   */
+  private getRequiredGroupsForWorkflow(workflowId: WorkflowId): [string, DownloadGroup][] {
+    if (!this.config) {
+      return [];
+    }
+    const dependencies = this.config.workflowDependencies[workflowId] ?? [];
+    const groups: [string, DownloadGroup][] = [];
+    for (const depKey of dependencies) {
+      const group = this.config.downloads[depKey];
+      if (group) {
+        groups.push([depKey, group]);
+      }
+    }
+    return groups;
   }
 
   /**

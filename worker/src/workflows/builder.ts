@@ -764,6 +764,14 @@ export function buildWorkflowPrompt(
         throw new Error('Failed to inject LoRAs into LTX-2.3 workflow graph');
       }
     }
+
+    // For templates that ship the spatiotemporal decode (10Eros), swap in the
+    // cheaper spatial-only decode for short clips. `width` here is the halved
+    // latent width; output width is 2x. No-op on templates using other decodes.
+    const decodeMode = optimizeLtxDecode(graph, frames, width * 2);
+    if (decodeMode !== 'none') {
+      console.log(`[LTX] VAE decode: ${decodeMode} (frames=${frames})`);
+    }
   }
 
   // Inject LoRAs from clientParams arrays for supported Krea 2 image workflows.
@@ -2209,6 +2217,59 @@ function injectModelOnlyLoras(
  * @param loras - Array of LoRA specifications with name and strength
  * @returns true if injection was successful
  */
+/**
+ * Frame count at/below which LTX-2.3's spatiotemporal VAE decode collapses to a
+ * single temporal chunk. LTX's VAE downscales time ~8x, and the template's
+ * temporal_tile_length is 16 latent frames, so ~121 pixel frames is the largest
+ * clip that fits one chunk. At/below this the spatiotemporal node does no
+ * temporal work — it only spends extra on its finer 4x4 spatial tiling — so we
+ * swap in the cheaper spatial-only decode. Above it, temporal chunking is
+ * required (single-shot decode OOMs / crashes on long clips), so we keep it.
+ */
+const LTX_SPATIAL_ONLY_DECODE_MAX_FRAMES = 121;
+
+/**
+ * Optimize the LTX-2.3 VAE decode node for the requested frame count.
+ *
+ * The 10Eros templates ship LTXVSpatioTemporalTiledVAEDecode (safe for the full
+ * 25-505 frame range). For short clips that is ~30% slower than a spatial-only
+ * decode for no benefit, so downgrade to LTXVTiledVAEDecode (3x3 tiles at >=1920
+ * output width, else 2x2) when frames <= LTX_SPATIAL_ONLY_DECODE_MAX_FRAMES.
+ * Long clips keep the spatiotemporal node untouched.
+ *
+ * @returns 'spatial' | 'spatiotemporal' | 'none' describing what was applied.
+ */
+export function optimizeLtxDecode(
+  graph: Record<string, unknown>,
+  frames: number,
+  outputWidth: number,
+): 'spatial' | 'spatiotemporal' | 'none' {
+  const decodeEntry = Object.entries(graph).find(([, node]) => {
+    return (node as Record<string, unknown>).class_type === 'LTXVSpatioTemporalTiledVAEDecode';
+  });
+  if (!decodeEntry) return 'none';
+  if (frames > LTX_SPATIAL_ONLY_DECODE_MAX_FRAMES) return 'spatiotemporal';
+
+  const [decodeId, decodeNode] = decodeEntry as [string, Record<string, unknown>];
+  const stInputs = decodeNode.inputs as Record<string, unknown>;
+  const tiles = outputWidth >= 1920 ? 3 : 2;
+  graph[decodeId] = {
+    _meta: { title: 'LTXV Tiled VAE Decode (spatial-only, short clip)' },
+    class_type: 'LTXVTiledVAEDecode',
+    inputs: {
+      vae: stInputs.vae,
+      latents: stInputs.latents,
+      horizontal_tiles: tiles,
+      vertical_tiles: tiles,
+      overlap: 6,
+      last_frame_fix: stInputs.last_frame_fix ?? false,
+      working_device: stInputs.working_device ?? 'auto',
+      working_dtype: stInputs.working_dtype ?? 'auto',
+    },
+  };
+  return 'spatial';
+}
+
 export function injectLtxLoras(
   graph: Record<string, unknown>,
   loras: LoraSpec[],
@@ -2217,12 +2278,16 @@ export function injectLtxLoras(
     return true;
   }
 
-  // Find the UNETLoader node (the LTX-2.3 base transformer).
+  // Find the LTX-2.3 base transformer loader. Most LTX templates load the
+  // transformer via UNETLoader; the 10Eros finetune loads a full checkpoint via
+  // CheckpointLoaderSimple (MODEL is output 0 for both, so consumers look identical).
   const unetLoaderEntry = Object.entries(graph).find(([, node]) => {
     return (node as Record<string, unknown>).class_type === 'UNETLoader';
+  }) ?? Object.entries(graph).find(([, node]) => {
+    return (node as Record<string, unknown>).class_type === 'CheckpointLoaderSimple';
   });
   if (!unetLoaderEntry) {
-    console.warn('Cannot inject LTX LoRA: UNETLoader node not found');
+    console.warn('Cannot inject LTX LoRA: no UNETLoader or CheckpointLoaderSimple node found');
     return false;
   }
   const [unetLoaderId] = unetLoaderEntry;

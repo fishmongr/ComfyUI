@@ -121,6 +121,9 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'ltx23-22b-fp8_a2v_dev': 2,
   'ltx23-22b-fp8_ia2v_dev': 2,
 
+  // LTX-2.3 10Eros v1.4: 2 phases (Stage 1 + Stage 2 after 2x upscale)
+  'ltx23-22b-10eros-v1.4-fp8mixed_i2v': 2,
+
   // Image workflows: 1 phase (single diffusion pass)
   // Z-Image Turbo: Fast 6B param model (16GB+ VRAM)
   'z_image_turbo_bf16': 1,
@@ -196,6 +199,9 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'ltx23-22b-fp8_i2v_dev': 30,
   'ltx23-22b-fp8_a2v_dev': 30,
   'ltx23-22b-fp8_ia2v_dev': 30,
+
+  // LTX-2.3 10Eros v1.4: DMD LoRA fixed 9-step Stage 1 manual sigmas (+ fixed Stage 2)
+  'ltx23-22b-10eros-v1.4-fp8mixed_i2v': 9,
 
   // Image workflows
   'z_image_turbo_bf16': 4,  // Turbo model uses fewer steps

@@ -180,7 +180,15 @@ def get_key_weight(model, key):
         except AttributeError:
             pass
 
-        weight = getattr(op, op_keys[1])
+        try:
+            weight = getattr(op, op_keys[1])
+        except AttributeError:
+            # Modules built with disable_weights whose checkpoint carried no tensor
+            # (e.g. the Gemma-3 vision tower when loading a text-only TE file) have
+            # no weight attribute at all. Callers that fabricate "<module>.weight"
+            # keys (_load_list/check_module_offload_mem, setup_param,
+            # force_load_param) already treat a None weight as "nothing to load".
+            return None, set_func, convert_func
         if convert_func is not None:
             weight = comfy.utils.get_attr(model, key)
 

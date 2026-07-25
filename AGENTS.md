@@ -127,6 +127,19 @@ Related codebases are available for reference when building features and integra
 
 The worker in this repo (`worker/`) connects to Sogni Socket to receive jobs and reports results back. It queries Sogni API for model configurations on startup.
 
+## Local GPU Testing on Sogni Worker Nodes (CRITICAL)
+
+Every Sogni GPU node ALWAYS runs the production worker in Docker (via WSL2 on Windows hosts). That container holds most of the VRAM. Before doing ANY local GPU testing on a worker node, you MUST take it offline, and you MUST bring it back when done:
+
+1. Find it: `docker ps` (works from Windows PowerShell via Docker Desktop). Typical container: `installer-server-1`.
+2. Stop it: the installer folder's `worker-stop.bat`, or `docker stop <container>`. Verify VRAM freed with `nvidia-smi`.
+3. Run your tests.
+4. Restart it: `worker-start.bat` or `docker start <container>` — never leave a production node offline.
+
+If you skip this, your renders get starved into the WDDM system-RAM spill path (renders take 20-40 min instead of ~90s; a python process balloons to 50-60 GB RAM; VRAM stays pinned even after killing your own process).
+
+**Always test video at 720p, not 1080p, unless 1080p is specifically required** (final quality confirmation or the pricing benchmark). 1080p is ~2-3x slower.
+
 ## Comfy Worker Docker Releases (CRITICAL)
 
 Sogni publishes a single production Comfy worker Docker image that must support

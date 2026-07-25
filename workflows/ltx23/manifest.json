@@ -3253,6 +3253,316 @@
           "Requires ComfyUI-LTXVideo and ComfyUI-KJNodes custom nodes"
         ]
       }
+    },
+    {
+      "id": "ltx23-10eros-v1.4-i2v",
+      "workflowId": "ltx23-22b-10eros-v1.4-fp8mixed_i2v",
+      "variant": "i2v",
+      "path": "i2v_10eros.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "30",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "30",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "30",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "30b",
+          "path": "inputs.strength"
+        }
+      },
+      "assets": {
+        "image": {
+          "node": "15",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": false,
+          "defaultAsset": "image"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "cfg": {
+          "min": 1,
+          "max": 1,
+          "step": 0.1,
+          "default": 1
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.75
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 24,
+          "cfg": 1,
+          "strength": 0.75,
+          "sampler": "euler_ancestral",
+          "generateAudio": true
+        },
+        "description": "LTX-2.3 10Eros v1.4 Image-to-Video (mature content) - Uncensored community finetune with abliterated text encoder, DMD 9-step distillation, 2-stage pipeline and audio generation. Requires 32GB VRAM.",
+        "tips": [
+          "Uncensored finetune: prompts must be strict, descriptive and directive - the model has very little self reasoning",
+          "Describe the first frame and explicitly command every motion, evolution and sound",
+          "Stage 1 runs fixed 9-step DMD sigmas (steps are not user-adjustable); Stage 2 is a fixed 3-step upscale pass",
+          "DMD distillation LoRA at 1.0 is baked into the template; cfg is fixed at 1",
+          "Final output is 2x the input resolution",
+          "Strength controls how much the video deviates from the starting image (author default 0.75)",
+          "Full fp8mixed checkpoint (~27GB) requires 32GB+ VRAM (RTX 5090 class)",
+          "24fps native output with generated audio"
+        ]
+      }
+    },
+    {
+      "id": "ltx23-10eros-v1.4-i2v-keyframes",
+      "workflowId": "ltx23-22b-10eros-v1.4-fp8mixed_i2v",
+      "variant": "keyframes",
+      "path": "i2v_keyframes_10eros.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "24",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "24",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "firstFrameStrength": [
+          {
+            "node": "25",
+            "path": "inputs.first_strength"
+          },
+          {
+            "node": "87",
+            "path": "inputs.strength"
+          }
+        ],
+        "lastFrameStrength": [
+          {
+            "node": "25",
+            "path": "inputs.last_strength"
+          }
+        ]
+      },
+      "assets": {
+        "referenceImage": {
+          "node": "15",
+          "path": "inputs.image",
+          "optional": true,
+          "defaultAsset": "blackImage",
+          "defaultOverrides": [
+            {
+              "node": "25",
+              "path": "inputs.first_strength",
+              "value": 0
+            },
+            {
+              "node": "87",
+              "path": "inputs.strength",
+              "value": 0
+            }
+          ]
+        },
+        "referenceImageEnd": {
+          "node": "16",
+          "path": "inputs.image",
+          "optional": false
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "cfg": {
+          "min": 1,
+          "max": 1,
+          "step": 0.1,
+          "default": 1
+        },
+        "firstFrameStrength": {
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 1
+        },
+        "lastFrameStrength": {
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.7
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "requiresCustomNodes": [
+          "Comfyui_TTP_Toolset",
+          "ComfyUI-LTXVideo"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 24,
+          "cfg": 1,
+          "firstFrameStrength": 1,
+          "lastFrameStrength": 0.7,
+          "sampler": "euler_ancestral",
+          "generateAudio": true
+        },
+        "description": "LTX-2.3 10Eros v1.4 Keyframe Image-to-Video (mature content) - Interpolate between first and last frame images with the uncensored finetune. Supports first+last or last-only modes. Requires 32GB VRAM.",
+        "tips": [
+          "Uncensored finetune: prompts must be strict, descriptive and directive - the model has very little self reasoning",
+          "Provide first and last frame images; describe the transition and explicitly command every motion and sound",
+          "Stage 1 runs fixed 9-step DMD sigmas (steps are not user-adjustable); cfg is fixed at 1",
+          "Requires TTP Toolset custom nodes for first/last frame control",
+          "Final output is 2x the input resolution",
+          "Full fp8mixed checkpoint (~27GB) requires 32GB+ VRAM (RTX 5090 class)",
+          "24fps native output with generated audio"
+        ]
+      }
     }
   ]
 }

@@ -10,6 +10,7 @@
     "start": "node dist/worker.js",
     "dev": "tsx watch src/main/index.ts",
     "test:workflows": "tsx src/test-workflows.ts",
+    "test:10eros": "tsx test/10eros-build.ts",
     "lint": "eslint . --ext .ts",
     "pack-installer": "node scripts/pack-installer.js",
     "pack-installer:windows": "node scripts/pack-installer.js windows",
