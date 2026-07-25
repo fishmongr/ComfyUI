@@ -357,6 +357,21 @@ sync_ltx23_transition_lora() {
 }
 
 # =============================================================================
+# LTX-2.3 DR34ML4Y v3 LoRA (community NSFW action LoRA)
+# User-attachable via loras: ['dr34ml4y-v3'] + loraStrengths on base i2v,
+# i2v_dev, and the 10Eros v1.4 finetune.
+# =============================================================================
+sync_ltx23_dr34ml4y_lora() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing LTX-2.3 DR34ML4Y v3 LoRA"
+    echo "=========================================="
+
+    # DR34ML4Y v3 LoRA (~1.9 GB)
+    sync_file "models/loras/DR34ML4Y_LT3X_V3.safetensors" "models/loras"
+}
+
+# =============================================================================
 # LTX-2.3 IC-LoRA In/Outpainting (official Lightricks - inpaint + outpaint)
 # =============================================================================
 sync_ltx23_ic_lora_outpaint() {
@@ -476,6 +491,7 @@ case "$1" in
         sync_ltx23_ic_lora_union
         sync_ltx23_ic_lora_outpaint
         sync_ltx23_transition_lora
+        sync_ltx23_dr34ml4y_lora
         sync_ltx23_id_lora
         sync_z_image
         sync_krea2_turbo
@@ -498,6 +514,9 @@ case "$1" in
         ;;
     --ltx23-transition-lora)
         sync_ltx23_transition_lora
+        ;;
+    --ltx23-dr34ml4y-lora)
+        sync_ltx23_dr34ml4y_lora
         ;;
     --ltx23-id-lora)
         sync_ltx23_id_lora
