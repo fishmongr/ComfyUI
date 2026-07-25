@@ -306,7 +306,9 @@ ensure_gpu() {
 
   # MANDATORY auto-configuration of COMFY_EXTRA_ARGS based on GPU
   # These settings are NOT user-overridable to prevent quality manipulation
-  # NOTE: Blackwell GPUs (SM 12.0) use PyTorch SDPA - SageAttention2 kernels only compiled for SM 8.0/8.6/8.9
+  # NOTE: Blackwell GPUs (SM 12.0) use the SageAttention2++ CUDA path compiled
+  # into the worker image. ensure_attention_backend() falls back to PyTorch
+  # SDPA if the package or a synthetic kernel invocation fails.
   case "${gpu_class}" in
     blackwell_consumer)
       # RTX 5090 - Use normalvram with aggressive memory cleanup
@@ -315,20 +317,21 @@ ensure_gpu() {
       # --normalvram allows lowvram mode (9x slowdown) but is only mode that works
       # Solution: aggressive between-job memory cleanup to prevent lowvram mode
       # --disable-pinned-memory is required for Blackwell stability
-      # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
+      # Uses the SageAttention2++ SM120 CUDA kernel.
       # --preview-method none: Disable preview generation to reduce memory usage
       # Note: Performance is same with/without --cuda-malloc on Blackwell
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --disable-pinned-memory --use-sage-attention --preview-method none"
       ;;
     blackwell_workstation)
       # RTX Pro 6000 (96GB) - use --normalvram to allow CPU offloading during memory spikes
       # --gpu-only disables this and causes OOM during LTX-2 audio_to_video_attn even with 96GB
-      # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
+      # Uses the SageAttention2++ SM120 CUDA kernel.
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-sage-attention"
       ;;
     blackwell_datacenter)
       # B100/B200 - 180-192GB VRAM is sufficient to keep everything on GPU
-      # Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
+      # B100/B200 are not SM120. Keep the conservative SDPA backend until a
+      # separate SM100 SageAttention3/FlashAttention4 path is validated.
       COMFY_EXTRA_ARGS="--gpu-only --reserve-vram 1 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
       ;;
     hopper)
@@ -453,15 +456,19 @@ ensure_gpu() {
       ;;
   esac
 
-  # NVRTC fallback for new architectures unsupported by the bundled toolkit
-  # Blackwell (SM 12.x) is not known to CUDA 12.8 NVRTC; forcing a lower
-  # virtual architecture allows driver JIT to specialize at load time.
+  # CUDA 12.8 natively supports SM120. A legacy workaround forced Blackwell
+  # runtime compilation to Hopper's compute_90 virtual architecture. That can
+  # select the wrong generated-code path and masks missing SM120 extensions.
+  # Remove only the value previously injected by this launcher; preserve an
+  # explicit operator override with a different value.
   if [[ "${gpu_class}" == blackwell_consumer || "${gpu_class}" == blackwell_workstation || "${gpu_class}" == blackwell_datacenter ]]; then
-    if [ -z "${PYTORCH_NVRTC_FLAGS:-}" ]; then
-      export PYTORCH_NVRTC_FLAGS="--gpu-architecture=compute_90"
-      log "Set PYTORCH_NVRTC_FLAGS=${PYTORCH_NVRTC_FLAGS} for Blackwell NVRTC compatibility"
+    if [[ "${PYTORCH_NVRTC_FLAGS:-}" == "--gpu-architecture=compute_90" ]]; then
+      unset PYTORCH_NVRTC_FLAGS
+      log "Removed legacy compute_90 NVRTC override on Blackwell"
+    elif [ -n "${PYTORCH_NVRTC_FLAGS:-}" ]; then
+      log "PYTORCH_NVRTC_FLAGS explicitly set (${PYTORCH_NVRTC_FLAGS}), leaving unchanged"
     else
-      log "PYTORCH_NVRTC_FLAGS already set (${PYTORCH_NVRTC_FLAGS}), leaving unchanged"
+      log "Using CUDA 12.8 native Blackwell NVRTC architecture selection"
     fi
   fi
 
@@ -496,20 +503,41 @@ PY
     fi
   fi
 
-  # If COMFY_EXTRA_ARGS requests SageAttention, verify it imports; otherwise fall back
+  # If COMFY_EXTRA_ARGS requests SageAttention, verify both the import and a
+  # representative CUDA kernel invocation; otherwise fall back. Import-only
+  # checks do not detect wheels missing the active GPU architecture.
   if [[ "${COMFY_EXTRA_ARGS}" == *"--use-sage-attention"* ]]; then
     if python - <<'PY' >/dev/null 2>&1
 import sys
 try:
-    import sageattention  # noqa: F401
+    import torch
+    from sageattention import sageattn
+
+    device = torch.device("cuda")
+    dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+    generator = torch.Generator(device=device).manual_seed(0)
+    q = torch.randn((1, 8, 2048, 128), device=device, dtype=dtype, generator=generator)
+    k = torch.randn((1, 8, 2048, 128), device=device, dtype=dtype, generator=generator)
+    v = torch.randn((1, 8, 2048, 128), device=device, dtype=dtype, generator=generator)
+    out = sageattn(q, k, v, tensor_layout="HND", is_causal=False)
+    if out.shape != q.shape or not torch.isfinite(out).all().item():
+        raise RuntimeError("SageAttention smoke test returned invalid output")
+    reference = torch.nn.functional.scaled_dot_product_attention(q, k, v)
+    cosine = torch.nn.functional.cosine_similarity(
+        out.float().flatten(), reference.float().flatten(), dim=0
+    )
+    if cosine.item() < 0.98:
+        raise RuntimeError(
+            f"SageAttention smoke test diverged from SDPA (cosine={cosine.item():.6f})"
+        )
 except Exception:
     sys.exit(1)
 sys.exit(0)
 PY
     then
-      log "SageAttention import check: OK"
+      log "SageAttention CUDA kernel check: OK"
     else
-      log "SageAttention import failed; falling back to PyTorch SDPA"
+      log "SageAttention CUDA kernel check failed; falling back to PyTorch SDPA"
       COMFY_EXTRA_ARGS="${COMFY_EXTRA_ARGS/--use-sage-attention/--use-pytorch-cross-attention}"
       log "Updated COMFY_EXTRA_ARGS: ${COMFY_EXTRA_ARGS}"
     fi

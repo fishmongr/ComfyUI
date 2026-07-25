@@ -45,7 +45,7 @@ case "${GPU_TYPE}" in
   # ===========================================================================
   rtx5090|blackwell)
     cat << 'EOF'
-# RTX 5090 (Blackwell SM100) Optimizations
+# RTX 5090 (Blackwell SM120) Optimizations
 # 32GB VRAM - Use normalvram with aggressive cleanup
 
 # CUDA Memory Allocator - for 32GB VRAM
@@ -70,10 +70,10 @@ CUDA_MODULE_LOADING=0
 # --reserve-vram 2: Minimal reserve so ComfyUI sees ~30GB available
 # --disable-pinned-memory: Required for Blackwell stability
 # Note: Performance is same with/without --cuda-malloc on Blackwell (~34s benchmark)
-COMFY_EXTRA_ARGS=--normalvram --reserve-vram 2 --disable-pinned-memory --use-pytorch-cross-attention
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 2 --disable-pinned-memory --use-sage-attention
 
-# Attention backend - PyTorch SDPA
-COMFY_ATTENTION=pytorch
+# Attention backend - SageAttention2++ SM120 CUDA kernel
+COMFY_ATTENTION=sage
 
 # FP8 compute is natively supported on Blackwell
 COMFY_FP8_COMPUTE=1
@@ -85,7 +85,7 @@ EOF
   # ===========================================================================
   rtx_pro_6000|"rtx pro 6000"|rtxpro6000)
     cat << 'EOF'
-# RTX Pro 6000 (Blackwell SM100) Optimizations
+# RTX PRO 6000 (Blackwell SM120) Optimizations
 # 96GB GDDR7 VRAM - Massive headroom, can run anything
 # Supports MIG: 4x24GB, 2x48GB, or 1x96GB instances
 
@@ -109,11 +109,11 @@ CUDA_MODULE_LOADING=LAZY
 # Use --normalvram to allow CPU offloading during memory spikes (e.g., LTX-2 audio_to_video_attn)
 # --gpu-only disables this and causes OOM even with 96GB VRAM
 # Still use --disable-pinned-memory for Blackwell stability
-# Uses PyTorch SDPA - SageAttention kernels not compiled for Blackwell (SM 12.0)
-COMFY_EXTRA_ARGS=--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
+# Uses the SageAttention2++ SM120 CUDA kernel
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-sage-attention
 
-# PyTorch SDPA (SageAttention kernels not compiled for Blackwell)
-COMFY_ATTENTION=pytorch
+# SageAttention2++ SM120 CUDA kernel
+COMFY_ATTENTION=sage
 
 COMFY_FP8_COMPUTE=1
 EOF

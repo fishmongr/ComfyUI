@@ -158,7 +158,7 @@ For the current worker line:
 | RTX 3090 / A100 / A800 | SageAttention2 | Existing stable path |
 | RTX 4090 / RTX 6000 Ada | SageAttention2 | Existing stable path |
 | H100 / H200 | FlashAttention-2, SM90 only | Keep `FLASH_ATTN_CUDA_ARCHS=90` |
-| RTX 5090 / RTX PRO 6000 Blackwell | PyTorch SDPA | Evaluate SageAttention3 separately |
+| RTX 5090 / RTX PRO 6000 Blackwell | SageAttention2++ SM120 | Validated on RTX 5090; retain automatic SDPA fallback |
 | B200 / GB200 | PyTorch SDPA | Evaluate FlashAttention-4 separately |
 
 For the next Blackwell performance branch:
@@ -172,6 +172,52 @@ For the next Blackwell performance branch:
 5. Do not ship a new Blackwell attention backend in the universal worker until it
    passes startup, import, synthetic attention, and representative workflow
    generation tests on both Linux and WSL2.
+
+## July 2026 SM120 Experiment
+
+The pinned SageAttention commit (`d1a57a5`) now contains an explicit SM120 path
+in SageAttention 2.2/2++. Its `sageattn()` dispatcher selects
+`sageattn_qk_int8_pv_fp8_cuda` with per-warp quantization on RTX 5090 and RTX PRO
+6000 Blackwell GPUs. Unlike SageAttention3, this path supports the worker's
+current Python 3.11, PyTorch 2.7, and CUDA 12.8 base.
+
+The `codex/blackwell-attention` experiment therefore evaluates SageAttention2++
+before changing the base image for SageAttention3:
+
+1. Compile the existing SageAttention wheel for SM80, SM86, SM89, and SM120.
+2. Route only SM120 consumer/workstation GPUs to `--use-sage-attention`.
+3. Keep SM100 datacenter Blackwell on PyTorch SDPA.
+4. Run a real CUDA kernel and compare its output with SDPA at worker startup.
+5. Fall back to SDPA when the kernel is unavailable, non-finite, or diverges.
+6. Benchmark identical tensor shapes and identical-seed workflows before
+   considering production use.
+
+### RTX 5090 Results
+
+The exact pinned wheel was compiled for SM120 with CUDA 12.8 and loaded beside
+ComfyUI 0.16.3, Python 3.12, and PyTorch 2.11.0+cu128 on a 32 GB RTX 5090.
+Synthetic BF16 HND attention produced finite output with approximately 0.9992
+cosine similarity to PyTorch SDPA:
+
+| Shape (B,H,N,D) | SDPA | SageAttention2++ | Speedup |
+| --- | ---: | ---: | ---: |
+| 1,8,1024,128 | 0.0750 ms | 0.1349 ms | 0.56x |
+| 1,8,2048,128 | 0.2498 ms | 0.1501 ms | 1.66x |
+| 1,16,4096,128 | 1.6505 ms | 0.4794 ms | 3.44x |
+| 1,16,8192,128 | 6.1996 ms | 1.1389 ms | 5.44x |
+
+Krea 2 Turbo was then tested end to end at 896x1152, eight Euler/simple steps,
+CFG 1, and no LoRA. Three matched-seed warm SDPA jobs completed in 4.60-4.74
+seconds. SageAttention completed the corresponding warm jobs in 4.55-4.56
+seconds. Ten additional SageAttention seeds completed in 4.08-4.59 seconds;
+all thirteen Sage outputs were visually clean, with none of the repeated,
+posterized, or tiled corruption under investigation.
+
+This validates SageAttention2++ as the immediate SM120 candidate and avoids the
+Python/CUDA/PyTorch migration required by SageAttention3. Quantized attention
+does change diffusion numerics, so Qwen, Wan, and LTX workflow coverage remains
+required before a production image is published. RTX PRO 6000 uses the same
+SM120 kernel path but still needs a direct hardware smoke test.
 
 ## Sources
 
