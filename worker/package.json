@@ -15,7 +15,8 @@
     "lint": "eslint . --ext .ts",
     "pack-installer": "node scripts/pack-installer.js",
     "pack-installer:windows": "node scripts/pack-installer.js windows",
-    "pack-installer:linux": "node scripts/pack-installer.js linux"
+    "pack-installer:linux": "node scripts/pack-installer.js linux",
+    "test:spicy-cleanup": "tsx test/spicy-cleanup.ts"
   },
   "dependencies": {
     "@noble/hashes": "^2.0.1",

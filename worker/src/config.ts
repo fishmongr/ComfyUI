@@ -47,10 +47,18 @@ export interface WorkerConfig {
   downloadTimeoutMs: number;
   /**
    * Whether this host is willing to serve "spicy" (uncensored/mature) models
-   * such as 10Eros and dark_beast. Defaults to true; set COMFY_HOST_SPICY_MODELS=0
-   * to opt out, which skips downloading and serving any download pack flagged spicy.
+   * such as 10Eros and dark_beast. Defaults to true; set DISABLE_SPICY_MODELS=1
+   * (also true/yes/purge) to opt out, which skips downloading and serving any
+   * download pack flagged spicy.
    */
   hostSpicyModels: boolean;
+  /**
+   * When true (DISABLE_SPICY_MODELS=purge), a local primary worker additionally
+   * deletes previously-downloaded spicy-exclusive model files on startup to
+   * reclaim disk. Implies hostSpicyModels=false. Files shared with SFW models
+   * are always preserved.
+   */
+  purgeSpicyModels: boolean;
   /**
    * Enable preview streaming for progress thumbnails.
    * Set via COMFY_ENABLE_PREVIEWS=1 or WAN_ENABLE_PREVIEWS=1.
@@ -197,8 +205,14 @@ export function loadConfig(): WorkerConfig {
     ? process.env.TRUST_REMOTE_MODELS !== '0'
     : process.env.TRUST_REMOTE_MODELS === '1';
 
-  // Host spicy (uncensored/mature) models by default; opt out with COMFY_HOST_SPICY_MODELS=0.
-  const hostSpicyModels = process.env.COMFY_HOST_SPICY_MODELS !== '0';
+  // Spicy (uncensored/mature) models are hosted by default. Opt out explicitly with
+  // DISABLE_SPICY_MODELS=1 (also accepts true/yes) to stop downloading and serving any
+  // download pack flagged spicy. DISABLE_SPICY_MODELS=purge opts out AND deletes any
+  // previously-downloaded spicy-exclusive files from disk to reclaim space.
+  const disableSpicyRaw = (process.env.DISABLE_SPICY_MODELS || '').trim().toLowerCase();
+  const purgeSpicyModels = disableSpicyRaw === 'purge';
+  const disableSpicyModels = purgeSpicyModels || ['1', 'true', 'yes'].includes(disableSpicyRaw);
+  const hostSpicyModels = !disableSpicyModels;
 
   const workerType = process.env.SOGNI_WORKER_TYPE || 'Comfy.FastWorker';
   const gpuIndex = numeric(process.env.GPU_INDEX, 0);
@@ -287,6 +301,7 @@ export function loadConfig(): WorkerConfig {
     artifactUploadTimeoutMs: 60000,
     downloadTimeoutMs: 20000,
     hostSpicyModels,
+    purgeSpicyModels,
     enablePreviewStreaming: false, // Controlled by job.previews, not environment
     disableAutomaticDownloads,
     isRemoteComfy,

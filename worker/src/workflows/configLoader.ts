@@ -36,7 +36,7 @@ export interface DownloadGroup {
   minVramGB?: number;
   /**
    * When true, this pack belongs to a "spicy" (uncensored/mature) model. Hosts
-   * that opt out via COMFY_HOST_SPICY_MODELS=0 skip workflows depending on it.
+   * that opt out via DISABLE_SPICY_MODELS=1 skip workflows depending on it.
    */
   spicy?: boolean;
 }
@@ -51,12 +51,6 @@ export interface PromptSafetyConfig {
 
 export interface WorkflowConfig {
   lastUpdated: string;
-  /**
-   * DEPRECATED embed: the vocabulary now has its own endpoint
-   * (/v1/worker/config/prompt-safety, see loadPromptSafety). Still read as a
-   * fallback while older sogni-api deployments lack the dedicated endpoint.
-   */
-  promptSafety?: PromptSafetyConfig;
   downloads: Record<string, DownloadGroup>;
   workflowDependencies: Record<string, string[]>;
 }
@@ -180,12 +174,12 @@ export class WorkflowConfigLoader {
    */
   private getWorkflowVramExclusionReason(workflowId: WorkflowId): string | null {
     // Host-level "spicy" opt-out (independent of VRAM): a host with
-    // COMFY_HOST_SPICY_MODELS=0 skips any workflow whose dependency packs are
+    // DISABLE_SPICY_MODELS=1 skips any workflow whose dependency packs are
     // flagged spicy (10Eros, dark_beast, etc.).
     if (this.workerConfig.hostSpicyModels === false) {
       const spicy = this.getRequiredGroupsForWorkflow(workflowId).find(([, g]) => g.spicy);
       if (spicy) {
-        return `spicy pack '${spicy[0]}' skipped (COMFY_HOST_SPICY_MODELS=0)`;
+        return `spicy pack '${spicy[0]}' skipped (DISABLE_SPICY_MODELS=1)`;
       }
     }
 
@@ -339,11 +333,9 @@ export class WorkflowConfigLoader {
   }
 
   /**
-   * Load the prompt-safety vocabulary from its dedicated endpoint.
-   * Returns null when the endpoint is unavailable (older sogni-api) so the
-   * caller can fall back to the promptSafety field embedded in the workflow
-   * config. The worker still hard-fails if neither source yields terms —
-   * there is intentionally no embedded vocabulary in the worker image.
+   * Load the prompt-safety vocabulary from its dedicated endpoint. Returns null
+   * when the endpoint is unavailable; the caller then hard-fails rather than run
+   * unfiltered (there is intentionally no embedded vocabulary in the worker image).
    */
   async loadPromptSafety(): Promise<PromptSafetyConfig | null> {
     const configUrl = `${this.workerConfig.sogniHosts.api}/v1/worker/config/prompt-safety`;
@@ -357,7 +349,7 @@ export class WorkflowConfigLoader {
       logger.info(`Prompt-safety vocabulary loaded from dedicated endpoint (lastUpdated: ${promptSafety.lastUpdated})`);
       return promptSafety;
     } catch (error: any) {
-      logger.warn(`Dedicated prompt-safety endpoint unavailable (${error?.message}); falling back to workflow config embed`);
+      logger.warn(`Dedicated prompt-safety endpoint unavailable (${error?.message}); worker will fail closed`);
       return null;
     }
   }
@@ -493,6 +485,122 @@ export class WorkflowConfigLoader {
     }
 
     return status;
+  }
+
+  /**
+   * Compute the model files that belong EXCLUSIVELY to spicy (uncensored/mature)
+   * models and are therefore safe to delete when this host has opted out of spicy
+   * models (DISABLE_SPICY_MODELS=1).
+   *
+   * A file is spicy-exclusive iff it is required by at least one spicy-gated
+   * workflow AND is NOT required by any non-spicy (SFW) workflow. Files are keyed
+   * by their normalized full path (destinationFolder + tensorFile), so a shared
+   * dependency referenced from multiple packs is deduped and — if any SFW workflow
+   * uses it — always preserved. Purely config-derived; touches no disk.
+   */
+  getSpicyExclusiveFiles(): ModelFileDescriptor[] {
+    if (!this.config) {
+      return [];
+    }
+    const downloads = this.config.downloads;
+    const wfdeps = this.config.workflowDependencies;
+
+    const spicyGroups = new Set(
+      Object.entries(downloads).filter(([, g]) => g.spicy).map(([key]) => key),
+    );
+    if (spicyGroups.size === 0) {
+      return [];
+    }
+
+    const fileKey = (f: ModelFileDescriptor): string =>
+      `${this.normalizeDestinationFolder(f.destinationFolder)}/${f.tensorFile}`;
+    const filesForWorkflow = (wf: WorkflowId): ModelFileDescriptor[] => {
+      const out: ModelFileDescriptor[] = [];
+      for (const depKey of wfdeps[wf] ?? []) {
+        const group = downloads[depKey];
+        if (group?.files) {
+          out.push(...group.files);
+        }
+      }
+      return out;
+    };
+
+    // keep = every file any SFW workflow needs (protected, never deleted).
+    // nsfw = every file some spicy workflow needs (deletion candidates).
+    const keep = new Set<string>();
+    const nsfw = new Map<string, ModelFileDescriptor>();
+    for (const wf of Object.keys(wfdeps) as WorkflowId[]) {
+      const isSpicy = (wfdeps[wf] ?? []).some(g => spicyGroups.has(g));
+      if (isSpicy) {
+        for (const f of filesForWorkflow(wf)) {
+          nsfw.set(fileKey(f), f);
+        }
+      } else {
+        for (const f of filesForWorkflow(wf)) {
+          keep.add(fileKey(f));
+        }
+      }
+    }
+
+    const result: ModelFileDescriptor[] = [];
+    for (const [key, f] of nsfw) {
+      if (!keep.has(key)) {
+        result.push(f);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Delete previously-downloaded spicy-exclusive model files from the local models
+   * volume to reclaim disk when this host has opted out of spicy models. Never
+   * deletes files shared with SFW models (see getSpicyExclusiveFiles). Best-effort:
+   * per-file failures (missing, in use, permissions) are logged and swallowed, and
+   * symlinks/directories are skipped, so worker startup is never blocked.
+   *
+   * Intended to run only on a local primary worker (which owns the models volume);
+   * callers must not invoke it in remote-ComfyUI mode.
+   */
+  pruneSpicyModelFiles(comfyRoot: string): { deleted: number; freedBytes: number } {
+    let deleted = 0;
+    let freedBytes = 0;
+    const candidates = this.getSpicyExclusiveFiles();
+    if (candidates.length === 0) {
+      return { deleted, freedBytes };
+    }
+
+    logger.info(
+      `DISABLE_SPICY_MODELS=purge: scanning ${candidates.length} spicy-exclusive model file(s) for cleanup...`,
+    );
+    for (const file of candidates) {
+      const localPath = this.getLocalPath(comfyRoot, file);
+      try {
+        const stat = fs.lstatSync(localPath); // lstat: never follow/delete through symlinks
+        if (!stat.isFile()) {
+          logger.warn(`  skipping non-regular-file entry: ${localPath}`);
+          continue;
+        }
+        const size = stat.size;
+        fs.unlinkSync(localPath);
+        deleted++;
+        freedBytes += size;
+        logger.info(`  removed spicy model file (${(size / 1e9).toFixed(2)} GB): ${localPath}`);
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code;
+        if (code === 'ENOENT') {
+          continue; // not on disk -> nothing to reclaim
+        }
+        logger.warn(`  could not remove ${localPath}: ${(err as Error)?.message ?? err}`);
+      }
+    }
+    if (deleted > 0) {
+      logger.info(
+        `Spicy model cleanup complete: removed ${deleted} file(s), freed ${(freedBytes / 1e9).toFixed(2)} GB.`,
+      );
+    } else {
+      logger.info('Spicy model cleanup: no spicy-exclusive files present on disk.');
+    }
+    return { deleted, freedBytes };
   }
 
   /**

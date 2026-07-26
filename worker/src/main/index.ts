@@ -1,4 +1,5 @@
 import path from 'node:path';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
@@ -36,6 +37,34 @@ const WORKER_VERSION = typeof __BUNDLED_VERSION__ !== 'undefined'
 
 const VERBOSE_LOGGING = !process.env.DATA_DOG_API_KEY;
 const MODEL_SCAN_INTERVAL_MS = 10000; // How often secondary workers scan for new models
+
+/**
+ * List LoRA filenames (basenames) currently present under the local models/loras
+ * folder. Used to broadcast locally-available LoRAs to the Supernet for future job
+ * matching. Resilient: a missing/unreadable folder yields an empty list.
+ */
+function listLocalLoraFilenames(comfyRoot: string): string[] {
+  const root = path.join(comfyRoot, 'models', 'loras');
+  const found = new Set<string>();
+  const walk = (dir: string): void => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return; // missing or unreadable directory -> nothing to add
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.safetensors')) {
+        found.add(entry.name);
+      }
+    }
+  };
+  walk(root);
+  return [...found].sort();
+}
 // Run a test job before connecting to Sogni to prime ComfyUI
 // DISABLED by default - warmup can cause OOM on Blackwell GPUs during warmup→first job transition
 // Set ENABLE_WARMUP=1 to enable if needed
@@ -156,12 +185,10 @@ async function main() {
 
   // Load workflow configuration from Sogni API
   const configLoader = new WorkflowConfigLoader(config);
-  const workflowConfig = await configLoader.loadConfiguration();
-  // Prompt-safety vocabulary comes from its dedicated endpoint, with the
-  // legacy comfy-config embed as fallback for older sogni-api deployments.
-  // initializeNSFWTextTerms still throws when both sources come up empty:
-  // a worker must never run unfiltered.
-  const promptSafety = (await configLoader.loadPromptSafety()) ?? workflowConfig.promptSafety;
+  await configLoader.loadConfiguration();
+  // Prompt-safety vocabulary is served from its dedicated endpoint. initializeNSFWTextTerms
+  // throws when it comes up empty: a worker must never run unfiltered.
+  const promptSafety = await configLoader.loadPromptSafety();
   initializeNSFWTextTerms(promptSafety?.nsfwTextTerms);
 
   // Initialize NSFW image model (prompt text terms are loaded from API config above)
@@ -173,6 +200,19 @@ async function main() {
   configLoader.setVRAM(hardwareInfo.vram);
 
   logger.info(`ComfyUI root: ${config.comfyRoot}`);
+
+  // With DISABLE_SPICY_MODELS=purge, reclaim disk by removing any previously-downloaded
+  // spicy-exclusive model files. Only a LOCAL PRIMARY worker prunes: it owns the shared
+  // models volume, whereas remote-ComfyUI workers do not own the files and secondary
+  // workers must not race on the volume. Plain opt-out (DISABLE_SPICY_MODELS=1) stops
+  // serving spicy models but keeps the files. Shared SFW deps are always preserved.
+  if (!config.isRemoteComfy && config.isPrimaryWorker && config.purgeSpicyModels) {
+    try {
+      configLoader.pruneSpicyModelFiles(config.comfyRoot);
+    } catch (err) {
+      logger.warn(`Spicy model cleanup skipped due to error: ${(err as Error)?.message ?? err}`);
+    }
+  }
 
   // Initialize model download manager for on-demand downloads
   const downloadManager = new ModelDownloadManager({
@@ -249,6 +289,12 @@ async function main() {
     return configLoader.getAvailableWorkflows().filter(w => templates.hasWorkflow(w));
   };
 
+  // LoRA files currently present locally, broadcast to the Supernet for future job
+  // matching. Empty in remote-ComfyUI mode (the worker does not own local files there).
+  const getLoadedLoras = (): string[] => {
+    return config.isRemoteComfy ? [] : listLocalLoraFilenames(config.comfyRoot);
+  };
+
   // Initialize Sogni clients (but don't connect yet)
   const sogniSocket = new SogniClient(config);
   const sogniAssets = new SogniAssetClient(config);
@@ -309,6 +355,7 @@ async function main() {
     // These will be sent as part of workerInfo on authentication
     const readyWorkflows = getReadyWorkflows();
     sogniSocket.setAvailableWorkflows(readyWorkflows);
+    sogniSocket.setAvailableLoras(getLoadedLoras());
     readyWorkflows.forEach(w => lastReportedWorkflows.add(w));
 
     // Set callback to refresh workflows on reconnect (ensures we send correct count)
@@ -317,6 +364,8 @@ async function main() {
       if (!config.isRemoteComfy) {
         configLoader.updateAvailableWorkflows(config.comfyRoot, false);
       }
+      // Refresh locally-available LoRAs too so reconnects report newly-downloaded ones.
+      sogniSocket.setAvailableLoras(getLoadedLoras());
       return getReadyWorkflows();
     });
 

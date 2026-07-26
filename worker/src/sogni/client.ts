@@ -70,6 +70,7 @@ export class SogniClient extends EventEmitter {
   private initialConnectionMade = false;
   private availableWorkflows: WorkflowId[] = [];
   private refreshWorkflowsCallback: (() => WorkflowId[]) | null = null;
+  private availableLoras: string[] = [];
 
   // Health status tracking
   private _isDownloadingModel: boolean | string = false;
@@ -334,6 +335,15 @@ export class SogniClient extends EventEmitter {
   }
 
   /**
+   * Set the list of LoRA files currently present on this worker (called before
+   * connecting and on refresh). Broadcast in workerInfo so the Supernet can factor
+   * locally-available LoRAs into future job matching. Purely informational today.
+   */
+  setAvailableLoras(loras: string[]) {
+    this.availableLoras = [...loras];
+  }
+
+  /**
    * Set a callback to refresh workflows from external source (e.g., configLoader).
    * This callback will be called before sending worker info on reconnect to ensure
    * the workflow list is up-to-date.
@@ -386,8 +396,16 @@ export class SogniClient extends EventEmitter {
       image: `comfy/${WORKER_VERSION}`,
       cooldownEveryXJobsCount: this.cooldownEveryXJobsCount,
       cooldownEveryXJobsSec: this.cooldownEveryXJobsSec,
+      // Additive, non-breaking capability hints for future job matching. The socket
+      // may ignore these until it adds matching logic around them.
+      hostsSpicyModels: this.config.hostSpicyModels,
+      loadedLoras: this.availableLoras,
     };
-    logger.info('Sending worker info', { workflows: this.availableWorkflows.length });
+    logger.info('Sending worker info', {
+      workflows: this.availableWorkflows.length,
+      loras: this.availableLoras.length,
+      hostsSpicyModels: this.config.hostSpicyModels,
+    });
     this.send('workerInfo', payload);
   }
 
