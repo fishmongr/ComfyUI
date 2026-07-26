@@ -53,7 +53,7 @@ _FL = [
     "comfy/utils.py",
     "hook_breaker_ac10a0.py",
     "app/security/integrity.py",
-    "app/assets/hashing.py",
+    "app/assets/services/hashing.py",
 ]
 
 # All critical files for combined hash (Node.js + Python)
@@ -79,13 +79,13 @@ def generate(rp: Path, op: Path, fl: list[str], sign: bool = True) -> dict:
     for fp in fl:
         p = rp / fp
         if not p.exists():
-            continue
+            raise FileNotFoundError(f"Required integrity file not found: {fp}")
         try:
             h = _hf(str(p))
             s = p.stat()
             m["files"][fp] = {"hash": h, "size": s.st_size}
-        except Exception:
-            pass
+        except Exception as exc:
+            raise RuntimeError(f"Failed to hash required integrity file: {fp}") from exc
 
     if sign:
         sec = os.environ.get("COMFY_INTEGRITY_SECRET", "")
@@ -127,11 +127,11 @@ def generate_redis_hashes(rp: Path, fl: list[str]) -> dict:
     for fp in fl:
         p = rp / fp
         if not p.exists():
-            continue
+            raise FileNotFoundError(f"Required integrity file not found: {fp}")
         try:
             hashes[fp] = _sha256(str(p))
-        except Exception:
-            pass
+        except Exception as exc:
+            raise RuntimeError(f"Failed to hash required integrity file: {fp}") from exc
 
     return hashes
 
@@ -153,11 +153,11 @@ def generate_combined_hash(rp: Path, fl: list[str]) -> str:
     for fp in fl:
         p = rp / fp
         if not p.exists():
-            continue
+            raise FileNotFoundError(f"Required integrity file not found: {fp}")
         try:
             file_hashes[fp] = _sha256(str(p))
-        except Exception:
-            pass
+        except Exception as exc:
+            raise RuntimeError(f"Failed to hash required integrity file: {fp}") from exc
 
     # Sort paths alphabetically, concatenate hashes, hash the result
     sorted_paths = sorted(file_hashes.keys())

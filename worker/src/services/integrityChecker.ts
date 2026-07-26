@@ -41,7 +41,7 @@ const _CF = [
   'comfy/utils.py',
   'hook_breaker_ac10a0.py',
   'app/security/integrity.py',
-  'app/assets/hashing.py',
+  'app/assets/services/hashing.py',
 ];
 
 export interface FileCheckResult {
@@ -252,6 +252,14 @@ function _cpf(cr: string): PythonFilesResult {
   const failed: FileCheckResult[] = [];
   const missing: string[] = [];
   let checked = 0;
+
+  // A valid signature only proves that the manifest itself was not modified.
+  // Ensure the signed manifest contains every required file as well.
+  for (const rp of _CF) {
+    if (!m.files[rp]) {
+      missing.push(rp);
+    }
+  }
 
   for (const [rp, exp] of Object.entries(m.files)) {
     const fp = join(cr, rp);
