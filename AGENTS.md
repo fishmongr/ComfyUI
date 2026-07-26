@@ -154,12 +154,30 @@ Remote GPU development and testing hosts are available through the local SSH
 config:
 
 - `ssh allen` and `ssh popos`: Linux RTX 4090 hosts with established
-  Docker/Comfy worker layouts and shared-worker precautions.
+  Docker/Comfy worker layouts and shared-worker precautions. Prefer these hosts
+  for Docker builds and production release work because they have substantially
+  faster network connections than the local Windows GPU machines.
+- `ssh nvidia-4090`: Local-network Windows 11 RTX 4090 host (24 GB VRAM) at
+  `192.168.1.73`, reached through the dedicated administrator account
+  `codex-ssh`. Key authentication, protected Windows event-log access, Docker,
+  the NVIDIA container runtime, and remote reboot privileges are configured.
+  This host normally runs the current production `sogni/comfy-worker:latest`
+  and is useful as a 4090 control/validation machine, but do not interrupt its
+  active worker without checking first.
 - `ssh nvidia-5090`: Windows 11 RTX 5090 host (32 GB VRAM), reached through the
-  dedicated non-administrator `codex-ssh` account on the local network. Native
-  PowerShell commands and `nvidia-smi` work. Do not assume Linux paths, the
-  4090 Docker layout, WSL availability, or an existing ComfyUI checkout; inspect
-  and bootstrap the Windows/WSL environment deliberately for each task.
+  dedicated administrator account `codex-ssh` on the local network. Native
+  PowerShell, protected Windows logs, Docker/NVIDIA containers, `nvidia-smi`,
+  system-setting changes, and controlled remote reboots are in scope. Do not
+  assume Linux paths, the 4090 Docker layout, WSL availability, or an existing
+  ComfyUI checkout; inspect and bootstrap the Windows/WSL environment
+  deliberately for each task.
+
+The local Windows 4090/5090 hosts have slower network connections than
+`allen`/`popos`. Use them primarily for architecture-specific runtime,
+image/video quality, driver, Windows, and GPU compatibility validation. The
+local RTX 5090 is currently the only easily accessible SM120/5090 test machine,
+so preserve its test environment and use it for Blackwell validation rather
+than routine builds or large image pulls whenever practical.
 
 On remote build hosts such as `allen` or `popos`, run only one Docker build for a
 given release tag at a time. Before starting or restarting a release build,
