@@ -26,6 +26,13 @@ import { startIntegrityWatcher, stopIntegrityWatcher } from '../services/integri
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const require = createRequire(import.meta.url);
+
+/**
+ * How often to re-announce initiatingModel while a LoRA downloads. The server
+ * allows 120s between updates in that state; a third of it leaves plenty of
+ * headroom for a slow tick.
+ */
+const LORA_DOWNLOAD_KEEPALIVE_MS = 40_000;
 declare const __BUNDLED_VERSION__: string | undefined;
 declare const __BUNDLED_PACKAGE_PATH__: string | undefined;
 const packageJsonPath = typeof __BUNDLED_PACKAGE_PATH__ !== 'undefined'
@@ -505,7 +512,24 @@ async function main() {
       // This resets the 60-second timeout clock on the server while we set up the job.
       // Without this, jobs could timeout during asset download or queue wait time.
       const currentlyLoadedWorkflow = runner.getCurrentlyLoadedWorkflow();
-      const needsModelInit = currentlyLoadedWorkflow !== workflowId;
+
+      // A LoRA the worker does not have yet must be fetched before the job can
+      // run, and some are hundreds of MB. That download happens under whatever
+      // status we announce here, and the server's dead-job scan only allows 45s
+      // in `jobStarted` versus 120s in `initiatingModel`. Announcing jobStarted
+      // for a first-use LoRA download therefore got the job killed as
+      // jobTimedOut on any worker that already had the model loaded. Treat a
+      // missing LoRA as model init so it gets the longer budget.
+      const pendingLoraIds = (job.clientParams?.loras as string[] | undefined) ?? [];
+      const needsLoraDownload =
+        config.enableLoraDownloads &&
+        !config.isRemoteComfy &&
+        pendingLoraIds.length > 0 &&
+        pendingLoraIds.some(
+          (loraId) => !loraManager.isLoraDownloaded(getBaseModelIdFromWorkflow(workflowId), loraId),
+        );
+
+      const needsModelInit = currentlyLoadedWorkflow !== workflowId || needsLoraDownload;
 
       if (needsModelInit) {
         // Workflow is different - send initiatingModel immediately
@@ -569,24 +593,37 @@ async function main() {
             // Process each LoRA ID: download if needed and resolve to filename
             const resolvedFilenames: string[] = [];
 
-            for (const loraId of loraIds) {
-              logger.info(`Processing LoRA: ${loraId}`);
+            // Every worker status update resets the server's dead-job clock, so
+            // re-announcing initiatingModel while downloading keeps an arbitrarily
+            // long fetch alive instead of letting it age out mid-transfer. Well
+            // inside the 120s initiatingModel budget.
+            const keepAlive = setInterval(() => {
+              logger.info(`Job ${job.jobID}: still downloading LoRA(s), holding the job open`);
+              sogniSocket.initiatingModel(job.jobID, job.imageId);
+            }, LORA_DOWNLOAD_KEEPALIVE_MS);
 
-              // Download the LoRA if not already present
-              const loraResult = await loraManager.ensureLoraAvailable(baseModelId, loraId);
-              if (!loraResult.success) {
-                throw new Error(`Failed to download LoRA ${loraId}: ${loraResult.error}`);
+            try {
+              for (const loraId of loraIds) {
+                logger.info(`Processing LoRA: ${loraId}`);
+
+                // Download the LoRA if not already present
+                const loraResult = await loraManager.ensureLoraAvailable(baseModelId, loraId);
+                if (!loraResult.success) {
+                  throw new Error(`Failed to download LoRA ${loraId}: ${loraResult.error}`);
+                }
+
+                // Get the filename(s) for this LoRA ID
+                const filenames = await loraManager.getLoraFilenames(baseModelId, loraId);
+                if (!filenames || filenames.length === 0) {
+                  throw new Error(`Could not resolve LoRA ID '${loraId}' to filename`);
+                }
+
+                // Add the first filename (typically only one file per LoRA)
+                resolvedFilenames.push(filenames[0]);
+                logger.info(`LoRA ${loraId} ready: ${filenames[0]}`);
               }
-
-              // Get the filename(s) for this LoRA ID
-              const filenames = await loraManager.getLoraFilenames(baseModelId, loraId);
-              if (!filenames || filenames.length === 0) {
-                throw new Error(`Could not resolve LoRA ID '${loraId}' to filename`);
-              }
-
-              // Add the first filename (typically only one file per LoRA)
-              resolvedFilenames.push(filenames[0]);
-              logger.info(`LoRA ${loraId} ready: ${filenames[0]}`);
+            } finally {
+              clearInterval(keepAlive);
             }
 
             // Replace LoRA IDs with resolved filenames in job params
