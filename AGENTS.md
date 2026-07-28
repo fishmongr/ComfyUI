@@ -225,6 +225,57 @@ WAN and LTX-2 video models handle fps completely differently in `worker/src/work
 - Sogni Socket validates fps using `allowedValues` for WAN (array) or `min/max` for LTX-2 (range)
 - If Sogni Socket sends invalid fps (e.g., NaN), the `requestedFps > nativeFps` check fails silently
 
+## LTX-2 Output Dimensions (IMPORTANT)
+
+Callers request **output** dimensions; the graph is configured with **stage-1**
+dimensions. LTX-2 renders stage 1 at half size and stage 2 upscales it 2x, so
+`builder.ts` halves the request before writing it to `EmptyLTXVLatentVideo`.
+
+**The grid is 64, not 32 and not 128.** The LTX-2 VAE is 32x spatial
+(`EmptyLTXVLatentVideo` allocates `[.., height // 32, width // 32]`), and halving
+doubles that to a 64px output grid. This matches Lightricks' own reference
+pipeline, whose `assert_resolution()` uses divisor 64 for two-stage and 32 for
+one-stage, and whose LTX-2.3 default is literally `stage_1_height = 1088 // 2`.
+So **1920x1088 and 1088x1920 are the correct "1080p" sizes**, generated at
+960x544 and 544x960. ComfyUI's own `video_ltx2_t2v_distilled` template — the
+closest official analogue to our distilled graphs — hardcodes
+`EmptyLTXVLatentVideo = 960x544` feeding an `LTXVLatentUpsampler`.
+
+Note that the official LTX-2.3 templates wire `Width/Height -> "a/2" ->
+EmptyLTXVLatentVideo` with **no rounding at all**, so their own 1280x720 default
+silently delivers 1280x704 (`360 // 32 = 11 -> 352 -> x2`). Do not copy that
+behaviour; align to the grid explicitly and crop back.
+
+**Exception — union-control v2v (canny/depth/pose/detailer) is 128.** That
+IC-LoRA's safetensors metadata declares `reference_downscale_factor=2`, and
+`LTXAddVideoICLoRAGuide` raises *"Latent spatial size WxH must be divisible by
+latent_downscale_factor"* unless the stage-1 latent dims are even. It is a hard
+crash, not a silent rounding.
+
+Never hardcode the grid in the builder — it is declared per template as
+`limits.<axis>.step` in `workflows/ltx23/manifest.json` so the advertised
+constraint and the enforced one cannot drift apart. Flooring to a hardcoded 64
+*after* halving is what silently made the real grid 128 and generated 1088x1920
+as 1024x1920 (fixed July 2026).
+
+Off-grid requests (a true 1080x1920) are rendered one grid cell larger and
+center-cropped back by an injected `ImageCrop` node before `CreateVideo`. LTX-2
+removed the pad-then-crop that LTX-Video 0.9.x had, so the caller must do it —
+which is what hosted LTX providers advertising 1080x1920 are also doing.
+
+**Key Code Locations:**
+- `builder.ts` - `ltx2OutputGrid()`, `alignOutputToGrid()`, `injectOutputCrop()`
+- `worker/test/ltx-dimensions.ts` - `npm run test:ltx-dimensions`, derives the
+  required grid from each graph's own IC-LoRA so a mis-declared step fails here
+  rather than at render time
+
+**Sogni Socket Dependency:**
+- `data/modelTiers.json` `width.step`/`height.step` is the *request* granularity
+  (8 for non-v2v LTX so 1080 survives; 128 for v2v). The manifest step is the
+  *decode* grid. They are related but not the same number.
+- `jobsController.js` `ltx23RenderedMegapixels()` gates VRAM on the grid-aligned
+  size the worker actually renders, not the smaller size that was requested.
+
 ## Git Workflow
 
 - **Main branch**: `master`
@@ -265,6 +316,28 @@ Before adding any model, **verify from official sources**:
 2. **Model parameters**: Look up recommended steps, guidance, sampler from official docs
 3. **CFG support**: Some models (e.g., ACE-Step turbo) have NO CFG/guidance support
 4. **Turbo vs Full**: Turbo/distilled models have VERY different parameters than full models
+
+#### NEVER strip the version from a model/LoRA filename
+
+Publish files to R2 under the **author's original filename, version string and
+all** — `realism_engine_krea2_v3.1.safetensors`, not `krea2_realism_engine.safetensors`.
+Take `files[].name` from the Civitai/HF API response and use it verbatim as
+`tensorFile`, `local_path`, and the R2 object key. Do not slugify it into a house
+naming convention, do not drop `_v3.1`, do not normalize case.
+
+These files sit on worker disks for months and authors publish new versions
+constantly. With the version stripped there is no way to tell which build a
+worker is actually holding — just a folder of indistinguishable `.safetensors`.
+If a family needs a house prefix, keep the version anyway
+(`krea2_realism_engine_v3.1.safetensors`); never drop it. Put the version in the
+artist-facing display name too ("Realism Engine v3") so it is visible in the app
+and not only on disk.
+
+Renaming after publish is expensive — every worker re-downloads the file, which
+for a 1.5 GB LoRA is a real cost. To recover: `rclone copyto` the object to the
+correct name server-side (no re-upload), update `comfy-loras-config.json`,
+`download_models.py` and `sync_models_to_r2.sh`, push sogni-api urgently, then
+delete the wrongly-named object once the deploy has propagated.
 
 ### Model Tier Parameters by Type
 

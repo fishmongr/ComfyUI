@@ -52,8 +52,9 @@ async function main() {
   }
   // Output dims are user-facing; LTX generates at half res then 2x-upscales.
   assert((prompt['30'].inputs as any).width === 960, `stage-1 width halved (got ${(prompt['30'].inputs as any).width})`);
-  // Half-res rounds down to 64-multiples: floor(1088/2/64)*64 = 512 (matches prod LTX behavior).
-  assert((prompt['30'].inputs as any).height === 512, `stage-1 height halved (got ${(prompt['30'].inputs as any).height})`);
+  // 1088/2 = 544, which is a legal stage-1 height (multiple of 32) and matches
+  // Lightricks' own LTX-2.3 default of stage_1_height = 1088 // 2.
+  assert((prompt['30'].inputs as any).height === 544, `stage-1 height halved (got ${(prompt['30'].inputs as any).height})`);
   assert(prompt['31']?.class_type === 'ManualSigmas', 'stage-1 fixed DMD sigmas');
   assert((prompt['31'].inputs as any).sigmas.startsWith('1.000, 0.955'), 'stage-1 sigma values');
   assert((prompt['43'].inputs as any).sampler_name === 'euler_ancestral', 'stage-1 sampler');
@@ -116,7 +117,7 @@ async function main() {
   assert(kfPrompt['25']?.class_type === 'LTXVFirstLastFrameControl_TTP', 'kf first/last control present');
   assert((kfPrompt['25'].inputs as any).vae[0] === '11', 'kf first/last control uses checkpoint VAE');
   assert(kfPrompt['31']?.class_type === 'ManualSigmas', 'kf stage-1 fixed DMD sigmas');
-  assert((kfPrompt['24'].inputs as any).width === 960 && (kfPrompt['24'].inputs as any).height === 512, 'kf stage-1 dims halved');
+  assert((kfPrompt['24'].inputs as any).width === 960 && (kfPrompt['24'].inputs as any).height === 544, 'kf stage-1 dims halved');
   console.log(`✓ keyframes builds (${Object.keys(kfPrompt).length} nodes)`);
 
   console.log('\n=== 10Eros build tests: ALL PASSED ===');

@@ -1676,14 +1676,14 @@
         "width": {
           "min": 640,
           "max": 3840,
-          "step": 64,
+          "step": 128,
           "default": 1920
         },
         "height": {
           "min": 640,
           "max": 3840,
-          "step": 64,
-          "default": 1088
+          "step": 128,
+          "default": 1024
         },
         "frames": {
           "min": 25,
@@ -1721,7 +1721,7 @@
         ],
         "defaults": {
           "width": 1920,
-          "height": 1088,
+          "height": 1024,
           "frames": 97,
           "fps": 24,
           "steps": 8,
@@ -1736,7 +1736,8 @@
           "Control strength 0.85 default, adjust 0.3-1.0",
           "Reference video preprocessed with Canny edge detection",
           "2-stage: Stage 1 (8 steps) + 2x upscale + Stage 2 (4 steps)",
-          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes"
+          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes",
+          "Output must be a multiple of 128, not the usual 64: the union-control IC-LoRA declares reference_downscale_factor=2, so the half-resolution stage-1 latent has to have even spatial dims or LTXAddVideoICLoRAGuide raises 'Latent spatial size must be divisible by latent_downscale_factor'"
         ]
       }
     },
@@ -1854,14 +1855,14 @@
         "width": {
           "min": 640,
           "max": 3840,
-          "step": 64,
+          "step": 128,
           "default": 1920
         },
         "height": {
           "min": 640,
           "max": 3840,
-          "step": 64,
-          "default": 1088
+          "step": 128,
+          "default": 1024
         },
         "frames": {
           "min": 25,
@@ -1899,7 +1900,7 @@
         ],
         "defaults": {
           "width": 1920,
-          "height": 1088,
+          "height": 1024,
           "frames": 97,
           "fps": 24,
           "steps": 8,
@@ -1914,7 +1915,8 @@
           "Control strength 0.85 default, adjust 0.3-1.0",
           "Reference video preprocessed with Depth estimation",
           "2-stage: Stage 1 (8 steps) + 2x upscale + Stage 2 (4 steps)",
-          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes"
+          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes",
+          "Output must be a multiple of 128, not the usual 64: the union-control IC-LoRA declares reference_downscale_factor=2, so the half-resolution stage-1 latent has to have even spatial dims or LTXAddVideoICLoRAGuide raises 'Latent spatial size must be divisible by latent_downscale_factor'"
         ]
       }
     },
@@ -2039,14 +2041,14 @@
         "width": {
           "min": 640,
           "max": 3840,
-          "step": 64,
+          "step": 128,
           "default": 1920
         },
         "height": {
           "min": 640,
           "max": 3840,
-          "step": 64,
-          "default": 1088
+          "step": 128,
+          "default": 1024
         },
         "frames": {
           "min": 25,
@@ -2084,7 +2086,7 @@
         ],
         "defaults": {
           "width": 1920,
-          "height": 1088,
+          "height": 1024,
           "frames": 97,
           "fps": 24,
           "steps": 8,
@@ -2099,7 +2101,8 @@
           "Control strength 0.85 default, adjust 0.3-1.0",
           "Reference video preprocessed with Pose estimation",
           "2-stage: Stage 1 (8 steps) + 2x upscale + Stage 2 (4 steps)",
-          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes"
+          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes",
+          "Output must be a multiple of 128, not the usual 64: the union-control IC-LoRA declares reference_downscale_factor=2, so the half-resolution stage-1 latent has to have even spatial dims or LTXAddVideoICLoRAGuide raises 'Latent spatial size must be divisible by latent_downscale_factor'"
         ]
       }
     },
@@ -2217,14 +2220,14 @@
         "width": {
           "min": 640,
           "max": 3840,
-          "step": 64,
+          "step": 128,
           "default": 1920
         },
         "height": {
           "min": 640,
           "max": 3840,
-          "step": 64,
-          "default": 1088
+          "step": 128,
+          "default": 1024
         },
         "frames": {
           "min": 25,
@@ -2261,7 +2264,7 @@
         ],
         "defaults": {
           "width": 1920,
-          "height": 1088,
+          "height": 1024,
           "frames": 97,
           "fps": 24,
           "steps": 8,
@@ -2276,7 +2279,8 @@
           "Control strength 0.85 default, adjust 0.3-1.0",
           "Lower img_compression = more creative freedom, higher = more faithful",
           "2-stage: Stage 1 (8 steps) + 2x upscale + Stage 2 (4 steps)",
-          "Requires ComfyUI-LTXVideo custom node"
+          "Requires ComfyUI-LTXVideo custom node",
+          "Output must be a multiple of 128, not the usual 64: the union-control IC-LoRA declares reference_downscale_factor=2, so the half-resolution stage-1 latent has to have even spatial dims or LTXAddVideoICLoRAGuide raises 'Latent spatial size must be divisible by latent_downscale_factor'"
         ]
       }
     },
@@ -2394,14 +2398,14 @@
         "width": {
           "min": 640,
           "max": 3840,
-          "step": 64,
+          "step": 128,
           "default": 1920
         },
         "height": {
           "min": 640,
           "max": 3840,
-          "step": 64,
-          "default": 1088
+          "step": 128,
+          "default": 1024
         },
         "frames": {
           "min": 25,
@@ -2439,7 +2443,7 @@
         ],
         "defaults": {
           "width": 1920,
-          "height": 1088,
+          "height": 1024,
           "frames": 97,
           "fps": 24,
           "steps": 30,
@@ -2455,7 +2459,8 @@
           "Control strength 0.85 default, adjust 0.3-1.0",
           "Reference video preprocessed with Canny edge detection",
           "2-stage: Stage 1 (30 steps, CFG 3.0) + 2x upscale + Stage 2 (4 steps)",
-          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes"
+          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes",
+          "Output must be a multiple of 128, not the usual 64: the union-control IC-LoRA declares reference_downscale_factor=2, so the half-resolution stage-1 latent has to have even spatial dims or LTXAddVideoICLoRAGuide raises 'Latent spatial size must be divisible by latent_downscale_factor'"
         ]
       }
     },
@@ -2573,14 +2578,14 @@
         "width": {
           "min": 640,
           "max": 3840,
-          "step": 64,
+          "step": 128,
           "default": 1920
         },
         "height": {
           "min": 640,
           "max": 3840,
-          "step": 64,
-          "default": 1088
+          "step": 128,
+          "default": 1024
         },
         "frames": {
           "min": 25,
@@ -2618,7 +2623,7 @@
         ],
         "defaults": {
           "width": 1920,
-          "height": 1088,
+          "height": 1024,
           "frames": 97,
           "fps": 24,
           "steps": 30,
@@ -2634,7 +2639,8 @@
           "Control strength 0.85 default, adjust 0.3-1.0",
           "Reference video preprocessed with Depth estimation",
           "2-stage: Stage 1 (30 steps, CFG 3.0) + 2x upscale + Stage 2 (4 steps)",
-          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes"
+          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes",
+          "Output must be a multiple of 128, not the usual 64: the union-control IC-LoRA declares reference_downscale_factor=2, so the half-resolution stage-1 latent has to have even spatial dims or LTXAddVideoICLoRAGuide raises 'Latent spatial size must be divisible by latent_downscale_factor'"
         ]
       }
     },
@@ -2759,14 +2765,14 @@
         "width": {
           "min": 640,
           "max": 3840,
-          "step": 64,
+          "step": 128,
           "default": 1920
         },
         "height": {
           "min": 640,
           "max": 3840,
-          "step": 64,
-          "default": 1088
+          "step": 128,
+          "default": 1024
         },
         "frames": {
           "min": 25,
@@ -2804,7 +2810,7 @@
         ],
         "defaults": {
           "width": 1920,
-          "height": 1088,
+          "height": 1024,
           "frames": 97,
           "fps": 24,
           "steps": 30,
@@ -2820,7 +2826,8 @@
           "Control strength 0.85 default, adjust 0.3-1.0",
           "Reference video preprocessed with Pose estimation",
           "2-stage: Stage 1 (30 steps, CFG 3.0) + 2x upscale + Stage 2 (4 steps)",
-          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes"
+          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes",
+          "Output must be a multiple of 128, not the usual 64: the union-control IC-LoRA declares reference_downscale_factor=2, so the half-resolution stage-1 latent has to have even spatial dims or LTXAddVideoICLoRAGuide raises 'Latent spatial size must be divisible by latent_downscale_factor'"
         ]
       }
     },
@@ -2938,14 +2945,14 @@
         "width": {
           "min": 640,
           "max": 3840,
-          "step": 64,
+          "step": 128,
           "default": 1920
         },
         "height": {
           "min": 640,
           "max": 3840,
-          "step": 64,
-          "default": 1088
+          "step": 128,
+          "default": 1024
         },
         "frames": {
           "min": 25,
@@ -2982,7 +2989,7 @@
         ],
         "defaults": {
           "width": 1920,
-          "height": 1088,
+          "height": 1024,
           "frames": 97,
           "fps": 24,
           "steps": 30,
@@ -2998,7 +3005,8 @@
           "Control strength 0.85 default, adjust 0.3-1.0",
           "Lower img_compression = more creative freedom, higher = more faithful",
           "2-stage: Stage 1 (30 steps, CFG 3.0) + 2x upscale + Stage 2 (4 steps)",
-          "Requires ComfyUI-LTXVideo custom node"
+          "Requires ComfyUI-LTXVideo custom node",
+          "Output must be a multiple of 128, not the usual 64: the union-control IC-LoRA declares reference_downscale_factor=2, so the half-resolution stage-1 latent has to have even spatial dims or LTXAddVideoICLoRAGuide raises 'Latent spatial size must be divisible by latent_downscale_factor'"
         ]
       }
     },
@@ -3090,13 +3098,13 @@
         "width": {
           "min": 512,
           "max": 2048,
-          "step": 32,
+          "step": 64,
           "default": 1536
         },
         "height": {
           "min": 512,
           "max": 2048,
-          "step": 32,
+          "step": 64,
           "default": 1536
         },
         "frames": {

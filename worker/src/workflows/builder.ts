@@ -35,6 +35,13 @@ export interface BuildResult {
   outputFps: number;
   /** Whether FILM interpolation was applied */
   interpolated: boolean;
+  /**
+   * Dimensions the graph will actually emit. These match the requested size
+   * unless it had to be clamped into the template's range — models that can only
+   * decode to a coarse grid render one grid cell larger and are cropped back.
+   */
+  outputWidth: number;
+  outputHeight: number;
 }
 
 export interface BuildOptions {
@@ -100,6 +107,63 @@ function isLtx2Workflow(workflowId: string): boolean {
  */
 function isLtx2AudioWorkflow(workflowId: string): boolean {
   return workflowId.includes('_ia2v') || workflowId.includes('_a2v');
+}
+
+/**
+ * Smallest user-facing output grid for LTX-2.
+ *
+ * LTX-2 renders in two stages: stage 1 runs at half the requested output size and
+ * stage 2 upscales it 2x, so the worker converts user-facing OUTPUT dimensions
+ * into stage-1 INPUT dimensions by halving them.
+ *
+ * Stage-1 pixels must be a multiple of 32 because the LTX-2 VAE is 32x spatial:
+ * EmptyLTXVLatentVideo allocates `[.., height // 32, width // 32]` and the decode
+ * multiplies back by 32. Halving therefore makes 64 the natural user-facing grid,
+ * which is exactly what every template's `limits.*.step` already advertises.
+ */
+const LTX2_MIN_OUTPUT_GRID = 64;
+
+/**
+ * Output grid for one axis of an LTX-2 template, taken from the template's own
+ * `limits.<axis>.step` so the advertised constraint and the enforced one cannot
+ * drift apart.
+ *
+ * Most templates want the 64 default. Templates that attach a `ref0.5` IC-LoRA —
+ * the union-control LoRA behind v2v canny/depth/pose/detailer — declare 128,
+ * because that LoRA's safetensors metadata carries `reference_downscale_factor=2`
+ * and LTXAddVideoICLoRAGuide raises "Latent spatial size WxH must be divisible by
+ * latent_downscale_factor" unless the stage-1 latent dims are even, i.e. unless
+ * stage-1 pixels are a multiple of 64.
+ *
+ * A declared step that is not a positive multiple of 64 cannot describe a
+ * reachable LTX-2 output size, so it is ignored in favour of the default.
+ */
+function ltx2OutputGrid(bounds?: { step?: number }): number {
+  const step = bounds?.step;
+  if (
+    typeof step === 'number' &&
+    Number.isFinite(step) &&
+    step >= LTX2_MIN_OUTPUT_GRID &&
+    step % LTX2_MIN_OUTPUT_GRID === 0
+  ) {
+    return step;
+  }
+  return LTX2_MIN_OUTPUT_GRID;
+}
+
+/**
+ * Snap an output dimension UP to the grid so a request is never silently
+ * under-served, staying inside the template's own max (and never below one grid
+ * cell). Anything the caller asked for above the grid is trimmed back off with a
+ * center crop after decode, so the delivered size still matches the request.
+ */
+function alignOutputToGrid(value: number, grid: number, bounds?: { max?: number }): number {
+  let aligned = Math.ceil(value / grid) * grid;
+  const max = bounds?.max;
+  if (typeof max === 'number' && aligned > max) {
+    aligned = Math.floor(max / grid) * grid;
+  }
+  return Math.max(grid, aligned);
 }
 
 /**
@@ -180,17 +244,33 @@ export function buildWorkflowPrompt(
   const rawWidth = job.clientParams.width ?? numberDefault(defaults.width) ?? 640;
   const rawHeight = job.clientParams.height ?? numberDefault(defaults.height) ?? 640;
 
-  let width = clamp(rawWidth, limits.width);
-  let height = clamp(rawHeight, limits.height);
+  // The size the caller asked for, once it is inside the template's range. For
+  // LTX-2 this stays the size we are contracted to deliver; `width`/`height`
+  // below become the stage-1 input size the graph is actually configured with.
+  const requestedWidth = clamp(rawWidth, limits.width);
+  const requestedHeight = clamp(rawHeight, limits.height);
 
-  // LTX-2 2-stage pipeline: User specifies OUTPUT dimensions, workflow needs INPUT dimensions (half)
-  // The workflow generates at half resolution, then 2x upscales with refinement.
-  // e.g., user requests 1536x1024 output → workflow gets 768x512 input → upscales to 1536x1024
-  // Round to 64 (not 32) so V2V IC-LoRA workflows remain valid: IC-LoRA's
-  // latent_downscale_factor=2 requires latent dims (pixels/32) to be even → pixels divisible by 64.
+  let width = requestedWidth;
+  let height = requestedHeight;
+  let outputWidth = requestedWidth;
+  let outputHeight = requestedHeight;
+
+  // LTX-2 2-stage pipeline: the caller specifies OUTPUT dimensions, the graph needs
+  // stage-1 INPUT dimensions (half), which stage 2 upscales 2x.
+  // e.g. 1536x1024 requested → stage 1 runs 768x512 → upscaled back to 1536x1024.
+  //
+  // Snap the output up to the template's grid (see ltx2OutputGrid) and halve that.
+  // Flooring to a hardcoded 64 *after* halving is what previously turned the
+  // advertised 64 grid into a real 128 one, silently generating 1088x1920 as
+  // 1024x1920.
   if (isLtx2Workflow(job.workflowId)) {
-    width = Math.floor(width / 2 / 64) * 64;
-    height = Math.floor(height / 2 / 64) * 64;
+    outputWidth = alignOutputToGrid(requestedWidth, ltx2OutputGrid(limits.width), limits.width);
+    outputHeight = alignOutputToGrid(requestedHeight, ltx2OutputGrid(limits.height), limits.height);
+    width = outputWidth / 2;
+    height = outputHeight / 2;
+    console.log(
+      `[BUILDER] LTX-2 size: requested ${requestedWidth}x${requestedHeight} → stage-1 ${width}x${height} → output ${outputWidth}x${outputHeight}`,
+    );
   }
 
   const frames = clamp(
@@ -769,9 +849,9 @@ export function buildWorkflowPrompt(
     }
 
     // For templates that ship the spatiotemporal decode (10Eros), swap in the
-    // cheaper spatial-only decode for short clips. `width` here is the halved
-    // latent width; output width is 2x. No-op on templates using other decodes.
-    const decodeMode = optimizeLtxDecode(graph, frames, width * 2);
+    // cheaper spatial-only decode for short clips. Tile count keys off the size
+    // the decode actually produces. No-op on templates using other decodes.
+    const decodeMode = optimizeLtxDecode(graph, frames, outputWidth);
     if (decodeMode !== 'none') {
       console.log(`[LTX] VAE decode: ${decodeMode} (frames=${frames})`);
     }
@@ -854,10 +934,94 @@ export function buildWorkflowPrompt(
     injectFrameInterpolation(graph, interpolationMethod as 'film' | 'rife', outputFps);
   }
 
+  // LTX-2 can only decode to a multiple of its grid, so a request that is not on
+  // the grid (e.g. a true 1080x1920) is generated one grid cell larger and the
+  // surplus trimmed off here. Dormant whenever the request is already aligned.
+  if (outputWidth !== requestedWidth || outputHeight !== requestedHeight) {
+    // mp4/h264 needs even dimensions, and the crop can only ever shrink.
+    const cropWidth = Math.min(outputWidth, Math.floor(requestedWidth / 2) * 2);
+    const cropHeight = Math.min(outputHeight, Math.floor(requestedHeight / 2) * 2);
+    if (injectOutputCrop(graph, outputWidth, outputHeight, cropWidth, cropHeight)) {
+      outputWidth = cropWidth;
+      outputHeight = cropHeight;
+    }
+  }
+
   // Ensure steps has a value for return (should always be set by this point)
   const finalSteps = steps ?? (isVideoWorkflow ? (isLightx2vWorkflow ? 4 : 25) : 20);
 
-  return { prompt: graph, seed, frames, steps: finalSteps, outputFps, interpolated: shouldInterpolate };
+  return {
+    prompt: graph,
+    seed,
+    frames,
+    steps: finalSteps,
+    outputFps,
+    interpolated: shouldInterpolate,
+    outputWidth,
+    outputHeight,
+  };
+}
+
+/**
+ * Center-crop the rendered frames to an exact size just before they are muxed
+ * into a video, so callers get the dimensions they asked for even when those
+ * dimensions are not reachable by the model's own decode grid.
+ *
+ * Inserted between the graph's single CreateVideo node and whatever currently
+ * feeds its `images` input, which keeps it independent of how each template
+ * arrives at its frames (direct VAE decode, pyramid blend, interpolation, ...).
+ */
+function injectOutputCrop(
+  graph: Record<string, unknown>,
+  generatedWidth: number,
+  generatedHeight: number,
+  cropWidth: number,
+  cropHeight: number,
+): boolean {
+  if (cropWidth >= generatedWidth && cropHeight >= generatedHeight) {
+    return false;
+  }
+
+  const videoEntry = Object.entries(graph).find(
+    ([, node]) => (node as Record<string, unknown>).class_type === 'CreateVideo',
+  );
+  if (!videoEntry) {
+    console.warn('Cannot crop output: no CreateVideo node found');
+    return false;
+  }
+
+  const [, videoNode] = videoEntry;
+  const videoInputs = (videoNode as Record<string, unknown>).inputs as
+    | Record<string, unknown>
+    | undefined;
+  const imagesSource = videoInputs?.images;
+  if (!videoInputs || !Array.isArray(imagesSource)) {
+    console.warn('Cannot crop output: CreateVideo has no linked images input');
+    return false;
+  }
+
+  const existingIds = Object.keys(graph)
+    .map((id) => parseInt(id, 10))
+    .filter((id) => !isNaN(id));
+  const cropNodeId = String(Math.max(...existingIds) + 1);
+
+  graph[cropNodeId] = {
+    _meta: { title: `Crop to ${cropWidth}x${cropHeight}` },
+    class_type: 'ImageCrop',
+    inputs: {
+      image: imagesSource,
+      width: cropWidth,
+      height: cropHeight,
+      x: Math.floor((generatedWidth - cropWidth) / 2),
+      y: Math.floor((generatedHeight - cropHeight) / 2),
+    },
+  };
+  videoInputs.images = [cropNodeId, 0];
+
+  console.log(
+    `[BUILDER] Cropping output ${generatedWidth}x${generatedHeight} → ${cropWidth}x${cropHeight}`,
+  );
+  return true;
 }
 
 function clone<T>(value: T): T {
