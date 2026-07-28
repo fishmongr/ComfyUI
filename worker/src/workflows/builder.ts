@@ -118,10 +118,27 @@ const KREA2_LORA_WORKFLOW_IDS = new Set([
   'dark_beast_krea2_fp8',
   'dark_beast_krea2_identity_edit_v1_2',
 ]);
+/**
+ * Hard strength bounds for Krea 2 LoRAs, matching LoraLoaderModelOnly's own
+ * strength_model range in nodes.py. The Krea 2 slider LoRAs are bipolar: a
+ * negative strength applies the inverse effect (less detail, cooler light,
+ * younger) rather than meaning "off", so the sign must survive to the graph.
+ * Per-LoRA ranges are enforced upstream from the API LoRA catalog; this is only
+ * the backstop that keeps the node from rejecting the prompt.
+ */
 const KREA2_LORA_MAX_STRENGTH = 100;
+const KREA2_LORA_MIN_STRENGTH = -100;
 
 function isKrea2LoraWorkflow(workflowId: string): boolean {
   return KREA2_LORA_WORKFLOW_IDS.has(workflowId);
+}
+
+/** Clamp to the node's accepted range while preserving negative (inverse) strengths. */
+export function clampKrea2LoraStrength(strength: number): number {
+  if (!Number.isFinite(strength)) {
+    return 1.0;
+  }
+  return Math.max(KREA2_LORA_MIN_STRENGTH, Math.min(KREA2_LORA_MAX_STRENGTH, strength));
 }
 
 /**
@@ -773,8 +790,7 @@ export function buildWorkflowPrompt(
       const loras: LoraSpec[] = loraNames.map((name, i) => {
         const filename = name.endsWith('.safetensors') ? name : `${name}.safetensors`;
         const strength = loraStrengths?.[i] ?? 1.0;
-        const clampedStrength = Math.max(0, Math.min(KREA2_LORA_MAX_STRENGTH, strength));
-        return { name: filename, strength: clampedStrength };
+        return { name: filename, strength: clampKrea2LoraStrength(strength) };
       });
       const injected = injectKrea2Loras(graph, loras);
       if (injected) {

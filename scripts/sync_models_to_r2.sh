@@ -15,13 +15,14 @@
 #   - Models already downloaded locally via download_models.py
 #
 # Usage:
-#   ./scripts/sync_models_to_r2.sh [--all|--ltx23|--ltx23-dev|--qwen-image-2512|--chroma1-hd|--dark-beast|--one-obsession|--angles-lora|--ace-step-xl]
+#   ./scripts/sync_models_to_r2.sh [--all|--ltx23|--ltx23-dev|--qwen-image-2512|--chroma1-hd|--dark-beast|--one-obsession|--angles-lora|--krea2-loras|--ace-step-xl]
 #
 # Examples:
 #   ./scripts/sync_models_to_r2.sh --all              # Sync all new models
 #   ./scripts/sync_models_to_r2.sh --ltx23            # Sync only LTX-2.3 models
 #   ./scripts/sync_models_to_r2.sh --qwen-image-2512  # Sync only Qwen Image 2512 models
 #   ./scripts/sync_models_to_r2.sh --angles-lora      # Sync only Multiple Angles LoRA
+#   ./scripts/sync_models_to_r2.sh --krea2-loras      # Sync only the Krea 2 slider LoRA suite
 #
 
 set -e
@@ -357,6 +358,38 @@ sync_ltx23_transition_lora() {
 }
 
 # =============================================================================
+# Krea 2 slider LoRA suite (community, user-attachable)
+# Bipolar sliders available on all four Krea 2 workflows. Small files, but
+# there are many of them - keep them as one target so a partial upload is
+# obvious. krea2filterbypass3.safetensors is already in R2 and is not re-synced.
+# =============================================================================
+sync_krea2_loras() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing Krea 2 slider LoRAs (17 files, ~736 MB)"
+    echo "=========================================="
+
+    echo_skip "krea2filterbypass3.safetensors - already in R2"
+
+    sync_file "models/loras/krea2_detail_enhancer.safetensors" "models/loras"
+    sync_file "models/loras/krea2_scene_complexity.safetensors" "models/loras"
+    sync_file "models/loras/krea2_realism.safetensors" "models/loras"
+    sync_file "models/loras/krea2_afterlight.safetensors" "models/loras"
+    sync_file "models/loras/krea2_warm_light.safetensors" "models/loras"
+    sync_file "models/loras/krea2_amateur.safetensors" "models/loras"
+    sync_file "models/loras/krea2_breast.safetensors" "models/loras"
+    sync_file "models/loras/krea2_weight.safetensors" "models/loras"
+    sync_file "models/loras/krea2_skin_tone.safetensors" "models/loras"
+    sync_file "models/loras/krea2_wetness.safetensors" "models/loras"
+    sync_file "models/loras/krea2_age.safetensors" "models/loras"
+    sync_file "models/loras/krea2_skin_detail.safetensors" "models/loras"
+    sync_file "models/loras/krea2_candid.safetensors" "models/loras"
+    sync_file "models/loras/krea2_zoom.safetensors" "models/loras"
+    sync_file "models/loras/krea2_aberrant.safetensors" "models/loras"
+    sync_file "models/loras/krea2_mystic_x.safetensors" "models/loras"
+    sync_file "models/loras/krea2filterbypass.safetensors" "models/loras"
+}
+# =============================================================================
 # LTX-2.3 DR34ML4Y v3 LoRA (community NSFW action LoRA)
 # User-attachable via loras: ['dr34ml4y-v3'] + loraStrengths on base i2v,
 # i2v_dev, and the 10Eros v1.4 finetune.
@@ -496,6 +529,7 @@ case "$1" in
         sync_z_image
         sync_krea2_turbo
         sync_krea2_identity_edit
+        sync_krea2_loras
         sync_dark_beast
         sync_one_obsession
         sync_chroma1_hd
@@ -550,6 +584,9 @@ case "$1" in
         ;;
     --krea2-identity-edit)
         sync_krea2_identity_edit
+        ;;
+    --krea2-loras)
+        sync_krea2_loras
         ;;
     --ace-step)
         sync_ace_step

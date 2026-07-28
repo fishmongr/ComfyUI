@@ -157,8 +157,10 @@ export interface WorkflowParameters {
   // Arrays allow multiple LoRAs to be chained in sequence
   // Example: loras: ['multiple-angles-lora.safetensors'], loraStrengths: [0.9]
   loras?: string[]; // Array of LoRA filenames to load (must be in models/loras/)
-  // Array of LoRA strengths (default 1.0). Most workflows clamp to 0-2;
-  // Krea 2 workflows clamp to 0-100.
+  // Array of LoRA strengths (default 1.0). Most workflows clamp to 0-2.
+  // Krea 2 workflows clamp to -100..100: the Krea 2 slider LoRAs are bipolar,
+  // so a negative strength is the inverse effect, not "off". Per-LoRA ranges
+  // come from the API LoRA catalog and are enforced before the job reaches here.
   loraStrengths?: number[];
   // Audio/video start parameters (in seconds)
   audioStart?: number; // Start time in audio file (seconds)
