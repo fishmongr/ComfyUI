@@ -626,6 +626,16 @@ async function main() {
               clearInterval(keepAlive);
             }
 
+            // Tell the Supernet what we now have on disk. Without this the LoRA
+            // list is only ever sent at connect, so the worker that just paid for
+            // a download would not be credited for it until it reconnected - and
+            // the scheduler prefers workers that already hold a job's LoRAs, so
+            // it would keep routing those jobs elsewhere. Only on an actual
+            // download; jobs whose LoRAs were already cached change nothing.
+            if (needsLoraDownload) {
+              sogniSocket.sendWorkerLorasChange(getLoadedLoras());
+            }
+
             // Replace LoRA IDs with resolved filenames in job params
             // The builder expects filenames, not LoRA IDs
             job.clientParams.loras = resolvedFilenames;

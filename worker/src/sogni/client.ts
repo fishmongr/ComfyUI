@@ -376,6 +376,21 @@ export class SogniClient extends EventEmitter {
   }
 
   /**
+   * Report the LoRA files now present on disk, after a download changed them.
+   *
+   * Rides the existing `workerModelsChange` event rather than a new one: the
+   * server boots any client that sends a message type it does not recognize, so
+   * a dedicated event would kick this worker off every socket that predates it.
+   * A payload carrying only `loras` is ignored by an older server (it early-
+   * returns on an empty `added`) and read by a newer one.
+   */
+  sendWorkerLorasChange(loras: string[]) {
+    this.availableLoras = [...loras];
+    logger.info('Sending worker LoRA change', { loras: this.availableLoras.length });
+    this.send('workerModelsChange', { loras: this.availableLoras });
+  }
+
+  /**
    * Send full worker info to Sogni (called after authentication).
    */
   private sendWorkerInfo() {
