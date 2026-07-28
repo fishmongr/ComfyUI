@@ -44,10 +44,17 @@ export interface LoraConfig {
  * - Downloading LoRAs on-demand
  * - Tracking available LoRAs by base model
  */
+/**
+ * How long a fetched LoRA catalog stays authoritative. Short enough that a
+ * newly published LoRA reaches long-running workers on its own.
+ */
+const LORA_CONFIG_TTL_MS = 10 * 60 * 1000;
+
 export class LoraManager {
   private readonly config: WorkerConfig;
   private readonly downloadManager: ModelDownloadManager;
   private loraConfig: LoraConfig | null = null;
+  private loraConfigFetchedAt = 0;
   private configFetchPromise: Promise<LoraConfig | null> | null = null;
 
   constructor(config: WorkerConfig, downloadManager: ModelDownloadManager) {
@@ -59,9 +66,9 @@ export class LoraManager {
    * Fetch LoRA configuration from the API.
    * Caches the result and prevents duplicate fetches.
    */
-  async fetchLoraConfig(): Promise<LoraConfig | null> {
-    // Return cached config if available
-    if (this.loraConfig) {
+  async fetchLoraConfig(options: { force?: boolean } = {}): Promise<LoraConfig | null> {
+    const stale = Date.now() - this.loraConfigFetchedAt >= LORA_CONFIG_TTL_MS;
+    if (this.loraConfig && !options.force && !stale) {
       return this.loraConfig;
     }
 
@@ -73,11 +80,41 @@ export class LoraManager {
     this.configFetchPromise = this.doFetchLoraConfig();
 
     try {
-      this.loraConfig = await this.configFetchPromise;
+      const fetched = await this.configFetchPromise;
+      // Keep the last good config if a refresh fails; a transient API blip
+      // should not take away LoRAs the worker already knows about.
+      if (fetched) {
+        this.loraConfig = fetched;
+        this.loraConfigFetchedAt = Date.now();
+      }
       return this.loraConfig;
     } finally {
       this.configFetchPromise = null;
     }
+  }
+
+  /**
+   * Resolve a LoRA, refetching the config once if the id is unknown.
+   *
+   * The config used to be cached for the process lifetime, so a worker that
+   * started before a new LoRA was published would reject it forever with
+   * "LoRA not found" until someone restarted the container. Newly added LoRAs
+   * are exactly the ones artists try first, so a miss is the strongest possible
+   * signal that the cache is stale: refresh and look again before failing.
+   */
+  private async findLora(baseModelId: string, loraId: string): Promise<LoraDescriptor | null> {
+    for (const force of [false, true]) {
+      const config = await this.fetchLoraConfig({ force });
+      const lora = config?.loras[baseModelId]?.find((l) => l.loraId === loraId);
+      if (lora) {
+        if (force) {
+          logger.info(`LoRA '${loraId}' resolved after refreshing a stale config cache`);
+        }
+        return lora;
+      }
+      if (!config) break;
+    }
+    return null;
   }
 
   private async doFetchLoraConfig(): Promise<LoraConfig | null> {
@@ -167,32 +204,17 @@ export class LoraManager {
       };
     }
 
-    // Fetch config if not already loaded
-    const config = await this.fetchLoraConfig();
-    if (!config) {
-      return {
-        success: false,
-        paths: [],
-        error: 'Failed to fetch LoRA configuration',
-      };
-    }
-
-    // Find the LoRA
-    const loras = config.loras[baseModelId];
-    if (!loras) {
-      return {
-        success: false,
-        paths: [],
-        error: `No LoRAs found for model: ${baseModelId}`,
-      };
-    }
-
-    const lora = loras.find(l => l.loraId === loraId);
+    // Resolves against a refreshed config when the id is unknown, so a LoRA
+    // published after this worker booted does not fail forever.
+    const lora = await this.findLora(baseModelId, loraId);
     if (!lora) {
+      const config = await this.fetchLoraConfig();
       return {
         success: false,
         paths: [],
-        error: `LoRA not found: ${loraId} for model ${baseModelId}`,
+        error: !config
+          ? 'Failed to fetch LoRA configuration'
+          : `LoRA not found: ${loraId} for model ${baseModelId}`,
       };
     }
 
@@ -261,22 +283,8 @@ export class LoraManager {
    * Returns the tensorFile names (without full path).
    */
   async getLoraFilenames(baseModelId: string, loraId: string): Promise<string[] | null> {
-    const config = await this.fetchLoraConfig();
-    if (!config) {
-      return null;
-    }
-
-    const loras = config.loras[baseModelId];
-    if (!loras) {
-      return null;
-    }
-
-    const lora = loras.find(l => l.loraId === loraId);
-    if (!lora) {
-      return null;
-    }
-
-    return lora.files.map(file => file.tensorFile);
+    const lora = await this.findLora(baseModelId, loraId);
+    return lora ? lora.files.map((file) => file.tensorFile) : null;
   }
 
   /**
