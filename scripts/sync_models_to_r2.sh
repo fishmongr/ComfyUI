@@ -366,7 +366,7 @@ sync_ltx23_transition_lora() {
 sync_krea2_loras() {
     echo ""
     echo "=========================================="
-    echo "Syncing Krea 2 slider LoRAs (17 files, ~736 MB)"
+    echo "Syncing Krea 2 LoRAs (18 files, ~2.2 GB)"
     echo "=========================================="
 
     echo_skip "krea2filterbypass3.safetensors - already in R2"
@@ -388,6 +388,7 @@ sync_krea2_loras() {
     sync_file "models/loras/krea2_aberrant.safetensors" "models/loras"
     sync_file "models/loras/krea2_mystic_x.safetensors" "models/loras"
     sync_file "models/loras/krea2filterbypass.safetensors" "models/loras"
+    sync_file "models/loras/krea2_realism_engine.safetensors" "models/loras"
 }
 # =============================================================================
 # LTX-2.3 DR34ML4Y v3 LoRA (community NSFW action LoRA)

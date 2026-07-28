@@ -657,6 +657,17 @@ MODELS = {
             "sha256": "ac6114d7112ae2397eb26b9e6e9623aad059d346fc285ea050ffb042c7c6748e",
             "source": "civitai",
         },
+        # Not a slider like the rest of this group: a full concept/realism
+        # finetune, which is why it is ~100x their size. Adult content.
+        {
+            "name": "Krea 2 Realism Engine v3 LoRA (razzz)",
+            "url": "https://civitai.com/api/download/models/3109006",
+            "local_path": "models/loras/krea2_realism_engine.safetensors",
+            "size": "1490.0 MB",
+            "size_bytes": 1562410296,
+            "sha256": "a6712629445a2e91a616568e82befa8c8c7518e891a0f7c9918138634b5b54a5",
+            "source": "civitai",
+        },
     ],
     # One Obsession v22 (Illustrious/SDXL-style fp16 checkpoint).
     "one-obsession-v22": [
