@@ -388,7 +388,7 @@ sync_krea2_loras() {
     sync_file "models/loras/krea2_aberrant.safetensors" "models/loras"
     sync_file "models/loras/krea2_mystic_x.safetensors" "models/loras"
     sync_file "models/loras/krea2filterbypass.safetensors" "models/loras"
-    sync_file "models/loras/krea2_realism_engine.safetensors" "models/loras"
+    sync_file "models/loras/realism_engine_krea2_v3.1.safetensors" "models/loras"
 }
 # =============================================================================
 # LTX-2.3 DR34ML4Y v3 LoRA (community NSFW action LoRA)
