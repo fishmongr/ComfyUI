@@ -1,11 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import axios from 'axios';
 import { logger, logErrorAndExit, gracefulExit } from '../logger.js';
 import { ModelFileDescriptor } from '../workflows/configLoader.js';
 import { getHttpsAgent } from '../utils/httpClient.js';
-import { checkDownloadAllowed } from '../utils/disk.js';
+import {
+  bytesToGB,
+  checkDownloadAllowed,
+  checkFreeSpaceFor,
+  gbToBytes,
+  getDirectorySize,
+} from '../utils/disk.js';
 import {
   BYTES_PER_GIB,
   getVramDownloadFileLimitBytes,
@@ -81,6 +86,12 @@ export class ModelDownloadManager {
 
     this.ensureTempDir();
 
+    // Downloads now stage beside their destination, so anything still sitting
+    // in the old temp directory is a leftover from an interrupted download by a
+    // previous worker version. Reclaim it at startup rather than waiting for a
+    // graceful shutdown — on an upgraded worker this can be tens of GB.
+    this.cleanup();
+
     if (this.maxDownloadFileSizeGB !== null) {
       const limitGB = getVramDownloadFileLimitGB(this.maxDownloadFileSizeGB);
       const limitDescription = limitGB === this.maxDownloadFileSizeGB
@@ -107,13 +118,22 @@ export class ModelDownloadManager {
   }
 
   /**
-   * Generate a unique temp file path to avoid conflicts.
+   * Staging path for an in-flight download.
+   *
+   * Deliberately sits *next to* the destination rather than in this.tempDir.
+   * The temp directory resolves to /data/.tmp-downloads, a different mount from
+   * the /data-models volume that receives the file, so staging there forced a
+   * cross-filesystem copy: every model needed twice its own size free at once,
+   * and the volume actually taking the first write was never the one the disk
+   * check measured. Same-directory staging makes the final move a rename(2) —
+   * atomic, instant, and 1x the space.
+   *
+   * The name is deterministic so a crashed download leaves at most one stale
+   * file per model, which the next attempt reclaims. A `.part` suffix is also
+   * invisible to ComfyUI, whose loaders filter on the final path extension.
    */
-  private generateTempPath(filename: string): string {
-    const timestamp = Date.now();
-    const random = crypto.randomBytes(4).toString('hex');
-    const tempFilename = `${filename}_${timestamp}_${random}.tmp`;
-    return path.join(this.tempDir, tempFilename);
+  private static partPathFor(destinationPath: string): string {
+    return `${destinationPath}.part`;
   }
 
   /**
@@ -134,6 +154,22 @@ export class ModelDownloadManager {
     } catch (error: any) {
       logger.warn(`Failed to cleanup temp file ${tempPath}: ${error?.message}`);
     }
+  }
+
+  /**
+   * Whether a failure was the filesystem refusing to accept more bytes.
+   *
+   * ENOSPC is the usual code; EDQUOT is the same situation under a quota. The
+   * message fallback catches wrappers that lose the original code property.
+   */
+  private static isOutOfSpaceError(error: any): boolean {
+    const code = error?.code ?? error?.cause?.code;
+    if (code === 'ENOSPC' || code === 'EDQUOT') {
+      return true;
+    }
+    return /\bENOSPC\b|no space left on device|disk quota exceeded/i.test(
+      String(error?.message ?? '')
+    );
   }
 
   /**
@@ -183,8 +219,23 @@ export class ModelDownloadManager {
           fs.mkdirSync(destDir, { recursive: true });
         }
 
-        // Use atomic move: copy + verify + delete
-        // This handles cross-filesystem moves (EXDEV error)
+        // Same-directory staging makes this a true atomic rename that needs no
+        // extra space. Fall back to copy + verify + delete only when the two
+        // paths really are on different filesystems (EXDEV), which staging next
+        // to the destination should prevent.
+        try {
+          fs.renameSync(tempPath, destinationPath);
+          return;
+        } catch (renameError: any) {
+          if (renameError?.code !== 'EXDEV') {
+            throw renameError;
+          }
+          logger.warn(
+            `Rename crossed a filesystem boundary for ${destinationPath}, ` +
+            `falling back to copy (needs ${tempStats.size} spare bytes)`
+          );
+        }
+
         fs.copyFileSync(tempPath, destinationPath);
 
         // Verify the copy was successful
@@ -247,6 +298,15 @@ export class ModelDownloadManager {
       return { success: false, skipped: true, error: expectedSizeLimitError };
     }
 
+    // Every download funnels through here, so this is the one place that can
+    // cover runtime LoRA fetches too — they call downloadFile() directly and
+    // previously reached the network with no disk check at all.
+    const spaceCheck = checkFreeSpaceFor(destinationPath, expectedSize ?? 0);
+    if (!spaceCheck.allowed) {
+      logger.warn(`Skipping download of ${filename}: ${spaceCheck.reason}`);
+      return { success: false, skipped: true, error: spaceCheck.reason };
+    }
+
     // Check if download is already in progress
     const existingDownload = this.activeDownloads.get(fileKey);
     if (existingDownload) {
@@ -297,7 +357,7 @@ export class ModelDownloadManager {
   ): Promise<DownloadResult> {
     const { filename, expectedSize, required, onProgress, retryCount } = options;
 
-    const tempPath = this.generateTempPath(filename);
+    const tempPath = ModelDownloadManager.partPathFor(destinationPath);
     const sizeGB = (expectedSize || 0) / BYTES_PER_GIB;
     const attemptText = retryCount > 0 ? ` (attempt ${retryCount + 1}/${this.maxRetries + 1})` : '';
 
@@ -305,6 +365,16 @@ export class ModelDownloadManager {
     logger.info(`  URL: ${url}`);
 
     try {
+      // The staging file lives beside the destination, so that directory has to
+      // exist before the write stream opens.
+      const destDir = path.dirname(destinationPath);
+      if (!fs.existsSync(destDir)) {
+        fs.mkdirSync(destDir, { recursive: true });
+      }
+
+      // Reclaim the space held by a stale part file from an interrupted attempt.
+      ModelDownloadManager.cleanupTempFile(tempPath);
+
       // Make HTTP request
       const response = await axios({
         method: 'get',
@@ -323,6 +393,18 @@ export class ModelDownloadManager {
         response.data.destroy();
         logger.warn(`Skipping model download: ${contentLengthLimitError}`);
         return { success: false, skipped: true, error: contentLengthLimitError };
+      }
+
+      // Re-check against the real size now the server has declared it. The
+      // pre-flight check only had the config's expected size, which is absent
+      // for some files and stale for any that were re-published.
+      if (totalSize > 0 && totalSize !== expectedSize) {
+        const contentLengthSpaceCheck = checkFreeSpaceFor(destinationPath, totalSize);
+        if (!contentLengthSpaceCheck.allowed) {
+          response.data.destroy();
+          logger.warn(`Skipping download of ${filename}: ${contentLengthSpaceCheck.reason}`);
+          return { success: false, skipped: true, error: contentLengthSpaceCheck.reason };
+        }
       }
 
       let downloadedSize = 0;
@@ -373,6 +455,16 @@ export class ModelDownloadManager {
 
       logger.error(`Failed to download ${filename}${attemptText}: ${error?.message}`);
 
+      // A full disk is not a transient fault. Retrying rewrote gigabytes into a
+      // filesystem that had already refused them, three more times. Report it
+      // rather than throwing, so the caller records a failed file instead of
+      // losing the result to a rejected promise.
+      if (ModelDownloadManager.isOutOfSpaceError(error)) {
+        const message = `Out of disk space while downloading ${filename}; not retrying`;
+        logger.error(message);
+        return { success: false, error: message };
+      }
+
       // Retry logic with exponential backoff
       if (retryCount < this.maxRetries) {
         const delay = this.retryDelayMs * Math.pow(2, retryCount);
@@ -412,6 +504,23 @@ export class ModelDownloadManager {
     const results: DownloadResult[] = [];
     let completed = 0;
 
+    // Remaining MAX_MODEL_FOLDER_SIZE_GB allowance, measured once and then
+    // tracked as files land. Enforcing the cap per file lets a capped worker
+    // fill the space it has instead of refusing a batch that only partly fits.
+    // Infinity when no cap is configured, which skips the tree walk entirely.
+    let capBudgetBytes = Infinity;
+    if (this.maxModelFolderSizeGB !== undefined && this.maxModelFolderSizeGB > 0) {
+      const modelsPath = path.join(comfyRoot, 'models');
+      capBudgetBytes = Math.max(
+        0,
+        gbToBytes(this.maxModelFolderSizeGB) - getDirectorySize(modelsPath)
+      );
+      logger.info(
+        `Model folder allowance remaining: ${bytesToGB(capBudgetBytes).toFixed(2)}GB ` +
+        `of ${this.maxModelFolderSizeGB}GB`
+      );
+    }
+
     // Download files with concurrency control
     const semaphore: (Promise<void> | null)[] = new Array(this.maxConcurrentDownloads).fill(null);
 
@@ -428,12 +537,41 @@ export class ModelDownloadManager {
 
       const downloadTask = (async () => {
         try {
-          // All files from the config are considered required
-          const result = await this.downloadFile(file.tensorDownload, destinationPath, {
-            filename: file.tensorFile,
-            expectedSize: file.bytes,
-            required: true,
-          });
+          let result: DownloadResult;
+          const fileBytes = file.bytes || 0;
+
+          if (fileBytes > capBudgetBytes) {
+            const reason =
+              `${file.tensorFile} is ${bytesToGB(fileBytes).toFixed(2)}GB but only ` +
+              `${bytesToGB(capBudgetBytes).toFixed(2)}GB of the ` +
+              `${this.maxModelFolderSizeGB}GB model folder allowance remains`;
+            logger.warn(`Skipping model download: ${reason}`);
+            result = { success: false, skipped: true, error: reason };
+          } else {
+            // Claim the allowance up front. Deducting only on success would let
+            // concurrent downloads each see the full remaining budget and
+            // collectively overshoot the cap; anything not written is refunded
+            // below. (Production runs one at a time, but the class accepts more.)
+            capBudgetBytes -= fileBytes;
+
+            try {
+              // All files from the config are considered required
+              result = await this.downloadFile(file.tensorDownload, destinationPath, {
+                filename: file.tensorFile,
+                expectedSize: file.bytes,
+                required: true,
+              });
+            } catch (error) {
+              capBudgetBytes += fileBytes;
+              throw error;
+            }
+
+            // Refund anything that never landed: a failure, or a skip because
+            // the file was already present or was refused on size.
+            if (!result.success || result.skipped) {
+              capBudgetBytes += fileBytes;
+            }
+          }
 
           results.push(result);
           completed++;
@@ -488,9 +626,17 @@ export class ModelDownloadManager {
       return true;
     }
 
-    // Check if downloads are allowed based on folder size and disk space
+    // Check if downloads are allowed based on folder size and disk space.
+    // This is the batch gate: folder cap plus "is there any headroom at all".
+    // Per-file sizing happens in downloadFile(), so a batch that is collectively
+    // too large still fetches what fits instead of being refused wholesale.
     const modelsPath = path.join(comfyRoot, 'models');
-    const downloadCheck = await checkDownloadAllowed(modelsPath, this.maxModelFolderSizeGB);
+    const pendingBytes = missingFiles.reduce((sum, file) => sum + (file.bytes || 0), 0);
+    const downloadCheck = await checkDownloadAllowed(
+      modelsPath,
+      this.maxModelFolderSizeGB,
+      pendingBytes
+    );
 
     if (!downloadCheck.allowed) {
       logger.warn(`Model download blocked: ${downloadCheck.reason}`);
@@ -498,7 +644,10 @@ export class ModelDownloadManager {
     }
 
     logger.info(`Download check passed: ${downloadCheck.reason}`);
-    logger.info(`Downloading ${missingFiles.length} missing model(s)...`);
+    logger.info(
+      `Downloading ${missingFiles.length} missing model(s), ` +
+      `${bytesToGB(pendingBytes).toFixed(2)}GB total...`
+    );
 
     const results = await this.downloadModels(comfyRoot, missingFiles, {
       onProgress: (completed, total) => {

@@ -174,8 +174,24 @@ Configure your Salad container with ONE of these worker images:
    - `NFT_TOKEN_ID` - Your Fast Worker NFT token
 3. **Environment Variables** (optional):
    - `SOGNI_ENV` - `production` (default), `staging`, or `local`
+   - `MAX_MODEL_FOLDER_SIZE_GB` - **Set this on Salad.** See below.
 4. **GPU**: RTX 4090/5090, H100, or A100 recommended (24GB+ VRAM for video)
-5. **Storage**: Mount persistent volume to `/data-models` for model caching (~100-200GB)
+5. **Storage**: Request 100-200GB via the Disk Space option in the Portal, or
+   `"storage_amount"` (in MB) on the `resources` object via the API.
+
+> **Salad has no persistent volumes.** Everything written to the container
+> filesystem is ephemeral and is lost when the instance is terminated, so
+> models re-download on every placement. `storage_amount` is a *node selection
+> filter*, not a reservation: it picks nodes that currently have at least that
+> much free, and nothing stops the node's owner from consuming it afterwards.
+>
+> Salad also runs Linux containers on Windows nodes through WSL2, so with no
+> bind mount the model directory lands inside a virtual disk. `df`/`statfs`
+> then report that virtual disk's headroom rather than the node's real free
+> space — measured at 870GiB reported against 129GiB actually free. The
+> worker's free-space gate cannot see through that, so **set
+> `MAX_MODEL_FOLDER_SIZE_GB` to match the `storage_amount` you requested**;
+> it is the only ceiling that holds in this deployment shape.
 
 **Option 2: Flux Worker (Image Only)**
 1. **Image**: `sogni/sogni-flux-worker:latest`
@@ -203,7 +219,9 @@ Environment:
   - NFT_TOKEN_ID=your_token
 ```
 
-Models download automatically on first run and persist in the volume.
+Models download automatically on first run. They persist only where a real
+volume is mounted (docker-compose, bare metal); on platforms with ephemeral
+container storage they are re-fetched on each placement.
 
 ---
 
@@ -350,4 +368,3 @@ First run downloads ~50GB of models. To speed up subsequent deployments:
 - **Documentation**: https://docs.sogni.ai
 
 *Last updated: December 2025*
-
