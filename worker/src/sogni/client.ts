@@ -45,6 +45,17 @@ export interface HealthStatus {
   activeJob: boolean;
 }
 
+export interface JobPreparation {
+  phase: 'downloadingAssets';
+  assetType: 'lora';
+  requested: number;
+  cached: number;
+  total: number;
+  completed: number;
+  current: number;
+  currentProgress?: number;
+}
+
 /**
  * Helper function to ensure timings object has all required properties.
  */
@@ -188,8 +199,13 @@ export class SogniClient extends EventEmitter {
    * Notify that the model is being initialized/loaded.
    * Called when switching to a new model.
    */
-  initiatingModel(jobId: string, imageId?: string) {
-    this.send('jobState', { type: 'initiatingModel', jobID: jobId, imgID: imageId });
+  initiatingModel(jobId: string, imageId?: string, preparation?: JobPreparation) {
+    this.send('jobState', {
+      type: 'initiatingModel',
+      jobID: jobId,
+      imgID: imageId,
+      ...(preparation && { preparation }),
+    });
   }
 
   /**

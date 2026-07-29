@@ -9,7 +9,7 @@ import { WorkflowTemplateManager } from '../workflows/templateManager.js';
 import { WorkflowConfigLoader } from '../workflows/configLoader.js';
 import { ModelDownloadManager } from '../models/downloadManager.js';
 import { LoraManager } from '../loras/loraManager.js';
-import { SogniClient } from '../sogni/client.js';
+import { JobPreparation, SogniClient } from '../sogni/client.js';
 import { SogniAssetClient } from '../sogni/assets.js';
 import { JobRunner } from '../jobRunner.js';
 import { JobQueue } from '../jobQueue.js';
@@ -521,20 +521,35 @@ async function main() {
       // jobTimedOut on any worker that already had the model loaded. Treat a
       // missing LoRA as model init so it gets the longer budget.
       const pendingLoraIds = (job.clientParams?.loras as string[] | undefined) ?? [];
+      const pendingBaseModelId = getBaseModelIdFromWorkflow(workflowId);
+      const pendingMissingLoraIds = pendingLoraIds.filter(
+        (loraId) => !loraManager.isLoraDownloaded(pendingBaseModelId, loraId),
+      );
       const needsLoraDownload =
         config.enableLoraDownloads &&
         !config.isRemoteComfy &&
         pendingLoraIds.length > 0 &&
-        pendingLoraIds.some(
-          (loraId) => !loraManager.isLoraDownloaded(getBaseModelIdFromWorkflow(workflowId), loraId),
-        );
+        pendingMissingLoraIds.length > 0;
 
       const needsModelInit = currentlyLoadedWorkflow !== workflowId || needsLoraDownload;
 
       if (needsModelInit) {
         // Workflow is different - send initiatingModel immediately
         // logger.info(`Job ${job.jobID}: Sending immediate initiatingModel (switching from ${currentlyLoadedWorkflow || '(none)'} to ${workflowId})`);
-        sogniSocket.initiatingModel(job.jobID, job.imageId);
+        const preparation: JobPreparation | undefined =
+          currentlyLoadedWorkflow === workflowId && needsLoraDownload
+            ? {
+                phase: 'downloadingAssets',
+                assetType: 'lora',
+                requested: pendingLoraIds.length,
+                cached: pendingLoraIds.length - pendingMissingLoraIds.length,
+                total: pendingMissingLoraIds.length,
+                completed: 0,
+                current: 1,
+                currentProgress: 0,
+              }
+            : undefined;
+        sogniSocket.initiatingModel(job.jobID, job.imageId, preparation);
       } else {
         // Same workflow - send jobStarted immediately
         //logger.info(`Job ${job.jobID}: Sending immediate jobStarted (same workflow: ${workflowId})`);
@@ -589,27 +604,92 @@ async function main() {
           if (loraIds && loraIds.length > 0 && config.enableLoraDownloads && !config.isRemoteComfy) {
             const baseModelId = getBaseModelIdFromWorkflow(workflowId);
             logger.info(`Job ${job.jobID} requires ${loraIds.length} LoRA(s) for base model ${baseModelId}`);
+            await loraManager.fetchLoraConfig();
 
             // Process each LoRA ID: download if needed and resolve to filename
             const resolvedFilenames: string[] = [];
+            const missingLoraIds = loraIds.filter(
+              (loraId) => !loraManager.isLoraDownloaded(baseModelId, loraId),
+            );
+            const missingLoraIdSet = new Set(missingLoraIds);
+            let completedDownloads = 0;
+            let latestPreparation: JobPreparation | undefined;
+            const reportPreparation = (preparation: JobPreparation) => {
+              latestPreparation = preparation;
+              sogniSocket.initiatingModel(job.jobID, job.imageId, preparation);
+            };
 
             // Every worker status update resets the server's dead-job clock, so
             // re-announcing initiatingModel while downloading keeps an arbitrarily
             // long fetch alive instead of letting it age out mid-transfer. Well
             // inside the 120s initiatingModel budget.
-            const keepAlive = setInterval(() => {
-              logger.info(`Job ${job.jobID}: still downloading LoRA(s), holding the job open`);
-              sogniSocket.initiatingModel(job.jobID, job.imageId);
-            }, LORA_DOWNLOAD_KEEPALIVE_MS);
+            const keepAlive = missingLoraIds.length > 0
+              ? setInterval(() => {
+                  logger.info(`Job ${job.jobID}: still downloading LoRA(s), holding the job open`);
+                  sogniSocket.initiatingModel(job.jobID, job.imageId, latestPreparation);
+                }, LORA_DOWNLOAD_KEEPALIVE_MS)
+              : undefined;
 
             try {
               for (const loraId of loraIds) {
                 logger.info(`Processing LoRA: ${loraId}`);
+                const requiresDownload = missingLoraIdSet.has(loraId);
+                const currentDownload = completedDownloads + 1;
+                let lastProgressSentAt = 0;
+                let lastProgressPercent = -1;
+
+                if (requiresDownload) {
+                  reportPreparation({
+                    phase: 'downloadingAssets',
+                    assetType: 'lora',
+                    requested: loraIds.length,
+                    cached: loraIds.length - missingLoraIds.length,
+                    total: missingLoraIds.length,
+                    completed: completedDownloads,
+                    current: currentDownload,
+                    currentProgress: 0,
+                  });
+                }
 
                 // Download the LoRA if not already present
-                const loraResult = await loraManager.ensureLoraAvailable(baseModelId, loraId);
+                const loraResult = await loraManager.ensureLoraAvailable(baseModelId, loraId, {
+                  onProgress: (downloaded, total) => {
+                    if (!requiresDownload || total <= 0) return;
+                    const percent = Math.max(0, Math.min(100, Math.round((downloaded / total) * 100)));
+                    const now = Date.now();
+                    if (percent === lastProgressPercent) return;
+                    if (percent < 100 && now - lastProgressSentAt < 1000) {
+                      return;
+                    }
+                    lastProgressPercent = percent;
+                    lastProgressSentAt = now;
+                    reportPreparation({
+                      phase: 'downloadingAssets',
+                      assetType: 'lora',
+                      requested: loraIds.length,
+                      cached: loraIds.length - missingLoraIds.length,
+                      total: missingLoraIds.length,
+                      completed: completedDownloads,
+                      current: currentDownload,
+                      currentProgress: percent,
+                    });
+                  },
+                });
                 if (!loraResult.success) {
                   throw new Error(`Failed to download LoRA ${loraId}: ${loraResult.error}`);
+                }
+                if (requiresDownload) {
+                  completedDownloads++;
+                  reportPreparation({
+                    phase: 'downloadingAssets',
+                    assetType: 'lora',
+                    requested: loraIds.length,
+                    cached: loraIds.length - missingLoraIds.length,
+                    total: missingLoraIds.length,
+                    completed: completedDownloads,
+                    current: currentDownload,
+                    currentProgress: 100,
+                  });
                 }
 
                 // Get the filename(s) for this LoRA ID
@@ -623,7 +703,7 @@ async function main() {
                 logger.info(`LoRA ${loraId} ready: ${filenames[0]}`);
               }
             } finally {
-              clearInterval(keepAlive);
+              if (keepAlive) clearInterval(keepAlive);
             }
 
             // Tell the Supernet what we now have on disk. Without this the LoRA

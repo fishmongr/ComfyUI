@@ -35,6 +35,10 @@ export interface LoraConfig {
   loras: Record<string, LoraDescriptor[]>;
 }
 
+export interface LoraDownloadOptions {
+  onProgress?: (downloaded: number, total: number) => void;
+}
+
 /**
  * LoRA Manager
  *
@@ -193,7 +197,8 @@ export class LoraManager {
    */
   async ensureLoraAvailable(
     baseModelId: string,
-    loraId: string
+    loraId: string,
+    options: LoraDownloadOptions = {},
   ): Promise<{ success: boolean; paths: string[]; error?: string }> {
     // Check if LoRA downloads are enabled
     if (!this.config.enableLoraDownloads) {
@@ -237,6 +242,8 @@ export class LoraManager {
     // Download missing files
     if (filesToDownload.length > 0) {
       logger.info(`Downloading ${filesToDownload.length} LoRA files for ${lora.name}...`);
+      const totalBytes = filesToDownload.reduce((sum, file) => sum + Math.max(0, file.bytes || 0), 0);
+      let completedBytes = 0;
 
       for (const file of filesToDownload) {
         const destFolder = file.destinationFolder.replace(/^ComfyUI[\\/]/, '');
@@ -255,6 +262,10 @@ export class LoraManager {
             filename: file.tensorFile,
             expectedSize: file.bytes,
             required: true,
+            onProgress: (downloaded, fileTotal) => {
+              const effectiveTotal = totalBytes || fileTotal;
+              options.onProgress?.(completedBytes + downloaded, effectiveTotal);
+            },
           }
         );
 
@@ -267,6 +278,8 @@ export class LoraManager {
         }
 
         downloadedPaths.push(filePath);
+        completedBytes += Math.max(0, file.bytes || 0);
+        options.onProgress?.(completedBytes, totalBytes || completedBytes);
       }
 
       logger.info(`Successfully downloaded LoRA: ${lora.name}`);
