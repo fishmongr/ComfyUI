@@ -320,8 +320,9 @@ sync_ltx23() {
     # Text projection for 2.3 (~2.31 GB)
     sync_file "models/text_encoders/ltx-2.3_text_projection_bf16.safetensors" "models/text_encoders"
 
-    # Video VAE (~1.45 GB)
-    sync_file "models/vae/LTX23_video_vae_bf16.safetensors" "models/vae"
+    # Pruned LTX-2.3 video VAE (~1.33 GB). The legacy stock VAE remains in R2
+    # for rollback but is no longer part of new-worker downloads.
+    sync_file "models/vae/pruna_ltx2.3_vae_comfy_bf16.safetensors" "models/vae"
 
     # Audio VAE (~365 MB) - stored in checkpoints/ for LTXVAudioVAELoader
     sync_file "models/checkpoints/LTX23_audio_vae_bf16.safetensors" "models/checkpoints"

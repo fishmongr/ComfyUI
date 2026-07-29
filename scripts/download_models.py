@@ -822,12 +822,13 @@ MODELS = {
             "size_bytes": 2480000000,
         },
         {
-            "name": "LTX-2.3 Video VAE",
+            "name": "LTX-2.3 PrunaVAED",
             "repo": "Kijai/LTX2.3_comfy",
-            "filename": "vae/LTX23_video_vae_bf16.safetensors",
-            "local_path": "models/vae/LTX23_video_vae_bf16.safetensors",
-            "size": "1.45 GB",
-            "size_bytes": 1557000000,
+            "filename": "vae/pruna_ltx2.3_vae_comfy_bf16.safetensors",
+            "local_path": "models/vae/pruna_ltx2.3_vae_comfy_bf16.safetensors",
+            "size": "1.33 GB",
+            "size_bytes": 1327910922,
+            "sha256": "04690af9832b1fa1ec9bd2118e5870b858fbc526998b41cfec9b0017d309edfc",
         },
         {
             "name": "LTX-2.3 Audio VAE",
@@ -898,6 +899,16 @@ MODELS = {
             "local_path": "models/text_encoders/ltx-2.3_text_projection_bf16.safetensors",
             "size": "2.31 GB",
             "size_bytes": 2480000000,
+        },
+        {
+            # Keep 10Eros self-contained while using the faster standalone video decoder.
+            "name": "LTX-2.3 PrunaVAED",
+            "repo": "Kijai/LTX2.3_comfy",
+            "filename": "vae/pruna_ltx2.3_vae_comfy_bf16.safetensors",
+            "local_path": "models/vae/pruna_ltx2.3_vae_comfy_bf16.safetensors",
+            "size": "1.33 GB",
+            "size_bytes": 1327910922,
+            "sha256": "04690af9832b1fa1ec9bd2118e5870b858fbc526998b41cfec9b0017d309edfc",
         },
     ],
     "ltx23-distilled-lora": [

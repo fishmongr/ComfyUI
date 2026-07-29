@@ -12,6 +12,7 @@ import type { SogniJobPayload } from '../src/types.js';
 
 const WF_ID = 'ltx23-22b-10eros-v1.4-fp8mixed_i2v' as const;
 const CKPT = '10Eros_v1.4_fp8mixed_learned.safetensors';
+const PRUNA_VAE = 'pruna_ltx2.3_vae_comfy_bf16.safetensors';
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`ASSERT FAILED: ${msg}`);
@@ -44,6 +45,8 @@ async function main() {
 
   assert(prompt['11']?.class_type === 'CheckpointLoaderSimple', 'node 11 is CheckpointLoaderSimple');
   assert((prompt['11'].inputs as any).ckpt_name === CKPT, 'checkpoint file wired');
+  assert(prompt['12']?.class_type === 'VAELoader', 'standalone Pruna VAE loader present');
+  assert((prompt['12'].inputs as any).vae_name === PRUNA_VAE, 'Pruna VAE file wired');
   assert(prompt['11b']?.class_type === 'LoraLoaderModelOnly', 'baked DMD LoRA node present');
   assert((prompt['11b'].inputs as any).strength_model === 1.0, 'DMD strength 1.0');
   for (const guider of ['42', '82']) {
@@ -115,7 +118,7 @@ async function main() {
   assert(kfPrompt['11']?.class_type === 'CheckpointLoaderSimple', 'kf node 11 is CheckpointLoaderSimple');
   assert(kfPrompt['11b']?.class_type === 'LoraLoaderModelOnly', 'kf DMD LoRA present');
   assert(kfPrompt['25']?.class_type === 'LTXVFirstLastFrameControl_TTP', 'kf first/last control present');
-  assert((kfPrompt['25'].inputs as any).vae[0] === '11', 'kf first/last control uses checkpoint VAE');
+  assert((kfPrompt['25'].inputs as any).vae[0] === '12', 'kf first/last control uses Pruna VAE');
   assert(kfPrompt['31']?.class_type === 'ManualSigmas', 'kf stage-1 fixed DMD sigmas');
   assert((kfPrompt['24'].inputs as any).width === 960 && (kfPrompt['24'].inputs as any).height === 544, 'kf stage-1 dims halved');
   console.log(`✓ keyframes builds (${Object.keys(kfPrompt).length} nodes)`);

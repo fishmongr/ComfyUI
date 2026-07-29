@@ -19,6 +19,15 @@
       "title": "10Eros v1.4 Checkpoint Loader"
     }
   },
+  "12": {
+    "inputs": {
+      "vae_name": "pruna_ltx2.3_vae_comfy_bf16.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "LTX-2.3 PrunaVAED Loader"
+    }
+  },
   "14": {
     "inputs": {
       "ckpt_name": "10Eros_v1.4_fp8mixed_learned.safetensors"
@@ -89,8 +98,8 @@
   "25": {
     "inputs": {
       "vae": [
-        "11",
-        2
+        "12",
+        0
       ],
       "latent": [
         "24",
@@ -251,8 +260,8 @@
   "50": {
     "inputs": {
       "vae": [
-        "11",
-        2
+        "12",
+        0
       ],
       "latents": [
         "89",
@@ -463,8 +472,8 @@
         0
       ],
       "vae": [
-        "11",
-        2
+        "12",
+        0
       ]
     },
     "class_type": "LTXVLatentUpsampler",
@@ -511,8 +520,8 @@
         1
       ],
       "vae": [
-        "11",
-        2
+        "12",
+        0
       ],
       "latent": [
         "84",
@@ -545,8 +554,8 @@
         1
       ],
       "vae": [
-        "11",
-        2
+        "12",
+        0
       ],
       "latent": [
         "87",
