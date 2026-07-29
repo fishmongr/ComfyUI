@@ -447,8 +447,7 @@ RUN COMFY_INTEGRITY_SECRET=$(python -c "import secrets; print(secrets.token_hex(
 # Only dist/worker.js should remain (the bundled/obfuscated output)
 RUN cd worker && \
     rm -rf src/ scripts/ tsconfig.json tsconfig.dev.json && \
-    npm prune --omit=dev && \
-    chown -R root:root /opt/comfy/worker/node_modules
+    npm prune --omit=dev
 
 # Setup
 RUN chmod +x scripts/wan_worker_boot.sh && \
