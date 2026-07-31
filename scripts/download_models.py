@@ -498,11 +498,12 @@ MODELS = {
             "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b",
         },
     ],
-    # Krea 2 slider LoRA suite - lightweight, user-attachable community LoRAs
+    # Krea 2 user-attachable community LoRAs
     # available on every Krea 2 workflow (turbo, Dark Beast, and both Identity
     # Edit variants). These are bipolar sliders: a negative strength applies the
     # inverse effect, so the worker clamps to -100..100 rather than 0..100.
-    # Per-LoRA usable ranges live in sogni-api comfy-loras-config.json ("ui" block).
+    # Positive-only concept LoRAs declare their usable ranges in the API catalog.
+    # Per-LoRA usable ranges live in sogni-api comfy-lora-catalog.json ("ui" block).
     "krea2-loras": [
         {
             "name": "Krea 2 Detail Enhancer LoRA (alcaitiff)",
@@ -666,6 +667,18 @@ MODELS = {
             "size": "1490.0 MB",
             "size_bytes": 1562410296,
             "sha256": "a6712629445a2e91a616568e82befa8c8c7518e891a0f7c9918138634b5b54a5",
+            "source": "civitai",
+        },
+        # Body-shape concept LoRA with a useful inverse effect at negative weights.
+        # The body characteristic itself is not NSFW; the public UX is slider-only
+        # because tests found no reliable benefit from the optional trigger phrases.
+        {
+            "name": "Krea 2 Hourglass Figure v1.0 LoRA (NoiseWriggler)",
+            "url": "https://civitai.com/api/download/models/3071384",
+            "local_path": "models/loras/pawg_krea2.safetensors",
+            "size": "109.0 MB",
+            "size_bytes": 114325232,
+            "sha256": "6df1ae992e4ac7ae2e5576b01074f31cc6ba20c442711d9b87e920996c24c30d",
             "source": "civitai",
         },
     ],

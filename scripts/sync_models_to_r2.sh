@@ -22,7 +22,7 @@
 #   ./scripts/sync_models_to_r2.sh --ltx23            # Sync only LTX-2.3 models
 #   ./scripts/sync_models_to_r2.sh --qwen-image-2512  # Sync only Qwen Image 2512 models
 #   ./scripts/sync_models_to_r2.sh --angles-lora      # Sync only Multiple Angles LoRA
-#   ./scripts/sync_models_to_r2.sh --krea2-loras      # Sync only the Krea 2 slider LoRA suite
+#   ./scripts/sync_models_to_r2.sh --krea2-loras      # Sync only the Krea 2 community LoRA suite
 #
 
 set -e
@@ -359,15 +359,16 @@ sync_ltx23_transition_lora() {
 }
 
 # =============================================================================
-# Krea 2 slider LoRA suite (community, user-attachable)
-# Bipolar sliders available on all four Krea 2 workflows. Small files, but
-# there are many of them - keep them as one target so a partial upload is
-# obvious. krea2filterbypass3.safetensors is already in R2 and is not re-synced.
+# Krea 2 community LoRA suite (user-attachable)
+# Available on all four Krea 2 workflows. Most are small bipolar sliders, with
+# a few larger positive-only concept LoRAs. Keep them as one target so a partial
+# upload is obvious. krea2filterbypass3.safetensors is already in R2 and is not
+# re-synced.
 # =============================================================================
 sync_krea2_loras() {
     echo ""
     echo "=========================================="
-    echo "Syncing Krea 2 LoRAs (18 files, ~2.2 GB)"
+    echo "Syncing Krea 2 LoRAs (19 files, ~2.3 GB)"
     echo "=========================================="
 
     echo_skip "krea2filterbypass3.safetensors - already in R2"
@@ -390,6 +391,7 @@ sync_krea2_loras() {
     sync_file "models/loras/krea2_mystic_x.safetensors" "models/loras"
     sync_file "models/loras/krea2filterbypass.safetensors" "models/loras"
     sync_file "models/loras/realism_engine_krea2_v3.1.safetensors" "models/loras"
+    sync_file "models/loras/pawg_krea2.safetensors" "models/loras"
 }
 # =============================================================================
 # LTX-2.3 DR34ML4Y v3 LoRA (community NSFW action LoRA)
