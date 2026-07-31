@@ -2482,23 +2482,24 @@ export class JobRunner {
         }
       }
 
-      // Convert image format if requested (e.g., PNG → JPEG for smaller file size).
-      // For image workflows, default to JPG so consumers (chat, gallery, downloads)
-      // receive a smaller asset by default. PNG is only kept when the user
-      // explicitly requested PNG (e.g., high-detail GPT Image 2 storyboard prompts).
+      // Convert image format if requested. Image workflows default to JPG so
+      // consumers receive a smaller asset; PNG and WebP are explicit choices.
+      // Prompt/workflow metadata is preserved unless the artist opted out.
       let uploadBuffer = buffer;
       let contentType = this.detectMime(artifact.path);
 
       if (resource === 'image') {
-        const explicitFormat = job.outputFormat;
-        const wantsPng = explicitFormat === 'png';
-        const effectiveFormat: 'png' | 'jpg' = wantsPng ? 'png' : 'jpg';
-        if (effectiveFormat === 'jpg') {
-          const sourceFormat = path.extname(artifact.path).toLowerCase().replace('.', '');
-          const converted = await convertImageFormat(buffer, 'jpg', sourceFormat);
-          uploadBuffer = converted.buffer;
-          contentType = converted.contentType;
-        }
+        const effectiveFormat: 'png' | 'jpg' | 'webp' =
+          job.outputFormat === 'png' || job.outputFormat === 'webp' ? job.outputFormat : 'jpg';
+        const sourceFormat = path.extname(artifact.path).toLowerCase().replace('.', '');
+        const converted = await convertImageFormat(
+          buffer,
+          effectiveFormat,
+          sourceFormat,
+          job.embedPromptMetadata !== false,
+        );
+        uploadBuffer = converted.buffer;
+        contentType = converted.contentType;
       }
 
       // Convert audio format if requested (e.g., FLAC → MP3 for smaller file size)

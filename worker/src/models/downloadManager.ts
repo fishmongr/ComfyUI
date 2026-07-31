@@ -60,9 +60,15 @@ export class ModelDownloadManager {
   private readonly retryDelayMs: number;
   private readonly maxModelFolderSizeGB: number | undefined;
   private readonly maxDownloadFileSizeGB: number | null;
+  private readonly modelsRoot: string | undefined;
 
   // Track active downloads to prevent duplicates
   private activeDownloads: Map<string, Promise<DownloadResult>> = new Map();
+  // Planned final sizes for downloads writing into modelsRoot. The directory
+  // walk sees bytes already written to .part files; reservations account for
+  // only the remainder, preventing concurrent downloads from oversubscribing
+  // MAX_MODEL_FOLDER_SIZE_GB.
+  private modelReservations: Map<string, number> = new Map();
 
   constructor(options: {
     tempDir?: string;
@@ -71,12 +77,16 @@ export class ModelDownloadManager {
     retryDelayMs?: number;
     maxModelFolderSizeGB?: number;
     maxDownloadFileSizeGB?: number | null;
+    modelsRoot?: string;
   } = {}) {
     this.tempDir = options.tempDir || path.join(process.cwd(), '.tmp-downloads');
     this.maxConcurrentDownloads = options.maxConcurrentDownloads || 3;
     this.maxRetries = options.maxRetries || 2;
     this.retryDelayMs = options.retryDelayMs || 1000;
     this.maxModelFolderSizeGB = options.maxModelFolderSizeGB;
+    this.modelsRoot = options.modelsRoot
+      ? path.resolve(options.modelsRoot)
+      : undefined;
     this.maxDownloadFileSizeGB =
       typeof options.maxDownloadFileSizeGB === 'number' &&
       Number.isFinite(options.maxDownloadFileSizeGB) &&
@@ -191,6 +201,96 @@ export class ModelDownloadManager {
       ? `${this.maxDownloadFileSizeGB}GB`
       : `${limitGB}GB-class limit for detected ${this.maxDownloadFileSizeGB}GB VRAM`;
     return `${filename} is ${sizeGB.toFixed(2)}GB, larger than ${limitDescription}`;
+  }
+
+  /**
+   * Whether a destination belongs to the configured ComfyUI models tree.
+   */
+  private isManagedModelPath(destinationPath: string): boolean {
+    if (!this.modelsRoot) return false;
+    const relative = path.relative(this.modelsRoot, path.resolve(destinationPath));
+    return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) &&
+      !path.isAbsolute(relative);
+  }
+
+  /**
+   * Size already written to the in-flight file for a destination.
+   */
+  private static getPartFileSize(destinationPath: string): number {
+    try {
+      return fs.statSync(ModelDownloadManager.partPathFor(destinationPath)).size;
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
+   * Reserve model-folder capacity for an in-flight download.
+   *
+   * getDirectorySize() includes bytes already present in .part files. For each
+   * reservation we therefore add only the bytes that remain to be written.
+   * JavaScript updates this map synchronously, so concurrent download promises
+   * cannot all observe the same allowance.
+   */
+  private reserveModelCapacity(
+    destinationPath: string,
+    sizeBytes: number
+  ): { allowed: boolean; reason?: string } {
+    if (
+      this.maxModelFolderSizeGB === undefined ||
+      !this.isManagedModelPath(destinationPath)
+    ) {
+      return { allowed: true };
+    }
+
+    if (this.maxModelFolderSizeGB <= 0) {
+      return {
+        allowed: false,
+        reason: 'MAX_MODEL_FOLDER_SIZE_GB is 0, downloads disabled',
+      };
+    }
+
+    const requestedBytes = Math.max(0, sizeBytes);
+    const currentSizeBytes = getDirectorySize(this.modelsRoot as string);
+    let remainingReservedBytes = 0;
+    let destinationWasReserved = false;
+
+    for (const [reservedPath, reservedBytes] of this.modelReservations) {
+      if (reservedPath === destinationPath) {
+        destinationWasReserved = true;
+        remainingReservedBytes += Math.max(
+          0,
+          requestedBytes - ModelDownloadManager.getPartFileSize(reservedPath)
+        );
+      } else if (!fs.existsSync(reservedPath)) {
+        remainingReservedBytes += Math.max(
+          0,
+          reservedBytes - ModelDownloadManager.getPartFileSize(reservedPath)
+        );
+      }
+    }
+
+    if (!destinationWasReserved) {
+      remainingReservedBytes += Math.max(
+        0,
+        requestedBytes - ModelDownloadManager.getPartFileSize(destinationPath)
+      );
+    }
+
+    const limitBytes = gbToBytes(this.maxModelFolderSizeGB);
+    const projectedSizeBytes = currentSizeBytes + remainingReservedBytes;
+    if (projectedSizeBytes > limitBytes) {
+      return {
+        allowed: false,
+        reason:
+          `${path.basename(destinationPath)} would grow the model folder to ` +
+          `${bytesToGB(projectedSizeBytes).toFixed(2)}GB, above its ` +
+          `${this.maxModelFolderSizeGB}GB allowance`,
+      };
+    }
+
+    this.modelReservations.set(destinationPath, requestedBytes);
+    return { allowed: true };
   }
 
   /**
@@ -323,6 +423,19 @@ export class ModelDownloadManager {
       }
     }
 
+    // A stale partial file is not useful and would make the capacity projection
+    // unnecessarily pessimistic. Reclaim it before reserving the final size.
+    ModelDownloadManager.cleanupTempFile(ModelDownloadManager.partPathFor(destinationPath));
+    const capacityReservation = this.reserveModelCapacity(destinationPath, expectedSize ?? 0);
+    if (!capacityReservation.allowed) {
+      logger.warn(`Skipping download of ${filename}: ${capacityReservation.reason}`);
+      return {
+        success: false,
+        skipped: true,
+        error: capacityReservation.reason,
+      };
+    }
+
     // Create download promise and track it
     const downloadPromise = this.performDownload(url, destinationPath, {
       filename,
@@ -338,6 +451,7 @@ export class ModelDownloadManager {
       return await downloadPromise;
     } finally {
       this.activeDownloads.delete(fileKey);
+      this.modelReservations.delete(destinationPath);
     }
   }
 
@@ -393,6 +507,19 @@ export class ModelDownloadManager {
         response.data.destroy();
         logger.warn(`Skipping model download: ${contentLengthLimitError}`);
         return { success: false, skipped: true, error: contentLengthLimitError };
+      }
+
+      // The catalog size can be absent or stale. Expand (or shrink) the
+      // reservation to the server-declared size before writing any bytes.
+      const contentLengthCapacity = this.reserveModelCapacity(destinationPath, totalSize);
+      if (!contentLengthCapacity.allowed) {
+        response.data.destroy();
+        logger.warn(`Skipping download of ${filename}: ${contentLengthCapacity.reason}`);
+        return {
+          success: false,
+          skipped: true,
+          error: contentLengthCapacity.reason,
+        };
       }
 
       // Re-check against the real size now the server has declared it. The

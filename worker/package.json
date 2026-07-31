@@ -1,6 +1,6 @@
 {
   "name": "comfy-worker",
-  "version": "1.0.148",
+  "version": "1.0.149",
   "description": "Sogni ComfyUI worker - supports LTX-2.3, Wan video, Flux, and other models",
   "private": true,
   "type": "module",
@@ -18,8 +18,10 @@
     "pack-installer:windows": "node scripts/pack-installer.js windows",
     "pack-installer:linux": "node scripts/pack-installer.js linux",
     "test:spicy-cleanup": "tsx test/spicy-cleanup.ts",
+    "test:image-export": "tsx test/image-export.ts",
     "test:disk-space": "tsx test/disk-space.ts",
-    "test:disk-space-live": "tsx test/disk-space-live.ts"
+    "test:disk-space-live": "tsx test/disk-space-live.ts",
+    "test:disk-space-enospc": "tsx test/disk-space-enospc.ts"
   },
   "dependencies": {
     "@noble/hashes": "^2.0.1",

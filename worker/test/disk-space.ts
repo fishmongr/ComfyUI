@@ -224,7 +224,36 @@ async function main() {
       console.log('✓ staging beside the destination turns the move into a free rename');
 
       // -------------------------------------------------------------------
-      // 6. A full disk is not a retryable network fault.
+      // 6. Runtime downloads honor the model-folder cap too.
+      // -------------------------------------------------------------------
+      const cappedModels = path.join(root, 'runtime-cap-models');
+      const cappedLoras = path.join(cappedModels, 'loras');
+      fs.mkdirSync(cappedLoras, { recursive: true });
+      fs.writeFileSync(path.join(cappedModels, 'existing.bin'), Buffer.alloc(3072));
+
+      const cappedManager = new ModelDownloadManager({
+        tempDir: path.join(root, 'runtime-cap-temp'),
+        modelsRoot: cappedModels,
+        maxModelFolderSizeGB: 4096 / (1024 ** 3),
+      });
+      const cappedResult = await cappedManager.downloadFile(
+        'https://invalid.example/runtime-lora.safetensors',
+        path.join(cappedLoras, 'runtime-lora.safetensors'),
+        {
+          filename: 'runtime-lora.safetensors',
+          expectedSize: 2048,
+          required: true,
+        }
+      );
+      assert(!cappedResult.success && cappedResult.skipped, 'runtime download is blocked by folder cap');
+      assert(
+        /above its .* allowance/.test(cappedResult.error ?? ''),
+        `runtime cap explains the projected overflow: ${cappedResult.error}`
+      );
+      console.log('✓ runtime LoRA-style downloads honor MAX_MODEL_FOLDER_SIZE_GB');
+
+      // -------------------------------------------------------------------
+      // 7. A full disk is not a retryable network fault.
       // -------------------------------------------------------------------
       const isOutOfSpace = (ModelDownloadManager as any).isOutOfSpaceError as (e: any) => boolean;
       assert(isOutOfSpace({ code: 'ENOSPC' }), 'detects ENOSPC by code');

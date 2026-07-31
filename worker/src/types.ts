@@ -186,7 +186,7 @@ export interface JobTimings {
 }
 
 /** Output format for generated media */
-export type OutputFormat = 'png' | 'jpg' | 'mp3' | 'wav' | 'flac';
+export type OutputFormat = 'png' | 'jpg' | 'webp' | 'mp3' | 'wav' | 'flac';
 
 /** @deprecated Use OutputFormat instead */
 export type ImageOutputFormat = OutputFormat;
@@ -204,8 +204,10 @@ export interface SogniJobPayload {
   /** True for socket-assigned worker validation/priming jobs. */
   isTest?: boolean;
   disableSafety?: boolean;
-  /** Output format for images - 'png' (default) or 'jpg' for smaller file sizes */
+  /** Output format for images - 'jpg' (default), 'png', or 'webp' */
   outputFormat?: ImageOutputFormat;
+  /** Preserve prompt/workflow metadata in image exports. Defaults to true. */
+  embedPromptMetadata?: boolean;
   /** Enable TeaCache optimization for Wan22 t2v and i2v workflows (default: false) */
   teaCache?: boolean;
   /**

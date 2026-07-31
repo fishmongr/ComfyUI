@@ -17,6 +17,13 @@ const JPEG_OPTIONS: sharp.JpegOptions = {
   optimiseCoding: true, // Better encoding
 };
 
+/** High-quality WebP settings for final image exports. */
+const WEBP_OPTIONS: sharp.WebpOptions = {
+  quality: 92,
+  smartSubsample: true,
+  effort: 4,
+};
+
 /**
  * High-compression JPEG settings for preview thumbnails.
  * ComfyUI previews are already low quality (latent2rgb), so we compress heavily
@@ -203,10 +210,14 @@ function buildExifMetadata(pngTextChunks: Map<string, string>): sharp.Exif {
  * @param isPreview - If true, uses high compression for preview thumbnails
  * @returns JPEG buffer with embedded metadata, or null if conversion fails
  */
-export async function convertPngToJpeg(pngBuffer: Buffer, isPreview = false): Promise<Buffer | null> {
+export async function convertPngToJpeg(
+  pngBuffer: Buffer,
+  isPreview = false,
+  embedPromptMetadata = true,
+): Promise<Buffer | null> {
   try {
     // Extract PNG text chunks for metadata preservation (skip for previews)
-    const textChunks = isPreview ? new Map<string, string>() : extractPngTextChunks(pngBuffer);
+    const textChunks = isPreview || !embedPromptMetadata ? new Map<string, string>() : extractPngTextChunks(pngBuffer);
     const hasMetadata = textChunks.size > 0;
 
     // Build EXIF metadata if we have PNG text chunks (not for previews)
@@ -242,7 +253,7 @@ export async function convertPngToJpeg(pngBuffer: Buffer, isPreview = false): Pr
 
 /**
  * Convert an image buffer to the specified format.
- * Supports PNG (passthrough) and JPEG conversion with metadata preservation.
+ * Supports PNG, JPEG, and WebP with optional prompt/workflow metadata.
  *
  * When converting PNG to JPEG:
  * - Prompt/workflow metadata is preserved in EXIF fields
@@ -250,37 +261,74 @@ export async function convertPngToJpeg(pngBuffer: Buffer, isPreview = false): Pr
  * - UserComment contains full prompt/workflow JSON
  *
  * @param buffer - The original image buffer
- * @param targetFormat - Target format ('png' or 'jpg')
+ * @param targetFormat - Target format ('png', 'jpg', or 'webp')
  * @param sourceFormat - Source format hint (optional, defaults to 'png')
+ * @param embedPromptMetadata - Preserve prompt/workflow metadata (defaults true)
  * @returns Object with converted buffer and content type
  */
 export async function convertImageFormat(
   buffer: Buffer,
-  targetFormat: 'png' | 'jpg',
+  targetFormat: 'png' | 'jpg' | 'webp',
   sourceFormat: string = 'png',
+  embedPromptMetadata = true,
 ): Promise<{ buffer: Buffer; contentType: string }> {
-  // If target is PNG or source matches target, pass through
-  if (targetFormat === 'png' || sourceFormat === 'jpg' || sourceFormat === 'jpeg') {
+  const normalizedSourceFormat = sourceFormat.toLowerCase() === 'jpeg' ? 'jpg' : sourceFormat.toLowerCase();
+  const contentTypes = {
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    webp: 'image/webp',
+  } as const;
+
+  // Preserve original bytes when no conversion or metadata stripping is needed.
+  if (normalizedSourceFormat === targetFormat && embedPromptMetadata) {
     return {
       buffer,
-      contentType: sourceFormat === 'jpg' || sourceFormat === 'jpeg' ? 'image/jpeg' : 'image/png',
+      contentType: contentTypes[targetFormat],
     };
   }
 
-  // Convert to JPEG with metadata preservation
-  const jpegBuffer = await convertPngToJpeg(buffer);
+  try {
+    if (targetFormat === 'jpg' && normalizedSourceFormat === 'png') {
+      const jpegBuffer = await convertPngToJpeg(buffer, false, embedPromptMetadata);
+      if (jpegBuffer) {
+        return {
+          buffer: jpegBuffer,
+          contentType: contentTypes.jpg,
+        };
+      }
+      throw new Error('PNG to JPEG conversion failed');
+    }
 
-  if (jpegBuffer) {
+    const textChunks =
+      embedPromptMetadata && normalizedSourceFormat === 'png' ? extractPngTextChunks(buffer) : new Map<string, string>();
+    const exifData = textChunks.size > 0 ? buildExifMetadata(textChunks) : undefined;
+    let sharpInstance = sharp(buffer).toColourspace('srgb');
+    if (exifData && targetFormat !== 'png') {
+      sharpInstance = sharpInstance.withExif(exifData);
+    }
+
+    let converted: Buffer;
+    if (targetFormat === 'png') {
+      converted = await sharpInstance.png().toBuffer();
+    } else if (targetFormat === 'webp') {
+      converted = await sharpInstance.webp(WEBP_OPTIONS).toBuffer();
+    } else {
+      converted = await sharpInstance.jpeg(JPEG_OPTIONS).toBuffer();
+    }
+
     return {
-      buffer: jpegBuffer,
-      contentType: 'image/jpeg',
+      buffer: converted,
+      contentType: contentTypes[targetFormat],
     };
+  } catch (error) {
+    logger.warn(`Image conversion to ${targetFormat.toUpperCase()} failed, using original`, {
+      error: (error as Error).message,
+    });
   }
 
-  // Fallback to original if conversion fails
-  logger.warn('JPEG conversion failed, using original PNG');
   return {
     buffer,
-    contentType: 'image/png',
+    contentType:
+      contentTypes[normalizedSourceFormat as keyof typeof contentTypes] || 'application/octet-stream',
   };
 }

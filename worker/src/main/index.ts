@@ -228,6 +228,7 @@ async function main() {
     maxRetries: 3,
     maxModelFolderSizeGB: config.maxModelFolderSizeGB,
     maxDownloadFileSizeGB: hardwareInfo.vram,
+    modelsRoot: `${config.comfyRoot}/models`,
   });
 
   // Initialize LoRA manager for runtime LoRA downloads
