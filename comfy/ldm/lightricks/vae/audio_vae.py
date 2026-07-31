@@ -27,7 +27,9 @@ class AudioVAEComponentConfig:
 
     @classmethod
     def from_metadata(cls, metadata: dict) -> "AudioVAEComponentConfig":
-        assert metadata is not None and "config" in metadata, "Metadata is required for audio VAE"
+        assert metadata is not None and "config" in metadata, (
+            "Metadata is required for audio VAE"
+        )
 
         raw_config = metadata["config"]
         if isinstance(raw_config, str):
@@ -50,7 +52,9 @@ class ModelDeviceManager:
     def __init__(self, module: torch.nn.Module):
         load_device = comfy.model_management.get_torch_device()
         offload_device = comfy.model_management.vae_offload_device()
-        self.patcher = comfy.model_patcher.ModelPatcher(module, load_device, offload_device)
+        self.patcher = comfy.model_patcher.ModelPatcher(
+            module, load_device, offload_device
+        )
 
     def ensure_model_loaded(self) -> None:
         comfy.model_management.free_memory(
@@ -70,7 +74,9 @@ class ModelDeviceManager:
 class AudioLatentNormalizer:
     """Applies per-channel statistics in patch space and restores original layout."""
 
-    def __init__(self, patchfier: AudioPatchifier, statistics_processor: torch.nn.Module):
+    def __init__(
+        self, patchfier: AudioPatchifier, statistics_processor: torch.nn.Module
+    ):
         self.patchifier = patchfier
         self.statistics = statistics_processor
 
@@ -92,7 +98,9 @@ class AudioLatentNormalizer:
 class AudioPreprocessor:
     """Prepares raw waveforms for the autoencoder by matching training conditions."""
 
-    def __init__(self, target_sample_rate: int, mel_bins: int, mel_hop_length: int, n_fft: int):
+    def __init__(
+        self, target_sample_rate: int, mel_bins: int, mel_hop_length: int, n_fft: int
+    ):
         self.target_sample_rate = target_sample_rate
         self.mel_bins = mel_bins
         self.mel_hop_length = mel_hop_length
@@ -101,7 +109,9 @@ class AudioPreprocessor:
     def resample(self, waveform: torch.Tensor, source_rate: int) -> torch.Tensor:
         if source_rate == self.target_sample_rate:
             return waveform
-        return torchaudio.functional.resample(waveform, source_rate, self.target_sample_rate)
+        return torchaudio.functional.resample(
+            waveform, source_rate, self.target_sample_rate
+        )
 
     def waveform_to_mel(
         self, waveform: torch.Tensor, waveform_sample_rate: int, device
@@ -137,8 +147,12 @@ class AudioVAE(torch.nn.Module):
 
         component_config = AudioVAEComponentConfig.from_metadata(metadata)
 
-        vae_sd = utils.state_dict_prefix_replace(state_dict, {"audio_vae.": ""}, filter_keys=True)
-        vocoder_sd = utils.state_dict_prefix_replace(state_dict, {"vocoder.": ""}, filter_keys=True)
+        vae_sd = utils.state_dict_prefix_replace(
+            state_dict, {"audio_vae.": ""}, filter_keys=True
+        )
+        vocoder_sd = utils.state_dict_prefix_replace(
+            state_dict, {"vocoder.": ""}, filter_keys=True
+        )
 
         self.autoencoder = CausalAudioAutoencoder(config=component_config.autoencoder)
         if "bwe" in component_config.vocoder:
@@ -228,7 +242,7 @@ class AudioVAE(torch.nn.Module):
             self.autoencoder.mel_bins,
         )
 
-    def num_of_latents_from_frames(self, frames_number: int, frame_rate: int) -> int:
+    def num_of_latents_from_frames(self, frames_number: int, frame_rate: float) -> int:
         return math.ceil((float(frames_number) / frame_rate) * self.latents_per_second)
 
     def run_vocoder(self, mel_spec: torch.Tensor) -> torch.Tensor:
