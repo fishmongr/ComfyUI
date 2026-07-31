@@ -6,6 +6,51 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ComfyUI is a modular visual AI engine using a node/graph-based interface for generative AI workflows. Supports image generation (SD, SDXL, Flux, Qwen), video generation (Wan 2.2, LTX-Video, Hunyuan Video), audio, and 3D models. This is a fork (Sogni-AI) that maintains upstream compatibility while adding video processing features.
 
+## Development Host Policy (CRITICAL)
+
+Sogni does **not** have a macOS distribution of the Comfy worker Docker image.
+Primary engineering Macs keep local checkouts only for source inspection,
+editing, diffs, and explicitly requested git operations. Never run ComfyUI, the
+worker, Python or TypeScript builds, tests, benchmarks, model downloads, Docker
+builds, runtime imports, or validation commands on a Mac.
+
+All building and testing must run on a designated NVIDIA RTX 3090/4090/5090
+worker/test machine. Known hosts include the Linux RTX 4090 machines (`ssh
+allen` or `ssh popos`) and the Windows RTX 4090/5090 machines (`ssh
+nvidia-4090` or `ssh nvidia-5090`). Stage the local changes onto the selected
+remote host or a disposable container there, then run the commands in that
+environment.
+
+Never download model weights, LoRAs, VAEs, text encoders, or other model assets
+to a Mac, including temporary downloads for inspection or hashing. Download
+them directly into the persistent model storage on the designated
+3090/4090/5090 test worker where they will be tested and retained. Run size,
+metadata, and checksum verification on that remote machine as well; do not
+download locally and transfer the assets afterward.
+
+Assume Comfy imports and tests require a working CUDA runtime even when the test
+looks CPU-only. A CPU-only container is not a valid substitute and can fail
+during module import before the test runs. Follow the production-worker stop,
+VRAM verification, and restart rules below whenever using a shared GPU host.
+
+Before executing a build or test command, check the host OS. If `uname -s`
+returns `Darwin`, stop and move the work to a designated 4090/5090 machine.
+
+## Remote Test Result Downloads (CRITICAL)
+
+Whenever a remote build, test, benchmark, or generation produces result files,
+always download a copy to the primary Mac under
+`~/Downloads/agent-results/`. Create a new, uniquely named subfolder for every
+task or test run, preferably using the repository, task, and timestamp, for
+example `~/Downloads/agent-results/ComfyUI-krea2-reference-20260731-195500/`.
+
+Copy all generated images, videos, audio, benchmark reports, test reports, and
+other result artifacts needed to verify the run into that new subfolder. Never
+reuse or overwrite an earlier results folder. Repository `output/` directories,
+the current working directory, and `/tmp` may be used as intermediate staging
+locations, but they are not the final local destination. Report the resulting
+`~/Downloads/agent-results/<subfolder>/` path in the handoff.
+
 ## Common Commands
 
 ### Running ComfyUI
@@ -379,7 +424,8 @@ For models shared across workflows (e.g., text encoders, VAEs):
 4. **Create workflow templates** in `workflows/<type>/`:
    - Create workflow JSON file(s) (e.g., `model_t2i.json`, `model_i2i.json`)
    - Update `workflows/<type>/manifest.json` with parameter mappings
-5. **Run on test machine**:
+5. **Run on a persistent NVIDIA test worker (never on a Mac)**:
+   - SSH to the designated 3090/4090/5090 host first; model files must be downloaded, retained, hashed, and tested there
    - `python scripts/download_models.py --workflow <name>` to download from HF
    - `./scripts/sync_models_to_r2.sh --<model>` to upload to R2
    - Calculate SHA256: `sha256sum models/path/to/model.safetensors`
