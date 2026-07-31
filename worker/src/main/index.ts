@@ -8,6 +8,7 @@ import { logger, registerAdditionalEventMetadata, logErrorAndExit, gracefulExit 
 import { WorkflowTemplateManager } from '../workflows/templateManager.js';
 import { WorkflowConfigLoader } from '../workflows/configLoader.js';
 import { ModelDownloadManager } from '../models/downloadManager.js';
+import { MODEL_DOWNLOAD_CAPACITY_ERROR_CODE } from '../utils/disk.js';
 import { LoraManager } from '../loras/loraManager.js';
 import { JobPreparation, SogniClient } from '../sogni/client.js';
 import { SogniAssetClient } from '../sogni/assets.js';
@@ -44,6 +45,18 @@ const WORKER_VERSION = typeof __BUNDLED_VERSION__ !== 'undefined'
 
 const VERBOSE_LOGGING = !process.env.DATA_DOG_API_KEY;
 const MODEL_SCAN_INTERVAL_MS = 10000; // How often secondary workers scan for new models
+
+type JobSetupError = Error & {
+  modelDownloadBlocked?: boolean;
+  modelDownloadErrorCode?: string;
+};
+
+function modelDownloadBlockedError(message: string): JobSetupError {
+  return Object.assign(new Error(message), {
+    modelDownloadBlocked: true,
+    modelDownloadErrorCode: MODEL_DOWNLOAD_CAPACITY_ERROR_CODE,
+  });
+}
 
 /**
  * List LoRA filenames (basenames) currently present under the local models/loras
@@ -353,6 +366,10 @@ async function main() {
   // Track if we've connected to Sogni yet
   let connectedToSogni = false;
   let lastReportedWorkflows = new Set<WorkflowId>();
+  // A capacity failure is connection-scoped. The socket quarantines this
+  // worker from jobs that need downloads; this local guard protects older
+  // socket servers and already-queued jobs from repeating the same failure.
+  let modelDownloadsBlockedForConnection = false;
 
   // Connect to Sogni and set up handlers
   const connectAndSetupSogni = async () => {
@@ -566,22 +583,43 @@ async function main() {
         try {
           // Check if workflow models are available
           if (!configLoader.isWorkflowAvailable(workflowId)) {
+            // Stop advertising a workflow as soon as a missing dependency is
+            // detected. This prevents another concurrent job from selecting it
+            // while the primary worker repairs the local model set.
+            if (lastReportedWorkflows.delete(workflowId)) {
+              sogniSocket.sendWorkerModelsChange({ removed: [workflowId] });
+            }
+
             // Remote mode: cannot download, just error out
             if (config.isRemoteComfy) {
               throw new Error(`Workflow ${workflowId} not available on remote ComfyUI server`);
             }
             // Primary worker: download if needed
             else if (config.isPrimaryWorker && !config.disableAutomaticDownloads) {
+              if (modelDownloadsBlockedForConnection) {
+                throw modelDownloadBlockedError(
+                  'Model downloads remain blocked after a storage capacity failure; reconnect the worker after freeing space',
+                );
+              }
               logger.info(`Models for ${workflowId} not available, attempting download...`);
               sogniSocket.setDownloadingModel(true);
 
               const requiredFiles = configLoader.getRequiredFilesForWorkflow(workflowId);
-              const success = await downloadManager.ensureModelsForWorkflow(config.comfyRoot, requiredFiles);
+              const downloadResult = await downloadManager
+                .ensureModelsForWorkflowDetailed(
+                  config.comfyRoot,
+                  requiredFiles,
+                )
+                .finally(() => sogniSocket.setDownloadingModel(false));
 
-              sogniSocket.setDownloadingModel(false);
-
-              if (!success) {
-                throw new Error(`Failed to download required models for workflow ${workflowId}`);
+              if (!downloadResult.success) {
+                const message =
+                  `Failed to download required models for workflow ${workflowId}` +
+                  (downloadResult.error ? `: ${downloadResult.error}` : '');
+                if (downloadResult.errorCode === MODEL_DOWNLOAD_CAPACITY_ERROR_CODE) {
+                  throw modelDownloadBlockedError(message);
+                }
+                throw new Error(message);
               }
 
               // Update available workflows after successful download
@@ -640,6 +678,11 @@ async function main() {
                 let lastProgressPercent = -1;
 
                 if (requiresDownload) {
+                  if (modelDownloadsBlockedForConnection) {
+                    throw modelDownloadBlockedError(
+                      'Model downloads remain blocked after a storage capacity failure; reconnect the worker after freeing space',
+                    );
+                  }
                   reportPreparation({
                     phase: 'downloadingAssets',
                     assetType: 'lora',
@@ -677,7 +720,11 @@ async function main() {
                   },
                 });
                 if (!loraResult.success) {
-                  throw new Error(`Failed to download LoRA ${loraId}: ${loraResult.error}`);
+                  const message = `Failed to download LoRA ${loraId}: ${loraResult.error}`;
+                  if (loraResult.errorCode === MODEL_DOWNLOAD_CAPACITY_ERROR_CODE) {
+                    throw modelDownloadBlockedError(message);
+                  }
+                  throw new Error(message);
                 }
                 if (requiresDownload) {
                   completedDownloads++;
@@ -705,16 +752,15 @@ async function main() {
               }
             } finally {
               if (keepAlive) clearInterval(keepAlive);
-            }
-
-            // Tell the Supernet what we now have on disk. Without this the LoRA
-            // list is only ever sent at connect, so the worker that just paid for
-            // a download would not be credited for it until it reconnected - and
-            // the scheduler prefers workers that already hold a job's LoRAs, so
-            // it would keep routing those jobs elsewhere. Only on an actual
-            // download; jobs whose LoRAs were already cached change nothing.
-            if (needsLoraDownload) {
-              sogniSocket.sendWorkerLorasChange(getLoadedLoras());
+              // Report every successful download even when a later LoRA in the
+              // same job fails. The socket can immediately route cached-LoRA
+              // work here without assuming the whole batch rolled back.
+              // Use the original missing-LoRA signal rather than the completed
+              // count because one logical LoRA may contain multiple files and
+              // leave an earlier file cached when a later file fails.
+              if (needsLoraDownload) {
+                sogniSocket.sendWorkerLorasChange(getLoadedLoras());
+              }
             }
 
             // Replace LoRA IDs with resolved filenames in job params
@@ -727,11 +773,22 @@ async function main() {
         } catch (error) {
           // This catch handles errors from model availability/download checks above
           // runner.run() handles its own errors internally and doesn't re-throw
-          logger.error('Job setup failed', { jobID: job.jobID, error: (error as Error).message });
+          const setupError = error as JobSetupError;
+          if (setupError.modelDownloadBlocked) {
+            modelDownloadsBlockedForConnection = true;
+          }
+          logger.error('Job setup failed', { jobID: job.jobID, error: setupError.message });
           sogniSocket.sendJobError(job.jobID, job.imageId, {
             error: 'jobSetupFailed',
-            error_message: (error as Error).message,
+            error_message: setupError.message,
             isFromWorker: true,
+            ...(setupError.modelDownloadBlocked
+              ? {
+                  modelDownloadBlocked: true,
+                  modelDownloadErrorCode:
+                    setupError.modelDownloadErrorCode || MODEL_DOWNLOAD_CAPACITY_ERROR_CODE,
+                }
+              : {}),
           });
         }
       });
@@ -756,6 +813,13 @@ async function main() {
       logger.info('Comfy worker connected to Sogni socket');
     });
 
+    sogniSocket.on('authenticated', () => {
+      if (modelDownloadsBlockedForConnection) {
+        logger.info('Clearing model download capacity block for the new socket connection');
+      }
+      modelDownloadsBlockedForConnection = false;
+    });
+
     // Start the Sogni WebSocket connection
     await sogniSocket.start();
 
@@ -767,7 +831,7 @@ async function main() {
     // This allows differentiation between "starting up" and "connected" states
   };
 
-  // Function to check for newly available workflows and notify Sogni
+  // Function to check for workflow availability changes and notify Sogni
   // For remote mode, this is a no-op since we can't detect remote model changes easily
   const checkAndReportNewWorkflows = async () => {
     if (config.isRemoteComfy) {
@@ -775,34 +839,27 @@ async function main() {
       return;
     }
 
-    const currentAvailable = configLoader.scanAvailableWorkflows(config.comfyRoot);
+    configLoader.scanAvailableWorkflows(config.comfyRoot);
     configLoader.updateAvailableWorkflows(config.comfyRoot, false);
+    const readyWorkflows = getReadyWorkflows();
+    const currentWorkflowSet = new Set(readyWorkflows);
 
-    const newWorkflows = currentAvailable.filter(
-      w => !lastReportedWorkflows.has(w) && templates.hasWorkflow(w)
-    );
+    const newWorkflows = readyWorkflows.filter(w => !lastReportedWorkflows.has(w));
+    const removedWorkflows = [...lastReportedWorkflows].filter(w => !currentWorkflowSet.has(w));
 
-    if (newWorkflows.length > 0) {
-      logger.info(`Detected ${newWorkflows.length} newly available workflow(s): ${newWorkflows.join(', ')}`);
+    if (newWorkflows.length > 0 || removedWorkflows.length > 0) {
+      logger.info('Detected workflow availability changes', {
+        added: newWorkflows,
+        removed: removedWorkflows,
+      });
       if (connectedToSogni) {
-        // Update SogniClient with full current list to keep it in sync
-        const readyWorkflows = getReadyWorkflows();
         sogniSocket.setAvailableWorkflows(readyWorkflows);
-        // Also send incremental update for the new workflows
-        sogniSocket.sendWorkerModelsChange({ added: newWorkflows });
+        sogniSocket.sendWorkerModelsChange({
+          ...(newWorkflows.length > 0 ? { added: newWorkflows } : {}),
+          ...(removedWorkflows.length > 0 ? { removed: removedWorkflows } : {}),
+        });
       }
-      newWorkflows.forEach(w => lastReportedWorkflows.add(w));
-    } else if (connectedToSogni) {
-      // Even if no new workflows, refresh the SogniClient's list to ensure it's in sync
-      // This handles cases where workflows were detected but not yet reported
-      const readyWorkflows = getReadyWorkflows();
-      if (readyWorkflows.length !== sogniSocket.getAvailableWorkflowsCount()) {
-        logger.info(`Refreshing workflow list: ${readyWorkflows.length} available (was ${sogniSocket.getAvailableWorkflowsCount()})`);
-        sogniSocket.setAvailableWorkflows(readyWorkflows);
-        // Send full update to ensure server has correct count
-        sogniSocket.sendWorkerModelsChange({ added: readyWorkflows.filter(w => !lastReportedWorkflows.has(w)) });
-        readyWorkflows.forEach(w => lastReportedWorkflows.add(w));
-      }
+      lastReportedWorkflows = currentWorkflowSet;
     }
   };
 

@@ -281,6 +281,8 @@ export class SogniClient extends EventEmitter {
     error: string;
     isFromWorker: boolean;
     imgID?: string;
+    modelDownloadBlocked?: boolean;
+    modelDownloadErrorCode?: string;
   }) {
     this._activeJobId = null;
     this.send('jobError', {
@@ -299,6 +301,8 @@ export class SogniClient extends EventEmitter {
       error: string;
       error_message: string;
       isFromWorker: boolean;
+      modelDownloadBlocked?: boolean;
+      modelDownloadErrorCode?: string;
     },
   ) {
     this.jobError({

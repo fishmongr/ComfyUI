@@ -137,6 +137,10 @@ async function main() {
       /Out of disk space/.test(result.error ?? ''),
       `the failure is identified as out-of-space, not a generic error: ${result.error}`
     );
+    assert(
+      result.errorCode === 'modelDownloadCapacityExceeded',
+      `the failure carries a machine-readable capacity code: ${result.errorCode}`
+    );
     console.log(`✓ real ENOSPC reported as: "${result.error}"`);
 
     assert(

@@ -16,6 +16,14 @@ import { BYTES_PER_GIB } from './vramDownloadLimit.js';
 export const DEFAULT_MIN_FREE_DISK_GB = 20;
 
 /**
+ * Stable machine-readable reason used when local storage policy or capacity
+ * prevents a model/LoRA download. This is propagated to sogni-socket so it
+ * does not have to infer worker eligibility from human-readable error text.
+ */
+export const MODEL_DOWNLOAD_CAPACITY_ERROR_CODE = 'modelDownloadCapacityExceeded' as const;
+export type ModelDownloadCapacityErrorCode = typeof MODEL_DOWNLOAD_CAPACITY_ERROR_CODE;
+
+/**
  * Reserve in bytes, overridable with MIN_FREE_DISK_GB for hosts that keep the
  * model volume on a dedicated disk and want to run it closer to full.
  */
@@ -132,6 +140,7 @@ export function getDirectorySize(dirPath: string): number {
 export interface DownloadSpaceCheck {
   allowed: boolean;
   reason: string;
+  errorCode?: ModelDownloadCapacityErrorCode;
   currentSizeGB?: number;
   availableGB?: number;
 }
@@ -170,6 +179,7 @@ export function checkFreeSpaceFor(
   if (availableBytes - requiredBytes < reserveBytes) {
     return {
       allowed: false,
+      errorCode: MODEL_DOWNLOAD_CAPACITY_ERROR_CODE,
       availableGB,
       reason:
         `Insufficient disk space on ${probeDir}: ${availableGB.toFixed(2)}GB free, ` +
@@ -214,6 +224,7 @@ export async function checkDownloadAllowed(
   if (maxSizeGB === 0) {
     return {
       allowed: false,
+      errorCode: MODEL_DOWNLOAD_CAPACITY_ERROR_CODE,
       reason: 'MAX_MODEL_FOLDER_SIZE_GB is 0, downloads disabled',
     };
   }
@@ -229,6 +240,7 @@ export async function checkDownloadAllowed(
     if (maxSizeGB !== undefined && currentSizeGB >= maxSizeGB) {
       return {
         allowed: false,
+        errorCode: MODEL_DOWNLOAD_CAPACITY_ERROR_CODE,
         currentSizeGB,
         reason: `Model folder size ${currentSizeGB.toFixed(2)}GB exceeds limit of ${maxSizeGB}GB`,
       };
@@ -241,6 +253,7 @@ export async function checkDownloadAllowed(
     if (availableBytes <= reserveBytes) {
       return {
         allowed: false,
+        errorCode: MODEL_DOWNLOAD_CAPACITY_ERROR_CODE,
         currentSizeGB,
         availableGB,
         reason:

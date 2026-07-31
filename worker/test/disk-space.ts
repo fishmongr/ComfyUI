@@ -139,6 +139,10 @@ async function main() {
     const huge = checkFreeSpaceFor(dest, statfsBytes + gbToBytes(1));
     assert(!huge.allowed, 'a file larger than the whole filesystem is refused');
     assert(/Insufficient disk space/.test(huge.reason), `refusal explains itself: ${huge.reason}`);
+    assert(
+      huge.errorCode === 'modelDownloadCapacityExceeded',
+      'capacity refusals carry a stable machine-readable error code'
+    );
     console.log('✓ free-space check scales with the pending file size');
 
     // The old rule's exact failure: enough free to pass a flat threshold, but
@@ -253,7 +257,32 @@ async function main() {
       console.log('✓ runtime LoRA-style downloads honor MAX_MODEL_FOLDER_SIZE_GB');
 
       // -------------------------------------------------------------------
-      // 7. A full disk is not a retryable network fault.
+      // 7. Workflow-level capacity refusals preserve their structured code.
+      // -------------------------------------------------------------------
+      const workflowRoot = path.join(root, 'workflow-capacity');
+      fs.mkdirSync(path.join(workflowRoot, 'models'), { recursive: true });
+      const workflowManager = new ModelDownloadManager({
+        tempDir: path.join(root, 'workflow-capacity-temp'),
+        maxModelFolderSizeGB: 0,
+      });
+      const workflowResult = await workflowManager.ensureModelsForWorkflowDetailed(
+        workflowRoot,
+        [{
+          tensorFile: 'required-model.safetensors',
+          destinationFolder: 'models/checkpoints',
+          tensorDownload: 'https://invalid.example/required-model.safetensors',
+          bytes: 1024,
+        }]
+      );
+      assert(!workflowResult.success, 'workflow download is refused when downloads are disabled');
+      assert(
+        workflowResult.errorCode === 'modelDownloadCapacityExceeded',
+        `workflow capacity refusal preserves the machine-readable code: ${workflowResult.errorCode}`
+      );
+      console.log('✓ workflow-level capacity refusals preserve their structured code');
+
+      // -------------------------------------------------------------------
+      // 8. A full disk is not a retryable network fault.
       // -------------------------------------------------------------------
       const isOutOfSpace = (ModelDownloadManager as any).isOutOfSpaceError as (e: any) => boolean;
       assert(isOutOfSpace({ code: 'ENOSPC' }), 'detects ENOSPC by code');

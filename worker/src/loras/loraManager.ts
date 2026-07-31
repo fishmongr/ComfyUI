@@ -3,6 +3,7 @@ import path from 'node:path';
 import axios from 'axios';
 import { logger } from '../logger.js';
 import { ModelDownloadManager, DownloadResult } from '../models/downloadManager.js';
+import { ModelDownloadCapacityErrorCode } from '../utils/disk.js';
 import { getHttpsAgent } from '../utils/httpClient.js';
 import { WorkerConfig } from '../config.js';
 
@@ -37,6 +38,13 @@ export interface LoraConfig {
 
 export interface LoraDownloadOptions {
   onProgress?: (downloaded: number, total: number) => void;
+}
+
+export interface LoraAvailabilityResult {
+  success: boolean;
+  paths: string[];
+  error?: string;
+  errorCode?: ModelDownloadCapacityErrorCode;
 }
 
 /**
@@ -199,7 +207,7 @@ export class LoraManager {
     baseModelId: string,
     loraId: string,
     options: LoraDownloadOptions = {},
-  ): Promise<{ success: boolean; paths: string[]; error?: string }> {
+  ): Promise<LoraAvailabilityResult> {
     // Check if LoRA downloads are enabled
     if (!this.config.enableLoraDownloads) {
       return {
@@ -274,6 +282,7 @@ export class LoraManager {
             success: false,
             paths: downloadedPaths,
             error: `Failed to download LoRA file: ${file.tensorFile} - ${result.error}`,
+            errorCode: result.errorCode,
           };
         }
 

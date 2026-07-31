@@ -10,6 +10,8 @@ import {
   checkFreeSpaceFor,
   gbToBytes,
   getDirectorySize,
+  MODEL_DOWNLOAD_CAPACITY_ERROR_CODE,
+  ModelDownloadCapacityErrorCode,
 } from '../utils/disk.js';
 import {
   BYTES_PER_GIB,
@@ -25,6 +27,13 @@ export interface DownloadResult {
   skipped?: boolean;
   path?: string;
   error?: string;
+  errorCode?: ModelDownloadCapacityErrorCode;
+}
+
+export interface WorkflowDownloadResult {
+  success: boolean;
+  error?: string;
+  errorCode?: ModelDownloadCapacityErrorCode;
 }
 
 /**
@@ -235,7 +244,7 @@ export class ModelDownloadManager {
   private reserveModelCapacity(
     destinationPath: string,
     sizeBytes: number
-  ): { allowed: boolean; reason?: string } {
+  ): { allowed: boolean; reason?: string; errorCode?: ModelDownloadCapacityErrorCode } {
     if (
       this.maxModelFolderSizeGB === undefined ||
       !this.isManagedModelPath(destinationPath)
@@ -246,6 +255,7 @@ export class ModelDownloadManager {
     if (this.maxModelFolderSizeGB <= 0) {
       return {
         allowed: false,
+        errorCode: MODEL_DOWNLOAD_CAPACITY_ERROR_CODE,
         reason: 'MAX_MODEL_FOLDER_SIZE_GB is 0, downloads disabled',
       };
     }
@@ -282,6 +292,7 @@ export class ModelDownloadManager {
     if (projectedSizeBytes > limitBytes) {
       return {
         allowed: false,
+        errorCode: MODEL_DOWNLOAD_CAPACITY_ERROR_CODE,
         reason:
           `${path.basename(destinationPath)} would grow the model folder to ` +
           `${bytesToGB(projectedSizeBytes).toFixed(2)}GB, above its ` +
@@ -404,7 +415,12 @@ export class ModelDownloadManager {
     const spaceCheck = checkFreeSpaceFor(destinationPath, expectedSize ?? 0);
     if (!spaceCheck.allowed) {
       logger.warn(`Skipping download of ${filename}: ${spaceCheck.reason}`);
-      return { success: false, skipped: true, error: spaceCheck.reason };
+      return {
+        success: false,
+        skipped: true,
+        error: spaceCheck.reason,
+        errorCode: spaceCheck.errorCode,
+      };
     }
 
     // Check if download is already in progress
@@ -433,6 +449,7 @@ export class ModelDownloadManager {
         success: false,
         skipped: true,
         error: capacityReservation.reason,
+        errorCode: capacityReservation.errorCode,
       };
     }
 
@@ -519,6 +536,7 @@ export class ModelDownloadManager {
           success: false,
           skipped: true,
           error: contentLengthCapacity.reason,
+          errorCode: contentLengthCapacity.errorCode,
         };
       }
 
@@ -530,7 +548,12 @@ export class ModelDownloadManager {
         if (!contentLengthSpaceCheck.allowed) {
           response.data.destroy();
           logger.warn(`Skipping download of ${filename}: ${contentLengthSpaceCheck.reason}`);
-          return { success: false, skipped: true, error: contentLengthSpaceCheck.reason };
+          return {
+            success: false,
+            skipped: true,
+            error: contentLengthSpaceCheck.reason,
+            errorCode: contentLengthSpaceCheck.errorCode,
+          };
         }
       }
 
@@ -589,7 +612,11 @@ export class ModelDownloadManager {
       if (ModelDownloadManager.isOutOfSpaceError(error)) {
         const message = `Out of disk space while downloading ${filename}; not retrying`;
         logger.error(message);
-        return { success: false, error: message };
+        return {
+          success: false,
+          error: message,
+          errorCode: MODEL_DOWNLOAD_CAPACITY_ERROR_CODE,
+        };
       }
 
       // Retry logic with exponential backoff
@@ -673,7 +700,12 @@ export class ModelDownloadManager {
               `${bytesToGB(capBudgetBytes).toFixed(2)}GB of the ` +
               `${this.maxModelFolderSizeGB}GB model folder allowance remains`;
             logger.warn(`Skipping model download: ${reason}`);
-            result = { success: false, skipped: true, error: reason };
+            result = {
+              success: false,
+              skipped: true,
+              error: reason,
+              errorCode: MODEL_DOWNLOAD_CAPACITY_ERROR_CODE,
+            };
           } else {
             // Claim the allowance up front. Deducting only on success would let
             // concurrent downloads each see the full remaining budget and
@@ -734,15 +766,16 @@ export class ModelDownloadManager {
 
   /**
    * Ensure all required models for a workflow are downloaded.
-   * Returns true if all required models are available.
+   * Returns details so job-time callers can distinguish a local capacity
+   * refusal from a transient download failure.
    */
-  async ensureModelsForWorkflow(
+  async ensureModelsForWorkflowDetailed(
     comfyRoot: string,
     requiredFiles: ModelFileDescriptor[],
     options: {
       onFileComplete?: (result: DownloadResult, filename: string) => void | Promise<void>;
     } = {}
-  ): Promise<boolean> {
+  ): Promise<WorkflowDownloadResult> {
     const missingFiles = requiredFiles.filter(file => {
       const localPath = path.join(comfyRoot, normalizeDestinationFolder(file.destinationFolder), file.tensorFile);
       return !fs.existsSync(localPath);
@@ -750,7 +783,7 @@ export class ModelDownloadManager {
 
     if (missingFiles.length === 0) {
       logger.info('All required models are already downloaded');
-      return true;
+      return { success: true };
     }
 
     // Check if downloads are allowed based on folder size and disk space.
@@ -767,7 +800,11 @@ export class ModelDownloadManager {
 
     if (!downloadCheck.allowed) {
       logger.warn(`Model download blocked: ${downloadCheck.reason}`);
-      return false;
+      return {
+        success: false,
+        error: downloadCheck.reason,
+        errorCode: downloadCheck.errorCode,
+      };
     }
 
     logger.info(`Download check passed: ${downloadCheck.reason}`);
@@ -786,11 +823,34 @@ export class ModelDownloadManager {
     const failedRequired = results.filter(r => !r.success);
     if (failedRequired.length > 0) {
       logger.error(`Failed to download ${failedRequired.length} required model(s)`);
-      return false;
+      const capacityFailure = failedRequired.find(
+        result => result.errorCode === MODEL_DOWNLOAD_CAPACITY_ERROR_CODE
+      );
+      const representativeFailure = capacityFailure || failedRequired[0];
+      return {
+        success: false,
+        error: representativeFailure.error || 'One or more required model downloads failed',
+        errorCode: representativeFailure.errorCode,
+      };
     }
 
     logger.info('All required models downloaded successfully');
-    return true;
+    return { success: true };
+  }
+
+  /**
+   * Compatibility wrapper for startup/background callers that only need the
+   * aggregate success state.
+   */
+  async ensureModelsForWorkflow(
+    comfyRoot: string,
+    requiredFiles: ModelFileDescriptor[],
+    options: {
+      onFileComplete?: (result: DownloadResult, filename: string) => void | Promise<void>;
+    } = {}
+  ): Promise<boolean> {
+    const result = await this.ensureModelsForWorkflowDetailed(comfyRoot, requiredFiles, options);
+    return result.success;
   }
 
   /**
