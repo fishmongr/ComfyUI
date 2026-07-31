@@ -15,6 +15,7 @@ from einops import rearrange
 import comfy.model_management
 import comfy.patcher_extension
 import comfy.ldm.common_dit
+import comfy.utils
 from comfy.ldm.flux.layers import EmbedND, timestep_embedding
 from comfy.ldm.flux.math import apply_rope
 from comfy.ldm.modules.attention import optimized_attention_masked
@@ -112,11 +113,30 @@ class Attention(nn.Module):
         self.wo = operations.Linear(dim, dim, bias=bias, device=device, dtype=dtype)
 
     def forward(self, x, freqs=None, mask=None, transformer_options={}):
+        transformer_patches = transformer_options.get("patches", {})
+        extra_options = transformer_options.copy()
         q, k, v, gate = self.wq(x), self.wk(x), self.wv(x), self.gate(x)
         q = rearrange(q, "B L (H D) -> B H L D", H=self.heads)
         k = rearrange(k, "B L (H D) -> B H L D", H=self.kvheads)
         v = rearrange(v, "B L (H D) -> B H L D", H=self.kvheads)
         q, k = self.qknorm(q, k)
+
+        if (
+            "block_index" in transformer_options
+            and "attn1_patch" in transformer_patches
+        ):
+            for patch in transformer_patches["attn1_patch"]:
+                out = patch(
+                    q,
+                    k,
+                    v,
+                    pe=freqs,
+                    attn_mask=mask,
+                    extra_options=extra_options,
+                )
+                q, k, v = out.get("q", q), out.get("k", k), out.get("v", v)
+                freqs, mask = out.get("pe", freqs), out.get("attn_mask", mask)
+
         if freqs is not None:
             q, k = apply_rope(q, k, freqs)
         if self.kvheads != self.heads:
@@ -132,6 +152,14 @@ class Attention(nn.Module):
             skip_reshape=True,
             transformer_options=transformer_options,
         )
+
+        if (
+            "block_index" in transformer_options
+            and "attn1_output_patch" in transformer_patches
+        ):
+            for patch in transformer_patches["attn1_output_patch"]:
+                out = patch(out, extra_options)
+
         return self.wo(out * F.sigmoid(gate))
 
 
@@ -307,8 +335,52 @@ class SingleStreamBlock(nn.Module):
             operations=operations,
         )
 
-    def forward(self, x, vec, freqs, mask=None, transformer_options={}):
+    def forward(
+        self,
+        x,
+        vec,
+        freqs,
+        mask=None,
+        timestep_zero_index=None,
+        transformer_options={},
+    ):
         prescale, preshift, pregate, postscale, postshift, postgate = self.mod(vec)
+        if timestep_zero_index is not None:
+            batch_size = x.shape[0]
+            ref_prescale = prescale[batch_size:]
+            ref_preshift = preshift[batch_size:]
+            ref_pregate = pregate[batch_size:]
+            ref_postscale = postscale[batch_size:]
+            ref_postshift = postshift[batch_size:]
+            ref_postgate = postgate[batch_size:]
+            prescale = prescale[:batch_size]
+            preshift = preshift[:batch_size]
+            pregate = pregate[:batch_size]
+            postscale = postscale[:batch_size]
+            postshift = postshift[:batch_size]
+            postgate = postgate[:batch_size]
+
+            pre = self.prenorm(x)
+            pre[:, :timestep_zero_index].mul_(1 + prescale).add_(preshift)
+            pre[:, timestep_zero_index:].mul_(1 + ref_prescale).add_(ref_preshift)
+            attn = self.attn(pre, freqs, mask, transformer_options=transformer_options)
+            del pre
+            attn[:, :timestep_zero_index].mul_(pregate)
+            attn[:, timestep_zero_index:].mul_(ref_pregate)
+            x = x + attn
+            del attn
+
+            post = self.postnorm(x)
+            post[:, :timestep_zero_index].mul_(1 + postscale).add_(postshift)
+            post[:, timestep_zero_index:].mul_(1 + ref_postscale).add_(ref_postshift)
+            mlp = self.mlp(post)
+            del post
+            mlp[:, :timestep_zero_index].mul_(postgate)
+            mlp[:, timestep_zero_index:].mul_(ref_postgate)
+            x = x + mlp
+            del mlp
+            return x
+
         x = x + pregate * self.attn(
             (1 + prescale) * self.prenorm(x) + preshift,
             freqs,
@@ -355,6 +427,7 @@ class SingleStreamDiT(nn.Module):
         txtlayers=12,
         txtheads=20,
         txtkvheads=20,
+        default_ref_method=None,
         image_model=None,
         device=None,
         dtype=None,
@@ -369,6 +442,7 @@ class SingleStreamDiT(nn.Module):
         self.heads = heads
         self.txtdim = txtdim
         self.txtlayers = txtlayers
+        self.default_ref_method = default_ref_method
 
         headdim = features // heads
         axes = [
@@ -433,6 +507,7 @@ class SingleStreamDiT(nn.Module):
         timesteps,
         context,
         attention_mask=None,
+        ref_latents=None,
         transformer_options={},
         **kwargs,
     ):
@@ -442,7 +517,41 @@ class SingleStreamDiT(nn.Module):
             comfy.patcher_extension.get_all_wrappers(
                 comfy.patcher_extension.WrappersMP.DIFFUSION_MODEL, transformer_options
             ),
-        ).execute(x, timesteps, context, attention_mask, transformer_options, **kwargs)
+        ).execute(
+            x,
+            timesteps,
+            context,
+            attention_mask,
+            ref_latents=ref_latents,
+            transformer_options=transformer_options,
+            **kwargs,
+        )
+
+    def process_img(self, x, index=0):
+        patch = self.patch
+        x = comfy.ldm.common_dit.pad_to_patch_size(x, (patch, patch))
+        height, width = x.shape[-2] // patch, x.shape[-1] // patch
+        img = rearrange(
+            x,
+            "b c (h ph) (w pw) -> b (h w) (c ph pw)",
+            ph=patch,
+            pw=patch,
+        )
+
+        img_ids = torch.zeros(height, width, 3, device=x.device, dtype=torch.float32)
+        img_ids[..., 0] = index
+        img_ids[..., 1] = torch.arange(height, device=x.device, dtype=torch.float32)[
+            :, None
+        ]
+        img_ids[..., 2] = torch.arange(width, device=x.device, dtype=torch.float32)[
+            None, :
+        ]
+        return (
+            img,
+            img_ids.reshape(1, height * width, 3).repeat(x.shape[0], 1, 1),
+            height,
+            width,
+        )
 
     def _forward(
         self,
@@ -450,69 +559,127 @@ class SingleStreamDiT(nn.Module):
         timesteps,
         context,
         attention_mask=None,
+        ref_latents=None,
         transformer_options={},
         **kwargs,
     ):
+        transformer_options = transformer_options.copy()
         temporal = x.ndim == 5
         if temporal:
             b5, c5, t5, h5, w5 = x.shape
             x = x.reshape(b5 * t5, c5, h5, w5)
-        bs, c, H_orig, W_orig = x.shape
-        patch = self.patch
-        # Pad the latent up to a multiple of patch (as Flux/Lumina/QwenImage do); crop back at the end.
-        x = comfy.ldm.common_dit.pad_to_patch_size(x, (patch, patch))
-        H, W = x.shape[-2], x.shape[-1]
-        h_, w_ = H // patch, W // patch
+        batch_size, _, height_orig, width_orig = x.shape
 
         # context arrives as (B, seq, txtlayers*txtdim); reshape to (B, txtlayers, seq, txtdim).
         context = self._unpack_context(context)
 
-        img = rearrange(x, "b c (h ph) (w pw) -> b (h w) (c ph pw)", ph=patch, pw=patch)
+        img, img_pos, height, width = self.process_img(x)
+        img_tokens = img.shape[1]
+        timestep_zero_index = None
+        ref_method = kwargs.get("ref_latents_method", self.default_ref_method)
+        if ref_method is not None and ref_latents is not None and len(ref_latents) > 0:
+            ref_tokens = []
+            ref_positions = []
+            ref_num_tokens = []
+            for index, ref in enumerate(ref_latents, 1):
+                if ref.ndim == 5:
+                    ref_batch, ref_channels, ref_time, ref_height, ref_width = ref.shape
+                    ref = ref.reshape(
+                        ref_batch * ref_time, ref_channels, ref_height, ref_width
+                    )
+                ref = comfy.utils.repeat_to_batch_size(ref, batch_size)
+                ref_token, ref_pos, _, _ = self.process_img(ref, index=index)
+                ref_tokens.append(ref_token)
+                ref_positions.append(ref_pos)
+                ref_num_tokens.append(ref_token.shape[1])
+            img = torch.cat([img] + ref_tokens, dim=1)
+            img_pos = torch.cat([img_pos] + ref_positions, dim=1)
+            del ref_tokens, ref_positions
+            if ref_method == "index_timestep_zero":
+                timestep_zero_index = img_tokens
+            transformer_options["reference_image_num_tokens"] = ref_num_tokens
+
         img = self.first(img)
 
         t = self.tmlp(
             timestep_embedding(timesteps, self.tdim).unsqueeze(1).to(img.dtype)
         )
         tvec = self.tproj(t)
+        if timestep_zero_index is not None:
+            t0 = self.tmlp(
+                timestep_embedding(torch.zeros_like(timesteps), self.tdim)
+                .unsqueeze(1)
+                .to(img.dtype)
+            )
+            tvec = torch.cat((tvec, self.tproj(t0)), dim=0)
 
         context = self.txtfusion(
             context, mask=None, transformer_options=transformer_options
         )
         context = self.txtmlp(context)
 
-        txtlen, imglen = context.shape[1], img.shape[1]
+        txtlen = context.shape[1]
+        device = context.device
+        txt_pos = torch.zeros(batch_size, txtlen, 3, device=device, dtype=torch.float32)
+
+        patches = transformer_options.get("patches", {})
+        if "post_input" in patches:
+            for patch in patches["post_input"]:
+                out = patch(
+                    {
+                        "img": img,
+                        "txt": context,
+                        "img_ids": img_pos,
+                        "txt_ids": txt_pos,
+                        "transformer_options": transformer_options,
+                    }
+                )
+                img, context = out["img"], out["txt"]
+                img_pos, txt_pos = out["img_ids"], out["txt_ids"]
+
         combined = torch.cat((context, img), dim=1)
+        del context, img
+        if timestep_zero_index is not None:
+            timestep_zero_index += txtlen
 
         # Position ids: text at 0, image at (0, h_idx, w_idx).
-        device = combined.device
-        txtpos = torch.zeros(bs, txtlen, 3, device=device, dtype=torch.float32)
-        imgids = torch.zeros(h_, w_, 3, device=device, dtype=torch.float32)
-        imgids[..., 1] = torch.arange(h_, device=device, dtype=torch.float32)[:, None]
-        imgids[..., 2] = torch.arange(w_, device=device, dtype=torch.float32)[None, :]
-        imgpos = imgids.reshape(1, h_ * w_, 3).repeat(bs, 1, 1)
-        pos = torch.cat((txtpos, imgpos), dim=1)
+        pos = torch.cat((txt_pos, img_pos), dim=1)
+        del txt_pos, img_pos
 
         freqs = self.pe_embedder(pos)
+        del pos
 
-        for block in self.blocks:
+        transformer_options["total_blocks"] = len(self.blocks)
+        transformer_options["block_type"] = "single"
+        transformer_options["img_slice"] = [txtlen, combined.shape[1]]
+        for index, block in enumerate(self.blocks):
+            transformer_options["block_index"] = index
             combined = block(
-                combined, tvec, freqs, None, transformer_options=transformer_options
+                combined,
+                tvec,
+                freqs,
+                None,
+                timestep_zero_index=timestep_zero_index,
+                transformer_options=transformer_options,
             )
 
         final = self.last(combined, t)
-        out = final[:, txtlen : txtlen + imglen, :]
+        del combined
+        out = final[:, txtlen : txtlen + img_tokens, :]
         out = rearrange(
             out,
             "b (h w) (c ph pw) -> b c (h ph) (w pw)",
-            h=h_,
-            w=w_,
-            ph=patch,
-            pw=patch,
+            h=height,
+            w=width,
+            ph=self.patch,
+            pw=self.patch,
             c=self.channels,
         )
-        out = out[:, :, :H_orig, :W_orig]  # crop padding back off
+        out = out[:, :, :height_orig, :width_orig]  # crop padding back off
         if temporal:
-            out = out.reshape(b5, t5, self.channels, H_orig, W_orig).movedim(1, 2)
+            out = out.reshape(b5, t5, self.channels, height_orig, width_orig).movedim(
+                1, 2
+            )
         return out
 
     def _unpack_context(self, context):
