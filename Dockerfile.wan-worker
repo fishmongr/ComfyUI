@@ -247,13 +247,19 @@ RUN mkdir -p custom_nodes
 
 # --- LAYER: controlnet_aux (~2-3GB with onnxruntime-gpu) ---
 # ORT 1.27+ PyPI GPU wheels require CUDA 13; this image is CUDA 12.8.
+# No CPU fallback: a build without CUDAExecutionProvider would silently run
+# DWPose and the other ONNX preprocessors on CPU in production, so fail the
+# build instead. The provider probe guards against a CPU-only `onnxruntime`
+# install overwriting the GPU build's files — no layer does that at today's
+# pins, but a future requirements bump could reintroduce it silently.
 ARG CONTROLNET_AUX_COMMIT=136f125
 RUN git clone --depth 100 https://github.com/Fannovel16/comfyui_controlnet_aux.git custom_nodes/comfyui_controlnet_aux && \
     cd custom_nodes/comfyui_controlnet_aux && git checkout $CONTROLNET_AUX_COMMIT && \
     rm -rf .git && \
     (pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
      pip install --no-cache-dir -r requirements.txt) && \
-    (pip install --no-cache-dir onnxruntime-gpu==1.26.0 2>/dev/null || pip install --no-cache-dir onnxruntime==1.26.0) && \
+    pip install --no-cache-dir onnxruntime-gpu==1.26.0 && \
+    python -c "import sys, onnxruntime as ort; ps = ort.get_available_providers(); sys.exit(0 if 'CUDAExecutionProvider' in ps else 'onnxruntime lacks CUDAExecutionProvider, got: %r' % (ps,))" && \
     rm -rf /root/.cache/pip
 
 # --- LAYER: Frame-Interpolation (~1-2GB) ---
@@ -406,6 +412,21 @@ required_nodes = {
 missing = sorted(required_nodes.difference(module.NODE_CLASS_MAPPINGS))
 if missing:
     raise SystemExit(f"comfyui-krea2edit missing required nodes: {missing}")
+PY
+
+# Guard the GPU build of ONNX Runtime a second time. The controlnet_aux layer
+# installs and verifies onnxruntime-gpu, but any later layer that (re)installs
+# the CPU-only `onnxruntime` package would overwrite it after that check ran.
+# Re-assert after the last pip-installing layer so the image that ships is the
+# image that was verified.
+RUN python - <<'PY'
+import onnxruntime as ort
+
+providers = ort.get_available_providers()
+if "CUDAExecutionProvider" not in providers:
+    raise SystemExit(
+        f"onnxruntime lost CUDAExecutionProvider after custom-node installs: {providers}"
+    )
 PY
 
 # --- LAYER: Scripts and config (changes occasionally) ---

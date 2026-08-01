@@ -990,6 +990,11 @@ def detect_unet_config(state_dict, key_prefix, metadata=None):
         dit_config["txtdim"] = state_dict[
             "{}txtfusion.layerwise_blocks.0.prenorm.scale".format(key_prefix)
         ].shape[0]
+        # Without a default, a ReferenceLatent node not paired with a
+        # FluxKontextMultiReferenceLatentMethod node is silently ignored
+        # (model.py gates on ref_method being non-None). "index" matches the
+        # method our reference workflows select explicitly.
+        dit_config["default_ref_method"] = "index"
         return dit_config
 
     if "{}txt_norm.weight".format(key_prefix) in state_dict_keys:  # Qwen Image

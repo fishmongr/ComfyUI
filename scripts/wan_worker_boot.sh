@@ -319,8 +319,9 @@ ensure_gpu() {
       # --disable-pinned-memory is required for Blackwell stability
       # Uses the SageAttention2++ SM120 CUDA kernel.
       # --preview-method none: Disable preview generation to reduce memory usage
-      # Note: Performance is same with/without --cuda-malloc on Blackwell
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --disable-pinned-memory --use-sage-attention --preview-method none"
+      # Native allocation avoids the repeated Wan Animate OOMs observed with
+      # cudaMallocAsync on 32GB workers without changing measured throughput.
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 2 --disable-cuda-malloc --disable-pinned-memory --use-sage-attention --preview-method none"
       ;;
     blackwell_workstation)
       # RTX Pro 6000 (96GB) - use --normalvram to allow CPU offloading during memory spikes
@@ -387,12 +388,11 @@ ensure_gpu() {
   # garbage_collection_threshold, roundup_power2_divisions, expandable_segments
   # If a GPU class uses --cuda-malloc, these settings have NO EFFECT.
   #
-  # RTX 4090 explicitly disables cudaMallocAsync after the Wan Animate OOM fix.
+  # RTX 4090 and RTX 5090 explicitly disable cudaMallocAsync after the Wan
+  # Animate OOM fix.
   # Other GPU classes retain their existing allocator behavior.
   case "${gpu_class}" in
     blackwell_consumer)
-      # Retained for native-allocator launch overrides; the default 5090 launch
-      # continues to use cudaMallocAsync in this release.
       # NO expandable_segments - this was causing allocator corruption after OOM
       # Reduced split size to 256MB to reduce fragmentation and help prevent OOM
       # Higher GC threshold (0.8) triggers more aggressive garbage collection
