@@ -348,13 +348,13 @@ ensure_gpu() {
       ;;
     ada_workstation)
       # RTX 6000 Ada Generation - 48GB workstation GPU
-      # Remove --cuda-malloc to use native allocator where PYTORCH_CUDA_ALLOC_CONF works
-      # (cudaMallocAsync ignores max_split_size_mb and other memory tuning settings)
+      # Keep the existing allocator behavior for this untested GPU class.
       COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --use-sage-attention"
       ;;
     ada_high)
-      # RTX 4090 - 24GB, needs careful management
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention"
+      # RTX 4090 - native allocation avoids cudaMallocAsync exhausting the full
+      # 24GB pool while applying large video-model LoRAs.
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --disable-cuda-malloc --use-sage-attention"
       ;;
     ada_mid)
       # RTX 4080 - 16GB
@@ -380,16 +380,19 @@ ensure_gpu() {
   # MANDATORY auto-configuration of PYTORCH_CUDA_ALLOC_CONF
   # NOT user-overridable to ensure optimal memory management
   #
-  # CRITICAL: These settings ONLY work when NOT using --cuda-malloc!
+  # CRITICAL: These settings only affect the native allocator. ComfyUI enables
+  # cudaMallocAsync by default, so native allocation requires
+  # --disable-cuda-malloc explicitly.
   # cudaMallocAsync (enabled by --cuda-malloc) IGNORES: max_split_size_mb,
   # garbage_collection_threshold, roundup_power2_divisions, expandable_segments
   # If a GPU class uses --cuda-malloc, these settings have NO EFFECT.
   #
-  # GPUs using native allocator (no --cuda-malloc): Blackwell, RTX 6000 Ada
-  # GPUs using cudaMallocAsync (--cuda-malloc): RTX 4090, RTX 4080, A100, etc.
+  # RTX 4090 explicitly disables cudaMallocAsync after the Wan Animate OOM fix.
+  # Other GPU classes retain their existing allocator behavior.
   case "${gpu_class}" in
     blackwell_consumer)
-      # Using native PyTorch allocator (--cuda-malloc removed, performance is same)
+      # Retained for native-allocator launch overrides; the default 5090 launch
+      # continues to use cudaMallocAsync in this release.
       # NO expandable_segments - this was causing allocator corruption after OOM
       # Reduced split size to 256MB to reduce fragmentation and help prevent OOM
       # Higher GC threshold (0.8) triggers more aggressive garbage collection
@@ -409,7 +412,10 @@ ensure_gpu() {
       # RTX 6000 Ada - 48GB, but use smaller splits to reduce fragmentation (same as 4090)
       export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:256,expandable_segments:True"
       ;;
-    ada_high|ampere_consumer)
+    ada_high)
+      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:256,garbage_collection_threshold:0.8,expandable_segments:True"
+      ;;
+    ampere_consumer)
       export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:256,expandable_segments:True"
       ;;
     ada_mid)

@@ -772,7 +772,7 @@ export class JobRunner {
 
   /**
    * A watchdog rule fired: report the job as failed so sogni-socket can refund
-   * and reschedule it elsewhere, then exit the process. Mirrors the existing
+   * and complete that output as errored, then exit the process. Mirrors the existing
    * allocator-corruption restart path. We deliberately do NOT try to interrupt
    * ComfyUI first — the whole container is about to die, and a wedged ComfyUI
    * may not answer the interrupt anyway.

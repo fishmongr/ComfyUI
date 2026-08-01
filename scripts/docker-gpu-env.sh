@@ -69,7 +69,7 @@ CUDA_MODULE_LOADING=0
 # Worker does aggressive post-job cleanup to prevent lowvram mode
 # --reserve-vram 2: Minimal reserve so ComfyUI sees ~30GB available
 # --disable-pinned-memory: Required for Blackwell stability
-# Note: Performance is same with/without --cuda-malloc on Blackwell (~34s benchmark)
+# Keep the existing Blackwell allocator behavior in this release.
 COMFY_EXTRA_ARGS=--normalvram --reserve-vram 2 --disable-pinned-memory --use-sage-attention
 
 # Attention backend - SageAttention2++ SM120 CUDA kernel
@@ -274,7 +274,7 @@ EOF
 # 24GB VRAM - Requires careful memory management for large models
 
 # CUDA Memory Allocator - conservative for 24GB
-PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:256,expandable_segments:True
+PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:256,garbage_collection_threshold:0.8,expandable_segments:True
 
 # Enable torch.compile for Ada
 TORCH_COMPILE=1
@@ -289,8 +289,9 @@ CUDA_LAUNCH_BLOCKING=0
 CUDA_MODULE_LOADING=LAZY
 
 # ComfyUI launch flags
-# normalvram prevents OOM on two-pass Wan workflows
-COMFY_EXTRA_ARGS=--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention
+# Native allocation prevents cudaMallocAsync from exhausting the 24GB pool
+# while applying large video-model LoRAs.
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 4 --disable-cuda-malloc --use-sage-attention
 
 # SageAttention is optimal for RTX 4090
 COMFY_ATTENTION=sage

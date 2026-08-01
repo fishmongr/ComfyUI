@@ -31,6 +31,8 @@
  *   --no-lightning        Disable 4-step LoRA (slower but potentially higher quality)
  *   --seed 12345          Fixed seed for reproducible results (default: random)
  *   --steps 4             Number of sampling steps (default: 4 for lightning, 20 for full)
+ *   --video input.mp4     Override the animate driving/source video in ComfyUI input
+ *   --audio input.m4a     Override the S2V audio file in ComfyUI input
  */
 
 import fs from 'node:fs';
@@ -72,6 +74,8 @@ interface TestConfig {
   lightning: boolean; // Use 4-step LoRA (default: true)
   seed: number | null; // null = random per workflow
   image: string | null; // Custom reference image filename
+  video: string | null; // Custom animate video filename
+  audio: string | null; // Custom S2V audio filename
 }
 
 const DEFAULT_CONFIG: TestConfig = {
@@ -90,6 +94,8 @@ const DEFAULT_CONFIG: TestConfig = {
   lightning: true,   // Use 4-step LoRA by default
   seed: null,        // null = random per workflow
   image: null,       // Use TEST_ASSETS.image by default
+  video: null,       // Use TEST_ASSETS.video by default
+  audio: null,       // Use TEST_ASSETS.audio by default
 };
 
 // Test assets from /input folder
@@ -114,13 +120,15 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
   // Use lightx2v or full workflow IDs based on config
   const suffix = config.lightning ? '-lightx2v' : '-full';
   const lightx2vSuffix = config.lightning ? '_lightx2v' : '';
-  
+
   // NOTE: Animate workflows only have lightx2v versions, no official full quality versions exist
   const animateSuffix = '-lightx2v';
   const animateLightx2vSuffix = '_lightx2v';
 
   // Use custom image if specified, otherwise use default
   const imageFile = config.image ?? TEST_ASSETS.image;
+  const videoFile = config.video ?? TEST_ASSETS.video;
+  const audioFile = config.audio ?? TEST_ASSETS.audio;
 
   return [
     {
@@ -164,7 +172,7 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
       prompt: 'Subject moving gently to the rhythm, subtle movements, stable composition',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
-        audio: { path: TEST_ASSETS.audio },
+        audio: { path: audioFile },
         referenceImage: { path: imageFile },
       },
       extraParams: {
@@ -178,8 +186,8 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
       prompt: 'The subject performs the movements from the reference video with natural motion',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
-        characterImage: { path: imageFile },
-        drivingVideo: { path: TEST_ASSETS.video },
+        referenceImage: { path: imageFile },
+        video: { path: videoFile },
       },
     },
     {
@@ -188,8 +196,8 @@ function getWorkflowTests(config: TestConfig): WorkflowTest[] {
       prompt: 'The subject replaces the person in the video while maintaining their movements',
       negativePrompt: DEFAULT_NEGATIVE_PROMPT,
       assets: {
-        characterImage: { path: imageFile },
-        sourceVideo: { path: TEST_ASSETS.video },
+        referenceImage: { path: imageFile },
+        video: { path: videoFile },
       },
       // SAM2 click coordinates - center of frame for character detection
       extraParams: {
@@ -548,6 +556,14 @@ function parseArgs(): { config: TestConfig; workflowIds: string[] } {
         break;
       case '--image':
         config.image = nextArg;
+        i++;
+        break;
+      case '--video':
+        config.video = nextArg;
+        i++;
+        break;
+      case '--audio':
+        config.audio = nextArg;
         i++;
         break;
       default:

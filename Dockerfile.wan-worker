@@ -246,13 +246,14 @@ RUN cd worker && npm ci --include=optional --os=linux --cpu=x64 && \
 RUN mkdir -p custom_nodes
 
 # --- LAYER: controlnet_aux (~2-3GB with onnxruntime-gpu) ---
+# ORT 1.27+ PyPI GPU wheels require CUDA 13; this image is CUDA 12.8.
 ARG CONTROLNET_AUX_COMMIT=136f125
 RUN git clone --depth 100 https://github.com/Fannovel16/comfyui_controlnet_aux.git custom_nodes/comfyui_controlnet_aux && \
     cd custom_nodes/comfyui_controlnet_aux && git checkout $CONTROLNET_AUX_COMMIT && \
     rm -rf .git && \
     (pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels -r requirements.txt 2>/dev/null || \
      pip install --no-cache-dir -r requirements.txt) && \
-    (pip install --no-cache-dir onnxruntime-gpu 2>/dev/null || pip install --no-cache-dir onnxruntime) && \
+    (pip install --no-cache-dir onnxruntime-gpu==1.26.0 2>/dev/null || pip install --no-cache-dir onnxruntime==1.26.0) && \
     rm -rf /root/.cache/pip
 
 # --- LAYER: Frame-Interpolation (~1-2GB) ---
