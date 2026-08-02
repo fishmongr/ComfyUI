@@ -208,15 +208,6 @@ export class LoraManager {
     loraId: string,
     options: LoraDownloadOptions = {},
   ): Promise<LoraAvailabilityResult> {
-    // Check if LoRA downloads are enabled
-    if (!this.config.enableLoraDownloads) {
-      return {
-        success: false,
-        paths: [],
-        error: 'LoRA downloads are disabled',
-      };
-    }
-
     // Resolves against a refreshed config when the id is unknown, so a LoRA
     // published after this worker booted does not fail forever.
     const lora = await this.findLora(baseModelId, loraId);
@@ -249,6 +240,19 @@ export class LoraManager {
 
     // Download missing files
     if (filesToDownload.length > 0) {
+      // Cached-only workers must still resolve logical LoRA IDs and serve files
+      // already on disk. Gate only the missing-file write, not catalog lookup or
+      // cached-file discovery.
+      if (!this.config.enableLoraDownloads) {
+        return {
+          success: false,
+          paths: downloadedPaths,
+          error:
+            `LoRA downloads are disabled and ${filesToDownload.length} required file(s) are not cached: ` +
+            filesToDownload.map((file) => file.tensorFile).join(', '),
+        };
+      }
+
       logger.info(`Downloading ${filesToDownload.length} LoRA files for ${lora.name}...`);
       const totalBytes = filesToDownload.reduce((sum, file) => sum + Math.max(0, file.bytes || 0), 0);
       let completedBytes = 0;

@@ -10,6 +10,7 @@ import { SogniJobPayload, WorkflowId, JobTimings, JobResultPayload } from '../ty
 import { HardwareInfo, getHardwareInfo, getNetworkGroup, isRunningInDocker } from '../hardware.js';
 import { httpClient } from '../utils/httpClient.js';
 import { checkIntegrity } from '../services/integrityChecker.js';
+import { getModelDownloadCapacity, type ModelDownloadCapacity } from '../utils/disk.js';
 
 // Package version - injected at bundle time or read from package.json in dev
 const __filename = fileURLToPath(import.meta.url);
@@ -82,6 +83,33 @@ export class SogniClient extends EventEmitter {
   private availableWorkflows: WorkflowId[] = [];
   private refreshWorkflowsCallback: (() => WorkflowId[]) | null = null;
   private availableLoras: string[] = [];
+
+  private modelDownloadsEnabled(): boolean {
+    return (
+      !this.config.isRemoteComfy &&
+      this.config.isPrimaryWorker &&
+      !this.config.disableAutomaticDownloads
+    );
+  }
+
+  private loraDownloadsEnabled(): boolean {
+    return (
+      !this.config.isRemoteComfy &&
+      this.config.enableLoraDownloads
+    );
+  }
+
+  private buildModelDownloadCapacity(): ModelDownloadCapacity | undefined {
+    // A remote Comfy instance owns its model filesystem, so this process has no
+    // authoritative storage value to advertise for it.
+    if (this.config.isRemoteComfy) return undefined;
+    return getModelDownloadCapacity(
+      join(this.config.comfyRoot, 'models'),
+      this.modelDownloadsEnabled() || this.loraDownloadsEnabled()
+        ? this.config.maxModelFolderSizeGB
+        : 0
+    ) || undefined;
+  }
 
   // Health status tracking
   private _isDownloadingModel: boolean | string = false;
@@ -391,8 +419,17 @@ export class SogniClient extends EventEmitter {
     if (payload.removed) {
       this.availableWorkflows = this.availableWorkflows.filter(w => !payload.removed?.includes(w));
     }
-    logger.info('Sending worker models change', { payload });
-    this.send('workerModelsChange', payload);
+    // Workflow downloads can materially change the remaining storage headroom.
+    // Refresh policy/capacity on every inventory mutation, not only after a
+    // runtime LoRA download, so the socket never schedules from a stale value.
+    const enrichedPayload = {
+      ...payload,
+      modelDownloadCapacity: this.buildModelDownloadCapacity(),
+      modelDownloadsEnabled: this.modelDownloadsEnabled(),
+      loraDownloadsEnabled: this.loraDownloadsEnabled(),
+    };
+    logger.info('Sending worker models change', { payload: enrichedPayload });
+    this.send('workerModelsChange', enrichedPayload);
   }
 
   /**
@@ -409,7 +446,12 @@ export class SogniClient extends EventEmitter {
   sendWorkerLorasChange(loras: string[]) {
     this.availableLoras = [...loras];
     logger.info('Sending worker LoRA change', { loras: this.availableLoras.length });
-    this.send('workerModelsChange', { loras: this.availableLoras });
+    this.send('workerModelsChange', {
+      loras: this.availableLoras,
+      modelDownloadCapacity: this.buildModelDownloadCapacity(),
+      modelDownloadsEnabled: this.modelDownloadsEnabled(),
+      loraDownloadsEnabled: this.loraDownloadsEnabled(),
+    });
   }
 
   /**
@@ -437,11 +479,16 @@ export class SogniClient extends EventEmitter {
       // may ignore these until it adds matching logic around them.
       hostsSpicyModels: this.config.hostSpicyModels,
       loadedLoras: this.availableLoras,
+      modelDownloadCapacity: this.buildModelDownloadCapacity(),
+      modelDownloadsEnabled: this.modelDownloadsEnabled(),
+      loraDownloadsEnabled: this.loraDownloadsEnabled(),
     };
     logger.info('Sending worker info', {
       workflows: this.availableWorkflows.length,
       loras: this.availableLoras.length,
       hostsSpicyModels: this.config.hostSpicyModels,
+      modelDownloadsEnabled: this.modelDownloadsEnabled(),
+      loraDownloadsEnabled: this.loraDownloadsEnabled(),
     });
     this.send('workerInfo', payload);
   }

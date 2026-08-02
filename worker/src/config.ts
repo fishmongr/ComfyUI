@@ -219,7 +219,9 @@ export function loadConfig(): WorkerConfig {
   const gpuCount = numeric(process.env.GPU_COUNT, 1);
   const isPrimaryWorker = gpuIndex === 0;
   const maxConcurrentJobs = Math.max(numeric(process.env.COMFY_MAX_CONCURRENT || process.env.WAN_MAX_CONCURRENT, 1), 1);
-  const disableAutomaticDownloads = process.env.DISABLE_AUTOMATIC_DOWNLOADS === '1';
+  const disableAutomaticDownloadsRequested = ['1', 'true', 'yes'].includes(
+    (process.env.DISABLE_AUTOMATIC_DOWNLOADS || '').trim().toLowerCase(),
+  );
 
   // Workflow paths - default to parent directory (ComfyUI root) since worker runs from worker/
   const comfyRoot = process.env.COMFY_ROOT || path.resolve(process.cwd(), '..');
@@ -264,10 +266,28 @@ export function loadConfig(): WorkerConfig {
   const maxModelFolderSizeGB = process.env.MAX_MODEL_FOLDER_SIZE_GB
     ? numeric(process.env.MAX_MODEL_FOLDER_SIZE_GB, 0)
     : undefined;
+  // A non-positive folder allowance means "no downloads" at the storage gate.
+  // Promote it to the top-level policy too so startup and socket routing do not
+  // attempt work that the downloader will inevitably reject. Invalid numeric
+  // input also resolves to zero above and therefore fails closed.
+  const disableAutomaticDownloads =
+    disableAutomaticDownloadsRequested ||
+    (maxModelFolderSizeGB !== undefined && maxModelFolderSizeGB <= 0);
 
-  // Enable runtime LoRA downloads (default true)
-  // Set ENABLE_LORA_DOWNLOADS=0 to disable
-  const enableLoraDownloads = process.env.ENABLE_LORA_DOWNLOADS !== '0';
+  // Enable runtime LoRA downloads by default. DISABLE_AUTOMATIC_DOWNLOADS is
+  // the broad master switch and therefore also disables on-demand LoRAs.
+  // DISABLE_LORA_DOWNLOADS is the selective, user-facing cached-only mode.
+  // Keep ENABLE_LORA_DOWNLOADS=0/false/no as a backwards-compatible alias.
+  const disableLoraDownloads = ['1', 'true', 'yes'].includes(
+    (process.env.DISABLE_LORA_DOWNLOADS || '').trim().toLowerCase(),
+  );
+  const legacyLoraDownloadsDisabled = ['0', 'false', 'no'].includes(
+    (process.env.ENABLE_LORA_DOWNLOADS || '').trim().toLowerCase(),
+  );
+  const enableLoraDownloads =
+    !disableAutomaticDownloads &&
+    !disableLoraDownloads &&
+    !legacyLoraDownloadsDisabled;
 
   const renderWatchdog = {
     enabled: process.env.COMFY_RENDER_WATCHDOG !== '0',

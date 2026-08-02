@@ -29,6 +29,7 @@ import {
   getAvailableDiskSpace,
   getDirectorySize,
   getMinFreeDiskBytes,
+  getModelDownloadCapacity,
   nearestExistingDir,
 } from '../src/utils/disk.js';
 import { ModelDownloadManager } from '../src/models/downloadManager.js';
@@ -165,6 +166,23 @@ async function main() {
       'nearestExistingDir walks up to the closest existing ancestor'
     );
     console.log('✓ handles destination directories that do not exist yet');
+
+    const capacity = getModelDownloadCapacity(linkedModels);
+    assert(capacity !== null, 'reports model download capacity for an inspectable filesystem');
+    assert(
+      capacity.downloadHeadroomBytes === Math.max(0, capacity.availableBytes - capacity.reserveBytes),
+      'uncapped download headroom is filesystem availability minus the reserve'
+    );
+    const tinyCapGB = (linkedSize + 1024) / (1024 ** 3);
+    const cappedCapacity = getModelDownloadCapacity(linkedModels, tinyCapGB);
+    assert(cappedCapacity !== null, 'reports capacity when a model-folder cap is configured');
+    assert(
+      cappedCapacity.downloadHeadroomBytes <= 1024,
+      `folder allowance constrains advertised headroom: ${cappedCapacity.downloadHeadroomBytes}`
+    );
+    const disabledCapacity = getModelDownloadCapacity(linkedModels, 0);
+    assert(disabledCapacity?.downloadHeadroomBytes === 0, 'a zero folder cap advertises no download headroom');
+    console.log('✓ advertised download capacity mirrors filesystem reserve and folder cap');
 
     // ---------------------------------------------------------------------
     // 4. The folder cap must actually bite through the symlink.

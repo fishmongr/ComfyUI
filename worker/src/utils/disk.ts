@@ -85,6 +85,51 @@ export function getAvailableDiskSpace(dirPath: string): number {
   return stats.bavail * stats.bsize;
 }
 
+export interface ModelDownloadCapacity {
+  /** Bytes writable by the worker before the filesystem reserve is reached. */
+  downloadHeadroomBytes: number;
+  /** Raw bytes available to the unprivileged worker process. */
+  availableBytes: number;
+  /** Bytes intentionally kept free for renders, outputs, and the runtime. */
+  reserveBytes: number;
+}
+
+/**
+ * Snapshot the storage budget that may be consumed by future model downloads.
+ *
+ * The result mirrors the same two gates enforced by ModelDownloadManager:
+ * filesystem free space above MIN_FREE_DISK_GB, and the optional
+ * MAX_MODEL_FOLDER_SIZE_GB allowance. A null result means the filesystem could
+ * not be inspected, so callers can omit the capability instead of advertising
+ * a misleading zero-byte budget.
+ */
+export function getModelDownloadCapacity(
+  modelsDir: string,
+  maxModelFolderSizeGB?: number
+): ModelDownloadCapacity | null {
+  try {
+    const probeDir = nearestExistingDir(modelsDir);
+    const availableBytes = getAvailableDiskSpace(probeDir);
+    const reserveBytes = getMinFreeDiskBytes();
+    let downloadHeadroomBytes = Math.max(0, availableBytes - reserveBytes);
+
+    if (maxModelFolderSizeGB !== undefined) {
+      const folderAllowanceBytes = maxModelFolderSizeGB <= 0
+        ? 0
+        : Math.max(0, gbToBytes(maxModelFolderSizeGB) - getDirectorySize(modelsDir));
+      downloadHeadroomBytes = Math.min(downloadHeadroomBytes, folderAllowanceBytes);
+    }
+
+    return {
+      downloadHeadroomBytes: Math.floor(downloadHeadroomBytes),
+      availableBytes: Math.floor(availableBytes),
+      reserveBytes: Math.floor(reserveBytes),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Recursive size of a directory tree, in bytes.
  *

@@ -44,7 +44,8 @@ const WORKER_VERSION = typeof __BUNDLED_VERSION__ !== 'undefined'
   : require(packageJsonPath).version;
 
 const VERBOSE_LOGGING = !process.env.DATA_DOG_API_KEY;
-const MODEL_SCAN_INTERVAL_MS = 10000; // How often secondary workers scan for new models
+const MODEL_SCAN_INTERVAL_MS = 10000; // How often local workers refresh workflow/LoRA inventory
+let localInventoryScanTimer: NodeJS.Timeout | undefined;
 
 type JobSetupError = Error & {
   modelDownloadBlocked?: boolean;
@@ -155,7 +156,11 @@ async function main() {
       logger.info('Remote ComfyUI mode - will check models via API, no local downloads');
     }
   } else if (config.isPrimaryWorker) {
-    logger.info('Primary worker - will download missing models');
+    if (config.disableAutomaticDownloads) {
+      logger.info('Primary worker - automatic workflow model downloads disabled; serving preinstalled workflows only');
+    } else {
+      logger.info('Primary worker - will download missing workflow models');
+    }
     // Log MAX_MODEL_FOLDER_SIZE_GB configuration (similar to automatic-query)
     if (config.maxModelFolderSizeGB !== undefined) {
       if (config.maxModelFolderSizeGB === 0) {
@@ -169,6 +174,11 @@ async function main() {
   } else {
     logger.info('Secondary worker - will scan for models downloaded by primary');
   }
+  logger.info(
+    config.enableLoraDownloads
+      ? 'Runtime LoRA downloads enabled'
+      : 'Runtime LoRA downloads disabled; serving cached LoRAs only',
+  );
 
   // Initialize ETA system with GPU info for accurate predictions
   // Store benchmark data in ComfyUI's user directory for automatic Docker persistence
@@ -246,8 +256,9 @@ async function main() {
 
   // Initialize LoRA manager for runtime LoRA downloads
   const loraManager = new LoraManager(config, downloadManager);
-  if (config.enableLoraDownloads) {
-    // Pre-fetch LoRA config at startup to cache it
+  if (!config.isRemoteComfy) {
+    // Cached-only workers still need the catalog to resolve logical LoRA IDs
+    // to the filenames they already host.
     loraManager.fetchLoraConfig().catch(err => {
       logger.warn(`Failed to pre-fetch LoRA config: ${err?.message}`);
     });
@@ -366,21 +377,23 @@ async function main() {
   // Track if we've connected to Sogni yet
   let connectedToSogni = false;
   let lastReportedWorkflows = new Set<WorkflowId>();
+  let lastReportedLoras = new Set<string>();
   // A capacity failure is connection-scoped. The socket quarantines this
   // worker from jobs that need downloads; this local guard protects older
   // socket servers and already-queued jobs from repeating the same failure.
   let modelDownloadsBlockedForConnection = false;
+  let sogniConnectionPromise: Promise<void> | undefined;
 
   // Connect to Sogni and set up handlers
-  const connectAndSetupSogni = async () => {
-    if (connectedToSogni) return;
-    connectedToSogni = true;
+  const setupSogniConnection = async (): Promise<void> => {
 
     // Set available workflows BEFORE connecting
     // These will be sent as part of workerInfo on authentication
     const readyWorkflows = getReadyWorkflows();
     sogniSocket.setAvailableWorkflows(readyWorkflows);
-    sogniSocket.setAvailableLoras(getLoadedLoras());
+    const loadedLoras = getLoadedLoras();
+    sogniSocket.setAvailableLoras(loadedLoras);
+    lastReportedLoras = new Set(loadedLoras);
     readyWorkflows.forEach(w => lastReportedWorkflows.add(w));
 
     // Set callback to refresh workflows on reconnect (ensures we send correct count)
@@ -390,7 +403,9 @@ async function main() {
         configLoader.updateAvailableWorkflows(config.comfyRoot, false);
       }
       // Refresh locally-available LoRAs too so reconnects report newly-downloaded ones.
-      sogniSocket.setAvailableLoras(getLoadedLoras());
+      const refreshedLoras = getLoadedLoras();
+      sogniSocket.setAvailableLoras(refreshedLoras);
+      lastReportedLoras = new Set(refreshedLoras);
       return getReadyWorkflows();
     });
 
@@ -640,7 +655,7 @@ async function main() {
           const loraIds = job.clientParams?.loras as string[] | undefined;
           const loraStrengths = job.clientParams?.loraStrengths as number[] | undefined;
 
-          if (loraIds && loraIds.length > 0 && config.enableLoraDownloads && !config.isRemoteComfy) {
+          if (loraIds && loraIds.length > 0 && !config.isRemoteComfy) {
             const baseModelId = getBaseModelIdFromWorkflow(workflowId);
             logger.info(`Job ${job.jobID} requires ${loraIds.length} LoRA(s) for base model ${baseModelId}`);
             await loraManager.fetchLoraConfig();
@@ -758,8 +773,15 @@ async function main() {
               // Use the original missing-LoRA signal rather than the completed
               // count because one logical LoRA may contain multiple files and
               // leave an earlier file cached when a later file fails.
-              if (needsLoraDownload) {
-                sogniSocket.sendWorkerLorasChange(getLoadedLoras());
+              // Recompute at execution time: a file can be deleted after the
+              // socket matched this job but before its queue slot runs. Report
+              // any mismatch immediately, including cached-only failures, so
+              // the socket stops assigning that stale inventory within this
+              // same job rather than waiting for the periodic disk scan.
+              if (missingLoraIds.length > 0) {
+                const loadedLoras = getLoadedLoras();
+                sogniSocket.sendWorkerLorasChange(loadedLoras);
+                lastReportedLoras = new Set(loadedLoras);
               }
             }
 
@@ -822,6 +844,8 @@ async function main() {
 
     // Start the Sogni WebSocket connection
     await sogniSocket.start();
+    connectedToSogni = true;
+    startLocalInventoryScanner();
 
     // Start integrity watcher for both Node.js and Python code
     // Checks every 30 seconds and reports any tampering to Sogni immediately
@@ -831,9 +855,16 @@ async function main() {
     // This allows differentiation between "starting up" and "connected" states
   };
 
-  // Function to check for workflow availability changes and notify Sogni
+  const connectAndSetupSogni = (): Promise<void> => {
+    sogniConnectionPromise ??= setupSogniConnection();
+    return sogniConnectionPromise;
+  };
+
+  // Check for local workflow/LoRA inventory changes and notify Sogni. This also
+  // catches files an operator adds or removes from the persistent volume while
+  // the worker is running, which is essential for cached-only routing.
   // For remote mode, this is a no-op since we can't detect remote model changes easily
-  const checkAndReportNewWorkflows = async () => {
+  async function checkAndReportNewWorkflows() {
     if (config.isRemoteComfy) {
       // Skip periodic checks for remote mode - models are managed externally
       return;
@@ -861,7 +892,39 @@ async function main() {
       }
       lastReportedWorkflows = currentWorkflowSet;
     }
-  };
+
+    const loadedLoras = getLoadedLoras();
+    const currentLoraSet = new Set(loadedLoras);
+    const loraInventoryChanged =
+      currentLoraSet.size !== lastReportedLoras.size ||
+      loadedLoras.some((lora) => !lastReportedLoras.has(lora));
+    if (loraInventoryChanged) {
+      logger.info('Detected LoRA inventory changes', {
+        previous: lastReportedLoras.size,
+        current: currentLoraSet.size,
+      });
+      if (connectedToSogni) {
+        sogniSocket.sendWorkerLorasChange(loadedLoras);
+      }
+      lastReportedLoras = currentLoraSet;
+    }
+  }
+
+  // Start exactly one scanner for every connected local-worker posture. Keeping
+  // this at connection scope avoids gaps when model downloads continue in the
+  // background and avoids accumulating branch-specific intervals.
+  function startLocalInventoryScanner() {
+    if (config.isRemoteComfy || localInventoryScanTimer) return;
+
+    localInventoryScanTimer = setInterval(() => {
+      void checkAndReportNewWorkflows().catch((error: Error) => {
+        logger.warn('Failed to refresh local workflow/LoRA inventory', {
+          error: error.message,
+        });
+      });
+    }, MODEL_SCAN_INTERVAL_MS);
+    localInventoryScanTimer.unref();
+  }
 
   // REMOTE COMFY MODE: Check models via API (or trust), no downloads
   if (config.isRemoteComfy) {
@@ -920,23 +983,36 @@ async function main() {
         logger.info('Starting background download of remaining models...');
         sogniSocket.setDownloadingModel(true);
 
-        downloadManager.ensureModelsForWorkflow(config.comfyRoot, missingFiles, {
-          onFileComplete: async (result, filename) => {
-            if (result.success && connectedToSogni) {
-              // Check for newly available workflows after each model completes
+        void (async () => {
+          try {
+            const success = await downloadManager.ensureModelsForWorkflow(config.comfyRoot, missingFiles, {
+              onFileComplete: async (result) => {
+                if (result.success && connectedToSogni) {
+                  await checkAndReportNewWorkflows();
+                }
+              },
+            });
+            logger[success ? 'info' : 'warn'](
+              success
+                ? 'Background model download completed'
+                : 'Some background model downloads failed',
+            );
+          } catch (error) {
+            logger.error('Background model download failed unexpectedly', {
+              error: (error as Error).message,
+            });
+          } finally {
+            sogniSocket.setDownloadingModel(false);
+            try {
+              // Reconcile partial success as well as complete success.
               await checkAndReportNewWorkflows();
+            } catch (error) {
+              logger.warn('Failed to reconcile inventory after background model download', {
+                error: (error as Error).message,
+              });
             }
-          },
-        }).then(async success => {
-          sogniSocket.setDownloadingModel(false);
-          if (success) {
-            logger.info('Background model download completed');
-            // Final check after all downloads complete
-            await checkAndReportNewWorkflows();
-          } else {
-            logger.warn('Some background model downloads failed');
           }
-        });
+        })();
       } else {
         // No workflows ready yet, download until at least one is available
         logger.info('No workflows available yet - downloading models...');
@@ -949,13 +1025,13 @@ async function main() {
 
           const nowAvailable = configLoader.scanAvailableWorkflows(config.comfyRoot);
           if (nowAvailable.length > 0) {
-            hasConnected = true;
             const readyCount = nowAvailable.length;
             const totalCount = configLoader.getTargetWorkflows().length;
             logger.info(`At least one workflow ready (${readyCount}/${totalCount}), connecting to Sogni...`);
 
             configLoader.updateAvailableWorkflows(config.comfyRoot, false);
             await connectAndSetupSogni();
+            hasConnected = true;
           }
         };
 
@@ -975,11 +1051,7 @@ async function main() {
           },
         });
 
-        // Check every few seconds during download
-        const checkInterval = setInterval(checkAndConnect, 5000);
-
         await downloadPromise;
-        clearInterval(checkInterval);
         sogniSocket.setDownloadingModel(false);
 
         // Final check after all downloads complete
@@ -996,11 +1068,6 @@ async function main() {
           // Already connected - check for newly available workflows after downloads complete
           await checkAndReportNewWorkflows();
         }
-
-        // Continue scanning for new models in background (in case downloads continue)
-        setInterval(async () => {
-          await checkAndReportNewWorkflows();
-        }, MODEL_SCAN_INTERVAL_MS);
       }
     } else {
       // All models already downloaded
@@ -1053,11 +1120,6 @@ async function main() {
     }
 
     await connectAndSetupSogni();
-
-    // Continue scanning for new models in background
-    setInterval(async () => {
-      await checkAndReportNewWorkflows();
-    }, MODEL_SCAN_INTERVAL_MS);
   }
   // DISABLED DOWNLOADS (primary but no auto-download)
   else {
@@ -1076,6 +1138,11 @@ async function main() {
 // Graceful shutdown handler
 async function gracefulShutdown(reason: string) {
   logger.info(`Graceful shutdown initiated: ${reason}`);
+
+  if (localInventoryScanTimer) {
+    clearInterval(localInventoryScanTimer);
+    localInventoryScanTimer = undefined;
+  }
 
   // Stop integrity watcher
   stopIntegrityWatcher();

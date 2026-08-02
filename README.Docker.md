@@ -175,6 +175,8 @@ Configure your Salad container with ONE of these worker images:
 3. **Environment Variables** (optional):
    - `SOGNI_ENV` - `production` (default), `staging`, or `local`
    - `MAX_MODEL_FOLDER_SIZE_GB` - **Set this on Salad.** See below.
+   - `DISABLE_AUTOMATIC_DOWNLOADS=1` - Serve only preinstalled workflows and cached LoRAs.
+   - `DISABLE_LORA_DOWNLOADS=1` - Keep workflow downloads enabled, but serve only cached user LoRAs.
 4. **GPU**: RTX 4090/5090, H100, or A100 recommended (24GB+ VRAM for video)
 5. **Storage**: Request 100-200GB via the Disk Space option in the Portal, or
    `"storage_amount"` (in MB) on the `resources` object via the API.
@@ -222,6 +224,30 @@ Environment:
 Models download automatically on first run. They persist only where a real
 volume is mounted (docker-compose, bare metal); on platforms with ephemeral
 container storage they are re-fetched on each placement.
+
+`DISABLE_AUTOMATIC_DOWNLOADS=1` is the broad download opt-out for Comfy Worker:
+the worker advertises only complete workflows already present on disk and uses
+only cached user LoRAs. `DISABLE_LORA_DOWNLOADS=1` is narrower: workflow model
+downloads remain enabled, while a LoRA-requesting job is accepted only when all
+of its LoRA files are already cached. In both modes the worker reports its
+policy and local inventory to the Supernet so missing assets are routed to a
+different worker instead of being requested from this host. LoRAs that are
+fixed dependencies of a workflow remain workflow model files and are governed
+by the broad setting.
+
+On a multi-GPU host, set the chosen opt-out in every generated `.envN` file.
+All instances share the model volume, so leaving runtime LoRA downloads enabled
+on any one instance still allows that instance to add LoRAs to the shared disk.
+When manually seeding a LoRA while workers are running, copy it with a temporary
+extension such as `.part` and rename it to `.safetensors` only after the copy is
+complete. The final rename prevents inventory scans from advertising a partial
+file.
+
+If a persistent `/data-models` volume was previously used by the legacy
+Automatic1111 worker, Comfy reports the size of those unused model directories
+at boot. Set `PURGE_LEGACY_A1111_MODELS=1` for one boot to delete only the old
+`Stable-diffusion`, `ControlNet`, `VAE`, `VAE-approx`, and `karlo` directories,
+then remove the variable after the cleanup succeeds.
 
 ---
 

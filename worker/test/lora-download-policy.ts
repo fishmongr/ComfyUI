@@ -1,0 +1,227 @@
+/**
+ * Offline regression tests for model/LoRA download opt-outs.
+ *
+ * Run: npm run test:lora-download-policy
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { loadConfig, type WorkerConfig } from '../src/config.js';
+import { LoraManager, type LoraConfig } from '../src/loras/loraManager.js';
+import type { ModelDownloadManager } from '../src/models/downloadManager.js';
+import { SogniClient } from '../src/sogni/client.js';
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(`ASSERT FAILED: ${message}`);
+}
+
+const MANAGED_ENV = [
+  'API_KEY',
+  'NFT_TOKEN_ID',
+  'COMFY_ROOT',
+  'COMFY_HOST',
+  'GPU_INDEX',
+  'DISABLE_AUTOMATIC_DOWNLOADS',
+  'DISABLE_LORA_DOWNLOADS',
+  'ENABLE_LORA_DOWNLOADS',
+  'MAX_MODEL_FOLDER_SIZE_GB',
+  'MIN_FREE_DISK_GB',
+] as const;
+
+const originalEnv = new Map(MANAGED_ENV.map((key) => [key, process.env[key]]));
+
+function restoreEnvironment(): void {
+  for (const [key, value] of originalEnv) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+}
+
+function configFor(comfyRoot: string, overrides: Record<string, string> = {}): WorkerConfig {
+  for (const key of MANAGED_ENV) delete process.env[key];
+  process.env.API_KEY = 'test-api-key';
+  process.env.NFT_TOKEN_ID = 'test-token';
+  process.env.COMFY_ROOT = comfyRoot;
+  process.env.MIN_FREE_DISK_GB = '1';
+  Object.assign(process.env, overrides);
+  return loadConfig();
+}
+
+const CATALOG: LoraConfig = {
+  loras: {
+    krea2_turbo_fp8_scaled: [
+      {
+        loraId: 'krea2-realism-engine',
+        name: 'Realism Engine v3.1',
+        description: 'test fixture',
+        files: [
+          {
+            tensorFile: 'realism_engine_krea2_v3.1.safetensors',
+            destinationFolder: 'ComfyUI/models/loras',
+            tensorDownload: 'https://invalid.example/realism_engine_krea2_v3.1.safetensors',
+            bytes: 1024,
+          },
+        ],
+      },
+    ],
+  },
+};
+
+function loraManager(
+  config: WorkerConfig,
+  downloadFile: (...args: unknown[]) => Promise<{ success: boolean; path?: string }>,
+): LoraManager {
+  const manager = new LoraManager(
+    config,
+    { downloadFile } as unknown as ModelDownloadManager,
+  );
+  // Seed the catalog so this remains a deterministic offline test.
+  (manager as unknown as { loraConfig: LoraConfig }).loraConfig = CATALOG;
+  (manager as unknown as { loraConfigFetchedAt: number }).loraConfigFetchedAt = Date.now();
+  return manager;
+}
+
+function workerInfoFor(config: WorkerConfig): Record<string, unknown> {
+  const payloads: Record<string, unknown>[] = [];
+  const client = new SogniClient(config, 'test-worker');
+  (client as unknown as { send: (type: string, payload: Record<string, unknown>) => void }).send =
+    (_type, payload) => payloads.push(payload);
+  client.setAvailableLoras([]);
+  (client as unknown as { sendWorkerInfo: () => void }).sendWorkerInfo();
+  return payloads.at(-1) as Record<string, unknown>;
+}
+
+function workerModelChangeFor(config: WorkerConfig): Record<string, unknown> {
+  const payloads: Record<string, unknown>[] = [];
+  const client = new SogniClient(config, 'test-worker');
+  (client as unknown as { send: (type: string, payload: Record<string, unknown>) => void }).send =
+    (_type, payload) => payloads.push(payload);
+  (
+    client as unknown as {
+      sendWorkerModelsChange: (payload: { added?: string[] }) => void;
+    }
+  ).sendWorkerModelsChange({ added: ['test-workflow'] });
+  return payloads.at(-1) as Record<string, unknown>;
+}
+
+async function main(): Promise<void> {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sogni-lora-policy-'));
+  fs.mkdirSync(path.join(root, 'models', 'loras'), { recursive: true });
+
+  try {
+    const defaults = configFor(root);
+    assert(!defaults.disableAutomaticDownloads, 'automatic model downloads default to enabled');
+    assert(defaults.enableLoraDownloads, 'runtime LoRA downloads default to enabled');
+
+    const broadOptOut = configFor(root, { DISABLE_AUTOMATIC_DOWNLOADS: 'yes' });
+    assert(broadOptOut.disableAutomaticDownloads, 'broad opt-out accepts yes');
+    assert(!broadOptOut.enableLoraDownloads, 'broad opt-out also disables runtime LoRA downloads');
+
+    const selectiveOptOut = configFor(root, { DISABLE_LORA_DOWNLOADS: 'true' });
+    assert(!selectiveOptOut.disableAutomaticDownloads, 'selective LoRA opt-out keeps workflow downloads enabled');
+    assert(!selectiveOptOut.enableLoraDownloads, 'selective LoRA opt-out accepts true');
+
+    const legacyOptOut = configFor(root, { ENABLE_LORA_DOWNLOADS: 'false' });
+    assert(!legacyOptOut.enableLoraDownloads, 'legacy positive flag remains a compatible opt-out');
+
+    const zeroCap = configFor(root, { MAX_MODEL_FOLDER_SIZE_GB: '0' });
+    assert(zeroCap.disableAutomaticDownloads, 'zero model-folder cap disables automatic model downloads at policy level');
+    assert(!zeroCap.enableLoraDownloads, 'zero model-folder cap disables runtime LoRA downloads');
+    const negativeCap = configFor(root, { MAX_MODEL_FOLDER_SIZE_GB: '-1' });
+    assert(negativeCap.disableAutomaticDownloads, 'negative model-folder cap fails closed instead of advertising downloads');
+    assert(!negativeCap.enableLoraDownloads, 'negative model-folder cap also disables runtime LoRA downloads');
+    console.log('✓ environment flags produce one consistent download policy');
+
+    const cachedPath = path.join(root, 'models', 'loras', 'realism_engine_krea2_v3.1.safetensors');
+    fs.writeFileSync(cachedPath, Buffer.alloc(16));
+    let downloadCalls = 0;
+    const cachedOnlyManager = loraManager(selectiveOptOut, async () => {
+      downloadCalls += 1;
+      return { success: true };
+    });
+    const cached = await cachedOnlyManager.ensureLoraAvailable(
+      'krea2_turbo_fp8_scaled',
+      'krea2-realism-engine',
+    );
+    assert(cached.success, `cached LoRA remains usable: ${cached.error}`);
+    assert(cached.paths.length === 1 && cached.paths[0] === cachedPath, 'cached LoRA returns its resolved local path');
+    assert(downloadCalls === 0, 'cached-only mode never invokes the downloader for a present file');
+    const filenames = await cachedOnlyManager.getLoraFilenames(
+      'krea2_turbo_fp8_scaled',
+      'krea2-realism-engine',
+    );
+    assert(filenames?.[0] === path.basename(cachedPath), 'cached-only mode still resolves logical IDs to filenames');
+    console.log('✓ cached-only workers resolve and serve preinstalled LoRAs');
+
+    fs.unlinkSync(cachedPath);
+    const missing = await cachedOnlyManager.ensureLoraAvailable(
+      'krea2_turbo_fp8_scaled',
+      'krea2-realism-engine',
+    );
+    assert(!missing.success, 'cached-only mode rejects a missing LoRA');
+    assert(/downloads are disabled/.test(missing.error ?? ''), `missing-LoRA error explains policy: ${missing.error}`);
+    assert(downloadCalls === 0, 'cached-only mode never invokes the downloader for a missing file');
+    console.log('✓ missing LoRAs fail without any download attempt');
+
+    const workerInfo = workerInfoFor(selectiveOptOut);
+    assert(workerInfo.modelDownloadsEnabled === true, 'worker advertises workflow download capability independently');
+    assert(workerInfo.loraDownloadsEnabled === false, 'worker advertises selective LoRA opt-out');
+    const capacity = workerInfo.modelDownloadCapacity as {
+      downloadHeadroomBytes?: number;
+      availableBytes?: number;
+      reserveBytes?: number;
+    } | undefined;
+    assert(capacity !== undefined, 'selective LoRA opt-out still reports workflow download storage');
+    assert(
+      capacity.downloadHeadroomBytes === Math.max(
+        0,
+        (capacity.availableBytes ?? 0) - (capacity.reserveBytes ?? 0),
+      ),
+      'selective LoRA opt-out does not falsely zero general model capacity',
+    );
+    assert(capacity.downloadHeadroomBytes > 0, 'selective LoRA opt-out retains positive storage headroom');
+
+    const broadInfo = workerInfoFor(broadOptOut);
+    assert(
+      (broadInfo.modelDownloadCapacity as { downloadHeadroomBytes?: number })?.downloadHeadroomBytes === 0,
+      'broad opt-out reports zero download capacity',
+    );
+
+    const secondaryInfo = workerInfoFor(configFor(root, { GPU_INDEX: '1' }));
+    assert(secondaryInfo.modelDownloadsEnabled === false, 'secondary workers never advertise workflow download capability');
+    assert(secondaryInfo.loraDownloadsEnabled === true, 'secondary workers retain the existing runtime LoRA behavior');
+
+    const remoteInfo = workerInfoFor(configFor(root, { COMFY_HOST: '10.0.0.2' }));
+    assert(remoteInfo.modelDownloadsEnabled === false, 'remote-Comfy workers never advertise model download capability');
+    assert(remoteInfo.loraDownloadsEnabled === false, 'remote-Comfy workers never advertise LoRA download capability');
+
+    const modelChange = workerModelChangeFor(selectiveOptOut);
+    assert(modelChange.modelDownloadsEnabled === true, 'workflow changes repeat model download capability');
+    assert(modelChange.loraDownloadsEnabled === false, 'workflow changes repeat LoRA download policy');
+    const changedCapacity = modelChange.modelDownloadCapacity as {
+      downloadHeadroomBytes?: number;
+      availableBytes?: number;
+      reserveBytes?: number;
+    } | undefined;
+    assert(
+      changedCapacity?.downloadHeadroomBytes === Math.max(
+        0,
+        (changedCapacity?.availableBytes ?? 0) - (changedCapacity?.reserveBytes ?? 0),
+      ),
+      'workflow changes refresh general download capacity without applying the LoRA opt-out to it',
+    );
+    console.log('✓ worker registration publishes model, LoRA, inventory, and capacity capabilities');
+
+    console.log('\nAll LoRA download-policy checks passed.');
+  } finally {
+    restoreEnvironment();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+main().catch((error) => {
+  restoreEnvironment();
+  console.error(error);
+  process.exit(1);
+});
