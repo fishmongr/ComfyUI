@@ -96,6 +96,7 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   // Krea 2 Turbo FP8 (distilled): fits 16GB; requires ComfyUI core Krea 2 support (krea2 CLIP type)
   { pattern: /^krea2_turbo_fp8_scaled$/i, minVramGB: 16, label: 'Krea 2 Turbo FP8' },
   { pattern: /^krea2_identity_edit_v1_2$/i, minVramGB: 16, label: 'Krea 2 Identity Edit v1.2' },
+  { pattern: /^krea2_identity_edit_sogni_v0_1_alpha$/i, minVramGB: 16, label: 'Sogni Krea 2 Identity Edit v0.1 Alpha' },
   { pattern: /^dark_beast_krea2_identity_edit_v1_2$/i, minVramGB: 16, label: 'Dark Beast KREA 2 Identity Edit v1.2' },
   { pattern: /^dark_beast_z_image_turbo_v9_bf16$/i, minVramGB: 16, label: 'Dark Beast Z-Image Turbo v9 BF16' },
   { pattern: /^dark_beast_krea2_fp8$/i, minVramGB: 16, label: 'Dark Beast KREA 2 黑兽 FP8' },
