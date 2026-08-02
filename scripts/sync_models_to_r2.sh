@@ -176,6 +176,16 @@ sync_krea2_identity_edit() {
     sync_file "models/loras/krea2_identity_edit_v1_2.safetensors" "models/loras"
 }
 
+sync_sogni_krea2_identity_edit_alpha() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing Sogni Krea 2 Identity Edit v0.1 Alpha LoRA"
+    echo "=========================================="
+    echo_skip "Krea 2 Turbo base model, Qwen3-VL encoder, and both VAE options are synced via --krea2-turbo"
+
+    sync_file "models/loras/krea2_identity_edit_sogni_v0_1_alpha.safetensors" "models/loras"
+}
+
 # =============================================================================
 # Dark Beast community fine-tunes (Z-Image Turbo BF16 + Krea 2 FP8)
 # =============================================================================
@@ -473,7 +483,7 @@ sync_ltx23_10eros() {
 # Main
 # =============================================================================
 print_usage() {
-    echo "Usage: $0 [--all|--ltx23|--ltx23-id-lora|--qwen-image-2512|--chroma1-hd|--dark-beast|--one-obsession|--angles-lora|--z-image|--krea2-identity-edit|--ace-step|--ace-step-turbo|--ace-step-xl]"
+    echo "Usage: $0 [--all|--ltx23|--ltx23-id-lora|--qwen-image-2512|--chroma1-hd|--dark-beast|--one-obsession|--angles-lora|--z-image|--krea2-identity-edit|--sogni-krea2-identity-edit|--ace-step|--ace-step-turbo|--ace-step-xl]"
     echo ""
     echo "Syncs NEW models to R2 (models not already in the bucket)"
     echo ""
@@ -493,6 +503,7 @@ print_usage() {
     echo "  --z-image              Sync Z-Image non-turbo diffusion model"
     echo "  --krea2-turbo          Sync Krea 2 Turbo diffusion + Qwen3-VL-4B encoder + Real VAE"
     echo "  --krea2-identity-edit  Sync Krea 2 Identity Edit v1.2 LoRA"
+    echo "  --sogni-krea2-identity-edit  Sync Sogni Krea 2 Identity Edit v0.1 Alpha LoRA"
     echo "  --ace-step             Sync ACE-Step 1.5 music generation models (SFT + shared)"
     echo "  --ace-step-turbo       Sync ACE-Step 1.5 Turbo DiT only"
     echo "  --ace-step-xl          Sync ACE-Step 1.5 XL SFT + XL Turbo DiTs"
@@ -533,6 +544,7 @@ case "$1" in
         sync_z_image
         sync_krea2_turbo
         sync_krea2_identity_edit
+        sync_sogni_krea2_identity_edit_alpha
         sync_krea2_loras
         sync_dark_beast
         sync_one_obsession
@@ -585,6 +597,9 @@ case "$1" in
         ;;
     --krea2-turbo)
         sync_krea2_turbo
+        ;;
+    --sogni-krea2-identity-edit)
+        sync_sogni_krea2_identity_edit_alpha
         ;;
     --krea2-identity-edit)
         sync_krea2_identity_edit

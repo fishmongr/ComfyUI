@@ -434,6 +434,20 @@ MODELS = {
             "sha256": "6adf9a69cc9502d286db7b69964d37da7e9cfe4b05b4d004bc275f087d3fd3cf",
         },
     ],
+    # Sogni Krea 2 Identity Edit v0.1 Alpha LoRA.
+    # Sogni-trained on top of the community krea2-identity-edit v1.2; uses the same
+    # ComfyUI-Krea2Edit nodes and the krea2-turbo base. Hosted on our own R2.
+    "sogni-krea2-identity-edit-v0-1-alpha": [
+        {
+            "name": "Sogni Krea 2 Identity Edit v0.1 Alpha LoRA",
+            "url": "https://cdn.sogni.ai/ComfyUI/models/loras/krea2_identity_edit_sogni_v0_1_alpha.safetensors",
+            "filename": "krea2_identity_edit_sogni_v0_1_alpha.safetensors",
+            "local_path": "models/loras/krea2_identity_edit_sogni_v0_1_alpha.safetensors",
+            "size": "436 MB",
+            "size_bytes": 457111488,
+            "sha256": "4d413c30a2906a7f00b11f6945ff621309fd6ca30b854c6154373e81641fe388",
+        },
+    ],
     # Community fine-tune of Z-Image Turbo.
     # Recommended settings from the author: Euler or ER_SDE + Simple, 8 steps, CFG 1.
     # Uses the existing Z-Image text encoder and VAE from z-image-shared.
@@ -1197,6 +1211,10 @@ WORKFLOW_MODELS = {
         "krea2-turbo",
         "krea2-identity-edit",
     ],
+    "sogni-krea2-identity-edit-v0-1-alpha": [
+        "krea2-turbo",
+        "sogni-krea2-identity-edit-v0-1-alpha",
+    ],
     # User-attachable slider LoRAs, shared by all four Krea 2 workflows. Kept as
     # its own target so a worker/dev box can seed just the LoRAs without
     # re-downloading the 12 GB base checkpoints.
@@ -1281,6 +1299,7 @@ WORKFLOW_MODELS = {
         "flux2-dev",
         "krea2-turbo",
         "krea2-identity-edit",
+        "sogni-krea2-identity-edit-v0-1-alpha",
         "krea2-shared",
         "krea2-loras",
         "dark-beast-z-image-turbo",
@@ -1320,6 +1339,7 @@ WORKFLOW_MODELS = {
         "flux2-dev",
         "krea2-turbo",
         "krea2-identity-edit",
+        "sogni-krea2-identity-edit-v0-1-alpha",
         "krea2-shared",
         "krea2-loras",
         "dark-beast-z-image-turbo",
