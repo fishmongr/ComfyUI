@@ -7,6 +7,78 @@ import fetch from 'node-fetch';
 import { WorkerConfig } from '../config.js';
 import { logger } from '../logger.js';
 
+const LTX23_PRUNA_VAE = 'pruna_ltx2.3_vae_comfy_bf16.safetensors';
+const LTX23_ORIGINAL_VAE = 'LTX23_video_vae_bf16.safetensors';
+
+type ComfyPromptError = Error & {
+  node_errors?: Record<string, unknown>;
+  comfyError?: unknown;
+};
+
+/**
+ * Replace the preferred LTX-2.3 Pruna VAE with the original VAE without
+ * mutating the workflow prompt. Returns undefined when the prompt does not
+ * reference the Pruna VAE.
+ */
+export function createLtx23OriginalVaePrompt(
+  prompt: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  let replaced = false;
+  const fallbackPrompt: Record<string, unknown> = { ...prompt };
+
+  for (const [nodeId, nodeValue] of Object.entries(prompt)) {
+    if (!nodeValue || typeof nodeValue !== 'object' || Array.isArray(nodeValue)) {
+      continue;
+    }
+
+    const node = nodeValue as Record<string, unknown>;
+    const inputs = node.inputs;
+    if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs)) {
+      continue;
+    }
+
+    const nodeInputs = inputs as Record<string, unknown>;
+    if (nodeInputs.vae_name !== LTX23_PRUNA_VAE) {
+      continue;
+    }
+
+    fallbackPrompt[nodeId] = {
+      ...node,
+      inputs: {
+        ...nodeInputs,
+        vae_name: LTX23_ORIGINAL_VAE,
+      },
+    };
+    replaced = true;
+  }
+
+  return replaced ? fallbackPrompt : undefined;
+}
+
+/**
+ * ComfyUI reports the installed model names in a value_not_in_list validation
+ * error. Only fall back when that response proves the preferred VAE is absent
+ * and the original VAE is installed.
+ */
+export function canFallbackToLtx23OriginalVae(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  const comfyError = error as ComfyPromptError;
+  let details = error.message;
+  try {
+    details += ` ${JSON.stringify(comfyError.node_errors ?? {})}`;
+    details += ` ${JSON.stringify(comfyError.comfyError ?? {})}`;
+  } catch {
+    return false;
+  }
+
+  return details.includes('value_not_in_list')
+    && details.includes(LTX23_PRUNA_VAE)
+    && details.includes(LTX23_ORIGINAL_VAE);
+}
+
 export interface PreviewData {
   buffer: Buffer;
   mimeType: string;
@@ -398,62 +470,83 @@ export class ComfySession extends EventEmitter {
     const previewMethod = options?.enablePreviews ? 'latent2rgb' : 'none';
     const extraData = { preview_method: previewMethod };
 
-    const response = await fetch(promptUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, client_id: this.clientId, extra_data: extraData }),
-    });
+    const submitPrompt = async (promptToSubmit: Record<string, unknown>): Promise<string> => {
+      const response = await fetch(promptUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: promptToSubmit, client_id: this.clientId, extra_data: extraData }),
+      });
 
-    // Always try to parse response body for error details
-    let data: {
-      prompt_id?: string;
-      error?: { type?: string; message?: string; details?: string; extra_info?: unknown };
-      node_errors?: Record<string, unknown>;
+      // Always try to parse response body for error details
+      let data: {
+        prompt_id?: string;
+        error?: { type?: string; message?: string; details?: string; extra_info?: unknown };
+        node_errors?: Record<string, unknown>;
+      };
+
+      try {
+        data = await response.json() as typeof data;
+      } catch (jsonError) {
+        // If JSON parsing fails, include response content in error
+        let text: string;
+        try {
+          text = await response.text();
+        } catch (textError) {
+          text = `unable to read response body: ${textError}`;
+        }
+        throw new Error(`ComfyUI returned ${response.status} ${response.statusText} (non-JSON response): ${text.substring(0, 500)}`);
+      }
+
+      if (!response.ok || data.error) {
+        // Build detailed error message from ComfyUI response
+        let errorMessage = `ComfyUI error (${response.status})`;
+        if (data.error) {
+          const parts = [data.error.type, data.error.message, data.error.details].filter(Boolean);
+          if (parts.length > 0) {
+            errorMessage = parts.join(': ');
+          }
+        }
+
+        const error = new Error(errorMessage) as ComfyPromptError;
+
+        // Attach node_errors for detailed node-level error info
+        if (data.node_errors && Object.keys(data.node_errors).length > 0) {
+          error.node_errors = data.node_errors;
+        }
+
+        // Attach the full error response for debugging
+        if (data.error) {
+          error.comfyError = data.error;
+        }
+
+        throw error;
+      }
+
+      if (!data.prompt_id) {
+        throw new Error('ComfyUI did not return a prompt_id');
+      }
+
+      return data.prompt_id;
     };
 
     try {
-      data = await response.json() as typeof data;
-    } catch (jsonError) {
-      // If JSON parsing fails, include response content in error
-      let text: string;
-      try {
-        text = await response.text();
-      } catch (textError) {
-        text = `unable to read response body: ${textError}`;
+      return await submitPrompt(prompt);
+    } catch (error) {
+      if (!canFallbackToLtx23OriginalVae(error)) {
+        throw error;
       }
-      throw new Error(`ComfyUI returned ${response.status} ${response.statusText} (non-JSON response): ${text.substring(0, 500)}`);
+
+      const fallbackPrompt = createLtx23OriginalVaePrompt(prompt);
+      if (!fallbackPrompt) {
+        throw error;
+      }
+
+      logger.warn('Preferred LTX-2.3 Pruna VAE is unavailable; retrying prompt validation with original VAE', {
+        preferredVae: LTX23_PRUNA_VAE,
+        fallbackVae: LTX23_ORIGINAL_VAE,
+      });
+      return submitPrompt(fallbackPrompt);
     }
-
-    if (!response.ok || data.error) {
-      // Build detailed error message from ComfyUI response
-      let errorMessage = `ComfyUI error (${response.status})`;
-      if (data.error) {
-        const parts = [data.error.type, data.error.message, data.error.details].filter(Boolean);
-        if (parts.length > 0) {
-          errorMessage = parts.join(': ');
-        }
-      }
-
-      const error = new Error(errorMessage);
-
-      // Attach node_errors for detailed node-level error info
-      if (data.node_errors && Object.keys(data.node_errors).length > 0) {
-        (error as any).node_errors = data.node_errors;
-      }
-
-      // Attach the full error response for debugging
-      if (data.error) {
-        (error as any).comfyError = data.error;
-      }
-
-      throw error;
-    }
-
-    if (!data.prompt_id) {
-      throw new Error('ComfyUI did not return a prompt_id');
-    }
-
-    return data.prompt_id;
   }
 
   /**

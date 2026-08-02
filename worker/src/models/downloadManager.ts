@@ -50,6 +50,13 @@ function normalizeDestinationFolder(destinationFolder: string): string {
 }
 
 /**
+ * A live download's write stream keeps its .part file's mtime moving
+ * continuously, so a part file this old belongs to no running process — on
+ * any process sharing the volume, not just this one.
+ */
+const STALE_PART_MAX_AGE_MS = 60 * 60 * 1000;
+
+/**
  * Model Download Manager
  *
  * Handles real-time model downloads with:
@@ -90,8 +97,10 @@ export class ModelDownloadManager {
   } = {}) {
     this.tempDir = options.tempDir || path.join(process.cwd(), '.tmp-downloads');
     this.maxConcurrentDownloads = options.maxConcurrentDownloads || 3;
-    this.maxRetries = options.maxRetries || 2;
-    this.retryDelayMs = options.retryDelayMs || 1000;
+    // ?? rather than ||: zero retries / zero delay are valid configurations
+    // (and the only way tests can exercise the failure paths quickly).
+    this.maxRetries = options.maxRetries ?? 2;
+    this.retryDelayMs = options.retryDelayMs ?? 1000;
     this.maxModelFolderSizeGB = options.maxModelFolderSizeGB;
     this.modelsRoot = options.modelsRoot
       ? path.resolve(options.modelsRoot)
@@ -423,9 +432,17 @@ export class ModelDownloadManager {
       };
     }
 
-    // Check if download is already in progress
-    const existingDownload = this.activeDownloads.get(fileKey);
-    if (existingDownload) {
+    // Wait on any download already in progress. When a shared download fails,
+    // every waiter lands here wanting to retry — but they must not retry in
+    // parallel: performDownload() stages into one deterministic .part path, so
+    // concurrent writers would interleave into the same file, and the first
+    // rename would promote bytes another writer still holds open. The loop
+    // makes retries take turns: the first waiter to wake finds no registered
+    // attempt and starts one — registering it in the same synchronous turn —
+    // so every later waiter observes a changed map entry and goes back to
+    // waiting on the new attempt instead of racing it.
+    let existingDownload = this.activeDownloads.get(fileKey);
+    while (existingDownload) {
       logger.info(`Download already in progress, waiting: ${filename}`);
       try {
         await existingDownload;
@@ -437,6 +454,12 @@ export class ModelDownloadManager {
         // Previous download failed, we'll retry
         logger.warn(`Previous download of ${filename} failed, will retry`);
       }
+      const nextDownload = this.activeDownloads.get(fileKey);
+      // The same settled promise still being mapped means nobody registered a
+      // fresh attempt (only reachable if an entry outlives its paired
+      // finally-delete, e.g. a map seeded directly in tests) — treat the
+      // retry as ours. Any other value is a newer attempt to wait on.
+      existingDownload = nextDownload === existingDownload ? undefined : nextDownload;
     }
 
     // A stale partial file is not useful and would make the capacity projection
@@ -720,9 +743,21 @@ export class ModelDownloadManager {
                 expectedSize: file.bytes,
                 required: true,
               });
-            } catch (error) {
-              capBudgetBytes += fileBytes;
-              throw error;
+            } catch (error: any) {
+              // A required file that exhausts its retries rejects instead of
+              // returning. Rethrowing fed that rejection to the
+              // Promise.allSettled() below, which swallowed it — the file
+              // never appeared in results, so the caller reported the whole
+              // batch as downloaded with the file still missing. Record it as
+              // a failed result; the shared refund below returns its budget.
+              // (Today every coded failure resolves rather than rejects, so
+              // errorCode is normally absent here — carried through in case a
+              // coded rejection is ever introduced.)
+              result = {
+                success: false,
+                error: error?.message || String(error),
+                errorCode: error?.errorCode,
+              };
             }
 
             // Refund anything that never landed: a failure, or a skip because
@@ -879,6 +914,56 @@ export class ModelDownloadManager {
       }
     } catch (error: any) {
       logger.warn(`Error during download manager cleanup: ${error?.message}`);
+    }
+
+    // A crash mid-download leaves a deterministic .part beside its
+    // destination. Attempting that same model again reclaims it, but until
+    // then it counts against MAX_MODEL_FOLDER_SIZE_GB — and nothing else ever
+    // deletes it. Sweep the tree at construction, before this instance can
+    // have started any download. Age decides liveness, not the per-process
+    // activeDownloads map: on multi-GPU hosts several worker processes share
+    // one models volume, and another process's in-flight .part is invisible
+    // to this map — but its mtime is always fresh.
+    if (
+      this.modelsRoot &&
+      this.activeDownloads.size === 0 &&
+      fs.existsSync(this.modelsRoot)
+    ) {
+      this.removeStalePartFiles(this.modelsRoot);
+    }
+  }
+
+  /**
+   * Recursively delete `.part` staging files that no process can still be
+   * writing (untouched for STALE_PART_MAX_AGE_MS).
+   *
+   * Recurses only into real directories — a symlinked directory reports
+   * isDirectory() === false on its Dirent — so the sweep can never follow a
+   * link out of the models tree.
+   */
+  private removeStalePartFiles(dir: string): void {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (error: any) {
+      logger.warn(`Could not scan ${dir} for stale part files: ${error?.message}`);
+      return;
+    }
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        this.removeStalePartFiles(fullPath);
+      } else if (entry.isFile() && entry.name.endsWith('.part')) {
+        try {
+          if (Date.now() - fs.statSync(fullPath).mtimeMs < STALE_PART_MAX_AGE_MS) {
+            continue; // young enough to be another process's live download
+          }
+        } catch {
+          continue; // vanished mid-scan — its owner is handling it
+        }
+        logger.info(`Reclaiming stale partial download: ${fullPath}`);
+        ModelDownloadManager.cleanupTempFile(fullPath);
+      }
     }
   }
 }

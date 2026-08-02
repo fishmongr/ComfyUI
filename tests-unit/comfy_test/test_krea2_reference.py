@@ -50,6 +50,49 @@ def test_krea_reference_latents_preserve_target_shape(krea_model, reference_meth
     assert torch.isfinite(output).all()
 
 
+def test_krea_default_ref_method_matches_explicit_index(krea_model):
+    """model_detection supplies default_ref_method="index" for Krea2, so a
+    bare ReferenceLatent (no FluxKontextMultiReferenceLatentMethod node in the
+    graph) conditions the output instead of silently no-opping."""
+    target = torch.randn(1, 4, 4, 4)
+    context = torch.randn(1, 3, 32)
+    reference = torch.randn(1, 4, 2, 2)
+    timestep = torch.tensor([0.5])
+
+    with torch.no_grad():
+        explicit = krea_model._forward(
+            target,
+            timestep,
+            context,
+            ref_latents=[reference],
+            ref_latents_method="index",
+        )
+        ignored = krea_model._forward(
+            target,
+            timestep,
+            context,
+            ref_latents=[reference],
+        )
+        no_refs = krea_model._forward(target, timestep, context)
+
+        krea_model.default_ref_method = "index"
+        defaulted = krea_model._forward(
+            target,
+            timestep,
+            context,
+            ref_latents=[reference],
+        )
+
+    # Without a default, refs are silently dropped — identical to passing no
+    # refs at all. This is the trap the detection-time default closes.
+    assert torch.equal(ignored, no_refs)
+    # With the default, a bare ReferenceLatent behaves exactly like an
+    # explicit index method node.
+    assert torch.equal(defaulted, explicit)
+    # And the reference genuinely conditions the output.
+    assert not torch.equal(defaulted, ignored)
+
+
 def test_krea_forward_preserves_legacy_wrapper_argument_shape(krea_model):
     wrapper_calls = []
 

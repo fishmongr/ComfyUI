@@ -13,6 +13,7 @@
     "test:10eros": "tsx test/10eros-build.ts",
     "test:ltx-dimensions": "tsx test/ltx-dimensions.ts",
     "test:ltx-vae-fallback": "tsx test/ltx-vae-fallback.ts",
+    "test:download-lifecycle": "tsx test/download-lifecycle.ts",
     "test:watchdog": "tsx test/watchdog-test.ts",
     "lint": "eslint . --ext .ts",
     "pack-installer": "node scripts/pack-installer.js",

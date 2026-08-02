@@ -69,8 +69,9 @@ CUDA_MODULE_LOADING=0
 # Worker does aggressive post-job cleanup to prevent lowvram mode
 # --reserve-vram 2: Minimal reserve so ComfyUI sees ~30GB available
 # --disable-pinned-memory: Required for Blackwell stability
-# Keep the existing Blackwell allocator behavior in this release.
-COMFY_EXTRA_ARGS=--normalvram --reserve-vram 2 --disable-pinned-memory --use-sage-attention
+# Native allocation prevents cudaMallocAsync from exhausting the 32GB pool
+# during Wan Animate LoRA patching and decoding.
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 2 --disable-cuda-malloc --disable-pinned-memory --use-sage-attention
 
 # Attention backend - SageAttention2++ SM120 CUDA kernel
 COMFY_ATTENTION=sage
