@@ -3,13 +3,27 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { queryRuntimeLogs, redactSupportLogLine } from '../src/support/remoteSupport.js';
+import {
+  getRemoteSupportCapabilities,
+  queryRuntimeLogs,
+  redactSupportLogLine,
+} from '../src/support/remoteSupport.js';
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'comfy-remote-support-'));
 const oldLog = path.join(tempDir, 'runtime.log.1');
 const currentLog = path.join(tempDir, 'runtime.log');
 
 try {
+  assert.deepEqual(getRemoteSupportCapabilities(), {
+    enabled: true,
+    protocolVersion: 1,
+    operations: ['snapshot', 'logs.query'],
+    maxLogLines: 200,
+    maxLogResponseBytes: 192 * 1024,
+    onDemandOnly: true,
+    redactedAtSource: true,
+  });
+
   fs.writeFileSync(oldLog, [
     '[INFO] worker booted',
     '[WARN] authorization=Bearer abc.def.ghi',

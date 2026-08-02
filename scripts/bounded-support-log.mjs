@@ -5,16 +5,45 @@ import path from 'node:path';
 
 const logPath = '/data/support/runtime.log';
 const previousPath = `${logPath}.1`;
-const configuredBytes = Number(process.env.COMFY_SUPPORT_LOG_MAX_BYTES);
-const maxBytes = Number.isFinite(configuredBytes)
-  ? Math.max(1024 * 1024, Math.min(configuredBytes, 100 * 1024 * 1024))
-  : 16 * 1024 * 1024;
+const maxBytes = 1024 * 1024;
+const flushBytes = 64 * 1024;
+const flushIntervalMs = 250;
 
 fs.mkdirSync(path.dirname(logPath), { recursive: true, mode: 0o700 });
+
+function clampExistingFile(filePath) {
+  let source;
+  try {
+    const stats = fs.statSync(filePath);
+    if (stats.size <= maxBytes) return;
+
+    source = fs.openSync(filePath, 'r');
+    const retained = Buffer.allocUnsafe(maxBytes);
+    fs.readSync(source, retained, 0, maxBytes, stats.size - maxBytes);
+    fs.closeSync(source);
+    source = undefined;
+    fs.writeFileSync(filePath, retained, { mode: 0o600 });
+  } catch {
+    if (source !== undefined) {
+      try {
+        fs.closeSync(source);
+      } catch {
+        // Best-effort startup clamp; normal rotation still enforces the bound.
+      }
+    }
+  }
+}
+
+// Older builds retained larger segments. Clamp them once at startup so an
+// upgrade immediately honors the fixed 1 MiB-per-file budget.
+clampExistingFile(previousPath);
+clampExistingFile(logPath);
 
 let descriptor = fs.openSync(logPath, 'a', 0o600);
 let currentBytes = fs.fstatSync(descriptor).size;
 let stdoutBackpressured = false;
+let pendingChunks = [];
+let pendingBytes = 0;
 
 process.stdout.on('drain', () => {
   stdoutBackpressured = false;
@@ -37,6 +66,55 @@ function rotateIfNeeded(incomingBytes) {
   currentBytes = fs.fstatSync(descriptor).size;
 }
 
+function writeAll(buffer) {
+  let offset = 0;
+  while (offset < buffer.length) {
+    const written = fs.writeSync(descriptor, buffer, offset, buffer.length - offset);
+    if (written <= 0) throw new Error('Unable to append support log');
+    offset += written;
+  }
+  currentBytes += offset;
+}
+
+function flushPending() {
+  if (pendingBytes === 0) return;
+
+  let retained = Buffer.concat(pendingChunks, pendingBytes);
+  pendingChunks = [];
+  pendingBytes = 0;
+
+  if (retained.length > maxBytes) {
+    retained = retained.subarray(retained.length - maxBytes);
+  }
+
+  try {
+    rotateIfNeeded(retained.length);
+    writeAll(retained);
+  } catch {
+    // Runtime log capture is support-only and must not crash a render worker.
+  }
+}
+
+function queueLocalCopy(buffer) {
+  const retained = buffer.length > maxBytes
+    ? buffer.subarray(buffer.length - maxBytes)
+    : buffer;
+
+  // A single oversized pipe chunk supersedes older buffered data because only
+  // the newest 1 MiB can fit in the active segment.
+  if (retained.length === maxBytes) {
+    pendingChunks = [retained];
+    pendingBytes = retained.length;
+  } else {
+    pendingChunks.push(retained);
+    pendingBytes += retained.length;
+  }
+
+  // Batch normal log traffic into at most four writes per second, while high
+  // volume traffic flushes in 64 KiB groups to keep memory bounded.
+  if (pendingBytes >= flushBytes) flushPending();
+}
+
 function writeChunk(chunk) {
   const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
   if (!stdoutBackpressured) {
@@ -49,23 +127,19 @@ function writeChunk(chunk) {
       stdoutBackpressured = true;
     }
   }
-
-  try {
-    // Pipes normally split large writes, but retain only the newest bytes even
-    // if one unexpectedly large chunk arrives.
-    const retained = buffer.length > maxBytes ? buffer.subarray(buffer.length - maxBytes) : buffer;
-    rotateIfNeeded(retained.length);
-    currentBytes += fs.writeSync(descriptor, retained);
-  } catch {
-    // Runtime log capture is support-only and must not crash a render worker.
-  }
+  queueLocalCopy(buffer);
 }
+
+const flushTimer = setInterval(flushPending, flushIntervalMs);
+flushTimer.unref();
 
 process.stdout.on('error', () => {
   stdoutBackpressured = true;
 });
 process.stdin.on('data', writeChunk);
 process.stdin.on('end', () => {
+  clearInterval(flushTimer);
+  flushPending();
   try {
     fs.closeSync(descriptor);
   } catch {

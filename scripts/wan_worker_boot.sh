@@ -266,23 +266,16 @@ init_volumes() {
 # Bounded On-Node Support Log
 # ==============================================================================
 setup_support_logging() {
-  case "$(printf '%s' "${REMOTE_SUPPORT_ENABLED:-1}" | tr '[:upper:]' '[:lower:]')" in
-    0|false|no|off)
-      log "On-demand remote support is disabled by REMOTE_SUPPORT_ENABLED"
-      return
-      ;;
-  esac
-
   mkdir -p /data/support
   chmod 700 /data/support 2>/dev/null || true
   touch /data/support/runtime.log
   chmod 600 /data/support/runtime.log 2>/dev/null || true
 
-  # Keep stdout/stderr flowing to Docker while retaining only two bounded local
-  # files. Logs remain on the worker until an authenticated support request asks
-  # for a redacted page; they are never continuously shipped off the machine.
+  # Keep stdout/stderr flowing to Docker while retaining only two fixed 1 MiB
+  # local files. Logs remain on the worker until an authenticated support request
+  # asks for a redacted page; they are never continuously shipped off the machine.
   exec > >(node "${COMFY_ROOT}/scripts/bounded-support-log.mjs") 2>&1
-  log "On-demand support log enabled (bounded local retention)"
+  log "On-demand support log enabled (2 x 1 MiB local retention)"
 }
 
 # ==============================================================================

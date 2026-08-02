@@ -14,7 +14,6 @@ import {
   collectRemoteSupportHealth,
   getRemoteSupportCapabilities,
   handleRemoteSupportRequest,
-  isRemoteSupportEnabled,
   type RemoteSupportRequest,
 } from '../support/remoteSupport.js';
 import { getModelDownloadCapacity, type ModelDownloadCapacity } from '../utils/disk.js';
@@ -31,6 +30,7 @@ const WORKER_VERSION = typeof __BUNDLED_VERSION__ !== 'undefined'
   ? __BUNDLED_VERSION__
   : JSON.parse(readFileSync(packageJsonPath, 'utf-8')).version;
 const SOGNI_PROTOCOL_VERSION = '3.0.0129';
+const SUPPORT_HEALTH_INTERVAL_MS = 5 * 60_000;
 
 export interface SogniClientEvents {
   job: (payload: SogniJobPayload) => void;
@@ -795,13 +795,8 @@ export class SogniClient extends EventEmitter {
   }
 
   private startSupportHealthReporting() {
-    if (!isRemoteSupportEnabled()) return;
     if (this.supportHealthTimer) clearInterval(this.supportHealthTimer);
 
-    const configuredInterval = Number(process.env.REMOTE_SUPPORT_HEALTH_INTERVAL_MS);
-    const intervalMs = Number.isFinite(configuredInterval)
-      ? Math.max(60_000, Math.min(configuredInterval, 30 * 60_000))
-      : 5 * 60_000;
     const report = async () => {
       try {
         const supportHealth = await collectRemoteSupportHealth(
@@ -819,7 +814,7 @@ export class SogniClient extends EventEmitter {
       }
     };
     void report();
-    this.supportHealthTimer = setInterval(() => void report(), intervalMs);
+    this.supportHealthTimer = setInterval(() => void report(), SUPPORT_HEALTH_INTERVAL_MS);
     this.supportHealthTimer.unref();
   }
 

@@ -18,7 +18,7 @@ const MAX_QUERY_LENGTH = 120;
 const MAX_LOG_LINES = 200;
 const MAX_LOG_LINE_CHARS = 8 * 1024;
 const MAX_LOG_RESPONSE_BYTES = 192 * 1024;
-const MAX_LOG_SCAN_BYTES = 32 * 1024 * 1024;
+const MAX_LOG_SCAN_BYTES = 2 * 1024 * 1024;
 const NVIDIA_SMI_TIMEOUT_MS = 5_000;
 
 export type RemoteSupportOperation = 'snapshot' | 'logs.query';
@@ -52,21 +52,11 @@ export interface RemoteSupportResponse {
 
 let activeRequest = false;
 
-function envFlagEnabled(value: string | undefined, defaultValue: boolean): boolean {
-  if (value === undefined) return defaultValue;
-  return !['0', 'false', 'no', 'off'].includes(value.trim().toLowerCase());
-}
-
-export function isRemoteSupportEnabled(): boolean {
-  return envFlagEnabled(process.env.REMOTE_SUPPORT_ENABLED, true);
-}
-
 export function getRemoteSupportCapabilities(): Record<string, unknown> {
-  const enabled = isRemoteSupportEnabled();
   return {
-    enabled,
+    enabled: true,
     protocolVersion: REMOTE_SUPPORT_PROTOCOL_VERSION,
-    operations: enabled ? ['snapshot', 'logs.query'] : [],
+    operations: ['snapshot', 'logs.query'],
     maxLogLines: MAX_LOG_LINES,
     maxLogResponseBytes: MAX_LOG_RESPONSE_BYTES,
     onDemandOnly: true,
@@ -259,7 +249,6 @@ const SAFE_ENV_KEYS = [
   'COMFY_ENABLE_PREVIEWS',
   'COMFY_LOG_LEVEL',
   'COMFY_RENDER_WATCHDOG',
-  'COMFY_SUPPORT_LOG_MAX_BYTES',
   'COMFY_WATCHDOG_COLD_FLOOR_SEC',
   'COMFY_WATCHDOG_OVERRUN_FLOOR_SEC',
   'COMFY_WATCHDOG_OVERRUN_MULT',
@@ -271,8 +260,6 @@ const SAFE_ENV_KEYS = [
   'MAX_MODEL_FOLDER_SIZE_GB',
   'MIN_FREE_DISK_GB',
   'PYTORCH_CUDA_ALLOC_CONF',
-  'REMOTE_SUPPORT_ENABLED',
-  'REMOTE_SUPPORT_HEALTH_INTERVAL_MS',
   'SOGNI_ENV',
   'SOGNI_WORKER_TYPE',
   'TORCH_COMPILE',
@@ -337,7 +324,6 @@ async function collectSnapshot(context: RemoteSupportContext): Promise<Record<st
 
 function validateRequest(request: RemoteSupportRequest): string | null {
   const now = Date.now();
-  if (!isRemoteSupportEnabled()) return 'Remote support is disabled by the worker owner';
   if (!request || typeof request !== 'object') return 'Invalid support request';
   if (!/^[A-Za-z0-9-]{16,80}$/.test(request.requestId || '')) return 'Invalid request ID';
   if (!['snapshot', 'logs.query'].includes(request.operation)) return 'Unsupported support operation';
