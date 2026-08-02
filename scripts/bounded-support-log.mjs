@@ -6,8 +6,7 @@ import path from 'node:path';
 const logPath = '/data/support/runtime.log';
 const previousPath = `${logPath}.1`;
 const maxBytes = 1024 * 1024;
-const flushBytes = 64 * 1024;
-const flushIntervalMs = 250;
+const flushIntervalMs = 5_000;
 
 fs.mkdirSync(path.dirname(logPath), { recursive: true, mode: 0o700 });
 
@@ -44,6 +43,7 @@ let currentBytes = fs.fstatSync(descriptor).size;
 let stdoutBackpressured = false;
 let pendingChunks = [];
 let pendingBytes = 0;
+let flushTimer;
 
 process.stdout.on('drain', () => {
   stdoutBackpressured = false;
@@ -76,9 +76,18 @@ function writeAll(buffer) {
   currentBytes += offset;
 }
 
+function cancelScheduledFlush() {
+  if (flushTimer === undefined) return;
+  clearTimeout(flushTimer);
+  flushTimer = undefined;
+}
+
 function flushPending() {
+  cancelScheduledFlush();
   if (pendingBytes === 0) return;
 
+  // Raw byte chunks are joined only at flush time. There is no decoding,
+  // parsing, formatting, redaction, or per-line processing in this process.
   let retained = Buffer.concat(pendingChunks, pendingBytes);
   pendingChunks = [];
   pendingBytes = 0;
@@ -93,6 +102,15 @@ function flushPending() {
   } catch {
     // Runtime log capture is support-only and must not crash a render worker.
   }
+}
+
+function scheduleFlush() {
+  if (flushTimer !== undefined) return;
+  flushTimer = setTimeout(() => {
+    flushTimer = undefined;
+    flushPending();
+  }, flushIntervalMs);
+  flushTimer.unref();
 }
 
 function queueLocalCopy(buffer) {
@@ -110,9 +128,14 @@ function queueLocalCopy(buffer) {
     pendingBytes += retained.length;
   }
 
-  // Batch normal log traffic into at most four writes per second, while high
-  // volume traffic flushes in 64 KiB groups to keep memory bounded.
-  if (pendingBytes >= flushBytes) flushPending();
+  // Idle workers have no timer and perform no file I/O. Light traffic produces
+  // at most one append every five seconds. A full 1 MiB buffer flushes early so
+  // memory stays bounded during unusually noisy periods.
+  if (pendingBytes >= maxBytes) {
+    flushPending();
+  } else {
+    scheduleFlush();
+  }
 }
 
 function writeChunk(chunk) {
@@ -130,15 +153,11 @@ function writeChunk(chunk) {
   queueLocalCopy(buffer);
 }
 
-const flushTimer = setInterval(flushPending, flushIntervalMs);
-flushTimer.unref();
-
 process.stdout.on('error', () => {
   stdoutBackpressured = true;
 });
 process.stdin.on('data', writeChunk);
 process.stdin.on('end', () => {
-  clearInterval(flushTimer);
   flushPending();
   try {
     fs.closeSync(descriptor);
