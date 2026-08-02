@@ -18,7 +18,7 @@ function clampExistingFile(filePath) {
     if (stats.size <= maxBytes) return;
 
     source = fs.openSync(filePath, 'r');
-    const retained = Buffer.allocUnsafe(maxBytes);
+    const retained = Buffer.alloc(maxBytes);
     fs.readSync(source, retained, 0, maxBytes, stats.size - maxBytes);
     fs.closeSync(source);
     source = undefined;
