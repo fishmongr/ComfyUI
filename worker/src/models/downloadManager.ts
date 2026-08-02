@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import axios from 'axios';
 import { logger, logErrorAndExit, gracefulExit } from '../logger.js';
 import { ModelFileDescriptor } from '../workflows/configLoader.js';
@@ -55,12 +56,15 @@ function normalizeDestinationFolder(destinationFolder: string): string {
  * any process sharing the volume, not just this one.
  */
 const STALE_PART_MAX_AGE_MS = 60 * 60 * 1000;
+const DOWNLOAD_LOCK_HEARTBEAT_MS = 15 * 1000;
+const DOWNLOAD_LOCK_STALE_MS = 2 * 60 * 1000;
+const DOWNLOAD_LOCK_POLL_MS = 250;
 
 /**
  * Model Download Manager
  *
  * Handles real-time model downloads with:
- * - Race condition prevention via active download tracking
+ * - Same-process and cross-process race prevention via a shared lock
  * - Temp file management for atomic writes
  * - Cross-filesystem compatibility
  * - Concurrent download control
@@ -165,10 +169,113 @@ export class ModelDownloadManager {
   }
 
   /**
+   * Lock path shared by every worker process that can see the destination.
+   * Multi-GPU hosts run independent workers against the same models volume.
+   */
+  private static downloadLockPathFor(destinationPath: string): string {
+    return `${destinationPath}.sogni-download.lock`;
+  }
+
+  /**
    * Sleep utility.
    */
   private static sleep(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  /**
+   * Acquire an inter-process lock for one destination using exclusive file
+   * creation. The owner heartbeats the lock so another worker can distinguish
+   * a live large download from a lock orphaned by a crashed container.
+   *
+   * Returns null when another process completed the destination while we
+   * waited. The caller must re-check the final file in that case.
+   */
+  private async acquireDownloadLock(
+    destinationPath: string,
+  ): Promise<{ release: () => void } | null> {
+    const lockPath = ModelDownloadManager.downloadLockPathFor(destinationPath);
+    const token = randomUUID();
+    fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+
+    while (!fs.existsSync(destinationPath)) {
+      try {
+        const fd = fs.openSync(lockPath, 'wx');
+        try {
+          fs.writeFileSync(fd, token, 'utf8');
+        } finally {
+          fs.closeSync(fd);
+        }
+
+        const heartbeat = setInterval(() => {
+          try {
+            if (fs.readFileSync(lockPath, 'utf8') !== token) {
+              clearInterval(heartbeat);
+              return;
+            }
+            const now = new Date();
+            fs.utimesSync(lockPath, now, now);
+          } catch {
+            clearInterval(heartbeat);
+          }
+        }, DOWNLOAD_LOCK_HEARTBEAT_MS);
+        heartbeat.unref();
+
+        return {
+          release: () => {
+            clearInterval(heartbeat);
+            try {
+              // Never remove a replacement lock acquired after ours became
+              // stale or was otherwise reclaimed.
+              if (fs.readFileSync(lockPath, 'utf8') === token) {
+                fs.unlinkSync(lockPath);
+              }
+            } catch {
+              // Already removed or replaced; there is nothing left to release.
+            }
+          },
+        };
+      } catch (error: any) {
+        if (error?.code !== 'EEXIST') throw error;
+      }
+
+      if (fs.existsSync(destinationPath)) return null;
+
+      try {
+        const lockAgeMs = Date.now() - fs.statSync(lockPath).mtimeMs;
+        if (lockAgeMs > DOWNLOAD_LOCK_STALE_MS) {
+          // A fresh staging file is a second liveness signal in case another
+          // process delays its lock heartbeat while its stream still advances.
+          try {
+            const partAgeMs = Date.now() - fs.statSync(
+              ModelDownloadManager.partPathFor(destinationPath),
+            ).mtimeMs;
+            if (partAgeMs <= DOWNLOAD_LOCK_STALE_MS) {
+              await ModelDownloadManager.sleep(DOWNLOAD_LOCK_POLL_MS);
+              continue;
+            }
+          } catch {
+            // No staging file: the stale lock alone is safe to reclaim.
+          }
+
+          // Rename is the atomic claim: only one waiter can win it. The token
+          // in release() prevents the former owner from deleting a new lock.
+          const stalePath = `${lockPath}.stale-${token}`;
+          fs.renameSync(lockPath, stalePath);
+          ModelDownloadManager.cleanupTempFile(stalePath);
+          logger.warn(`Reclaimed stale model download lock: ${lockPath}`);
+          continue;
+        }
+      } catch (error: any) {
+        if (!['ENOENT', 'EEXIST'].includes(error?.code)) {
+          logger.debug(`Waiting on model download lock ${lockPath}: ${error?.message}`);
+        }
+      }
+
+      await ModelDownloadManager.sleep(DOWNLOAD_LOCK_POLL_MS);
+    }
+
+    return null;
   }
 
   /**
@@ -432,66 +539,68 @@ export class ModelDownloadManager {
       };
     }
 
-    // Wait on any download already in progress. When a shared download fails,
-    // every waiter lands here wanting to retry — but they must not retry in
-    // parallel: performDownload() stages into one deterministic .part path, so
-    // concurrent writers would interleave into the same file, and the first
-    // rename would promote bytes another writer still holds open. The loop
-    // makes retries take turns: the first waiter to wake finds no registered
-    // attempt and starts one — registering it in the same synchronous turn —
-    // so every later waiter observes a changed map entry and goes back to
-    // waiting on the new attempt instead of racing it.
-    let existingDownload = this.activeDownloads.get(fileKey);
-    while (existingDownload) {
-      logger.info(`Download already in progress, waiting: ${filename}`);
-      try {
-        await existingDownload;
-        // Check if file now exists after waiting
-        if (fs.existsSync(destinationPath)) {
-          return { success: true, skipped: true, path: destinationPath };
-        }
-      } catch {
-        // Previous download failed, we'll retry
-        logger.warn(`Previous download of ${filename} failed, will retry`);
+    // One shared-volume lock covers callers in this process as well as the
+    // independent processes used by multi-GPU workers.
+    const downloadLock = await this.acquireDownloadLock(destinationPath);
+    if (!downloadLock) {
+      if (!fs.existsSync(destinationPath)) {
+        // The completed file vanished between the lock wait and this check.
+        // Start the normal acquisition path again rather than reporting a
+        // successful path that no longer exists.
+        return this.downloadFile(url, destinationPath, options);
       }
-      const nextDownload = this.activeDownloads.get(fileKey);
-      // The same settled promise still being mapped means nobody registered a
-      // fresh attempt (only reachable if an entry outlives its paired
-      // finally-delete, e.g. a map seeded directly in tests) — treat the
-      // retry as ours. Any other value is a newer attempt to wait on.
-      existingDownload = nextDownload === existingDownload ? undefined : nextDownload;
+      return { success: true, skipped: true, path: destinationPath };
     }
-
-    // A stale partial file is not useful and would make the capacity projection
-    // unnecessarily pessimistic. Reclaim it before reserving the final size.
-    ModelDownloadManager.cleanupTempFile(ModelDownloadManager.partPathFor(destinationPath));
-    const capacityReservation = this.reserveModelCapacity(destinationPath, expectedSize ?? 0);
-    if (!capacityReservation.allowed) {
-      logger.warn(`Skipping download of ${filename}: ${capacityReservation.reason}`);
-      return {
-        success: false,
-        skipped: true,
-        error: capacityReservation.reason,
-        errorCode: capacityReservation.errorCode,
-      };
+    if (fs.existsSync(destinationPath)) {
+      downloadLock.release();
+      return { success: true, skipped: true, path: destinationPath };
     }
-
-    // Create download promise and track it
-    const downloadPromise = this.performDownload(url, destinationPath, {
-      filename,
-      expectedSize,
-      required,
-      onProgress,
-      retryCount: 0,
-    });
-
-    this.activeDownloads.set(fileKey, downloadPromise);
-
     try {
-      return await downloadPromise;
+      // Disk state can change while another process owns the lock, so repeat
+      // the checks after acquiring it instead of trusting the preflight above.
+      const lockedSpaceCheck = checkFreeSpaceFor(destinationPath, expectedSize ?? 0);
+      if (!lockedSpaceCheck.allowed) {
+        logger.warn(`Skipping download of ${filename}: ${lockedSpaceCheck.reason}`);
+        return {
+          success: false,
+          skipped: true,
+          error: lockedSpaceCheck.reason,
+          errorCode: lockedSpaceCheck.errorCode,
+        };
+      }
+
+      // Only the lock owner may reclaim or write the deterministic part path.
+      ModelDownloadManager.cleanupTempFile(ModelDownloadManager.partPathFor(destinationPath));
+      const capacityReservation = this.reserveModelCapacity(destinationPath, expectedSize ?? 0);
+      if (!capacityReservation.allowed) {
+        logger.warn(`Skipping download of ${filename}: ${capacityReservation.reason}`);
+        return {
+          success: false,
+          skipped: true,
+          error: capacityReservation.reason,
+          errorCode: capacityReservation.errorCode,
+        };
+      }
+
+      // Create download promise and track it
+      const downloadPromise = this.performDownload(url, destinationPath, {
+        filename,
+        expectedSize,
+        required,
+        onProgress,
+        retryCount: 0,
+      });
+
+      this.activeDownloads.set(fileKey, downloadPromise);
+
+      try {
+        return await downloadPromise;
+      } finally {
+        this.activeDownloads.delete(fileKey);
+        this.modelReservations.delete(destinationPath);
+      }
     } finally {
-      this.activeDownloads.delete(fileKey);
-      this.modelReservations.delete(destinationPath);
+      downloadLock.release();
     }
   }
 
@@ -920,10 +1029,9 @@ export class ModelDownloadManager {
     // destination. Attempting that same model again reclaims it, but until
     // then it counts against MAX_MODEL_FOLDER_SIZE_GB — and nothing else ever
     // deletes it. Sweep the tree at construction, before this instance can
-    // have started any download. Age decides liveness, not the per-process
-    // activeDownloads map: on multi-GPU hosts several worker processes share
-    // one models volume, and another process's in-flight .part is invisible
-    // to this map — but its mtime is always fresh.
+    // have started any download. Age decides liveness: on multi-GPU hosts,
+    // another process's in-flight .part is visible only through the shared
+    // filesystem, where its mtime stays fresh as bytes arrive.
     if (
       this.modelsRoot &&
       this.activeDownloads.size === 0 &&

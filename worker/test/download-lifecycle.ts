@@ -7,15 +7,14 @@
  *     never appeared in results, and ensureModelsForWorkflowDetailed()
  *     reported "All required models downloaded successfully" with the file
  *     missing.
- *  2. Waiters on a shared in-flight download must not retry in parallel after
- *     it fails. Every retry stages into the same deterministic `.part` path,
- *     so parallel retries interleaved writes into one file — and the first
- *     writer's rename promoted bytes the other writer still held open.
+ *  2. Concurrent callers must serialize one destination within a process.
  *  3. Stale `.part` files are reclaimed at startup — but only files old
  *     enough that no process (including other workers sharing the models
  *     volume) can still be writing them. Previously a crash left one
  *     counting against MAX_MODEL_FOLDER_SIZE_GB until that exact model was
  *     retried.
+ *  4. Independent worker processes sharing one models volume must serialize
+ *     the same destination and recover a lock orphaned by a crashed process.
  *
  * Run: npm run test:download-lifecycle
  */
@@ -85,8 +84,7 @@ async function main() {
     console.log('✓ a required download failure is surfaced, not swallowed');
 
     // ---------------------------------------------------------------------
-    // 2. Two waiters on a failed shared download retry once, in turn — never
-    //    in parallel against the same .part path.
+    // 2. Two callers sharing one manager serialize the destination.
     // ---------------------------------------------------------------------
     const dest = path.join(root, 'models', 'checkpoints', 'shared.safetensors');
     const serializer = new ModelDownloadManager({
@@ -105,14 +103,6 @@ async function main() {
       return { success: true, path: dest };
     };
 
-    // Seed a shared in-flight download that both callers find and wait on.
-    let rejectSeed!: (error: Error) => void;
-    const seeded = new Promise<DownloadResult>((_, reject) => {
-      rejectSeed = reject;
-    });
-    seeded.catch(() => {}); // the rejection is expected; keep the process quiet
-    (serializer as any).activeDownloads.set(dest, seeded);
-
     const first = serializer.downloadFile('https://invalid.example/shared', dest, {
       filename: 'shared.safetensors',
     });
@@ -120,20 +110,17 @@ async function main() {
       filename: 'shared.safetensors',
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    rejectSeed(new Error('seeded shared-download failure'));
-
     const [firstResult, secondResult] = await Promise.all([first, second]);
     assert(
       attempts === 1,
-      `two waiters produce exactly one retry, not a parallel .part race (got ${attempts})`
+      `two callers produce exactly one write, not a parallel .part race (got ${attempts})`
     );
     assert(
       firstResult.success && secondResult.success,
       'both waiters see the single retry succeed'
     );
     assert(fs.existsSync(dest), 'the shared file landed once');
-    console.log('✓ waiters take turns retrying a failed shared download');
+    console.log('✓ same-process callers serialize one destination');
 
     // ---------------------------------------------------------------------
     // 3. Startup reclaims stale .part files — and only stale ones. A fresh
@@ -192,6 +179,81 @@ async function main() {
       'the sweep never follows a symlinked directory out of the models tree'
     );
     console.log('✓ startup sweeps only stale .part files');
+
+    // ---------------------------------------------------------------------
+    // 4. Two manager instances model two GPU worker processes. Their in-memory
+    //    maps are independent, so only the shared lock file can prevent both
+    //    from writing the same deterministic .part path.
+    // ---------------------------------------------------------------------
+    const sharedRoot = path.join(root, 'shared-models');
+    const sharedDest = path.join(sharedRoot, 'loras', 'shared-lora.safetensors');
+    fs.mkdirSync(path.dirname(sharedDest), { recursive: true });
+    const firstManager = new ModelDownloadManager({
+      tempDir: path.join(root, 'shared-tmp-1'),
+      modelsRoot: sharedRoot,
+      maxRetries: 0,
+    });
+    const secondManager = new ModelDownloadManager({
+      tempDir: path.join(root, 'shared-tmp-2'),
+      modelsRoot: sharedRoot,
+      maxRetries: 0,
+    });
+    let crossProcessAttempts = 0;
+    const landSharedFile = async (): Promise<DownloadResult> => {
+      crossProcessAttempts++;
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      fs.writeFileSync(sharedDest, Buffer.alloc(64, 2));
+      return { success: true, path: sharedDest };
+    };
+    (firstManager as any).performDownload = landSharedFile;
+    (secondManager as any).performDownload = landSharedFile;
+
+    const [firstSharedResult, secondSharedResult] = await Promise.all([
+      firstManager.downloadFile('https://invalid.example/shared-lora', sharedDest),
+      secondManager.downloadFile('https://invalid.example/shared-lora', sharedDest),
+    ]);
+    assert(crossProcessAttempts === 1, `shared-volume lock permits one writer (got ${crossProcessAttempts})`);
+    assert(firstSharedResult.success && secondSharedResult.success, 'both processes observe the one completed file');
+    assert(
+      !fs.existsSync(`${sharedDest}.sogni-download.lock`),
+      'the successful owner releases its shared-volume lock'
+    );
+    console.log('✓ independent workers serialize one shared destination');
+
+    const threeMinutesAgo = new Date(Date.now() - 3 * 60 * 1000);
+    const delayedHeartbeatDest = path.join(sharedRoot, 'loras', 'live-owner.safetensors');
+    const delayedHeartbeatLock = `${delayedHeartbeatDest}.sogni-download.lock`;
+    const delayedHeartbeatPart = `${delayedHeartbeatDest}.part`;
+    fs.writeFileSync(delayedHeartbeatLock, 'live-owner');
+    fs.utimesSync(delayedHeartbeatLock, threeMinutesAgo, threeMinutesAgo);
+    fs.writeFileSync(delayedHeartbeatPart, Buffer.alloc(16, 4));
+    const ownerCompletes = setTimeout(() => {
+      fs.renameSync(delayedHeartbeatPart, delayedHeartbeatDest);
+      fs.unlinkSync(delayedHeartbeatLock);
+    }, 30);
+    const waitedForLiveOwner = await secondManager.downloadFile(
+      'https://invalid.example/live-owner',
+      delayedHeartbeatDest,
+    );
+    clearTimeout(ownerCompletes);
+    assert(waitedForLiveOwner.success, 'a fresh part file prevents reclaiming a delayed owner');
+    console.log('✓ a fresh staging file protects a live owner with a delayed heartbeat');
+
+    const orphanDest = path.join(sharedRoot, 'loras', 'orphan-recovery.safetensors');
+    const orphanLock = `${orphanDest}.sogni-download.lock`;
+    fs.writeFileSync(orphanLock, 'crashed-owner');
+    fs.utimesSync(orphanLock, threeMinutesAgo, threeMinutesAgo);
+    (firstManager as any).performDownload = async (): Promise<DownloadResult> => {
+      fs.writeFileSync(orphanDest, Buffer.alloc(32, 3));
+      return { success: true, path: orphanDest };
+    };
+    const recovered = await firstManager.downloadFile(
+      'https://invalid.example/orphan-recovery',
+      orphanDest,
+    );
+    assert(recovered.success && fs.existsSync(orphanDest), 'a stale lock does not strand future jobs');
+    assert(!fs.existsSync(orphanLock), 'the recovered download releases its replacement lock');
+    console.log('✓ orphaned shared-volume locks are reclaimed safely');
 
     console.log('\nAll download-lifecycle checks passed.');
   } finally {
