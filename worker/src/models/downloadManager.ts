@@ -12,8 +12,12 @@ import {
   gbToBytes,
   getDirectorySize,
   MODEL_DOWNLOAD_CAPACITY_ERROR_CODE,
+} from '../utils/disk.js';
+import type {
+  DownloadSpaceCheck,
   ModelDownloadCapacityErrorCode,
 } from '../utils/disk.js';
+import { purgeLegacyWorkerModelDirs } from '../utils/legacyModelCleanup.js';
 import {
   BYTES_PER_GIB,
   getVramDownloadFileLimitBytes,
@@ -81,6 +85,8 @@ export class ModelDownloadManager {
   private readonly maxModelFolderSizeGB: number | undefined;
   private readonly maxDownloadFileSizeGB: number | null;
   private readonly modelsRoot: string | undefined;
+  private readonly allowLegacyModelCleanup: boolean;
+  private legacyModelCleanupAttempted = false;
 
   // Track active downloads to prevent duplicates
   private activeDownloads: Map<string, Promise<DownloadResult>> = new Map();
@@ -98,6 +104,7 @@ export class ModelDownloadManager {
     maxModelFolderSizeGB?: number;
     maxDownloadFileSizeGB?: number | null;
     modelsRoot?: string;
+    allowLegacyModelCleanup?: boolean;
   } = {}) {
     this.tempDir = options.tempDir || path.join(process.cwd(), '.tmp-downloads');
     this.maxConcurrentDownloads = options.maxConcurrentDownloads || 3;
@@ -109,6 +116,7 @@ export class ModelDownloadManager {
     this.modelsRoot = options.modelsRoot
       ? path.resolve(options.modelsRoot)
       : undefined;
+    this.allowLegacyModelCleanup = options.allowLegacyModelCleanup ?? false;
     this.maxDownloadFileSizeGB =
       typeof options.maxDownloadFileSizeGB === 'number' &&
       Number.isFinite(options.maxDownloadFileSizeGB) &&
@@ -305,6 +313,72 @@ export class ModelDownloadManager {
     return /\bENOSPC\b|no space left on device|disk quota exceeded/i.test(
       String(error?.message ?? '')
     );
+  }
+
+  /**
+   * A capacity result caused by the filesystem reserve, rather than the
+   * configured model-folder cap.
+   */
+  private static isFreeSpaceRefusal(check: DownloadSpaceCheck): boolean {
+    return !check.allowed && check.availableGB !== undefined &&
+      /^Insufficient disk space\b/.test(check.reason);
+  }
+
+  /**
+   * Reclaim model files owned only by the retired A1111/Stable Forge workers.
+   * The primary local worker gets one attempt per process. Setting the legacy
+   * cleanup switch exactly to 0 is the operator escape hatch for an
+   * intentionally shared volume.
+   */
+  private attemptLegacyModelCleanup(): boolean {
+    if (
+      !this.allowLegacyModelCleanup ||
+      !this.modelsRoot ||
+      this.legacyModelCleanupAttempted ||
+      process.env.PURGE_LEGACY_A1111_MODELS === '0'
+    ) {
+      return false;
+    }
+
+    this.legacyModelCleanupAttempted = true;
+    const result = purgeLegacyWorkerModelDirs(this.modelsRoot);
+
+    if (result.skippedAliasedPaths.length > 0) {
+      logger.warn(
+        `Preserved legacy-named paths that alias active ComfyUI directories: ` +
+        result.skippedAliasedPaths.join(', ')
+      );
+    }
+    for (const failure of result.failedPaths) {
+      logger.warn(`Failed to remove retired-worker model path ${failure.path}: ${failure.error}`);
+    }
+
+    if (result.removedPaths.length === 0) {
+      logger.info('Disk space is low, but no retired-worker model directories were available to remove');
+      return false;
+    }
+
+    logger.info(
+      `Removed retired-worker model data after disk-space refusal: ` +
+      `${result.removedPaths.join(', ')} ` +
+      `(approximately ${bytesToGB(result.reclaimedBytes).toFixed(2)}GB reclaimed)`
+    );
+    return true;
+  }
+
+  /** Re-run a free-space check once after any retired-worker cleanup. */
+  private recheckSpaceAfterLegacyCleanup(
+    destinationPath: string,
+    requiredBytes: number,
+    initialCheck: DownloadSpaceCheck
+  ): DownloadSpaceCheck {
+    if (
+      !ModelDownloadManager.isFreeSpaceRefusal(initialCheck) ||
+      !this.attemptLegacyModelCleanup()
+    ) {
+      return initialCheck;
+    }
+    return checkFreeSpaceFor(destinationPath, requiredBytes);
   }
 
   /**
@@ -528,7 +602,11 @@ export class ModelDownloadManager {
     // Every download funnels through here, so this is the one place that can
     // cover runtime LoRA fetches too — they call downloadFile() directly and
     // previously reached the network with no disk check at all.
-    const spaceCheck = checkFreeSpaceFor(destinationPath, expectedSize ?? 0);
+    const spaceCheck = this.recheckSpaceAfterLegacyCleanup(
+      destinationPath,
+      expectedSize ?? 0,
+      checkFreeSpaceFor(destinationPath, expectedSize ?? 0)
+    );
     if (!spaceCheck.allowed) {
       logger.warn(`Skipping download of ${filename}: ${spaceCheck.reason}`);
       return {
@@ -558,7 +636,11 @@ export class ModelDownloadManager {
     try {
       // Disk state can change while another process owns the lock, so repeat
       // the checks after acquiring it instead of trusting the preflight above.
-      const lockedSpaceCheck = checkFreeSpaceFor(destinationPath, expectedSize ?? 0);
+      const lockedSpaceCheck = this.recheckSpaceAfterLegacyCleanup(
+        destinationPath,
+        expectedSize ?? 0,
+        checkFreeSpaceFor(destinationPath, expectedSize ?? 0)
+      );
       if (!lockedSpaceCheck.allowed) {
         logger.warn(`Skipping download of ${filename}: ${lockedSpaceCheck.reason}`);
         return {
@@ -676,7 +758,11 @@ export class ModelDownloadManager {
       // pre-flight check only had the config's expected size, which is absent
       // for some files and stale for any that were re-published.
       if (totalSize > 0 && totalSize !== expectedSize) {
-        const contentLengthSpaceCheck = checkFreeSpaceFor(destinationPath, totalSize);
+        const contentLengthSpaceCheck = this.recheckSpaceAfterLegacyCleanup(
+          destinationPath,
+          totalSize,
+          checkFreeSpaceFor(destinationPath, totalSize)
+        );
         if (!contentLengthSpaceCheck.allowed) {
           response.data.destroy();
           logger.warn(`Skipping download of ${filename}: ${contentLengthSpaceCheck.reason}`);
@@ -742,6 +828,10 @@ export class ModelDownloadManager {
       // rather than throwing, so the caller records a failed file instead of
       // losing the result to a rejected promise.
       if (ModelDownloadManager.isOutOfSpaceError(error)) {
+        if (this.attemptLegacyModelCleanup()) {
+          logger.info(`Retrying ${filename} once after retired-worker model cleanup`);
+          return this.performDownload(url, destinationPath, options);
+        }
         const message = `Out of disk space while downloading ${filename}; not retrying`;
         logger.error(message);
         return {
@@ -936,11 +1026,22 @@ export class ModelDownloadManager {
     // too large still fetches what fits instead of being refused wholesale.
     const modelsPath = path.join(comfyRoot, 'models');
     const pendingBytes = missingFiles.reduce((sum, file) => sum + (file.bytes || 0), 0);
-    const downloadCheck = await checkDownloadAllowed(
+    let downloadCheck = await checkDownloadAllowed(
       modelsPath,
       this.maxModelFolderSizeGB,
       pendingBytes
     );
+
+    if (
+      ModelDownloadManager.isFreeSpaceRefusal(downloadCheck) &&
+      this.attemptLegacyModelCleanup()
+    ) {
+      downloadCheck = await checkDownloadAllowed(
+        modelsPath,
+        this.maxModelFolderSizeGB,
+        pendingBytes
+      );
+    }
 
     if (!downloadCheck.allowed) {
       logger.warn(`Model download blocked: ${downloadCheck.reason}`);

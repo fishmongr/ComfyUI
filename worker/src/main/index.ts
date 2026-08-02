@@ -256,6 +256,8 @@ async function main() {
     maxModelFolderSizeGB: config.maxModelFolderSizeGB,
     maxDownloadFileSizeGB: hardwareInfo.vram,
     modelsRoot: `${config.comfyRoot}/models`,
+    // Only the primary local worker owns the shared persistent models volume.
+    allowLegacyModelCleanup: !config.isRemoteComfy && config.isPrimaryWorker,
   });
 
   // Initialize LoRA manager for runtime LoRA downloads

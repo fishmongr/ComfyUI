@@ -243,11 +243,15 @@ extension such as `.part` and rename it to `.safetensors` only after the copy is
 complete. The final rename prevents inventory scans from advertising a partial
 file.
 
-If a persistent `/data-models` volume was previously used by the legacy
-Automatic1111 worker, Comfy reports the size of those unused model directories
-at boot. Set `PURGE_LEGACY_A1111_MODELS=1` for one boot to delete only the old
-`Stable-diffusion`, `ControlNet`, `VAE`, `VAE-approx`, and `karlo` directories,
-then remove the variable after the cleanup succeeds.
+If a persistent `/data-models` volume was previously used by the retired
+Automatic1111 or Stable Forge workers, the primary local Comfy worker removes
+their old `Stable-diffusion`, `ControlNet`, `VAE`, `VAE-approx`, and `karlo`
+directories automatically the first time a model download is refused for lack
+of disk space. `Stable-diffusion` is removed in its entirety; it is not a
+ComfyUI model path and also contains the sunset Forge Flux checkpoint. On
+case-insensitive volumes, `ControlNet` and `VAE` are preserved when they alias
+ComfyUI's active lowercase directories. Set `PURGE_LEGACY_A1111_MODELS=0` only
+when the volume is intentionally shared with a still-running legacy worker.
 
 ---
 

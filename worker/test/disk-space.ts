@@ -33,6 +33,7 @@ import {
   nearestExistingDir,
 } from '../src/utils/disk.js';
 import { ModelDownloadManager } from '../src/models/downloadManager.js';
+import { purgeLegacyWorkerModelDirs } from '../src/utils/legacyModelCleanup.js';
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`ASSERT FAILED: ${msg}`);
@@ -53,6 +54,7 @@ function dfAvailableBytes(target: string): number | null {
 async function main() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sogni-disk-test-'));
   const originalMinFree = process.env.MIN_FREE_DISK_GB;
+  const originalLegacyPurge = process.env.PURGE_LEGACY_A1111_MODELS;
 
   try {
     // ---------------------------------------------------------------------
@@ -317,6 +319,92 @@ async function main() {
       assert(!isOutOfSpace({ message: 'socket hang up' }), 'a hang-up is still retryable');
       assert(!isOutOfSpace(undefined), 'an absent error is not treated as a full disk');
       console.log('✓ out-of-space failures are distinguished from transient ones');
+
+      // -------------------------------------------------------------------
+      // 9. Storage pressure reclaims retired A1111/Forge models once.
+      // -------------------------------------------------------------------
+      const aliasRoot = path.join(root, 'legacy-alias-models');
+      fs.mkdirSync(path.join(aliasRoot, 'controlnet'), { recursive: true });
+      fs.mkdirSync(path.join(aliasRoot, 'vae'), { recursive: true });
+      fs.writeFileSync(path.join(aliasRoot, 'controlnet', 'active.bin'), Buffer.alloc(1));
+      fs.writeFileSync(path.join(aliasRoot, 'vae', 'active.bin'), Buffer.alloc(1));
+      fs.symlinkSync(path.join(aliasRoot, 'controlnet'), path.join(aliasRoot, 'ControlNet'), 'dir');
+      fs.symlinkSync(path.join(aliasRoot, 'vae'), path.join(aliasRoot, 'VAE'), 'dir');
+      fs.mkdirSync(path.join(aliasRoot, 'Stable-diffusion'), { recursive: true });
+      fs.writeFileSync(
+        path.join(aliasRoot, 'Stable-diffusion', 'flux1-schnell-fp8.safetensors'),
+        Buffer.alloc(1)
+      );
+
+      const aliasCleanup = purgeLegacyWorkerModelDirs(aliasRoot);
+      assert(
+        !fs.existsSync(path.join(aliasRoot, 'Stable-diffusion')),
+        'the entire retired A1111/Forge checkpoint directory is removed'
+      );
+      assert(
+        fs.existsSync(path.join(aliasRoot, 'controlnet', 'active.bin')) &&
+          fs.existsSync(path.join(aliasRoot, 'vae', 'active.bin')),
+        'case-insensitive aliases of active ComfyUI directories are preserved'
+      );
+      assert(
+        aliasCleanup.skippedAliasedPaths.length === 2,
+        'both active-directory aliases are reported as preserved'
+      );
+
+      const pressureRoot = path.join(root, 'legacy-pressure-models');
+      const pressureCheckpointDir = path.join(pressureRoot, 'checkpoints');
+      const retiredCheckpointDir = path.join(pressureRoot, 'Stable-diffusion');
+      fs.mkdirSync(pressureCheckpointDir, { recursive: true });
+      fs.mkdirSync(retiredCheckpointDir, { recursive: true });
+      fs.writeFileSync(path.join(retiredCheckpointDir, 'old.safetensors'), Buffer.alloc(1));
+      const pressureManager = new ModelDownloadManager({
+        tempDir: path.join(root, 'legacy-pressure-temp'),
+        modelsRoot: pressureRoot,
+        allowLegacyModelCleanup: true,
+      });
+      const impossibleSize = getAvailableDiskSpace(pressureRoot) + gbToBytes(1);
+      await pressureManager.downloadFile(
+        'https://invalid.example/never-requested.safetensors',
+        path.join(pressureCheckpointDir, 'never-requested.safetensors'),
+        { expectedSize: impossibleSize }
+      );
+      assert(
+        !fs.existsSync(retiredCheckpointDir),
+        'the first free-space refusal triggers retired-worker cleanup'
+      );
+
+      fs.mkdirSync(retiredCheckpointDir, { recursive: true });
+      fs.writeFileSync(path.join(retiredCheckpointDir, 'later.safetensors'), Buffer.alloc(1));
+      await pressureManager.downloadFile(
+        'https://invalid.example/still-never-requested.safetensors',
+        path.join(pressureCheckpointDir, 'still-never-requested.safetensors'),
+        { expectedSize: impossibleSize }
+      );
+      assert(
+        fs.existsSync(retiredCheckpointDir),
+        'cleanup is attempted only once per worker process'
+      );
+
+      const optedOutRoot = path.join(root, 'legacy-opted-out-models');
+      fs.mkdirSync(path.join(optedOutRoot, 'checkpoints'), { recursive: true });
+      fs.mkdirSync(path.join(optedOutRoot, 'Stable-diffusion'), { recursive: true });
+      process.env.PURGE_LEGACY_A1111_MODELS = '0';
+      const optedOutManager = new ModelDownloadManager({
+        tempDir: path.join(root, 'legacy-opted-out-temp'),
+        modelsRoot: optedOutRoot,
+        allowLegacyModelCleanup: true,
+      });
+      await optedOutManager.downloadFile(
+        'https://invalid.example/opted-out.safetensors',
+        path.join(optedOutRoot, 'checkpoints', 'opted-out.safetensors'),
+        { expectedSize: impossibleSize }
+      );
+      assert(
+        fs.existsSync(path.join(optedOutRoot, 'Stable-diffusion')),
+        'setting PURGE_LEGACY_A1111_MODELS exactly to 0 disables cleanup'
+      );
+      delete process.env.PURGE_LEGACY_A1111_MODELS;
+      console.log('✓ disk pressure safely reclaims retired A1111/Forge models once');
     }
 
     console.log('\nAll disk-space checks passed.');
@@ -325,6 +413,11 @@ async function main() {
       delete process.env.MIN_FREE_DISK_GB;
     } else {
       process.env.MIN_FREE_DISK_GB = originalMinFree;
+    }
+    if (originalLegacyPurge === undefined) {
+      delete process.env.PURGE_LEGACY_A1111_MODELS;
+    } else {
+      process.env.PURGE_LEGACY_A1111_MODELS = originalLegacyPurge;
     }
     fs.rmSync(root, { recursive: true, force: true });
 
