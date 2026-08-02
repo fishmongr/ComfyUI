@@ -13,6 +13,8 @@ interface DownloadPlan {
   ref: AssetReference;
 }
 
+const MIN_IMAGE_ASSET_DIMENSION = 8;
+
 
 export class JobAssetManager {
   private readonly rootDir: string;
@@ -73,6 +75,27 @@ export class JobAssetManager {
           throw new Error(
             `Asset '${plan.key}' is not a valid image (detected as ${format}, ` +
             `${buffer.length} bytes): ${(err as Error).message}`
+          );
+        }
+      }
+
+      if (isImageAsset) {
+        let dimensions: { width?: number; height?: number };
+        try {
+          dimensions = await sharp(finalBuffer).metadata();
+        } catch (err) {
+          throw new Error(
+            `Asset '${plan.key}' is not a valid image (${finalBuffer.length} bytes): ` +
+            `${(err as Error).message}`
+          );
+        }
+        const width = dimensions.width ?? 0;
+        const height = dimensions.height ?? 0;
+        if (width < MIN_IMAGE_ASSET_DIMENSION || height < MIN_IMAGE_ASSET_DIMENSION) {
+          throw new Error(
+            `Asset '${plan.key}' is ${width}x${height}; image assets must be at least ` +
+            `${MIN_IMAGE_ASSET_DIMENSION}x${MIN_IMAGE_ASSET_DIMENSION} pixels. ` +
+            'Remove and re-add the image before retrying.'
           );
         }
       }
