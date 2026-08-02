@@ -93,6 +93,10 @@ const ENABLE_WARMUP = process.env.ENABLE_WARMUP === '1';
 let hasLoggedDefaultWorkflowSelection = false;
 // JobRunner instance (created in main(), used in event handlers and shutdown)
 let runner: JobRunner;
+// Sogni socket client (created in main(), used in event handlers and shutdown)
+let sogniSocket: SogniClient;
+// Guards gracefulShutdown() against re-entry if SIGINT/SIGTERM fires more than once
+let isShuttingDown = false;
 
 /**
  * Derive the base model ID from a workflow ID by stripping LoRA-related suffixes.
@@ -317,7 +321,7 @@ async function main() {
   };
 
   // Initialize Sogni clients (but don't connect yet)
-  const sogniSocket = new SogniClient(config);
+  sogniSocket = new SogniClient(config);
   const sogniAssets = new SogniAssetClient(config);
   runner = new JobRunner(config, templates, sogniSocket, sogniAssets);
   const queue = new JobQueue(config.maxConcurrentJobs);
@@ -1075,13 +1079,50 @@ async function main() {
 
 // Graceful shutdown handler
 async function gracefulShutdown(reason: string) {
+  if (isShuttingDown) {
+    logger.info(`Graceful shutdown already in progress, ignoring duplicate signal: ${reason}`);
+    return;
+  }
+  isShuttingDown = true;
+
   logger.info(`Graceful shutdown initiated: ${reason}`);
 
   // Stop integrity watcher
   stopIntegrityWatcher();
 
+  // Before tearing down ComfySession below: tell the server we're going away
+  // and cancel any active jobs WITH notification. Without this, in-flight jobs
+  // only fail once the server notices the socket close (workerDisconnected),
+  // and ComfyUI can keep rendering an orphaned prompt (wasted GPU time) on
+  // non-docker deployments in the meantime.
+  // runner/sogniSocket are guaranteed to exist since shutdown handlers are only
+  // registered after main() creates them.
+  if (typeof runner !== 'undefined') {
+    const socketOpen = typeof sogniSocket !== 'undefined' && sogniSocket.getHealthStatus().sogniSocketConnected;
+
+    try {
+      if (socketOpen) {
+        // Stop new job assignment immediately, then cancel any active jobs
+        // with notification so the server doesn't have to wait out a
+        // disconnect timeout to learn the job failed.
+        sogniSocket.readyToAcceptJobs(false, 'worker shutting down');
+        await runner.cancelAllForShutdown('Worker shutting down');
+
+        // Small flush delay so the ws frames above hit the wire before we
+        // close the socket during teardown below.
+        await new Promise(resolve => setTimeout(resolve, 300));
+      } else {
+        logger.info('Graceful shutdown: socket not connected, skipping job notifications');
+        // Still interrupt ComfyUI (if a job was active) so the GPU is freed
+        // rather than left rendering an orphaned prompt.
+        await runner.cancelAllForShutdown('Worker shutting down', { notify: false });
+      }
+    } catch (error) {
+      logger.warn('Graceful shutdown: failed to notify server / cancel active jobs', { error: (error as Error).message });
+    }
+  }
+
   // Close shared ComfySession
-  // runner is guaranteed to exist since shutdown handlers are only registered after main() creates it
   if (typeof runner !== 'undefined') {
     runner.shutdown();
   }

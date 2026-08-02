@@ -2054,6 +2054,88 @@ export class JobRunner {
   }
 
   /**
+   * Cancel all active jobs during worker graceful shutdown (SIGINT/SIGTERM).
+   * Unlike cancelAllDueToDisconnect(), the socket is (usually) still alive
+   * here, so by default we notify the server with the same terminal failure
+   * shape used for a normal worker-side job failure (see the generic
+   * catch-all in run()) instead of staying silent. Pass `notify: false` when
+   * the caller already knows the socket is dead - the ComfyUI interrupt still
+   * runs so the GPU isn't left rendering an orphaned prompt.
+   *
+   * Notifications are sent FIRST (synchronous socket writes) so they have the
+   * best chance of reaching the server before the process exits. The ComfyUI
+   * interrupt happens afterward and is bounded by interruptTimeoutMs so a slow
+   * or wedged ComfyUI can't blow through the container's stop grace period -
+   * we proceed with shutdown regardless of whether the interrupt confirmed.
+   */
+  async cancelAllForShutdown(
+    reason: string,
+    { notify = true, interruptTimeoutMs = 5000 }: { notify?: boolean; interruptTimeoutMs?: number } = {},
+  ): Promise<void> {
+    const activeJobIds = Array.from(this.activeJobs.keys());
+
+    if (activeJobIds.length === 0) {
+      return;
+    }
+
+    logger.info(`Graceful shutdown - cancelling ${activeJobIds.length} active job(s)${notify ? '' : ' (socket dead, no notifications)'}: ${activeJobIds.join(', ')}`);
+
+    for (const jobId of activeJobIds) {
+      const activeJob = this.activeJobs.get(jobId);
+      if (!activeJob) {
+        continue;
+      }
+
+      // Stop the render watchdog first so it can't fire mid-shutdown and race
+      // our own termination (it would otherwise send a second jobError and
+      // call logErrorAndExit()).
+      this.stopRenderWatchdog(activeJob);
+      stopETALogging(activeJob.etaState);
+      activeJob.cancelled = true;
+
+      if (notify) {
+        // CRITICAL: Ensure jobStarted is sent if initiatingModel was sent, to
+        // keep sogni-socket's state machine consistent before the terminal error.
+        this.ensureJobStartedSent(activeJob, activeJob.job, 'graceful shutdown');
+
+        // Send the same terminal failure shape used for a normal worker-side
+        // job failure (see the generic catch-all error handler in run()).
+        const result: JobResultPayload = {
+          jobID: jobId,
+          imgID: activeJob.job.imageId,
+          performedStepCount: activeJob.lastStep,
+          lastSeed: activeJob.seed,
+          userCanceled: false,
+          triggeredNSFWFilter: activeJob.nsfwFailure === true,
+          timings: ensureCompleteTimings(activeJob.timings),
+        };
+        this.sogniSocket.jobResult(result);
+        this.sogniSocket.jobError({
+          error_message: reason,
+          jobID: jobId,
+          error: 'genfailure',
+          isFromWorker: true,
+          imgID: activeJob.job.imageId,
+        });
+      }
+
+      this.activeJobs.delete(jobId);
+    }
+
+    // All active jobs share sharedSession, so a single bounded interrupt covers
+    // them. Proceed with shutdown regardless of the result - the process is
+    // exiting either way.
+    try {
+      const interruptSuccess = await this.sharedSession.interruptAndWaitForReady(interruptTimeoutMs);
+      if (!interruptSuccess) {
+        logger.warn(`Graceful shutdown: ComfyUI did not confirm interrupt within ${interruptTimeoutMs}ms`);
+      }
+    } catch (error) {
+      logger.warn(`Graceful shutdown: Failed to interrupt ComfyUI: ${(error as Error).message}`);
+    }
+  }
+
+  /**
    * CRITICAL: Ensure jobStarted is sent if initiatingModel was sent.
    * This MUST be called before any exit point (error, cancellation, NSFW, etc.)
    * to guarantee sogni-socket state transitions properly.
