@@ -33,8 +33,6 @@
  */
 
 export interface WatchdogConfig {
-  /** Master enable. Default true; disable with COMFY_RENDER_WATCHDOG=0. */
-  enabled: boolean;
   /** Stall rule: multiple of the EWMA step duration treated as a stall. */
   stepCliffRatio: number;
   /** Stall rule: absolute floor (seconds) — a gap is never a stall below this. */
@@ -47,14 +45,13 @@ export interface WatchdogConfig {
   overrunFloorSec: number;
 }
 
-export const DEFAULT_WATCHDOG_CONFIG: WatchdogConfig = {
-  enabled: true,
+export const DEFAULT_WATCHDOG_CONFIG: Readonly<WatchdogConfig> = Object.freeze({
   stepCliffRatio: 40,
   stallFloorSec: 600, // 10 min with zero websocket activity mid-render
   coldStartFloorSec: 1500, // 25 min before the first progress event (cold load)
   overrunMultiplier: 6,
   overrunFloorSec: 2400, // 40 min minimum before the overrun rule can fire
-};
+});
 
 /** Snapshot of an active job's timing state, taken at evaluation time. */
 export interface WatchdogSnapshot {
@@ -82,9 +79,8 @@ export interface WatchdogVerdict {
  */
 export function evaluateWatchdog(
   snapshot: WatchdogSnapshot,
-  config: WatchdogConfig = DEFAULT_WATCHDOG_CONFIG,
+  config: Readonly<WatchdogConfig> = DEFAULT_WATCHDOG_CONFIG,
 ): WatchdogVerdict | null {
-  if (!config.enabled) return null;
   // Not in the inference phase yet (model download / asset prep) — the
   // download pipeline has its own timeouts; the watchdog only owns rendering.
   if (!snapshot.inferenceStartMs || snapshot.inferenceStartMs > snapshot.nowMs) {

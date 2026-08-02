@@ -1,5 +1,6 @@
 import path from 'node:path';
 import dotenv from 'dotenv';
+import { DEFAULT_WATCHDOG_CONFIG, type WatchdogConfig } from './watchdog.js';
 
 dotenv.config();
 
@@ -141,15 +142,10 @@ export interface WorkerConfig {
    * than normal, or a wedged decode that emits no progress for many minutes.
    * A restart fully resets ComfyUI, the CUDA context, and the allocator.
    *
-   * Tune via env (all optional):
-   * - COMFY_RENDER_WATCHDOG=0            disable entirely
-   * - COMFY_WATCHDOG_STEP_RATIO          stall = ratio x EWMA step (default 40)
-   * - COMFY_WATCHDOG_STALL_FLOOR_SEC     min silent gap to abort (default 600)
-   * - COMFY_WATCHDOG_COLD_FLOOR_SEC      pre-first-progress floor (default 1500)
-   * - COMFY_WATCHDOG_OVERRUN_MULT        overrun = mult x initial ETA (default 6)
-   * - COMFY_WATCHDOG_OVERRUN_FLOOR_SEC   min elapsed to abort (default 2400)
+   * Always enabled with centrally defined thresholds from watchdog.ts. Worker
+   * operators cannot disable or retune this fleet-safety mechanism.
    */
-  renderWatchdog: import('./watchdog.js').WatchdogConfig;
+  renderWatchdog: Readonly<WatchdogConfig>;
 
   // Note: ComfyUI health monitoring is configured via environment variables:
   // - COMFY_HEALTH_CHECK_INTERVAL_MS: Interval between health checks (default: 5000)
@@ -289,15 +285,6 @@ export function loadConfig(): WorkerConfig {
     !disableLoraDownloads &&
     !legacyLoraDownloadsDisabled;
 
-  const renderWatchdog = {
-    enabled: process.env.COMFY_RENDER_WATCHDOG !== '0',
-    stepCliffRatio: numeric(process.env.COMFY_WATCHDOG_STEP_RATIO, 40),
-    stallFloorSec: numeric(process.env.COMFY_WATCHDOG_STALL_FLOOR_SEC, 600),
-    coldStartFloorSec: numeric(process.env.COMFY_WATCHDOG_COLD_FLOOR_SEC, 1500),
-    overrunMultiplier: numeric(process.env.COMFY_WATCHDOG_OVERRUN_MULT, 6),
-    overrunFloorSec: numeric(process.env.COMFY_WATCHDOG_OVERRUN_FLOOR_SEC, 2400),
-  };
-
   return {
     apiKey,
     nftTokenId,
@@ -333,6 +320,6 @@ export function loadConfig(): WorkerConfig {
     warmupDelayMs,
     maxModelFolderSizeGB,
     enableLoraDownloads,
-    renderWatchdog,
+    renderWatchdog: DEFAULT_WATCHDOG_CONFIG,
   };
 }

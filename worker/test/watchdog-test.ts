@@ -28,15 +28,6 @@ function snap(overrides: Partial<WatchdogSnapshot>): WatchdogSnapshot {
 // --- healthy render: no trigger ---
 assert(evaluateWatchdog(snap({})) === null, 'healthy mid-render does not trigger');
 
-// --- disabled config never triggers ---
-assert(
-  evaluateWatchdog(
-    snap({ lastActivityMs: T0 - 3_600_000, inferenceStartMs: T0 - 7_200_000 }),
-    { ...DEFAULT_WATCHDOG_CONFIG, enabled: false },
-  ) === null,
-  'disabled watchdog never triggers',
-);
-
 // --- not yet in inference phase: no trigger ---
 assert(
   evaluateWatchdog(snap({ inferenceStartMs: 0, lastActivityMs: T0 - 3_600_000 })) === null,

@@ -720,7 +720,6 @@ export class JobRunner {
    */
   private startRenderWatchdog(activeJob: ActiveJob): void {
     const wdConfig = this.config.renderWatchdog;
-    if (!wdConfig.enabled) return;
     // Restarting this container cannot reset a REMOTE ComfyUI's GPU state, so
     // the abort would only churn jobs against a still-wedged server.
     if (this.config.isRemoteComfy) return;
