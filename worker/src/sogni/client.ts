@@ -10,6 +10,13 @@ import { SogniJobPayload, WorkflowId, JobTimings, JobResultPayload } from '../ty
 import { HardwareInfo, getHardwareInfo, getNetworkGroup, isRunningInDocker } from '../hardware.js';
 import { httpClient } from '../utils/httpClient.js';
 import { checkIntegrity } from '../services/integrityChecker.js';
+import {
+  collectRemoteSupportHealth,
+  getRemoteSupportCapabilities,
+  handleRemoteSupportRequest,
+  isRemoteSupportEnabled,
+  type RemoteSupportRequest,
+} from '../support/remoteSupport.js';
 import { getModelDownloadCapacity, type ModelDownloadCapacity } from '../utils/disk.js';
 
 // Package version - injected at bundle time or read from package.json in dev
@@ -76,6 +83,7 @@ export class SogniClient extends EventEmitter {
   private ws: WebSocket | null = null;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private pingTimer: NodeJS.Timeout | null = null;
+  private supportHealthTimer: NodeJS.Timeout | null = null;
   private hardwareInfo: HardwareInfo | null = null;
   private readonly sessionTimestamp: number;
   private readonly workerId: string;
@@ -151,6 +159,10 @@ export class SogniClient extends EventEmitter {
     if (this.pingTimer) {
       clearInterval(this.pingTimer);
       this.pingTimer = null;
+    }
+    if (this.supportHealthTimer) {
+      clearInterval(this.supportHealthTimer);
+      this.supportHealthTimer = null;
     }
     if (this.ws) {
       this.ws.close();
@@ -482,6 +494,7 @@ export class SogniClient extends EventEmitter {
       modelDownloadCapacity: this.buildModelDownloadCapacity(),
       modelDownloadsEnabled: this.modelDownloadsEnabled(),
       loraDownloadsEnabled: this.loraDownloadsEnabled(),
+      remoteSupport: getRemoteSupportCapabilities(),
     };
     logger.info('Sending worker info', {
       workflows: this.availableWorkflows.length,
@@ -608,6 +621,10 @@ export class SogniClient extends EventEmitter {
         clearInterval(this.pingTimer);
         this.pingTimer = null;
       }
+      if (this.supportHealthTimer) {
+        clearInterval(this.supportHealthTimer);
+        this.supportHealthTimer = null;
+      }
 
       // Handle specific close codes
       if (code === 4009) {
@@ -695,6 +712,7 @@ export class SogniClient extends EventEmitter {
 
         // Send worker info after authentication (includes full workerModels list)
         this.sendWorkerInfo();
+        this.startSupportHealthReporting();
 
         // Explicitly signal that this worker is ready to accept jobs
         // This is critical for job matching - the server uses this signal to determine
@@ -725,6 +743,31 @@ export class SogniClient extends EventEmitter {
         break;
       }
 
+      case 'supportRequest': {
+        const request = payload as unknown as RemoteSupportRequest;
+        handleRemoteSupportRequest(request, {
+          workerId: this.workerId,
+          workerVersion: WORKER_VERSION,
+          hardwareInfo: this.hardwareInfo,
+          health: { ...this.getHealthStatus() },
+          activeJobId: this._activeJobId,
+          workflowCount: this.availableWorkflows.length,
+          loraCount: this.availableLoras.length,
+        }).then((response) => {
+          logger.info('Remote support request completed', {
+            requestId: response.requestId,
+            operation: response.operation,
+            ok: response.ok,
+          });
+          this.send('supportResponse', { ...response });
+        }).catch((error: unknown) => {
+          logger.warn('Remote support request failed unexpectedly', {
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
+        break;
+      }
+
       default:
         logger.debug(`Unhandled Sogni event: ${type}`);
     }
@@ -749,6 +792,35 @@ export class SogniClient extends EventEmitter {
       await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
       return this.validateClientKey(attempt);
     }
+  }
+
+  private startSupportHealthReporting() {
+    if (!isRemoteSupportEnabled()) return;
+    if (this.supportHealthTimer) clearInterval(this.supportHealthTimer);
+
+    const configuredInterval = Number(process.env.REMOTE_SUPPORT_HEALTH_INTERVAL_MS);
+    const intervalMs = Number.isFinite(configuredInterval)
+      ? Math.max(60_000, Math.min(configuredInterval, 30 * 60_000))
+      : 5 * 60_000;
+    const report = async () => {
+      try {
+        const supportHealth = await collectRemoteSupportHealth(
+          { ...this.getHealthStatus() },
+          this._activeJobId,
+        );
+        // Existing message type is deliberate: Socket versions predating remote
+        // support safely ignore additive workerModelsChange fields, while an
+        // unknown message type can cause old servers to return jobError.
+        this.send('workerModelsChange', { supportHealth });
+      } catch (error) {
+        logger.debug('Unable to collect remote support health', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    };
+    void report();
+    this.supportHealthTimer = setInterval(() => void report(), intervalMs);
+    this.supportHealthTimer.unref();
   }
 
   // ============================================================

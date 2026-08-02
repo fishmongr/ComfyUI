@@ -14,6 +14,7 @@
     "test:ltx-dimensions": "tsx test/ltx-dimensions.ts",
     "test:ltx-vae-fallback": "tsx test/ltx-vae-fallback.ts",
     "test:watchdog": "tsx test/watchdog-test.ts",
+    "test:remote-support": "tsx test/remote-support.ts",
     "lint": "eslint . --ext .ts",
     "pack-installer": "node scripts/pack-installer.js",
     "pack-installer:windows": "node scripts/pack-installer.js windows",
