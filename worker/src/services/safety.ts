@@ -71,13 +71,9 @@ export function checkIfPromptIsNSFW(
     throw new Error('NSFW text filter is not initialized');
   }
 
-  const isNSFW = nsfwTextPattern.test(combinedPrompt);
-
-  if (isNSFW) {
-    logger.warn('NSFW content detected in prompt');
-  }
-
-  return isNSFW;
+  // Do not log the detection result. Worker operators can view local logs, and
+  // whether an artist's prompt triggered the filter is private job data.
+  return nsfwTextPattern.test(combinedPrompt);
 }
 
 /**
@@ -220,14 +216,6 @@ export async function detectNSFW(
     const isSexy = sexy > 0.5;
     const isHentai = hentai > 0.5;
     const isNSFW = isPorn || isSexy || isHentai;
-
-    if (isNSFW) {
-      logger.warn('NSFW content detected in image', {
-        porn: porn.toFixed(3),
-        sexy: sexy.toFixed(3),
-        hentai: hentai.toFixed(3),
-      });
-    }
 
     return {
       isNSFW,

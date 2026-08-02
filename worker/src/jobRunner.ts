@@ -1235,7 +1235,7 @@ export class JobRunner {
         );
 
         if (isNSFWPrompt) {
-          this.handleNSFWDetected(activeJob, true);
+          this.handleNSFWDetected(activeJob);
           return;
         }
       }
@@ -2087,19 +2087,19 @@ export class JobRunner {
   /**
    * Handle NSFW content detection.
    */
-  private handleNSFWDetected(activeJob: ActiveJob, wasPromptCheck: boolean): void {
+  private handleNSFWDetected(activeJob: ActiveJob): void {
     activeJob.nsfwFailure = true;
     activeJob.cancelled = true;
 
     // CRITICAL: Ensure jobStarted is sent if initiatingModel was sent
-    this.ensureJobStartedSent(activeJob, activeJob.job, 'NSFW detection');
+    // Keep the state-transition log neutral. Worker operators can view local
+    // logs, so the artist's safety-filter outcome must remain private.
+    this.ensureJobStartedSent(activeJob, activeJob.job, 'early completion');
 
     // Stop ETA logging
     stopETALogging(activeJob.etaState);
 
     const { jobID, imageId } = activeJob.job;
-
-    logger.warn(`Job ${jobID} cancelled due to NSFW content detection (prompt: ${wasPromptCheck})`);
 
     // Send result with NSFW flag
     const result: JobResultPayload = {
@@ -2127,7 +2127,7 @@ export class JobRunner {
       // Signal that worker is ready for the next job
       // This is critical for job matching - without this signal, the server may not
       // assign new jobs to this worker even though it's idle
-      this.sogniSocket.readyToAcceptJobs(true, `job ${jobID} NSFW filtered`);
+      this.sogniSocket.readyToAcceptJobs(true, `job ${jobID} completed`);
     }, 1000);
   }
 
@@ -2450,7 +2450,7 @@ export class JobRunner {
         activeJob.timings.safeContent = (Date.now() - safetyStart) / 1000;
 
         if (isNSFW) {
-          this.handleNSFWDetected(activeJob, false);
+          this.handleNSFWDetected(activeJob);
           return [];
         }
       }
