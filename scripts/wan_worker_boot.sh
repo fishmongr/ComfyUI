@@ -44,6 +44,46 @@ die() {
   exit 1
 }
 
+# Report model data left by the retired Automatic1111 worker. Its directory
+# names are distinct from ComfyUI's lowercase model layout, so they can be
+# removed safely when an operator explicitly opts in. Never purge by default:
+# local operators may intentionally share a volume with another application.
+handle_legacy_a1111_models() {
+  local legacy_paths=(
+    "/data-models/Stable-diffusion"
+    "/data-models/ControlNet"
+    "/data-models/VAE"
+    "/data-models/VAE-approx"
+    "/data-models/karlo"
+  )
+  local populated_paths=()
+  local legacy_kib=0
+  local legacy_path
+
+  for legacy_path in "${legacy_paths[@]}"; do
+    if [ -d "$legacy_path" ] && [ -n "$(find "$legacy_path" -mindepth 1 -print -quit 2>/dev/null)" ]; then
+      populated_paths+=("$legacy_path")
+      legacy_kib=$((legacy_kib + $(du -sk "$legacy_path" 2>/dev/null | awk '{print $1}' || printf '0')))
+    fi
+  done
+
+  if [ "${#populated_paths[@]}" -eq 0 ]; then
+    return
+  fi
+
+  log "Legacy Automatic1111 model data detected: $(numfmt --from-unit=1024 --to=iec-i --suffix=B "$legacy_kib" 2>/dev/null || printf '%s KiB' "$legacy_kib") across ${#populated_paths[@]} directories"
+
+  if [ "${PURGE_LEGACY_A1111_MODELS:-0}" != "1" ]; then
+    log "Set PURGE_LEGACY_A1111_MODELS=1 for one boot to remove unused Automatic1111 model data"
+    return
+  fi
+
+  for legacy_path in "${populated_paths[@]}"; do
+    rm -rf -- "$legacy_path"
+  done
+  log "Legacy Automatic1111 model cleanup complete; reclaimed approximately $(numfmt --from-unit=1024 --to=iec-i --suffix=B "$legacy_kib" 2>/dev/null || printf '%s KiB' "$legacy_kib")"
+}
+
 # ==============================================================================
 # Volume and Data Initialization
 # ==============================================================================
@@ -69,6 +109,8 @@ init_volumes() {
            /data-models/clip_vision \
            /data-models/audio_encoders \
            /data-models/sam2
+
+  handle_legacy_a1111_models
 
   # Create tmpfs directories for ephemeral data
   # These are on tmpfs and cleared on container restart
