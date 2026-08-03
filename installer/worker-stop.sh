@@ -95,6 +95,10 @@ if [ -n "$CHECKER_PID" ]; then
   done
   if worker_update_checker_pid_matches "$CHECKER_PID"; then
     echo "[WARN] Background update checker did not stop gracefully; terminating the verified checker process." >&2
+    mapfile -t CHECKER_CHILD_PIDS < <(pgrep -P "$CHECKER_PID" 2>/dev/null || true)
+    for checker_child_pid in "${CHECKER_CHILD_PIDS[@]}"; do
+      kill -KILL "$checker_child_pid" 2>/dev/null || true
+    done
     if ! kill -KILL "$CHECKER_PID" 2>/dev/null && worker_update_checker_pid_matches "$CHECKER_PID"; then
       echo "[ERROR] Could not terminate the background update checker; worker containers were left running." >&2
       exit 1

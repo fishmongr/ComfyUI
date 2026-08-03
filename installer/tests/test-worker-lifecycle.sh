@@ -174,6 +174,12 @@ cd "$LEGACY_DIR"
 bash ./worker-update-checker.sh &
 LEGACY_CHECKER_PID=$!
 cd "$TEST_CALLER_DIR"
+for _ in {1..20}; do
+  LEGACY_CHECKER_CHILD_PID="$(pgrep -P "$LEGACY_CHECKER_PID" 2>/dev/null | head -n 1 || true)"
+  [ -n "$LEGACY_CHECKER_CHILD_PID" ] && break
+  sleep 0.05
+done
+[ -n "$LEGACY_CHECKER_CHILD_PID" ] || fail "legacy checker did not start its foreground wait child"
 printf '%s\n' "$LEGACY_CHECKER_PID" > "$LEGACY_DIR/.worker-update-checker.pid"
 printf '%s\n' "$LEGACY_CHECKER_PID" > "$LEGACY_DIR/.update-checker.lock"
 printf 'running\n' > "$TEST_ROOT/legacy.state"
@@ -188,6 +194,9 @@ printf 'running\n' > "$TEST_ROOT/legacy.state"
 ) > "$TEST_ROOT/legacy-stop.out" 2>&1
 if kill -0 "$LEGACY_CHECKER_PID" 2>/dev/null; then
   fail "worker-stop left the legacy relative-path checker running"
+fi
+if kill -0 "$LEGACY_CHECKER_CHILD_PID" 2>/dev/null; then
+  fail "worker-stop orphaned the legacy checker's wait child"
 fi
 assert_contains "$TEST_ROOT/legacy-stop.out" "did not stop gracefully"
 assert_contains "$TEST_ROOT/legacy-stop.out" "Sogni worker project stopped"
