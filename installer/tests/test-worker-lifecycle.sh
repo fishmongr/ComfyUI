@@ -169,11 +169,11 @@ trap '' TERM
 while true; do sleep 60; done
 LEGACY_CHECKER
 chmod +x "$LEGACY_DIR/worker-update-checker.sh"
-(
-  cd "$LEGACY_DIR"
-  bash ./worker-update-checker.sh
-) &
+TEST_CALLER_DIR="$PWD"
+cd "$LEGACY_DIR"
+bash ./worker-update-checker.sh &
 LEGACY_CHECKER_PID=$!
+cd "$TEST_CALLER_DIR"
 printf '%s\n' "$LEGACY_CHECKER_PID" > "$LEGACY_DIR/.worker-update-checker.pid"
 printf '%s\n' "$LEGACY_CHECKER_PID" > "$LEGACY_DIR/.update-checker.lock"
 printf 'running\n' > "$TEST_ROOT/legacy.state"
