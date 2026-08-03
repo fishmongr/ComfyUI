@@ -95,9 +95,10 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   { pattern: /^z_image_turbo_bf16$/i, minVramGB: 16, label: 'Z-Image Turbo BF16' },
   // Krea 2 Turbo FP8 (distilled): fits 16GB; requires ComfyUI core Krea 2 support (krea2 CLIP type)
   { pattern: /^krea2_turbo_fp8_scaled$/i, minVramGB: 16, label: 'Krea 2 Turbo FP8' },
-  { pattern: /^krea2_identity_edit_sogni_v0_1_alpha$/i, minVramGB: 16, label: 'Sogni Krea 2 Identity Edit v0.1 Alpha' },
-  { pattern: /^krea2_identity_edit_sogni_v1_0$/i, minVramGB: 16, label: 'Sogni Identity Edit v1.0' },
-  { pattern: /^dark_beast_krea2_identity_edit_sogni_v1_0$/i, minVramGB: 16, label: 'Dark Beast + Sogni Identity Edit v1.0' },
+  { pattern: /^krea2_identity_edit_v1_2$/i, minVramGB: 16, label: 'Krea 2 Identity Edit v1.2' },
+  { pattern: /^dark_beast_krea2_identity_edit_v1_2$/i, minVramGB: 16, label: 'Dark Beast KREA 2 Identity Edit v1.2' },
+  { pattern: /^krea2_identity_edit_sogni_v0_2_alpha$/i, minVramGB: 16, label: 'Sogni Krea 2 Identity Edit v0.2 Alpha' },
+  { pattern: /^dark_beast_krea2_identity_edit_sogni_v0_2_alpha$/i, minVramGB: 16, label: 'Dark Beast + Sogni Identity Edit v0.2 Alpha' },
   { pattern: /^dark_beast_z_image_turbo_v9_bf16$/i, minVramGB: 16, label: 'Dark Beast Z-Image Turbo v9 BF16' },
   { pattern: /^dark_beast_krea2_fp8$/i, minVramGB: 16, label: 'Dark Beast KREA 2 黑兽 FP8' },
   { pattern: /^one_obsession_v22_fp16$/i, minVramGB: 16, label: 'One Obsession v22 FP16' },
@@ -600,70 +601,6 @@ export class WorkflowConfigLoader {
       );
     } else {
       logger.info('Spicy model cleanup: no spicy-exclusive files present on disk.');
-    }
-    return { deleted, freedBytes };
-  }
-
-  /**
-   * Files belonging to models retired from the catalog. Deleted on startup by a
-   * local primary worker to reclaim disk. A file is only ever deleted if NO
-   * workflow in the current API config still lists it (same protection rule as
-   * the spicy prune) — so if a config re-introduces a file, it is preserved.
-   */
-  private static readonly RETIRED_MODEL_FILES: ReadonlyArray<{ destinationFolder: string; tensorFile: string }> = [
-    // Krea 2 Identity Edit v1.2 (community LoRA, 1.8 GB) — replaced by
-    // krea2_identity_edit_sogni_v1_0; retired 2026-08.
-    { destinationFolder: 'models/loras', tensorFile: 'krea2_identity_edit_v1_2.safetensors' },
-  ];
-
-  /**
-   * Delete files of retired models from the local models volume. Mirrors
-   * pruneSpicyModelFiles: lstat guard (never delete through symlinks), per-file
-   * failures logged and swallowed, never blocks startup. Files still required by
-   * any workflow in the live config are skipped.
-   */
-  pruneRetiredModelFiles(comfyRoot: string): { deleted: number; freedBytes: number } {
-    let deleted = 0;
-    let freedBytes = 0;
-    if (!this.config) {
-      return { deleted, freedBytes };
-    }
-    const stillNeeded = new Set<string>();
-    const wfdeps = this.config.workflowDependencies ?? {};
-    for (const wf of Object.keys(wfdeps) as WorkflowId[]) {
-      for (const f of this.getRequiredFilesForWorkflow(wf)) {
-        stillNeeded.add(`${f.destinationFolder}/${f.tensorFile}`);
-      }
-    }
-    for (const file of ConfigLoader.RETIRED_MODEL_FILES) {
-      const key = `${file.destinationFolder}/${file.tensorFile}`;
-      if (stillNeeded.has(key)) {
-        logger.info(`retired-model prune: ${key} still referenced by a live workflow; keeping.`);
-        continue;
-      }
-      const localPath = this.getLocalPath(comfyRoot, file as ModelFileDescriptor);
-      try {
-        const stat = fs.lstatSync(localPath);
-        if (!stat.isFile()) {
-          continue;
-        }
-        const size = stat.size;
-        fs.unlinkSync(localPath);
-        deleted++;
-        freedBytes += size;
-        logger.info(`  removed retired model file (${(size / 1e9).toFixed(2)} GB): ${localPath}`);
-      } catch (err) {
-        const code = (err as NodeJS.ErrnoException)?.code;
-        if (code === 'ENOENT') {
-          continue;
-        }
-        logger.warn(`  could not remove ${localPath}: ${(err as Error)?.message ?? err}`);
-      }
-    }
-    if (deleted > 0) {
-      logger.info(
-        `Retired model cleanup: removed ${deleted} file(s), freed ${(freedBytes / 1e9).toFixed(2)} GB.`,
-      );
     }
     return { deleted, freedBytes };
   }

@@ -251,17 +251,6 @@ async function main() {
     }
   }
 
-  // Retired-model cleanup: same ownership rules as the spicy prune (local primary
-  // only), but unconditional — retired files are never legitimately needed again
-  // unless a live workflow still references them (in which case they are kept).
-  if (!config.isRemoteComfy && config.isPrimaryWorker) {
-    try {
-      configLoader.pruneRetiredModelFiles(config.comfyRoot);
-    } catch (err) {
-      logger.warn(`Retired model cleanup skipped due to error: ${(err as Error)?.message ?? err}`);
-    }
-  }
-
   // Initialize model download manager for on-demand downloads
   const downloadManager = new ModelDownloadManager({
     tempDir: `${config.comfyRoot}/.tmp-downloads`,

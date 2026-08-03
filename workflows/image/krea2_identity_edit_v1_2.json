@@ -2,7 +2,7 @@
   "9": {
     "class_type": "SaveImage",
     "inputs": {
-      "filename_prefix": "krea2-identity-edit-2ref",
+      "filename_prefix": "krea2-identity-edit",
       "images": [
         "43",
         0
@@ -42,10 +42,6 @@
       "prompt": "",
       "image": [
         "41",
-        0
-      ],
-      "image_b": [
-        "90",
         0
       ],
       "grounding_px": 768,
@@ -102,13 +98,9 @@
         "39",
         0
       ],
-      "prompt": "Place this person into the scene.",
+      "prompt": "Change her outfit to a red raincoat.",
       "image": [
         "41",
-        0
-      ],
-      "image_b": [
-        "90",
         0
       ],
       "grounding_px": 768,
@@ -145,7 +137,7 @@
         "46",
         0
       ],
-      "lora_name": "krea2_identity_edit_sogni_v0_1_alpha.safetensors",
+      "lora_name": "krea2_identity_edit_v1_2.safetensors",
       "strength_model": 1
     }
   },
@@ -163,10 +155,6 @@
         "48",
         0
       ],
-      "source_latent_b": [
-        "92",
-        0
-      ],
       "ref_boost": 4,
       "ref_boost_a": 1,
       "fit_mode": "fit",
@@ -177,10 +165,6 @@
       "source_image": [
         "41",
         0
-      ],
-      "source_image_b": [
-        "90",
-        0
       ]
     }
   },
@@ -190,25 +174,6 @@
       "width": 1024,
       "height": 1024,
       "batch_size": 1
-    }
-  },
-  "90": {
-    "class_type": "LoadImage",
-    "inputs": {
-      "image": "placeholder.jpg"
-    }
-  },
-  "92": {
-    "class_type": "VAEEncode",
-    "inputs": {
-      "pixels": [
-        "90",
-        0
-      ],
-      "vae": [
-        "40",
-        0
-      ]
     }
   }
 }

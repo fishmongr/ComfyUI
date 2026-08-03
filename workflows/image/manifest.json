@@ -257,11 +257,356 @@
       }
     },
     {
-      "id": "dark-beast-sogni-identity-edit-v1-0",
-      "workflowId": "dark_beast_krea2_identity_edit_sogni_v1_0",
+      "id": "krea2-identity-edit-v1-2",
+      "workflowId": "krea2_identity_edit_v1_2",
       "variant": "edit",
       "isDefault": true,
-      "path": "dark_beast_krea2_identity_edit_sogni_v1_0.json",
+      "path": "krea2_identity_edit_v1_2.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "45",
+          "path": "inputs.prompt"
+        },
+        "width": {
+          "node": "82",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "82",
+          "path": "inputs.height"
+        },
+        "seed": {
+          "node": "44",
+          "path": "inputs.seed"
+        },
+        "steps": {
+          "node": "44",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "44",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "44",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "44",
+          "path": "inputs.scheduler"
+        },
+        "vae": {
+          "node": "40",
+          "path": "inputs.vae_name"
+        },
+        "groundingPx": [
+          {
+            "node": "45",
+            "path": "inputs.grounding_px"
+          },
+          {
+            "node": "42",
+            "path": "inputs.grounding_px"
+          }
+        ],
+        "refBoost": {
+          "node": "79",
+          "path": "inputs.ref_boost"
+        },
+        "refBoostA": {
+          "node": "79",
+          "path": "inputs.ref_boost_a"
+        },
+        "filenamePrefix": {
+          "node": "9",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "assets": {
+        "contextImage1": {
+          "node": "41",
+          "path": "inputs.image",
+          "jobKey": "contextImage1",
+          "defaultAsset": "image"
+        }
+      },
+      "validation": {
+        "requireAtLeastOneOf": [
+          "contextImage1"
+        ]
+      },
+      "limits": {
+        "width": {
+          "min": 512,
+          "max": 2048,
+          "step": 16,
+          "default": 1024
+        },
+        "height": {
+          "min": 512,
+          "max": 2048,
+          "step": 16,
+          "default": 1024
+        },
+        "steps": {
+          "min": 8,
+          "max": 12,
+          "step": 1,
+          "default": 10
+        },
+        "cfg": {
+          "min": 1,
+          "max": 1,
+          "step": 0.1,
+          "default": 1
+        },
+        "groundingPx": {
+          "min": 384,
+          "max": 1536,
+          "step": 64,
+          "default": 768
+        },
+        "refBoost": {
+          "min": 0,
+          "max": 12,
+          "step": 0.1,
+          "default": 4
+        },
+        "refBoostA": {
+          "min": 0,
+          "max": 12,
+          "step": 0.1,
+          "default": 1
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler",
+          "er_sde",
+          "res_multistep",
+          "dpmpp_2m",
+          "dpmpp_2m_sde"
+        ],
+        "scheduler": [
+          "simple",
+          "normal",
+          "sgm_uniform",
+          "beta"
+        ],
+        "vae": [
+          "wan_2.1_vae.safetensors",
+          "qwen_image_vae.safetensors",
+          "krea2RealVae_v10.safetensors"
+        ]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 16,
+        "defaults": {
+          "width": 1024,
+          "height": 1024,
+          "steps": 10,
+          "cfg": 1,
+          "sampler": "euler",
+          "scheduler": "simple",
+          "vae": "wan_2.1_vae.safetensors",
+          "groundingPx": 768,
+          "refBoost": 4,
+          "refBoostA": 1
+        },
+        "description": "Instruction-based, identity-preserving image editing for Krea 2. Give it an image and a plain-language instruction; it edits while preserving what you didn't ask to change, including the person.",
+        "tips": [
+          "Provide contextImage1 as the source image to edit",
+          "Use plain-language edit instructions; the source image is grounded through Qwen3-VL and VAE reference tokens",
+          "10 steps, CFG 1, LoRA strength 1.0, groundingPx 768, and refBoost 4 match the v1.2 recommended Turbo path",
+          "Use contextImage2 for two-reference edits: contextImage1 is the scene/source, contextImage2 is the person/reference"
+        ],
+        "source": "Hugging Face @ conradlocke",
+        "sourceUrl": "https://huggingface.co/conradlocke/krea2-identity-edit"
+      }
+    },
+    {
+      "id": "krea2-identity-edit-v1-2-2ref",
+      "workflowId": "krea2_identity_edit_v1_2",
+      "variant": "edit-2ref",
+      "path": "krea2_identity_edit_v1_2_2ref.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "45",
+          "path": "inputs.prompt"
+        },
+        "width": {
+          "node": "82",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "82",
+          "path": "inputs.height"
+        },
+        "seed": {
+          "node": "44",
+          "path": "inputs.seed"
+        },
+        "steps": {
+          "node": "44",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "44",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "44",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "44",
+          "path": "inputs.scheduler"
+        },
+        "vae": {
+          "node": "40",
+          "path": "inputs.vae_name"
+        },
+        "groundingPx": [
+          {
+            "node": "45",
+            "path": "inputs.grounding_px"
+          },
+          {
+            "node": "42",
+            "path": "inputs.grounding_px"
+          }
+        ],
+        "refBoost": {
+          "node": "79",
+          "path": "inputs.ref_boost"
+        },
+        "refBoostA": {
+          "node": "79",
+          "path": "inputs.ref_boost_a"
+        },
+        "filenamePrefix": {
+          "node": "9",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "assets": {
+        "contextImage1": {
+          "node": "41",
+          "path": "inputs.image",
+          "jobKey": "contextImage1",
+          "defaultAsset": "image"
+        },
+        "contextImage2": {
+          "node": "90",
+          "path": "inputs.image",
+          "jobKey": "contextImage2",
+          "defaultAsset": "image"
+        }
+      },
+      "validation": {
+        "requireAtLeastOneOf": [
+          "contextImage1",
+          "contextImage2"
+        ]
+      },
+      "limits": {
+        "width": {
+          "min": 512,
+          "max": 2048,
+          "step": 16,
+          "default": 1024
+        },
+        "height": {
+          "min": 512,
+          "max": 2048,
+          "step": 16,
+          "default": 1024
+        },
+        "steps": {
+          "min": 8,
+          "max": 12,
+          "step": 1,
+          "default": 10
+        },
+        "cfg": {
+          "min": 1,
+          "max": 1,
+          "step": 0.1,
+          "default": 1
+        },
+        "groundingPx": {
+          "min": 384,
+          "max": 1536,
+          "step": 64,
+          "default": 768
+        },
+        "refBoost": {
+          "min": 0,
+          "max": 12,
+          "step": 0.1,
+          "default": 4
+        },
+        "refBoostA": {
+          "min": 0,
+          "max": 12,
+          "step": 0.1,
+          "default": 1
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler",
+          "er_sde",
+          "res_multistep",
+          "dpmpp_2m",
+          "dpmpp_2m_sde"
+        ],
+        "scheduler": [
+          "simple",
+          "normal",
+          "sgm_uniform",
+          "beta"
+        ],
+        "vae": [
+          "wan_2.1_vae.safetensors",
+          "qwen_image_vae.safetensors",
+          "krea2RealVae_v10.safetensors"
+        ]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 16,
+        "defaults": {
+          "width": 1024,
+          "height": 1024,
+          "steps": 10,
+          "cfg": 1,
+          "sampler": "euler",
+          "scheduler": "simple",
+          "vae": "wan_2.1_vae.safetensors",
+          "groundingPx": 768,
+          "refBoost": 4,
+          "refBoostA": 1
+        },
+        "description": "Instruction-based, identity-preserving image editing for Krea 2. Give it an image and a plain-language instruction; it edits while preserving what you didn't ask to change, including the person. Two-reference mode uses contextImage1 as the scene/source and contextImage2 as the person/reference.",
+        "tips": [
+          "Keep contextImage1 as the scene/source and contextImage2 as the person/reference",
+          "refBoost applies to the last reference, so it pulls hardest toward contextImage2 in two-reference mode",
+          "Use refBoostA to adjust scene/source preservation separately"
+        ],
+        "source": "Hugging Face @ conradlocke",
+        "sourceUrl": "https://huggingface.co/conradlocke/krea2-identity-edit"
+      }
+    },
+    {
+      "id": "dark-beast-krea2-identity-edit-v1-2",
+      "workflowId": "dark_beast_krea2_identity_edit_v1_2",
+      "variant": "edit",
+      "isDefault": true,
+      "path": "dark_beast_krea2_identity_edit_v1_2.json",
       "version": "1.0.0",
       "parameters": {
         "positivePrompt": {
@@ -415,7 +760,7 @@
           "refBoost": 4,
           "refBoostA": 1
         },
-        "description": "Instruction-based, identity-preserving image editing for Dark Beast KREA 2 using the Krea 2 Identity Edit v1.0 LoRA. Give it an image and a plain-language instruction; it edits while preserving what you didn't ask to change, including the person.",
+        "description": "Instruction-based, identity-preserving image editing for Dark Beast KREA 2 using the Krea 2 Identity Edit v1.2 LoRA. Give it an image and a plain-language instruction; it edits while preserving what you didn't ask to change, including the person.",
         "tips": [
           "Provide contextImage1 as the source image to edit",
           "Uses Dark Beast KREA 2 FP8, krea2RealVae_v10, and the Krea 2 Identity Edit v1.2 LoRA",
@@ -427,10 +772,10 @@
       }
     },
     {
-      "id": "dark-beast-sogni-identity-edit-v1-0-2ref",
-      "workflowId": "dark_beast_krea2_identity_edit_sogni_v1_0",
+      "id": "dark-beast-krea2-identity-edit-v1-2-2ref",
+      "workflowId": "dark_beast_krea2_identity_edit_v1_2",
       "variant": "edit-2ref",
-      "path": "dark_beast_krea2_identity_edit_sogni_v1_0_2ref.json",
+      "path": "dark_beast_krea2_identity_edit_v1_2_2ref.json",
       "version": "1.0.0",
       "parameters": {
         "positivePrompt": {
@@ -591,7 +936,7 @@
           "refBoost": 4,
           "refBoostA": 1
         },
-        "description": "Instruction-based, identity-preserving image editing for Dark Beast KREA 2 using the Krea 2 Identity Edit v1.0 LoRA. Two-reference mode uses contextImage1 as the scene/source and contextImage2 as the person/reference.",
+        "description": "Instruction-based, identity-preserving image editing for Dark Beast KREA 2 using the Krea 2 Identity Edit v1.2 LoRA. Two-reference mode uses contextImage1 as the scene/source and contextImage2 as the person/reference.",
         "tips": [
           "Keep contextImage1 as the scene/source and contextImage2 as the person/reference",
           "refBoost applies to the last reference, so it pulls hardest toward contextImage2 in two-reference mode",
@@ -5284,11 +5629,11 @@
       }
     },
     {
-      "id": "sogni-krea2-identity-edit-v0-1-alpha",
-      "workflowId": "krea2_identity_edit_sogni_v0_1_alpha",
+      "id": "dark-beast-sogni-identity-edit-v0-2-alpha",
+      "workflowId": "dark_beast_krea2_identity_edit_sogni_v0_2_alpha",
       "variant": "edit",
       "isDefault": true,
-      "path": "krea2_identity_edit_sogni_v0_1_alpha.json",
+      "path": "dark_beast_krea2_identity_edit_sogni_v0_2_alpha.json",
       "version": "1.0.0",
       "parameters": {
         "positivePrompt": {
@@ -5422,9 +5767,9 @@
           "beta"
         ],
         "vae": [
-          "wan_2.1_vae.safetensors",
+          "krea2RealVae_v10.safetensors",
           "qwen_image_vae.safetensors",
-          "krea2RealVae_v10.safetensors"
+          "wan_2.1_vae.safetensors"
         ]
       },
       "metadata": {
@@ -5437,28 +5782,203 @@
           "cfg": 1,
           "sampler": "euler",
           "scheduler": "simple",
-          "vae": "wan_2.1_vae.safetensors",
+          "vae": "krea2RealVae_v10.safetensors",
           "groundingPx": 768,
           "refBoost": 4,
           "refBoostA": 1
         },
-        "description": "Instruction-based, identity-preserving image editing for Krea 2. Give it an image and a plain-language instruction; it edits while preserving what you didn't ask to change, including the person.",
+        "description": "Instruction-based, identity-preserving image editing for Dark Beast KREA 2 using the Sogni Krea 2 Identity Edit v0.2 Alpha LoRA. Give it an image and a plain-language instruction; it edits while preserving what you didn't ask to change, including the person.",
         "tips": [
           "Provide contextImage1 as the source image to edit",
-          "Use plain-language edit instructions; the source image is grounded through Qwen3-VL and VAE reference tokens",
-          "10 steps, CFG 1, LoRA strength 1.0, groundingPx 768, and refBoost 4 match the v1.2 recommended Turbo path",
+          "Uses Dark Beast KREA 2 FP8, krea2RealVae_v10, and the Krea 2 Identity Edit v1.2 LoRA",
+          "10 steps, CFG 1, LoRA strength 1.0, groundingPx 768, and refBoost 4 matched the allen RTX 4090 validation run",
           "Use contextImage2 for two-reference edits: contextImage1 is the scene/source, contextImage2 is the person/reference"
         ],
-        "source": "Hugging Face @ conradlocke",
-        "sourceUrl": "https://huggingface.co/conradlocke/krea2-identity-edit"
+        "source": "Dark Beast KREA 2 community fine-tune + Sogni",
+        "sourceUrl": "https://www.sogni.ai"
       }
     },
     {
-      "id": "sogni-identity-edit-v1-0",
-      "workflowId": "krea2_identity_edit_sogni_v1_0",
+      "id": "dark-beast-sogni-identity-edit-v0-2-alpha-2ref",
+      "workflowId": "dark_beast_krea2_identity_edit_sogni_v0_2_alpha",
+      "variant": "edit-2ref",
+      "path": "dark_beast_krea2_identity_edit_sogni_v0_2_alpha_2ref.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "45",
+          "path": "inputs.prompt"
+        },
+        "width": {
+          "node": "82",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "82",
+          "path": "inputs.height"
+        },
+        "seed": {
+          "node": "44",
+          "path": "inputs.seed"
+        },
+        "steps": {
+          "node": "44",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "44",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "44",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "44",
+          "path": "inputs.scheduler"
+        },
+        "vae": {
+          "node": "40",
+          "path": "inputs.vae_name"
+        },
+        "groundingPx": [
+          {
+            "node": "45",
+            "path": "inputs.grounding_px"
+          },
+          {
+            "node": "42",
+            "path": "inputs.grounding_px"
+          }
+        ],
+        "refBoost": {
+          "node": "79",
+          "path": "inputs.ref_boost"
+        },
+        "refBoostA": {
+          "node": "79",
+          "path": "inputs.ref_boost_a"
+        },
+        "filenamePrefix": {
+          "node": "9",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "assets": {
+        "contextImage1": {
+          "node": "41",
+          "path": "inputs.image",
+          "jobKey": "contextImage1",
+          "defaultAsset": "image"
+        },
+        "contextImage2": {
+          "node": "90",
+          "path": "inputs.image",
+          "jobKey": "contextImage2",
+          "defaultAsset": "image"
+        }
+      },
+      "validation": {
+        "requireAtLeastOneOf": [
+          "contextImage1",
+          "contextImage2"
+        ]
+      },
+      "limits": {
+        "width": {
+          "min": 512,
+          "max": 2048,
+          "step": 16,
+          "default": 1024
+        },
+        "height": {
+          "min": 512,
+          "max": 2048,
+          "step": 16,
+          "default": 1024
+        },
+        "steps": {
+          "min": 8,
+          "max": 12,
+          "step": 1,
+          "default": 10
+        },
+        "cfg": {
+          "min": 1,
+          "max": 1,
+          "step": 0.1,
+          "default": 1
+        },
+        "groundingPx": {
+          "min": 384,
+          "max": 1536,
+          "step": 64,
+          "default": 768
+        },
+        "refBoost": {
+          "min": 0,
+          "max": 12,
+          "step": 0.1,
+          "default": 4
+        },
+        "refBoostA": {
+          "min": 0,
+          "max": 12,
+          "step": 0.1,
+          "default": 1
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler",
+          "er_sde",
+          "res_multistep",
+          "dpmpp_2m",
+          "dpmpp_2m_sde"
+        ],
+        "scheduler": [
+          "simple",
+          "normal",
+          "sgm_uniform",
+          "beta"
+        ],
+        "vae": [
+          "krea2RealVae_v10.safetensors",
+          "qwen_image_vae.safetensors",
+          "wan_2.1_vae.safetensors"
+        ]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 16,
+        "defaults": {
+          "width": 1024,
+          "height": 1024,
+          "steps": 10,
+          "cfg": 1,
+          "sampler": "euler",
+          "scheduler": "simple",
+          "vae": "krea2RealVae_v10.safetensors",
+          "groundingPx": 768,
+          "refBoost": 4,
+          "refBoostA": 1
+        },
+        "description": "Instruction-based, identity-preserving image editing for Dark Beast KREA 2 using the Sogni Krea 2 Identity Edit v0.2 Alpha LoRA. Two-reference mode uses contextImage1 as the scene/source and contextImage2 as the person/reference.",
+        "tips": [
+          "Keep contextImage1 as the scene/source and contextImage2 as the person/reference",
+          "refBoost applies to the last reference, so it pulls hardest toward contextImage2 in two-reference mode",
+          "Use refBoostA to adjust scene/source preservation separately"
+        ],
+        "source": "Dark Beast KREA 2 community fine-tune + Sogni",
+        "sourceUrl": "https://www.sogni.ai"
+      }
+    },
+    {
+      "id": "sogni-krea2-identity-edit-v0-2-alpha",
+      "workflowId": "krea2_identity_edit_sogni_v0_2_alpha",
       "variant": "edit",
       "isDefault": true,
-      "path": "krea2_identity_edit_sogni_v1_0.json",
+      "path": "krea2_identity_edit_sogni_v0_2_alpha.json",
       "version": "1.0.0",
       "parameters": {
         "positivePrompt": {
@@ -5612,11 +6132,11 @@
           "refBoost": 4,
           "refBoostA": 1
         },
-        "description": "Sogni Identity Edit v1.0 - instruction-based, identity-preserving image editing for Krea 2, trained by Sogni. Directional gaze control, calibrated reframing, and tiered photo restoration, while preserving what you didn't ask to change, including the person.",
+        "description": "Sogni Krea 2 Identity Edit v0.2 Alpha - instruction-based, identity-preserving image editing for Krea 2, trained by Sogni. Directional gaze control, calibrated reframing, and tiered photo restoration, while preserving what you didn't ask to change, including the person.",
         "tips": [
           "Provide contextImage1 as the source image to edit",
           "Use plain-language edit instructions; the source image is grounded through Qwen3-VL and VAE reference tokens",
-          "10 steps, CFG 1, LoRA strength 1.0, groundingPx 768, and refBoost 4 match the v1.2 recommended Turbo path",
+          "10 steps, CFG 1, LoRA strength 1.0, groundingPx 768, and refBoost 4 match the v0.2 Alpha recommended Turbo path",
           "Use contextImage2 for two-reference edits: contextImage1 is the scene/source, contextImage2 is the person/reference"
         ],
         "source": "Sogni",
@@ -5624,10 +6144,10 @@
       }
     },
     {
-      "id": "sogni-krea2-identity-edit-v0-1-alpha-2ref",
-      "workflowId": "krea2_identity_edit_sogni_v0_1_alpha",
+      "id": "sogni-krea2-identity-edit-v0-2-alpha-2ref",
+      "workflowId": "krea2_identity_edit_sogni_v0_2_alpha",
       "variant": "edit-2ref",
-      "path": "krea2_identity_edit_sogni_v0_1_alpha_2ref.json",
+      "path": "krea2_identity_edit_sogni_v0_2_alpha_2ref.json",
       "version": "1.0.0",
       "parameters": {
         "positivePrompt": {
@@ -5788,182 +6308,7 @@
           "refBoost": 4,
           "refBoostA": 1
         },
-        "description": "Instruction-based, identity-preserving image editing for Krea 2. Give it an image and a plain-language instruction; it edits while preserving what you didn't ask to change, including the person. Two-reference mode uses contextImage1 as the scene/source and contextImage2 as the person/reference.",
-        "tips": [
-          "Keep contextImage1 as the scene/source and contextImage2 as the person/reference",
-          "refBoost applies to the last reference, so it pulls hardest toward contextImage2 in two-reference mode",
-          "Use refBoostA to adjust scene/source preservation separately"
-        ],
-        "source": "Hugging Face @ conradlocke",
-        "sourceUrl": "https://huggingface.co/conradlocke/krea2-identity-edit"
-      }
-    },
-    {
-      "id": "sogni-identity-edit-v1-0-2ref",
-      "workflowId": "krea2_identity_edit_sogni_v1_0",
-      "variant": "edit-2ref",
-      "path": "krea2_identity_edit_sogni_v1_0_2ref.json",
-      "version": "1.0.0",
-      "parameters": {
-        "positivePrompt": {
-          "node": "45",
-          "path": "inputs.prompt"
-        },
-        "width": {
-          "node": "82",
-          "path": "inputs.width"
-        },
-        "height": {
-          "node": "82",
-          "path": "inputs.height"
-        },
-        "seed": {
-          "node": "44",
-          "path": "inputs.seed"
-        },
-        "steps": {
-          "node": "44",
-          "path": "inputs.steps"
-        },
-        "cfg": {
-          "node": "44",
-          "path": "inputs.cfg"
-        },
-        "sampler": {
-          "node": "44",
-          "path": "inputs.sampler_name"
-        },
-        "scheduler": {
-          "node": "44",
-          "path": "inputs.scheduler"
-        },
-        "vae": {
-          "node": "40",
-          "path": "inputs.vae_name"
-        },
-        "groundingPx": [
-          {
-            "node": "45",
-            "path": "inputs.grounding_px"
-          },
-          {
-            "node": "42",
-            "path": "inputs.grounding_px"
-          }
-        ],
-        "refBoost": {
-          "node": "79",
-          "path": "inputs.ref_boost"
-        },
-        "refBoostA": {
-          "node": "79",
-          "path": "inputs.ref_boost_a"
-        },
-        "filenamePrefix": {
-          "node": "9",
-          "path": "inputs.filename_prefix"
-        }
-      },
-      "assets": {
-        "contextImage1": {
-          "node": "41",
-          "path": "inputs.image",
-          "jobKey": "contextImage1",
-          "defaultAsset": "image"
-        },
-        "contextImage2": {
-          "node": "90",
-          "path": "inputs.image",
-          "jobKey": "contextImage2",
-          "defaultAsset": "image"
-        }
-      },
-      "validation": {
-        "requireAtLeastOneOf": [
-          "contextImage1",
-          "contextImage2"
-        ]
-      },
-      "limits": {
-        "width": {
-          "min": 512,
-          "max": 2048,
-          "step": 16,
-          "default": 1024
-        },
-        "height": {
-          "min": 512,
-          "max": 2048,
-          "step": 16,
-          "default": 1024
-        },
-        "steps": {
-          "min": 8,
-          "max": 12,
-          "step": 1,
-          "default": 10
-        },
-        "cfg": {
-          "min": 1,
-          "max": 1,
-          "step": 0.1,
-          "default": 1
-        },
-        "groundingPx": {
-          "min": 384,
-          "max": 1536,
-          "step": 64,
-          "default": 768
-        },
-        "refBoost": {
-          "min": 0,
-          "max": 12,
-          "step": 0.1,
-          "default": 4
-        },
-        "refBoostA": {
-          "min": 0,
-          "max": 12,
-          "step": 0.1,
-          "default": 1
-        }
-      },
-      "allowedValues": {
-        "sampler": [
-          "euler",
-          "er_sde",
-          "res_multistep",
-          "dpmpp_2m",
-          "dpmpp_2m_sde"
-        ],
-        "scheduler": [
-          "simple",
-          "normal",
-          "sgm_uniform",
-          "beta"
-        ],
-        "vae": [
-          "wan_2.1_vae.safetensors",
-          "qwen_image_vae.safetensors",
-          "krea2RealVae_v10.safetensors"
-        ]
-      },
-      "metadata": {
-        "type": "image",
-        "minVramGB": 16,
-        "defaults": {
-          "width": 1024,
-          "height": 1024,
-          "steps": 10,
-          "cfg": 1,
-          "sampler": "euler",
-          "scheduler": "simple",
-          "vae": "wan_2.1_vae.safetensors",
-          "groundingPx": 768,
-          "refBoost": 4,
-          "refBoostA": 1
-        },
-        "description": "Sogni Identity Edit v1.0 - instruction-based, identity-preserving image editing for Krea 2, trained by Sogni. Directional gaze control, calibrated reframing, and tiered photo restoration, while preserving what you didn't ask to change, including the person.",
+        "description": "Sogni Krea 2 Identity Edit v0.2 Alpha - instruction-based, identity-preserving image editing for Krea 2, trained by Sogni. Directional gaze control, calibrated reframing, and tiered photo restoration, while preserving what you didn't ask to change, including the person.",
         "tips": [
           "Keep contextImage1 as the scene/source and contextImage2 as the person/reference",
           "refBoost applies to the last reference, so it pulls hardest toward contextImage2 in two-reference mode",

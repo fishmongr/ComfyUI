@@ -129,10 +129,11 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'z_image_turbo_bf16': 1,
   // Krea 2 Turbo: distilled 8-step DiT (16GB+ VRAM)
   'krea2_turbo_fp8_scaled': 1,
-  // Sogni Identity Edit: Krea2Edit node patch + LoRA
-  'krea2_identity_edit_sogni_v0_1_alpha': 1,
-  'krea2_identity_edit_sogni_v1_0': 1,
-  'dark_beast_krea2_identity_edit_sogni_v1_0': 1,
+  // Krea 2 Identity Edit: Krea2Edit node patch + LoRA
+  'krea2_identity_edit_v1_2': 1,
+  'dark_beast_krea2_identity_edit_v1_2': 1,
+  'krea2_identity_edit_sogni_v0_2_alpha': 1,
+  'dark_beast_krea2_identity_edit_sogni_v0_2_alpha': 1,
   // Community image fine-tunes and checkpoints
   'dark_beast_z_image_turbo_v9_bf16': 1,
   'dark_beast_krea2_fp8': 1,
@@ -207,9 +208,10 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   // Image workflows
   'z_image_turbo_bf16': 4,  // Turbo model uses fewer steps
   'krea2_turbo_fp8_scaled': 8,  // Krea 2 Turbo: distilled 8-step
-  'krea2_identity_edit_sogni_v0_1_alpha': 10,  // Sogni Identity Edit v0.1 Alpha (Turbo envelope)
-  'krea2_identity_edit_sogni_v1_0': 10,  // Sogni Identity Edit v1.0 (same Turbo envelope)
-  'dark_beast_krea2_identity_edit_sogni_v1_0': 10,  // Dark Beast + Sogni Identity Edit v1.0
+  'krea2_identity_edit_v1_2': 10,  // Official Krea 2 Identity Edit v1.2 recommended Turbo default
+  'dark_beast_krea2_identity_edit_v1_2': 10,  // Dark Beast + official Krea 2 Identity Edit v1.2
+  'krea2_identity_edit_sogni_v0_2_alpha': 10,  // Sogni Identity Edit v0.2 Alpha (Turbo envelope)
+  'dark_beast_krea2_identity_edit_sogni_v0_2_alpha': 10,  // Dark Beast + Sogni Identity Edit v0.2 Alpha
   'dark_beast_z_image_turbo_v9_bf16': 8,  // Author default: 8 steps
   'dark_beast_krea2_fp8': 16,  // Embedded workflow default: 16 steps
   'one_obsession_v22_fp16': 28,  // Author range: 25-35 steps

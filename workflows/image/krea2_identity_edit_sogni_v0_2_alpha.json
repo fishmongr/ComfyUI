@@ -2,7 +2,7 @@
   "9": {
     "class_type": "SaveImage",
     "inputs": {
-      "filename_prefix": "dark-beast-krea2-identity-edit",
+      "filename_prefix": "krea2-identity-edit",
       "images": [
         "43",
         0
@@ -20,7 +20,7 @@
   "40": {
     "class_type": "VAELoader",
     "inputs": {
-      "vae_name": "krea2RealVae_v10.safetensors"
+      "vae_name": "wan_2.1_vae.safetensors"
     }
   },
   "41": {
@@ -110,7 +110,7 @@
   "46": {
     "class_type": "UNETLoader",
     "inputs": {
-      "unet_name": "dark_beast_krea2_fp8.safetensors",
+      "unet_name": "krea2_turbo_fp8_scaled.safetensors",
       "weight_dtype": "default"
     }
   },
@@ -137,7 +137,7 @@
         "46",
         0
       ],
-      "lora_name": "krea2_identity_edit_sogni_v1_0.safetensors",
+      "lora_name": "krea2_identity_edit_sogni_v0_2_alpha.safetensors",
       "strength_model": 1
     }
   },
