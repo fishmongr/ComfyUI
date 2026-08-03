@@ -87,6 +87,15 @@ release fingerprint registration. Preserve the external fingerprint generator
 and its file contract when changing bundling, critical Python files, or Docker
 build wiring.
 
+Before incrementing `worker/package.json`, check the concrete version tags in
+the `sogni/comfy-worker` Docker Hub repository. Docker Hub is the authority for
+whether a worker version has actually shipped; git history and the local package
+version are not. If the local version is newer than the newest published version
+tag, keep the local version and include additional changes in that pending
+release. Increment only when the local version has already been published. Do
+not treat the mutable `latest` alias as a distinct release; record its digest
+alongside the concrete tag when checking.
+
 Do not put a self-verification trust decision inside the worker image. Runtime
 startup and job execution must not depend on expected values supplied by that
 same image. Verification is external; validate both the fingerprint path and
