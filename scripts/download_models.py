@@ -1215,7 +1215,7 @@ WORKFLOW_MODELS = {
         "krea2-turbo",
         "sogni-krea2-identity-edit-v0-2-alpha",
     ],
-    # User-attachable slider LoRAs, shared by the Krea 2 workflows. Kept as
+    # User-attachable slider LoRAs, shared by all four Krea 2 workflows. Kept as
     # its own target so a worker/dev box can seed just the LoRAs without
     # re-downloading the 12 GB base checkpoints.
     "krea2-loras": ["krea2-loras"],
@@ -1229,10 +1229,6 @@ WORKFLOW_MODELS = {
     "dark-beast-krea2-identity-edit": [
         "dark-beast-krea2",
         "krea2-identity-edit",
-    ],
-    "dark-beast-krea2-identity-edit-sogni-v0-2-alpha": [
-        "dark-beast-krea2",
-        "sogni-krea2-identity-edit-v0-2-alpha",
     ],
     "one-obsession-v22": ["one-obsession-v22"],
     "chroma1-hd": ["chroma-shared", "chroma1-hd"],

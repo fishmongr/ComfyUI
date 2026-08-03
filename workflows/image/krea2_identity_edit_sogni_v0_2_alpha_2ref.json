@@ -137,7 +137,7 @@
   },
   "71": {
     "_meta": {
-      "title": "Krea 2 Identity Edit LoRA v1.2"
+      "title": "Sogni Krea 2 Identity Edit v0.2 Alpha LoRA"
     },
     "class_type": "LoraLoaderModelOnly",
     "inputs": {
