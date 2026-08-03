@@ -17,7 +17,9 @@ function Get-WorkerStateFingerprint {
     }
 
     $states = foreach ($containerId in $containerIds) {
-        $state = & docker inspect -f '{{.Id}}|{{.RestartCount}}|{{.State.Status}}' $containerId 2>$null
+        # StartedAt persists across polls after an explicit Docker restart;
+        # RestartCount does not change for that operator-initiated action.
+        $state = & docker inspect -f '{{.Id}}|{{.RestartCount}}|{{.State.Status}}|{{.State.StartedAt}}' $containerId 2>$null
         if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($state)) {
             "$containerId|unavailable"
         } else {

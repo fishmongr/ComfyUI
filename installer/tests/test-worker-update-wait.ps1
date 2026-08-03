@@ -24,7 +24,7 @@ try {
     if ($ExitCode -ne 0) {
         throw "Lifecycle change did not wake helper; exit code $ExitCode"
     }
-    Write-Host 'PASS: Windows lifecycle helper wakes when RestartCount changes'
+    Write-Host 'PASS: Windows lifecycle helper wakes when StartedAt changes'
 
     $env:PATH = "$FixtureDir;$env:PATH"
     $env:MOCK_DOCKER_STATE = $StateFile

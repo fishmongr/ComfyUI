@@ -243,7 +243,9 @@ start_background_update_checker() {
 
   # A successful fork does not prove ownership. The child must own both state
   # records and the flock guard, and it must be this installer's sole checker.
-  for attempt in {1..50}; do
+  # Allow initialization up to ten seconds on a busy multi-GPU host. A child
+  # that exits or fails validation still breaks out immediately.
+  for attempt in {1..100}; do
     if worker_update_checker_ownership_matches "$new_checker_pid"; then
       log_info "Background update checker started and verified (pid $new_checker_pid)"
       return 0

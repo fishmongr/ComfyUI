@@ -14,9 +14,9 @@ if ($DockerArguments.Count -gt 0 -and $DockerArguments[0] -eq 'inspect') {
         $mockState = (Get-Content -LiteralPath $env:MOCK_DOCKER_STATE -Raw).Trim()
     }
     if ($mockState -eq 'booted') {
-        Write-Output 'container-server|1|running'
+        Write-Output 'container-server|0|running|2026-08-03T10:57:39Z'
     } else {
-        Write-Output 'container-server|0|running'
+        Write-Output 'container-server|0|running|2026-08-03T10:51:57Z'
     }
     exit 0
 }

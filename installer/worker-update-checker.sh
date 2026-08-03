@@ -111,7 +111,10 @@ worker_state_fingerprint() {
     return 0
   fi
   for container_id in "${container_ids[@]}"; do
-    state="$(docker inspect -f '{{.Id}}|{{.RestartCount}}|{{.State.Status}}' "$container_id" 2>/dev/null || true)"
+    # StartedAt changes persistently after an operator-initiated restart, while
+    # RestartCount does not and the transient stopped state can fall between
+    # polling intervals.
+    state="$(docker inspect -f '{{.Id}}|{{.RestartCount}}|{{.State.Status}}|{{.State.StartedAt}}' "$container_id" 2>/dev/null || true)"
     printf '%s\n' "${state:-$container_id|unavailable}"
   done
 }

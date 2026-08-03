@@ -883,9 +883,9 @@ pass "background update checker recreates a missing worker container"
 assert_not_contains "$TEST_ROOT/docker.log" "up -d"
 pass "background update checker leaves a current healthy worker untouched"
 
-# A Docker restart caused by the admin Boot signal increments RestartCount on
-# the same container. The checker must observe that lifecycle change and pull
-# again immediately instead of sleeping for the full periodic interval.
+# A Docker restart caused by the admin Boot signal keeps the same container ID
+# and RestartCount. The checker must observe the persistent StartedAt change
+# even if its polling misses the transient stopped state.
 : > "$TEST_ROOT/docker.log"
 : > "$TEST_ROOT/docker.state"
 (

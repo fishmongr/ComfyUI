@@ -92,11 +92,11 @@ CONFIG
       ;;
   esac
 elif [ "${1:-}" = "inspect" ] && [ -n "${MOCK_UPDATE_FLOW:-}" ]; then
-  if [[ " $* " == *" {{.Id}}|{{.RestartCount}}|{{.State.Status}} "* ]]; then
+  if [[ " $* " == *" {{.Id}}|{{.RestartCount}}|{{.State.Status}}|{{.State.StartedAt}} "* ]]; then
     if [ "$(cat "${MOCK_DOCKER_STATE:?}" 2>/dev/null || true)" = "booted" ]; then
-      printf 'container-server|1|running\n'
+      printf 'container-server|0|running|2026-08-03T10:57:39Z\n'
     else
-      printf 'container-server|0|running\n'
+      printf 'container-server|0|running|2026-08-03T10:51:57Z\n'
     fi
   elif [[ " $* " == *" {{.Config.Image}} "* ]]; then
     printf 'sogni/comfy-worker:latest\n'
