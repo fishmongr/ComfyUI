@@ -333,11 +333,11 @@ class TransformerBlock(nn.Module):
                 comfy.rmsnorm.rms_norm(x, self.norm1.weight, self.norm1.eps),
                 rotary_pos_emb,
             ),
-            self.scale1,
+            comfy.ops.cast_to_input(self.scale1, x),
         )
         return x.addcmul_(
             self.ff(comfy.rmsnorm.rms_norm(x, self.norm2.weight, self.norm2.eps)),
-            self.scale2,
+            comfy.ops.cast_to_input(self.scale2, x),
         )
 
 
@@ -393,7 +393,11 @@ class ViT3DDecoder(nn.Module):
         num_suffix = 1 + self.num_register_tokens
 
         h = torch.cat(
-            [h, self.register_tokens.expand(B, -1, -1), torch.zeros_like(h[:, 0:1, :])],
+            [
+                h,
+                comfy.ops.cast_to_input(self.register_tokens, h).expand(B, -1, -1),
+                torch.zeros_like(h[:, 0:1, :]),
+            ],
             dim=1,
         )
 
