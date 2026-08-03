@@ -76,6 +76,11 @@ if errorlevel 1 (
 )
 
 call :setup_autostart
+if errorlevel 1 (
+  echo [ERROR] Automatic startup configuration failed. Installation is incomplete.
+  pause
+  exit /b 1
+)
 
 echo.
 echo ==============================================
@@ -530,9 +535,19 @@ REM Setup Auto-Start
 REM ==============================================================================
 :setup_autostart
 echo.
-echo Docker Desktop Settings:
+echo Configuring pull-aware automatic startup...
+if not exist "%~dp0worker-setup.bat" (
+  echo [ERROR] worker-setup.bat is missing.
+  exit /b 1
+)
+call "%~dp0worker-setup.bat"
+if errorlevel 1 (
+  echo [ERROR] Required installer setup did not complete.
+  exit /b 1
+)
+echo [SUCCESS] Sogni will pull and start the worker after Windows sign-in.
 echo.
-echo We recommend configuring Docker Desktop to start automatically:
+echo Docker Desktop Settings:
 echo 1. Open Docker Desktop
 echo 2. Click Settings (gear icon)
 echo 3. Enable Start Docker Desktop when you sign in

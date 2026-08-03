@@ -55,6 +55,7 @@ const COMMON_FILES = [
   'check-installer-update.bat',
   'worker-install.sh',
   'worker-install.bat',
+  'worker-setup.bat',
   'worker-start.sh',
   'worker-start.bat',
   'worker-stop.sh',
@@ -68,6 +69,7 @@ const COMMON_FILES = [
   'worker-update-checker.sh',
   'worker-update-checker.bat',
   'worker-update-wait.ps1',
+  'worker-startup.ps1',
   'worker-generator.sh',
   'worker-generator.bat',
 ];

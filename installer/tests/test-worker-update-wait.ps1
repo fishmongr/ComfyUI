@@ -33,6 +33,27 @@ try {
         throw "Periodic timeout returned unexpected exit code $LASTEXITCODE"
     }
     Write-Host 'PASS: Windows lifecycle helper preserves the periodic timeout'
+
+    $CheckerPath = Join-Path $TestRoot 'worker-update-checker.bat'
+    Set-Content -LiteralPath $CheckerPath -Encoding ASCII -Value @"
+@echo off
+timeout /t 120 /nobreak >nul
+"@
+    $CheckerProcess = Start-Process -PassThru -WindowStyle Hidden -FilePath 'cmd.exe' -ArgumentList @('/d', '/c', "call `"$CheckerPath`"")
+    try {
+        Start-Sleep -Milliseconds 500
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Helper -CheckerPid $CheckerProcess.Id -CheckerPath $CheckerPath
+        if ($LASTEXITCODE -ne 0) {
+            throw "Exact checker identity returned unexpected exit code $LASTEXITCODE"
+        }
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Helper -CheckerPid $PID -CheckerPath $CheckerPath
+        if ($LASTEXITCODE -ne 1) {
+            throw "Unrelated checker PID returned unexpected exit code $LASTEXITCODE"
+        }
+        Write-Host 'PASS: Windows lifecycle helper validates exact checker process identity'
+    } finally {
+        Stop-Process -Id $CheckerProcess.Id -Force -ErrorAction SilentlyContinue
+    }
 } finally {
     Remove-Item -LiteralPath $TestRoot -Recurse -Force -ErrorAction SilentlyContinue
 }

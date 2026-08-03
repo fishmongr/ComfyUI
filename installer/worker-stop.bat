@@ -29,6 +29,8 @@ if exist "%~dp0.update-applied" (
 
 echo Stopping Sogni Comfy Worker...
 
+> "%SCRIPT_DIR%.worker-manually-stopped" echo stopped %date% %time%
+
 call :stop_update_checker
 if errorlevel 1 exit /b 1
 

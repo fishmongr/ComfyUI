@@ -13,10 +13,14 @@ REM Check for installer updates (unless --skip-update-check is passed)
 REM ------------------------------------------------------------------------------
 set "SKIP_UPDATE_CHECK=0"
 set "NO_UPDATE=0"
+set "STARTUP_MODE=0"
 for %%A in (%*) do (
   if /i "%%~A"=="--skip-update-check" set "SKIP_UPDATE_CHECK=1"
   if /i "%%~A"=="--no-update" set "NO_UPDATE=1"
+  if /i "%%~A"=="--startup" set "STARTUP_MODE=1"
 )
+
+if "%STARTUP_MODE%"=="1" set "SKIP_UPDATE_CHECK=1"
 
 if "%SKIP_UPDATE_CHECK%"=="0" (
   if exist "%~dp0check-installer-update.bat" (
@@ -32,6 +36,7 @@ if exist "%~dp0.update-applied" (
 
 set "UPDATE_CHECKER=worker-update-checker.bat"
 set "UPDATE_CHECKER_LOG=update-checker.log"
+set "MANUAL_STOP_MARKER=%SCRIPT_DIR%.worker-manually-stopped"
 
 REM Prefer CUDA 12.8 probe to match cu128 images
 set "GPU_TEST_IMAGE=nvidia/cuda:12.8.0-base-ubuntu22.04"
@@ -50,6 +55,11 @@ if errorlevel 1 exit /b 1
 
 call :compose_sanity_check
 if errorlevel 1 exit /b 1
+
+if "%STARTUP_MODE%"=="0" (
+  call :ensure_autostart
+  if errorlevel 1 exit /b 1
+)
 
 call :start_worker %*
 exit /b %ERRORLEVEL%
@@ -86,7 +96,13 @@ REM ----------------------------------------------------------------------------
 REM Validate credentials (soft)
 REM ------------------------------------------------------------------------------
 :validate_credentials_soft
-if not defined API_KEY goto :prompt_creds
+if not defined API_KEY (
+  if "%STARTUP_MODE%"=="1" (
+    echo [ERROR] API_KEY is missing. Automatic startup cannot prompt for credentials.
+    exit /b 1
+  )
+  goto :prompt_creds
+)
 
 call :api_validate_3state "%API_KEY%" "%NFT_TOKEN_ID%"
 if "%ERRORLEVEL%"=="0" goto :creds_ok
@@ -98,6 +114,10 @@ if "%ERRORLEVEL%"=="2" (
 echo [ERROR] Invalid credentials. Please enter new credentials.
 set "API_KEY="
 set "NFT_TOKEN_ID="
+if "%STARTUP_MODE%"=="1" (
+  echo [ERROR] Automatic startup cannot prompt for replacement credentials.
+  exit /b 1
+)
 
 :prompt_creds
 echo.
@@ -237,12 +257,29 @@ if errorlevel 1 (
 exit /b 0
 
 REM ------------------------------------------------------------------------------
+REM Register or repair pull-aware startup after an installer upgrade.
+REM ------------------------------------------------------------------------------
+:ensure_autostart
+if not exist "%SCRIPT_DIR%worker-setup.bat" (
+  echo [ERROR] worker-setup.bat is missing. Cannot verify required installer setup.
+  exit /b 1
+)
+call "%SCRIPT_DIR%worker-setup.bat"
+if errorlevel 1 (
+  echo [ERROR] Required installer setup failed. Worker start is blocked until setup succeeds.
+  exit /b 1
+)
+exit /b 0
+
+REM ------------------------------------------------------------------------------
 REM Start worker
 REM ------------------------------------------------------------------------------
 :start_worker
 echo.
 echo Starting Sogni Worker...
 echo.
+
+if exist "%MANUAL_STOP_MARKER%" del "%MANUAL_STOP_MARKER%" >nul 2>&1
 
 if "%NO_UPDATE%"=="1" (
   echo Skipping update check as requested...
@@ -279,8 +316,7 @@ call :start_update_checker
 exit /b 0
 
 REM ------------------------------------------------------------------------------
-REM Start update checker in background.
-REM IMPORTANT: Do output redirection in cmd.exe, not Start-Process.
+REM Start and verify the update checker through the PowerShell lifecycle helper.
 REM ------------------------------------------------------------------------------
 :start_update_checker
 if not exist "%UPDATE_CHECKER%" (
@@ -289,13 +325,9 @@ if not exist "%UPDATE_CHECKER%" (
 )
 
 echo [INFO] Starting background update checker...
-
-REM Shell redirection to a single log file: >> log 2>&1
-powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$wd=(Get-Location).Path; " ^
-  "$checker=Join-Path $wd '%UPDATE_CHECKER%'; " ^
-  "$log=Join-Path $wd '%UPDATE_CHECKER_LOG%'; " ^
-  "$cmd = 'call ""' + $checker + '"" --skip-update-check >> ""' + $log + '"" 2^>^&1'; " ^
-  "Start-Process -WindowStyle Hidden -FilePath 'cmd.exe' -ArgumentList @('/c', $cmd) | Out-Null"
-
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%SCRIPT_DIR%worker-startup.ps1" -Action StartUpdater -ConsoleOnly
+if errorlevel 1 (
+  echo [ERROR] Background update checker failed to start or could not be verified.
+  exit /b 1
+)
 exit /b 0

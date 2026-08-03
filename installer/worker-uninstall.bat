@@ -47,6 +47,14 @@ if /i not "%CONFIRM%"=="Y" (
 
 echo.
 echo Stopping containers...
+if exist "%~dp0worker-startup.ps1" (
+  powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0worker-startup.ps1" -Action Unregister
+  if errorlevel 1 (
+    echo [ERROR] Could not remove the Sogni startup task. Uninstall stopped.
+    exit /b 1
+  )
+)
+> "%~dp0.worker-manually-stopped" echo stopped %date% %time%
 docker compose down 2>nul
 
 echo Removing Docker images...
