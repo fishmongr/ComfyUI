@@ -5787,15 +5787,15 @@
           "refBoost": 4,
           "refBoostA": 1
         },
-        "description": "Instruction-based, identity-preserving image editing for Krea 2. Give it an image and a plain-language instruction; it edits while preserving what you didn't ask to change, including the person.",
+        "description": "Sogni Krea 2 Identity Edit v0.2 Alpha - instruction-based, identity-preserving image editing for Krea 2, trained by Sogni. Directional gaze control, calibrated reframing, and tiered photo restoration, while preserving what you didn't ask to change, including the person.",
         "tips": [
           "Provide contextImage1 as the source image to edit",
           "Use plain-language edit instructions; the source image is grounded through Qwen3-VL and VAE reference tokens",
-          "10 steps, CFG 1, LoRA strength 1.0, groundingPx 768, and refBoost 4 match the v1.2 recommended Turbo path",
+          "10 steps, CFG 1, LoRA strength 1.0, groundingPx 768, and refBoost 4 match the v0.2 Alpha recommended Turbo path",
           "Use contextImage2 for two-reference edits: contextImage1 is the scene/source, contextImage2 is the person/reference"
         ],
-        "source": "Hugging Face @ conradlocke",
-        "sourceUrl": "https://huggingface.co/conradlocke/krea2-identity-edit"
+        "source": "Sogni",
+        "sourceUrl": "https://www.sogni.ai"
       }
     },
     {
@@ -5963,14 +5963,14 @@
           "refBoost": 4,
           "refBoostA": 1
         },
-        "description": "Instruction-based, identity-preserving image editing for Krea 2. Give it an image and a plain-language instruction; it edits while preserving what you didn't ask to change, including the person. Two-reference mode uses contextImage1 as the scene/source and contextImage2 as the person/reference.",
+        "description": "Sogni Krea 2 Identity Edit v0.2 Alpha - instruction-based, identity-preserving image editing for Krea 2, trained by Sogni. Directional gaze control, calibrated reframing, and tiered photo restoration, while preserving what you didn't ask to change, including the person. Two-reference mode uses contextImage1 as the scene/source and contextImage2 as the person/reference.",
         "tips": [
           "Keep contextImage1 as the scene/source and contextImage2 as the person/reference",
           "refBoost applies to the last reference, so it pulls hardest toward contextImage2 in two-reference mode",
           "Use refBoostA to adjust scene/source preservation separately"
         ],
-        "source": "Hugging Face @ conradlocke",
-        "sourceUrl": "https://huggingface.co/conradlocke/krea2-identity-edit"
+        "source": "Sogni",
+        "sourceUrl": "https://www.sogni.ai"
       }
     }
   ]
