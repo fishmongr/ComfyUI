@@ -85,7 +85,7 @@ if %MAX_CHECKS% GTR 0 if !CHECK_COUNT! GEQ %MAX_CHECKS% (
   call :cleanup
   exit /b 0
 )
-powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%worker-update-wait.ps1" -IntervalSeconds %INTERVAL% -PollIntervalSeconds %EVENT_POLL_INTERVAL%
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%worker-update-wait.ps1" -IntervalSeconds %INTERVAL% -PollIntervalSeconds %EVENT_POLL_INTERVAL%
 if not errorlevel 1 echo [%date% %time%] Worker container lifecycle changed; checking for updates immediately
 goto :LOOP
 
@@ -94,12 +94,14 @@ REM ----------------------------------------------------------------------------
 REM Single-instance guard
 REM ------------------------------------------------------------------------------
 :single_instance
-REM If lock exists and PID is running, exit
+REM If lock exists and its PID is this exact installer's checker, exit.
+REM A reboot can leave stale PID files whose number is later reused by an
+REM unrelated process, so PID liveness alone is not ownership proof.
 if exist "%LOCK_FILE%" (
   set "LOCKPID="
   set /p LOCKPID=<"%LOCK_FILE%" 2>nul
   if not "!LOCKPID!"=="" (
-    tasklist /FI "PID eq !LOCKPID!" 2>nul | findstr /I "!LOCKPID!" >nul
+    call :pid_matches_checker "!LOCKPID!"
     if not errorlevel 1 (
       echo [%date% %time%] Another update checker is already running; pid !LOCKPID!. Exiting.
       exit /b 1
@@ -107,12 +109,38 @@ if exist "%LOCK_FILE%" (
   )
 )
 
-REM Get current cmd.exe PID via PowerShell (parent of the PowerShell process)
-for /f "usebackq tokens=*" %%P in (`powershell -NoProfile -Command "(Get-Process -Id $pid).Parent.Id"`) do set "THISPID=%%P"
+REM The verified launcher publishes this cmd.exe PID before the batch begins.
+REM Reuse it only when its command line belongs to this exact checker.
+set "THISPID="
+if exist "%PID_FILE%" set /p THISPID=<"%PID_FILE%"
+if defined THISPID (
+  call :pid_matches_checker "!THISPID!"
+  if errorlevel 1 set "THISPID="
+)
+
+REM Preserve direct diagnostic launches as well. Redirect PowerShell output to
+REM a file instead of embedding a quoted executable in FOR /F; detached Task
+REM Scheduler children do not reliably parse that nested command form.
+if not defined THISPID (
+  set "PID_CAPTURE=%TEMP%\sogni-update-checker-pid-!RANDOM!.txt"
+  "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "(Get-Process -Id $pid).Parent.Id" > "!PID_CAPTURE!"
+  if exist "!PID_CAPTURE!" set /p THISPID=<"!PID_CAPTURE!"
+  if exist "!PID_CAPTURE!" del "!PID_CAPTURE!" >nul 2>&1
+)
+
+if not defined THISPID (
+  echo [%date% %time%] [ERROR] Could not determine update checker PID
+  exit /b 1
+)
 
 > "%LOCK_FILE%" echo !THISPID!
 > "%PID_FILE%"  echo !THISPID!
 exit /b 0
+
+
+:pid_matches_checker
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%worker-update-wait.ps1" -CheckerPid %~1 -CheckerPath "%SCRIPT_DIR%worker-update-checker.bat"
+exit /b %ERRORLEVEL%
 
 
 :cleanup
@@ -169,5 +197,7 @@ if not errorlevel 1 exit /b 0
 if !TRY! GTR %PULL_RETRIES% exit /b 1
 
 echo [%date% %time%] [WARN] Pull failed; attempt !TRY! of %PULL_RETRIES%. Retrying in %PULL_RETRY_SLEEP%s.
-timeout /t %PULL_RETRY_SLEEP% /nobreak >nul
+REM timeout.exe returns immediately when this checker is detached with stdin
+REM redirected. PowerShell's timer works without an interactive console.
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "Start-Sleep -Seconds %PULL_RETRY_SLEEP%"
 goto :PULL_TRY

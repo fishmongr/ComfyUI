@@ -123,6 +123,18 @@ if exist "%SCRIPT_DIR%docker-compose.yaml" (
 REM Copy all files
 xcopy /E /Y /Q "%EXTRACT_DIR%\*" "%SCRIPT_DIR%" >nul 2>&1
 
+REM Apply required setup immediately. This is intentionally part of the update
+REM transaction so an existing installation gains new scheduled tasks or other
+REM critical setup even if the user does not re-run worker-install.bat.
+set "SETUP_FAILED=0"
+if not exist "%SCRIPT_DIR%worker-setup.bat" (
+  echo [ERROR] Updated installer is missing worker-setup.bat.
+  set "SETUP_FAILED=1"
+) else (
+  call "%SCRIPT_DIR%worker-setup.bat" --post-update
+  if errorlevel 1 set "SETUP_FAILED=1"
+)
+
 REM Cleanup
 if exist "%TEMP_ZIP%" del "%TEMP_ZIP%" >nul 2>&1
 if exist "%TEMP_DIR%" rmdir /s /q "%TEMP_DIR%" >nul 2>&1
@@ -131,7 +143,13 @@ REM Create marker file to signal update was applied
 echo %REMOTE_VERSION% > "%UPDATE_MARKER%"
 
 echo.
+if "%SETUP_FAILED%"=="1" (
+  echo [ERROR] Installer files were updated to version %REMOTE_VERSION%, but required Windows setup did not complete.
+  echo [ERROR] Re-run worker-start.bat or worker-install.bat. Worker start will remain gated until setup succeeds.
+  goto :eof
+)
 echo [SUCCESS] Installer updated to version %REMOTE_VERSION%
+echo [INFO] Required Windows setup was applied automatically.
 echo [INFO] Please re-run your command to use the updated installer.
 echo.
 

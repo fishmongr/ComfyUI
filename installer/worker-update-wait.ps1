@@ -2,10 +2,30 @@ param(
     [ValidateRange(0, 86400)]
     [int]$IntervalSeconds = 900,
     [ValidateRange(1, 60)]
-    [int]$PollIntervalSeconds = 2
+    [int]$PollIntervalSeconds = 2,
+    [ValidateRange(0, [int]::MaxValue)]
+    [int]$CheckerPid = 0,
+    [string]$CheckerPath = ''
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ($CheckerPid -gt 0 -or -not [string]::IsNullOrWhiteSpace($CheckerPath)) {
+    if ($CheckerPid -le 0 -or [string]::IsNullOrWhiteSpace($CheckerPath)) {
+        exit 1
+    }
+    $process = Get-CimInstance Win32_Process -Filter "ProcessId = $CheckerPid" -ErrorAction SilentlyContinue
+    if ($null -eq $process -or $process.Name -ine 'cmd.exe' -or [string]::IsNullOrWhiteSpace($process.CommandLine)) {
+        exit 1
+    }
+    $expectedPath = [Regex]::Escape([System.IO.Path]::GetFullPath($CheckerPath))
+    $cmdExecutable = '(?:"[^"]*\\cmd\.exe"|[^\s"]*\\cmd\.exe)'
+    $pattern = '^\s*' + $cmdExecutable + '\s+/d\s+/c\s+""' + $expectedPath + '"\s+--skip-update-check(?:\s|$)'
+    if ([Regex]::IsMatch($process.CommandLine, $pattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)) {
+        exit 0
+    }
+    exit 1
+}
 
 function Get-WorkerStateFingerprint {
     $containerIds = @(& docker compose ps --all -q 2>$null)

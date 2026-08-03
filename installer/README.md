@@ -126,6 +126,18 @@ You can switch modes at any time by rerunning the installer.
 4. Follow the prompts to select worker type and enter credentials
 5. **Double-click** `worker-start.bat` to begin
 
+The Windows installer registers a per-user **Sogni Fast Worker Startup** task.
+After Windows sign-in, the task waits for Docker Desktop, runs a pull-aware
+worker start, and verifies that the background updater is running. Docker's
+`unless-stopped` policy remains enabled as a fallback while Docker Desktop is
+coming online. If `worker-stop.bat` was used intentionally, a local stop marker
+suppresses automatic startup until `worker-start.bat` is run again.
+
+Installer upgrades run the idempotent `worker-setup.bat` gate immediately after
+replacing the files. Required Windows changes therefore apply without rerunning
+`worker-install.bat`; a later manual `worker-start.bat` also repairs the setup
+and refuses to start if a required migration cannot complete.
+
 ### Linux
 
 1. **Install Docker Engine**: [Instructions](https://docs.docker.com/engine/install/)
@@ -150,6 +162,9 @@ You can switch modes at any time by rerunning the installer.
 | — | `./worker-restart.sh` | Preflight and recreate worker container(s) |
 | `worker-debug.bat` | `./worker-debug.sh` | View logs |
 | `worker-uninstall.bat` | `./worker-uninstall.sh` | Uninstall |
+
+On Windows, every installer update and manual start also repairs the scheduled
+startup task. The uninstaller removes that task before removing containers.
 
 ---
 
