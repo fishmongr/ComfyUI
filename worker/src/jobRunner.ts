@@ -382,6 +382,11 @@ interface ActiveJob {
   lastComfyActivityMs: number;
   watchdogInterval?: NodeJS.Timeout;
   watchdogTriggered?: boolean;
+  // Resolves awaitCompletion after cancellation has actually stopped ComfyUI.
+  // ComfyUI does not always emit execution_interrupted when an interrupt races
+  // with the end of a prompt, so the cancellation path must provide its own
+  // deterministic completion signal.
+  completionAbort: AbortController;
 }
 
 export class JobRunner {
@@ -1220,6 +1225,7 @@ export class JobRunner {
       etaState: null, // Created after we know if this is a cold start
       // Render watchdog liveness clock (updated on every progress/preview event)
       lastComfyActivityMs: Date.now(),
+      completionAbort: new AbortController(),
     };
 
     this.activeJobs.set(job.jobID, activeJob);
@@ -1898,11 +1904,19 @@ export class JobRunner {
     const interruptSuccess = await activeJob.session.interruptAndWaitForReady();
 
     if (!interruptSuccess) {
-      logger.warn(`Job ${jobId}: ComfyUI did not confirm interrupt completion within timeout`);
-      // Continue anyway - the job should still be cancelled even if we couldn't confirm
-    } else {
-      logger.info(`Job ${jobId}: ComfyUI confirmed interrupt complete`);
+      await logErrorAndExit(
+        `Job ${jobId}: ComfyUI did not confirm interrupt completion; restarting worker`,
+        1,
+        { jobID: jobId, reason },
+      );
     }
+    logger.info(`Job ${jobId}: ComfyUI confirmed interrupt complete`);
+
+    // Release run() even when ComfyUI did not emit execution_interrupted. This
+    // is intentionally after interruptAndWaitForReady(): freeing the queue slot
+    // earlier could let another prompt start while the cancelled prompt is
+    // still winding down.
+    activeJob.completionAbort.abort();
 
     // Step 3: Send cancellation result and error notification (unless socket is disconnected)
     if (!skipNotifications) {
@@ -2216,6 +2230,23 @@ export class JobRunner {
     const { session, promptId, job } = activeJob;
     if (!promptId) throw new Error('No prompt ID');
 
+    // Cancellation can race queuePrompt(): the first interrupt may observe an
+    // empty queue immediately before queuePrompt submits this prompt. If the
+    // cancellation signal is already settled, interrupt once more now that the
+    // prompt ID exists so no orphaned render is left running.
+    if (activeJob.completionAbort.signal.aborted) {
+      logger.info(`Job ${job.jobID}: cancellation completed during prompt submission, confirming ComfyUI is stopped`);
+      const interruptSuccess = await session.interruptAndWaitForReady();
+      if (!interruptSuccess) {
+        await logErrorAndExit(
+          `Job ${job.jobID}: ComfyUI did not stop after cancellation raced prompt submission; restarting worker`,
+          1,
+          { jobID: job.jobID },
+        );
+      }
+      return;
+    }
+
     const isVideo = isVideoWorkflow(job.workflowId);
     let lastLoggedPercent = -10; // Start at -10 so first update logs
 
@@ -2275,6 +2306,29 @@ export class JobRunner {
     };
 
     return new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const settle = (error?: Error) => {
+        if (settled) return;
+        settled = true;
+        activeJob.completionAbort.signal.removeEventListener('abort', onCancellationComplete);
+        if (error) {
+          reject(error);
+        } else {
+          resolve();
+        }
+      };
+      const onCancellationComplete = () => {
+        if (settled) return;
+        logger.info(`Job ${job.jobID}: cancellation completed, releasing job queue`);
+        settle();
+      };
+
+      activeJob.completionAbort.signal.addEventListener('abort', onCancellationComplete, { once: true });
+      if (activeJob.completionAbort.signal.aborted) {
+        onCancellationComplete();
+        return;
+      }
+
       session.watchPrompt(promptId, {
         // Called for EVERY step from ComfyUI - sends progress to socket immediately
         onProgress: async (progress: { value: number; max: number; node: string }) => {
@@ -2421,13 +2475,13 @@ export class JobRunner {
 
         onError: (error: Error) => {
           if (!activeJob.cancelled) {
-            reject(error);
+            settle(error);
           } else {
-            resolve();
+            settle();
           }
         },
         onSuccess: () => {
-          resolve();
+          settle();
         },
         // CRITICAL: Handle execution_interrupted event for proper cancellation cleanup
         // Without this, awaitCompletion() would hang forever when a job is cancelled,
@@ -2435,7 +2489,7 @@ export class JobRunner {
         onInterrupted: () => {
           logger.info(`Job ${job.jobID}: execution_interrupted received in awaitCompletion`);
           // Always resolve on interrupt - the cancel() method handles cleanup
-          resolve();
+          settle();
         },
       }, { enablePreviews });
     });
