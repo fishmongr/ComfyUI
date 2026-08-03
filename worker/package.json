@@ -23,6 +23,8 @@
     "pack-installer:linux": "node scripts/pack-installer.js linux",
     "test:spicy-cleanup": "tsx test/spicy-cleanup.ts",
     "test:retired-model-cleanup": "tsx test/retired-model-cleanup.ts",
+    "test:identity-edit-workflows": "tsx test/identity-edit-workflows.ts",
+    "test:shutdown-cancellation": "tsx test/shutdown-cancellation.ts",
     "test:image-export": "tsx test/image-export.ts",
     "test:disk-space": "tsx test/disk-space.ts",
     "test:disk-space-live": "tsx test/disk-space-live.ts",
@@ -30,6 +32,7 @@
     "test:asset-validation": "tsx test/asset-validation.ts",
     "test:download-lifecycle": "tsx test/download-lifecycle.ts",
     "test:lora-download-policy": "tsx test/lora-download-policy.ts",
+    "test:lora-params": "tsx test/lora-params.ts",
     "test:gpu-allocator-config": "bash ../scripts/test-gpu-allocator-config.sh"
   },
   "dependencies": {
