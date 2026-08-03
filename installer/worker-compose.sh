@@ -5,6 +5,7 @@ if [ "${SOGNI_WORKER_COMPOSE_SH_LOADED:-0}" = "1" ]; then
   return 0
 fi
 SOGNI_WORKER_COMPOSE_SH_LOADED=1
+WORKER_UPDATE_CHECKER_FROZEN_PIDS=()
 
 worker_compose_error() {
   echo "[ERROR] $*" >&2
@@ -85,21 +86,345 @@ worker_compose() {
 
 worker_update_checker_pid_matches() {
   local pid="${1:-}"
-  local process_args process_cwd
+  local expected_dir expected_script process_cwd process_exe script_arg arg
+  local -a process_argv=()
 
   [[ "$pid" =~ ^[0-9]+$ ]] || return 1
-  kill -0 "$pid" 2>/dev/null || return 1
-  process_args="$(ps -p "$pid" -o args= 2>/dev/null || true)"
-  if [[ "$process_args" == *"$SOGNI_INSTALLER_DIR/worker-update-checker.sh"* ]]; then
-    return 0
+  [ -r "/proc/$pid/cmdline" ] || return 1
+  process_exe="$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)"
+  [ "${process_exe##*/}" = "bash" ] || return 1
+
+  while IFS= read -r -d '' arg; do
+    process_argv+=("$arg")
+  done < "/proc/$pid/cmdline"
+  [ "${#process_argv[@]}" -ge 2 ] || return 1
+
+  expected_dir="$(cd "$SOGNI_INSTALLER_DIR" 2>/dev/null && pwd -P)" || return 1
+  expected_script="$expected_dir/worker-update-checker.sh"
+  script_arg="${process_argv[1]}"
+
+  if [[ "$script_arg" = /* ]]; then
+    [ "$(readlink -f "$script_arg" 2>/dev/null || true)" = "$expected_script" ]
+    return
   fi
 
   # Installers before 1.0.152 launched the checker as
   # `bash ./worker-update-checker.sh`. Accept that legacy spelling only when
   # the kernel confirms the process is running from this exact installer.
   process_cwd="$(readlink -f "/proc/$pid/cwd" 2>/dev/null || true)"
-  [ "$process_cwd" = "$SOGNI_INSTALLER_DIR" ] && \
-    [[ "$process_args" == *"worker-update-checker.sh"* ]]
+  [ "$process_cwd" = "$expected_dir" ] && \
+    { [ "$script_arg" = "./worker-update-checker.sh" ] || [ "$script_arg" = "worker-update-checker.sh" ]; }
+}
+
+# List every exact update-checker process owned by this installer. State files
+# are deliberately not consulted: they can be stale, missing, or split between
+# duplicate legacy processes.
+worker_update_checker_find_pids() {
+  local proc_path pid
+
+  [ -d /proc/self ] || return 1
+  for proc_path in /proc/[0-9]*; do
+    pid="${proc_path##*/}"
+    if worker_update_checker_pid_matches "$pid"; then
+      printf '%s\n' "$pid"
+    fi
+  done
+}
+
+worker_update_checker_require_primitives() {
+  if [ ! -d /proc/self ]; then
+    worker_compose_error "Exact update-checker process verification requires Linux /proc."
+    return 1
+  fi
+  if ! command -v flock >/dev/null 2>&1; then
+    worker_compose_error "Update-checker lifecycle locking requires flock (util-linux)."
+    return 1
+  fi
+}
+
+worker_update_checker_guard_path() {
+  printf '%s/.worker-update-checker.guard\n' "$SOGNI_INSTALLER_DIR"
+}
+
+worker_update_checker_guard_try_acquire() {
+  local guard_file
+
+  if [[ "${WORKER_UPDATE_CHECKER_GUARD_FD:-}" =~ ^[0-9]+$ ]]; then
+    return 0
+  fi
+  guard_file="$(worker_update_checker_guard_path)"
+  exec {WORKER_UPDATE_CHECKER_GUARD_FD}<>"$guard_file"
+  if flock -n "$WORKER_UPDATE_CHECKER_GUARD_FD"; then
+    return 0
+  fi
+  exec {WORKER_UPDATE_CHECKER_GUARD_FD}>&-
+  WORKER_UPDATE_CHECKER_GUARD_FD=""
+  return 1
+}
+
+worker_update_checker_guard_release() {
+  if [[ "${WORKER_UPDATE_CHECKER_GUARD_FD:-}" =~ ^[0-9]+$ ]]; then
+    flock -u "$WORKER_UPDATE_CHECKER_GUARD_FD" 2>/dev/null || true
+    exec {WORKER_UPDATE_CHECKER_GUARD_FD}>&-
+    WORKER_UPDATE_CHECKER_GUARD_FD=""
+  fi
+}
+
+worker_update_checker_guard_is_locked() {
+  local guard_file probe_fd
+
+  guard_file="$(worker_update_checker_guard_path)"
+  exec {probe_fd}<>"$guard_file"
+  if flock -n "$probe_fd"; then
+    flock -u "$probe_fd" 2>/dev/null || true
+    exec {probe_fd}>&-
+    return 1
+  fi
+  exec {probe_fd}>&-
+  return 0
+}
+
+worker_update_checker_pid_owns_guard() {
+  local expected_pid="$1"
+  local expected_guard fd_path fd_number fd_target
+
+  worker_update_checker_pid_matches "$expected_pid" || return 1
+  expected_guard="$(readlink -f "$(worker_update_checker_guard_path)" 2>/dev/null || true)"
+  [ -n "$expected_guard" ] || return 1
+  for fd_path in "/proc/$expected_pid/fd/"[0-9]*; do
+    [ -e "$fd_path" ] || continue
+    fd_target="$(readlink -f "$fd_path" 2>/dev/null || true)"
+    [ "$fd_target" = "$expected_guard" ] || continue
+    fd_number="${fd_path##*/}"
+    if grep -Eq '^lock:.*FLOCK[[:space:]]+ADVISORY[[:space:]]+WRITE' \
+      "/proc/$expected_pid/fdinfo/$fd_number" 2>/dev/null; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+worker_update_checker_atomic_write_pid() {
+  local destination="$1"
+  local pid="$2"
+  local temporary="${destination}.tmp.${pid}"
+
+  (umask 077; printf '%s\n' "$pid" > "$temporary") || return 1
+  mv -f "$temporary" "$destination"
+}
+
+worker_update_checker_ownership_matches() {
+  local expected_pid="$1"
+  local pid_file="$SOGNI_INSTALLER_DIR/.worker-update-checker.pid"
+  local lock_file="$SOGNI_INSTALLER_DIR/.update-checker.lock"
+  local -a checker_pids=()
+
+  worker_update_checker_pid_matches "$expected_pid" || return 1
+  [ "$(cat "$pid_file" 2>/dev/null || true)" = "$expected_pid" ] || return 1
+  [ "$(cat "$lock_file" 2>/dev/null || true)" = "$expected_pid" ] || return 1
+  worker_update_checker_pid_owns_guard "$expected_pid" || return 1
+  worker_update_checker_guard_is_locked || return 1
+  mapfile -t checker_pids < <(worker_update_checker_find_pids)
+  [ "${#checker_pids[@]}" -eq 1 ] && [ "${checker_pids[0]}" = "$expected_pid" ]
+}
+
+worker_update_checker_resume_frozen() {
+  local checker_pid
+
+  for checker_pid in "${WORKER_UPDATE_CHECKER_FROZEN_PIDS[@]}"; do
+    if worker_update_checker_pid_matches "$checker_pid"; then
+      kill -CONT "$checker_pid" 2>/dev/null || true
+    fi
+  done
+  WORKER_UPDATE_CHECKER_FROZEN_PIDS=()
+}
+
+worker_update_checker_child_is_active() {
+  local checker_pid="$1"
+  local child_pid="$2"
+  local child_command child_parent child_state
+
+  [[ "$child_pid" =~ ^[0-9]+$ ]] || return 1
+  child_parent="$(ps -p "$child_pid" -o ppid= 2>/dev/null | tr -d '[:space:]')"
+  [ "$child_parent" = "$checker_pid" ] || return 1
+  child_state="$(ps -p "$child_pid" -o stat= 2>/dev/null | tr -d '[:space:]')"
+  [[ "$child_state" == Z* ]] && return 1
+  child_command="$(ps -p "$child_pid" -o comm= 2>/dev/null | tr -d '[:space:]')"
+  [ "$child_command" != "sleep" ]
+}
+
+worker_update_checker_group_stop() {
+  local timeout_seconds="${SOGNI_UPDATE_CHECKER_STOP_TIMEOUT:-300}"
+  local max_attempts wait_attempt=0 all_idle checker_pid child_pid child_command child_parent
+  local -a checker_pids=("$@")
+  local -a frozen_pids=()
+  local -a child_pids=()
+
+  [[ "$timeout_seconds" =~ ^[0-9]+$ ]] || {
+    worker_compose_error "SOGNI_UPDATE_CHECKER_STOP_TIMEOUT must be a non-negative integer."
+    return 1
+  }
+  max_attempts=$((timeout_seconds * 10))
+  WORKER_UPDATE_CHECKER_FROZEN_PIDS=()
+
+  # Freeze every exact checker before inspecting its children. Docker children
+  # already in flight continue normally, but no checker can launch new work.
+  for checker_pid in "${checker_pids[@]}"; do
+    worker_update_checker_pid_matches "$checker_pid" || continue
+    # Register before SIGSTOP so an asynchronous EXIT trap can never miss a
+    # process in the tiny interval between pausing it and recording ownership.
+    frozen_pids+=("$checker_pid")
+    WORKER_UPDATE_CHECKER_FROZEN_PIDS+=("$checker_pid")
+    if ! kill -STOP "$checker_pid" 2>/dev/null; then
+      if worker_update_checker_pid_matches "$checker_pid"; then
+        worker_compose_error "Could not pause update checker $checker_pid; worker containers were left unchanged."
+        worker_update_checker_resume_frozen
+        return 1
+      fi
+      continue
+    fi
+  done
+
+  while true; do
+    all_idle=true
+    for checker_pid in "${frozen_pids[@]}"; do
+      worker_update_checker_pid_matches "$checker_pid" || continue
+      mapfile -t child_pids < <(pgrep -P "$checker_pid" 2>/dev/null || true)
+      for child_pid in "${child_pids[@]}"; do
+        if worker_update_checker_child_is_active "$checker_pid" "$child_pid"; then
+          all_idle=false
+          break
+        fi
+      done
+      [ "$all_idle" = true ] || break
+    done
+    [ "$all_idle" = true ] && break
+    if [ "$wait_attempt" -ge "$max_attempts" ]; then
+      worker_update_checker_resume_frozen
+      worker_compose_error "Timed out waiting for the update checker's active operation; it was resumed unchanged."
+      return 1
+    fi
+    [ "$wait_attempt" -ne 0 ] || echo "Waiting for the background update checker's active operation to finish..."
+    sleep 0.1
+    wait_attempt=$((wait_attempt + 1))
+  done
+
+  for checker_pid in "${frozen_pids[@]}"; do
+    worker_update_checker_pid_matches "$checker_pid" || continue
+    echo "Stopping background update checker (pid $checker_pid)..."
+    mapfile -t child_pids < <(pgrep -P "$checker_pid" 2>/dev/null || true)
+    for child_pid in "${child_pids[@]}"; do
+      child_parent="$(ps -p "$child_pid" -o ppid= 2>/dev/null | tr -d '[:space:]')"
+      child_command="$(ps -p "$child_pid" -o comm= 2>/dev/null | tr -d '[:space:]')"
+      if [ "$child_parent" = "$checker_pid" ] && [ "$child_command" = "sleep" ]; then
+        kill -KILL "$child_pid" 2>/dev/null || true
+      fi
+    done
+    if worker_update_checker_pid_matches "$checker_pid"; then
+      kill -TERM "$checker_pid" 2>/dev/null || true
+      kill -CONT "$checker_pid" 2>/dev/null || true
+    fi
+  done
+
+  for _ in {1..50}; do
+    all_idle=true
+    for checker_pid in "${frozen_pids[@]}"; do
+      if worker_update_checker_pid_matches "$checker_pid"; then
+        all_idle=false
+        break
+      fi
+    done
+    [ "$all_idle" = true ] && break
+    sleep 0.1
+  done
+
+  for checker_pid in "${frozen_pids[@]}"; do
+    worker_update_checker_pid_matches "$checker_pid" || continue
+    kill -STOP "$checker_pid" 2>/dev/null || true
+    worker_update_checker_pid_matches "$checker_pid" || continue
+    mapfile -t child_pids < <(pgrep -P "$checker_pid" 2>/dev/null || true)
+    for child_pid in "${child_pids[@]}"; do
+      if worker_update_checker_child_is_active "$checker_pid" "$child_pid"; then
+        worker_update_checker_resume_frozen
+        worker_compose_error "Update checker $checker_pid started an active child while stopping; refusing to force-kill it."
+        return 1
+      fi
+      child_parent="$(ps -p "$child_pid" -o ppid= 2>/dev/null | tr -d '[:space:]')"
+      child_command="$(ps -p "$child_pid" -o comm= 2>/dev/null | tr -d '[:space:]')"
+      if [ "$child_parent" = "$checker_pid" ] && [ "$child_command" = "sleep" ]; then
+        kill -KILL "$child_pid" 2>/dev/null || true
+      fi
+    done
+    echo "[WARN] Background update checker did not stop gracefully; terminating the exact checker process." >&2
+    kill -KILL "$checker_pid" 2>/dev/null || true
+  done
+
+  for _ in {1..20}; do
+    all_idle=true
+    for checker_pid in "${frozen_pids[@]}"; do
+      if worker_update_checker_pid_matches "$checker_pid"; then all_idle=false; break; fi
+    done
+    if [ "$all_idle" = true ]; then
+      WORKER_UPDATE_CHECKER_FROZEN_PIDS=()
+      return 0
+    fi
+    sleep 0.1
+  done
+  worker_compose_error "An exact background update checker is still running; worker containers were left unchanged."
+  worker_update_checker_resume_frozen
+  return 1
+}
+
+# Stop every background update checker owned by this installer directory and
+# retain the singleton guard for the caller's Compose mutation.
+#
+# Lifecycle commands must quiesce the checker before they mutate the Compose
+# project. Otherwise a manual recreate changes the checker's lifecycle
+# fingerprint and both processes can enter `docker compose up` concurrently.
+# Keep the identity checks here shared by start and stop so neither command can
+# signal an unrelated process based on a stale PID file.
+worker_update_checker_stop() {
+  local pid_file="$SOGNI_INSTALLER_DIR/.worker-update-checker.pid"
+  local lock_file="$SOGNI_INSTALLER_DIR/.update-checker.lock"
+  local guard_attempts="${SOGNI_UPDATE_CHECKER_GUARD_ATTEMPTS:-300}"
+  local attempt=0
+  local pid_file_value lock_file_value
+  local -a checker_pids=()
+
+  WORKER_UPDATE_CHECKER_WAS_RUNNING=false
+  WORKER_UPDATE_CHECKER_WAS_STOPPED=false
+  worker_update_checker_require_primitives || return 1
+  [[ "$guard_attempts" =~ ^[1-9][0-9]*$ ]] || {
+    worker_compose_error "SOGNI_UPDATE_CHECKER_GUARD_ATTEMPTS must be a positive integer."
+    return 1
+  }
+  while [ "$attempt" -lt "$guard_attempts" ]; do
+    mapfile -t checker_pids < <(worker_update_checker_find_pids)
+    if [ "${#checker_pids[@]}" -gt 0 ]; then
+      WORKER_UPDATE_CHECKER_WAS_RUNNING=true
+      worker_update_checker_group_stop "${checker_pids[@]}" || return 1
+      WORKER_UPDATE_CHECKER_WAS_STOPPED=true
+    fi
+
+    if worker_update_checker_guard_try_acquire; then
+      mapfile -t checker_pids < <(worker_update_checker_find_pids)
+      if [ "${#checker_pids[@]}" -eq 0 ]; then
+        pid_file_value="$(cat "$pid_file" 2>/dev/null || true)"
+        lock_file_value="$(cat "$lock_file" 2>/dev/null || true)"
+        if [ -n "$pid_file_value" ] || [ -n "$lock_file_value" ]; then
+          echo "[WARN] Cleaning stale update-checker state files." >&2
+        fi
+        rm -f "$pid_file" "$lock_file"
+        return 0
+      fi
+      worker_update_checker_guard_release
+    fi
+    sleep 0.1
+    attempt=$((attempt + 1))
+  done
+
+  worker_compose_error "Could not acquire exclusive update-checker lifecycle ownership; worker containers were left unchanged."
+  return 1
 }
 
 worker_compose_services() {

@@ -7,11 +7,65 @@
 
 set -Eeuo pipefail
 
-SCRIPT_DIR="${SOGNI_INSTALLER_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+SCRIPT_DIR="${SOGNI_INSTALLER_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)}"
+SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd -P)"
+SOGNI_INSTALLER_DIR="$SCRIPT_DIR"
+export SOGNI_INSTALLER_DIR
 cd "$SCRIPT_DIR"
 
 # shellcheck source=worker-compose.sh
 source "$SCRIPT_DIR/worker-compose.sh"
+
+INTERVAL="${INTERVAL:-900}"          # 15 minutes default
+EVENT_POLL_INTERVAL="${EVENT_POLL_INTERVAL:-2}"
+# Ownership records are installer-internal state. Keep their paths canonical so
+# an inherited shell environment cannot make the checker and lifecycle scripts
+# disagree about which process owns this installation.
+LOCK_FILE="$SCRIPT_DIR/.update-checker.lock"
+PID_FILE="$SCRIPT_DIR/.worker-update-checker.pid"
+PULL_RETRIES="${PULL_RETRIES:-2}"
+PULL_RETRY_SLEEP="${PULL_RETRY_SLEEP:-10}"
+MAX_CHECKS="${MAX_CHECKS:-0}"        # Test/diagnostic override; 0 means forever
+
+log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
+
+# Take the lifetime singleton guard before installer checks or Docker work.
+# The PID files are ownership records, not the lock primitive.
+worker_update_checker_require_primitives || exit 1
+if ! worker_update_checker_guard_try_acquire; then
+  EXISTING_CHECKER_PID="$(cat "$PID_FILE" 2>/dev/null || true)"
+  if worker_update_checker_pid_matches "$EXISTING_CHECKER_PID"; then
+    log "Another update checker is already running (pid $EXISTING_CHECKER_PID). Exiting."
+  else
+    log "Update-checker lifecycle ownership is busy. Exiting."
+  fi
+  exit 0
+fi
+
+WAIT_PID=""
+
+cleanup() {
+  local recorded_pid
+
+  trap - EXIT SIGINT SIGTERM
+  if [[ "$WAIT_PID" =~ ^[0-9]+$ ]]; then
+    kill "$WAIT_PID" 2>/dev/null || true
+    wait "$WAIT_PID" 2>/dev/null || true
+    WAIT_PID=""
+  fi
+  recorded_pid="$(cat "$LOCK_FILE" 2>/dev/null || true)"
+  if [ "$recorded_pid" = "$$" ]; then
+    rm -f "$LOCK_FILE" 2>/dev/null || true
+  fi
+  recorded_pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+  if [ "$recorded_pid" = "$$" ]; then
+    rm -f "$PID_FILE" 2>/dev/null || true
+  fi
+  worker_update_checker_guard_release
+  log "Exiting update checker"
+}
+trap cleanup EXIT
+trap 'exit 0' SIGINT SIGTERM
 
 # ------------------------------------------------------------------------------
 # Check for installer updates (unless --skip-update-check is passed)
@@ -38,18 +92,6 @@ if [ "$SKIP_UPDATE_CHECK" = false ]; then
     fi
   fi
 fi
-
-INTERVAL="${INTERVAL:-900}"          # 15 minutes default
-EVENT_POLL_INTERVAL="${EVENT_POLL_INTERVAL:-2}"
-LOCK_FILE="${LOCK_FILE:-$SCRIPT_DIR/.update-checker.lock}"
-PID_FILE="${PID_FILE:-$SCRIPT_DIR/.worker-update-checker.pid}"
-PULL_RETRIES="${PULL_RETRIES:-2}"
-PULL_RETRY_SLEEP="${PULL_RETRY_SLEEP:-10}"
-MAX_CHECKS="${MAX_CHECKS:-0}"        # Test/diagnostic override; 0 means forever
-
-log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
-
-WAIT_PID=""
 
 wait_seconds() {
   local seconds="$1"
@@ -99,41 +141,6 @@ wait_for_update_trigger() {
   return 1
 }
 
-cleanup() {
-  local recorded_pid
-
-  trap - EXIT SIGINT SIGTERM
-  if [[ "$WAIT_PID" =~ ^[0-9]+$ ]]; then
-    kill "$WAIT_PID" 2>/dev/null || true
-    wait "$WAIT_PID" 2>/dev/null || true
-    WAIT_PID=""
-  fi
-  recorded_pid="$(cat "$LOCK_FILE" 2>/dev/null || true)"
-  if [ "$recorded_pid" = "$$" ]; then
-    rm -f "$LOCK_FILE" 2>/dev/null || true
-  fi
-  recorded_pid="$(cat "$PID_FILE" 2>/dev/null || true)"
-  if [ "$recorded_pid" = "$$" ]; then
-    rm -f "$PID_FILE" 2>/dev/null || true
-  fi
-  log "Exiting update checker"
-}
-trap cleanup EXIT
-trap 'exit 0' SIGINT SIGTERM
-
-# ------------------------------------------------------------------------------
-# Single-instance guard
-# ------------------------------------------------------------------------------
-if [ -f "$LOCK_FILE" ]; then
-  EXISTING_CHECKER_PID="$(cat "$LOCK_FILE" 2>/dev/null || true)"
-  if worker_update_checker_pid_matches "$EXISTING_CHECKER_PID"; then
-    log "Another update checker is already running (pid $EXISTING_CHECKER_PID). Exiting."
-    exit 0
-  fi
-  log "Ignoring stale update-checker lock ($EXISTING_CHECKER_PID)."
-fi
-echo $$ > "$LOCK_FILE"
-
 # ------------------------------------------------------------------------------
 # Compose project and preconditions
 # ------------------------------------------------------------------------------
@@ -161,6 +168,11 @@ if ! [[ "$EVENT_POLL_INTERVAL" =~ ^[1-9][0-9]*$ ]]; then
   log "EVENT_POLL_INTERVAL must be a positive integer. Exiting."
   exit 1
 fi
+
+# Publish ownership only after initialization succeeds. The launcher treats
+# these records as the readiness handshake and verifies the guard FD as well.
+worker_update_checker_atomic_write_pid "$LOCK_FILE" "$$"
+worker_update_checker_atomic_write_pid "$PID_FILE" "$$"
 
 # Determine whether Compose must create, start, or recreate any worker. Compare
 # each container's immutable image ID to the current local ID behind its image

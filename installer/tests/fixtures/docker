@@ -64,6 +64,9 @@ CONFIG
       fi
       ;;
     *" down "*)
+      if [ "${MOCK_COMPOSE_DOWN_FAIL:-0}" = "1" ]; then
+        exit 1
+      fi
       if [ "${MOCK_STOP_FLOW:-0}" = "1" ]; then
         printf 'stopped\n' > "${MOCK_DOCKER_STATE:?}"
       fi
@@ -73,7 +76,20 @@ CONFIG
         printf 'pulled\n' > "${MOCK_DOCKER_STATE:?}"
       fi
       ;;
-    *" up "*) ;;
+    *" up "*)
+      if [ -n "${MOCK_COMPOSE_UP_MARKER:-}" ]; then
+        if ! mkdir "${MOCK_COMPOSE_UP_MARKER}.guard" 2>/dev/null; then
+          : > "${MOCK_COMPOSE_UP_MARKER}.overlap"
+          exit 77
+        fi
+        : > "$MOCK_COMPOSE_UP_MARKER"
+        sleep "${MOCK_COMPOSE_UP_DELAY:-0}"
+        rmdir "${MOCK_COMPOSE_UP_MARKER}.guard"
+      fi
+      if [ "${MOCK_COMPOSE_UP_FAIL:-0}" = "1" ]; then
+        exit 1
+      fi
+      ;;
   esac
 elif [ "${1:-}" = "inspect" ] && [ -n "${MOCK_UPDATE_FLOW:-}" ]; then
   if [[ " $* " == *" {{.Id}}|{{.RestartCount}}|{{.State.Status}} "* ]]; then

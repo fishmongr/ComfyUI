@@ -201,6 +201,92 @@ check_gpu_passthrough() {
 check_gpu_passthrough
 
 # ------------------------------------------------------------------------------
+# Background update checker ownership
+# ------------------------------------------------------------------------------
+UPDATE_CHECKER="$SCRIPT_DIR/worker-update-checker.sh"
+LOG_FILE="$SCRIPT_DIR/update-checker.log"
+CHECKER_RELAUNCHED=false
+
+start_background_update_checker() {
+  local existing_checker_pid new_checker_pid attempt
+  local -a existing_checker_pids=()
+
+  if [ "${SOGNI_DISABLE_BACKGROUND_UPDATES:-0}" = "1" ]; then
+    log_info "Background update checker disabled by SOGNI_DISABLE_BACKGROUND_UPDATES=1."
+    return 0
+  fi
+  if [ ! -f "$UPDATE_CHECKER" ]; then
+    log_info "No update checker found at $UPDATE_CHECKER (skipping)."
+    return 0
+  fi
+  worker_update_checker_require_primitives || return 1
+
+  mapfile -t existing_checker_pids < <(worker_update_checker_find_pids)
+  if [ "${#existing_checker_pids[@]}" -gt 0 ]; then
+    if [ "${#existing_checker_pids[@]}" -eq 1 ]; then
+      existing_checker_pid="${existing_checker_pids[0]}"
+      if worker_update_checker_ownership_matches "$existing_checker_pid"; then
+        log_info "Background update checker already running and verified (pid $existing_checker_pid)."
+        return 0
+      fi
+    fi
+    log_error "Found update-checker process(es) without singular verified ownership."
+    log_error "Refusing to launch another checker; run ./worker-stop.sh and inspect the reported processes."
+    return 1
+  fi
+
+  log_info "Starting background update checker..."
+  nohup env SOGNI_INSTALLER_DIR="$SCRIPT_DIR" SOGNI_WORKER_COMPOSE_FILE="$SOGNI_WORKER_COMPOSE_FILE" \
+    SOGNI_WORKER_COMPOSE_DISPLAY="$SOGNI_WORKER_COMPOSE_DISPLAY" \
+    bash "$UPDATE_CHECKER" --skip-update-check >>"$LOG_FILE" 2>&1 &
+  new_checker_pid=$!
+
+  # A successful fork does not prove ownership. The child must own both state
+  # records and the flock guard, and it must be this installer's sole checker.
+  for attempt in {1..50}; do
+    if worker_update_checker_ownership_matches "$new_checker_pid"; then
+      log_info "Background update checker started and verified (pid $new_checker_pid)"
+      return 0
+    fi
+    if ! worker_update_checker_pid_matches "$new_checker_pid"; then
+      mapfile -t existing_checker_pids < <(worker_update_checker_find_pids)
+      if [ "${#existing_checker_pids[@]}" -eq 1 ] && \
+         worker_update_checker_ownership_matches "${existing_checker_pids[0]}"; then
+        log_info "Background update checker already started and verified (pid ${existing_checker_pids[0]})."
+        return 0
+      fi
+      break
+    fi
+    sleep 0.1
+  done
+
+  if worker_update_checker_pid_matches "$new_checker_pid"; then
+    worker_update_checker_group_stop "$new_checker_pid" || true
+  fi
+  log_error "Background update checker did not establish singular verified ownership."
+  log_error "Review the latest entries in $LOG_FILE."
+  return 1
+}
+
+restore_update_checker_on_exit() {
+  local status="$1"
+
+  trap - EXIT INT TERM
+  worker_update_checker_resume_frozen
+  worker_update_checker_guard_release
+  if [ "${WORKER_UPDATE_CHECKER_WAS_RUNNING:-false}" = true ] && \
+     [ "${WORKER_UPDATE_CHECKER_WAS_STOPPED:-false}" = true ] && \
+     [ "$CHECKER_RELAUNCHED" = false ] && \
+     [ "${SOGNI_DISABLE_BACKGROUND_UPDATES:-0}" != "1" ]; then
+    log_warn "Worker start did not complete; restoring the background update checker."
+    if ! start_background_update_checker; then
+      log_error "Could not restore the background update checker."
+    fi
+  fi
+  exit "$status"
+}
+
+# ------------------------------------------------------------------------------
 # Pull updates (optional) + start
 # ------------------------------------------------------------------------------
 mapfile -t WORKER_SERVICES < <(worker_compose_services)
@@ -208,6 +294,15 @@ if [ "${#WORKER_SERVICES[@]}" -eq 0 ]; then
   log_error "No worker services were found in $SOGNI_WORKER_COMPOSE_DISPLAY."
   exit 1
 fi
+
+# The checker also owns pull/check/recreate operations. Quiesce the exact
+# process only after every preflight has passed, then guarantee that failures
+# restore it. This prevents a manual start/restart from waking the checker and
+# entering Docker Compose concurrently with it.
+trap 'restore_update_checker_on_exit $?' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+worker_update_checker_stop
 
 if [ "$NO_UPDATE" = false ]; then
   log_info "Checking for updates (docker compose pull)..."
@@ -236,49 +331,9 @@ echo ""
 # ------------------------------------------------------------------------------
 # Background update checker (optional)
 # ------------------------------------------------------------------------------
-UPDATE_CHECKER="$SCRIPT_DIR/worker-update-checker.sh"
-PID_FILE="$SCRIPT_DIR/.worker-update-checker.pid"
-LOCK_FILE="$SCRIPT_DIR/.update-checker.lock"
-LOG_FILE="$SCRIPT_DIR/update-checker.log"
-
-if [ "${SOGNI_DISABLE_BACKGROUND_UPDATES:-0}" = "1" ]; then
-  log_info "Background update checker disabled by SOGNI_DISABLE_BACKGROUND_UPDATES=1."
-elif [ -f "$UPDATE_CHECKER" ]; then
-  # Don’t spawn duplicates. If a prior launcher lost its PID file but the
-  # checker-owned lock still points to the right command, adopt that PID.
-  EXISTING_CHECKER_PID="$(cat "$PID_FILE" 2>/dev/null || true)"
-  if worker_update_checker_pid_matches "$EXISTING_CHECKER_PID"; then
-    log_info "Background update checker already running (pid $EXISTING_CHECKER_PID)."
-  else
-    if [ -n "$EXISTING_CHECKER_PID" ]; then
-      log_warn "Ignoring stale update-checker PID file ($EXISTING_CHECKER_PID)."
-    fi
-    LOCK_CHECKER_PID="$(cat "$LOCK_FILE" 2>/dev/null || true)"
-    if worker_update_checker_pid_matches "$LOCK_CHECKER_PID"; then
-      printf '%s\n' "$LOCK_CHECKER_PID" > "$PID_FILE"
-      log_info "Background update checker already running (pid $LOCK_CHECKER_PID); refreshed PID file."
-    else
-      log_info "Starting background update checker..."
-      nohup env SOGNI_INSTALLER_DIR="$SCRIPT_DIR" SOGNI_WORKER_COMPOSE_FILE="$SOGNI_WORKER_COMPOSE_FILE" \
-        SOGNI_WORKER_COMPOSE_DISPLAY="$SOGNI_WORKER_COMPOSE_DISPLAY" \
-        bash "$UPDATE_CHECKER" --skip-update-check >>"$LOG_FILE" 2>&1 &
-      NEW_CHECKER_PID=$!
-      printf '%s\n' "$NEW_CHECKER_PID" > "$PID_FILE"
-
-      # A successful fork does not prove that the checker initialized. Verify
-      # the exact command after it has had time to parse Compose and take lock.
-      sleep 2
-      if ! worker_update_checker_pid_matches "$NEW_CHECKER_PID"; then
-        rm -f "$PID_FILE"
-        log_error "Background update checker exited during startup."
-        log_error "Review the latest entries in $LOG_FILE."
-        exit 1
-      fi
-      log_info "Background update checker started and verified (pid $NEW_CHECKER_PID)"
-    fi
-  fi
-else
-  log_info "No update checker found at $UPDATE_CHECKER (skipping)."
-fi
+worker_update_checker_guard_release
+start_background_update_checker
+CHECKER_RELAUNCHED=true
+trap - EXIT INT TERM
 
 exit 0

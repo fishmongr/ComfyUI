@@ -4,10 +4,21 @@ set -Eeuo pipefail
 INSTALLER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEST_ROOT="$(mktemp -d)"
 BACKGROUND_PID=""
+ACTIVE_CHECKER_CHILD_PID=""
+TEST_PROCESS_PIDS=()
 cleanup() {
   if [[ "$BACKGROUND_PID" =~ ^[0-9]+$ ]]; then
     kill "$BACKGROUND_PID" 2>/dev/null || true
   fi
+  if [[ "$ACTIVE_CHECKER_CHILD_PID" =~ ^[0-9]+$ ]]; then
+    kill "$ACTIVE_CHECKER_CHILD_PID" 2>/dev/null || true
+  fi
+  for test_process_pid in "${TEST_PROCESS_PIDS[@]}"; do
+    if [[ "$test_process_pid" =~ ^[0-9]+$ ]]; then
+      kill -CONT "$test_process_pid" 2>/dev/null || true
+      kill -KILL "$test_process_pid" 2>/dev/null || true
+    fi
+  done
   rm -rf "$TEST_ROOT"
 }
 trap cleanup EXIT
@@ -127,14 +138,22 @@ printf 'API_KEY=key-1\nNFT_TOKEN_ID=token-1\n' > "$BACKGROUND_DIR/.env1"
   PATH="$TEST_ROOT/bin:$PATH" \
     MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
     MOCK_INSTALL_FLOW=1 \
+    PID_FILE="$TEST_ROOT/must-not-be-used.pid" \
+    LOCK_FILE="$TEST_ROOT/must-not-be-used.lock" \
     INTERVAL=60 \
     bash ./worker-start.sh --skip-update-check --no-update
 ) > "$TEST_ROOT/background.out"
 assert_contains "$TEST_ROOT/background.out" "Background update checker started and verified"
+[ ! -e "$TEST_ROOT/must-not-be-used.pid" ] || fail "checker honored an inherited PID_FILE override"
+[ ! -e "$TEST_ROOT/must-not-be-used.lock" ] || fail "checker honored an inherited LOCK_FILE override"
 BACKGROUND_PID="$(cat "$BACKGROUND_DIR/.worker-update-checker.pid")"
 kill -0 "$BACKGROUND_PID" 2>/dev/null || fail "verified background update checker is not running"
 BACKGROUND_ARGS="$(ps -p "$BACKGROUND_PID" -o args= 2>/dev/null || true)"
 [[ "$BACKGROUND_ARGS" == *"$BACKGROUND_DIR/worker-update-checker.sh"* ]] || fail "background PID belongs to the wrong command"
+[ "$(cat "$BACKGROUND_DIR/.update-checker.lock")" = "$BACKGROUND_PID" ] || fail "verified checker does not own the lock record"
+if flock -n "$BACKGROUND_DIR/.worker-update-checker.guard" -c true; then
+  fail "verified checker does not hold the singleton guard"
+fi
 printf 'running\n' > "$TEST_ROOT/background.state"
 (
   cd "$BACKGROUND_DIR"
@@ -155,6 +174,269 @@ assert_contains "$TEST_ROOT/background-stop.out" "Stopping background update che
 assert_contains "$TEST_ROOT/background-stop.out" "Sogni worker project stopped"
 BACKGROUND_PID=""
 pass "background update checker launch is verified and worker-stop shuts it down first"
+
+# Concurrent checker launches must resolve to one process with complete state
+# ownership. The flock guard, not a check-then-write PID file, is authoritative.
+ATOMIC_DIR="$TEST_ROOT/atomic-checker"
+make_installer_case "$ATOMIC_DIR"
+cp "$INSTALLER_DIR/worker-update-checker.sh" "$ATOMIC_DIR/"
+chmod +x "$ATOMIC_DIR/worker-update-checker.sh"
+touch "$ATOMIC_DIR/docker-compose.yaml"
+printf 'API_KEY=key-single\nNFT_TOKEN_ID=token-single\n' > "$ATOMIC_DIR/.env"
+: > "$TEST_ROOT/atomic-checker.log"
+ATOMIC_LAUNCH_PIDS=()
+for _ in {1..12}; do
+  (
+    cd "$ATOMIC_DIR"
+    PATH="$TEST_ROOT/bin:$PATH" \
+      MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+      MOCK_UPDATE_FLOW=current \
+      MOCK_DOCKER_STATE="$TEST_ROOT/atomic.state" \
+      INTERVAL=60 \
+      bash ./worker-update-checker.sh --skip-update-check
+  ) >> "$TEST_ROOT/atomic-checker.log" 2>&1 &
+  ATOMIC_LAUNCH_PIDS+=("$!")
+  TEST_PROCESS_PIDS+=("$!")
+done
+for _ in {1..100}; do
+  ATOMIC_OWNER_PID="$(cat "$ATOMIC_DIR/.worker-update-checker.pid" 2>/dev/null || true)"
+  [ -n "$ATOMIC_OWNER_PID" ] && [ "$(cat "$ATOMIC_DIR/.update-checker.lock" 2>/dev/null || true)" = "$ATOMIC_OWNER_PID" ] && break
+  sleep 0.05
+done
+sleep 0.5
+mapfile -t ATOMIC_LIVE_PIDS < <(
+  SOGNI_INSTALLER_DIR="$ATOMIC_DIR" bash -c \
+    'source "$SOGNI_INSTALLER_DIR/worker-compose.sh"; worker_update_checker_find_pids'
+)
+[ "${#ATOMIC_LIVE_PIDS[@]}" -eq 1 ] || fail "concurrent launches left ${#ATOMIC_LIVE_PIDS[@]} exact checkers"
+[ "${ATOMIC_LIVE_PIDS[0]}" = "$ATOMIC_OWNER_PID" ] || fail "singleton guard owner and PID record disagree"
+if flock -n "$ATOMIC_DIR/.worker-update-checker.guard" -c true; then
+  fail "atomic checker owner does not hold the singleton guard"
+fi
+printf 'running\n' > "$TEST_ROOT/atomic.state"
+(
+  cd "$ATOMIC_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/atomic.state" \
+    MOCK_STOP_FLOW=1 \
+    bash ./worker-stop.sh --skip-update-check
+) > "$TEST_ROOT/atomic-stop.out" 2>&1
+for atomic_launch_pid in "${ATOMIC_LAUNCH_PIDS[@]}"; do wait "$atomic_launch_pid" 2>/dev/null || true; done
+TEST_PROCESS_PIDS=()
+pass "simultaneous checker launches establish one atomically verified owner"
+
+# PID records containing a process whose command merely mentions the expected
+# path must never authorize a signal. Cover both a suffix path and a bash -c
+# argument, which the old substring matcher accepted.
+FALSE_ID_DIR="$TEST_ROOT/false-identity"
+make_installer_case "$FALSE_ID_DIR"
+touch "$FALSE_ID_DIR/docker-compose.yaml"
+printf 'API_KEY=key-single\nNFT_TOKEN_ID=token-single\n' > "$FALSE_ID_DIR/.env"
+cat > "$FALSE_ID_DIR/worker-update-checker.sh.bak" <<'FALSE_SUFFIX'
+#!/bin/bash
+trap 'exit 0' TERM
+while true; do sleep 60; done
+FALSE_SUFFIX
+chmod +x "$FALSE_ID_DIR/worker-update-checker.sh.bak"
+bash "$FALSE_ID_DIR/worker-update-checker.sh.bak" &
+FALSE_SUFFIX_PID=$!
+bash -c 'trap "exit 0" TERM; while true; do sleep 60; done' \
+  "$FALSE_ID_DIR/worker-update-checker.sh" &
+FALSE_ARGUMENT_PID=$!
+TEST_PROCESS_PIDS+=("$FALSE_SUFFIX_PID" "$FALSE_ARGUMENT_PID")
+printf '%s\n' "$FALSE_SUFFIX_PID" > "$FALSE_ID_DIR/.worker-update-checker.pid"
+printf '%s\n' "$FALSE_ARGUMENT_PID" > "$FALSE_ID_DIR/.update-checker.lock"
+printf 'running\n' > "$TEST_ROOT/false-identity.state"
+(
+  cd "$FALSE_ID_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/false-identity.state" \
+    MOCK_STOP_FLOW=1 \
+    bash ./worker-stop.sh --skip-update-check
+) > "$TEST_ROOT/false-identity-stop.out" 2>&1
+kill -0 "$FALSE_SUFFIX_PID" 2>/dev/null || fail "suffix false-positive process was signalled"
+kill -0 "$FALSE_ARGUMENT_PID" 2>/dev/null || fail "argument false-positive process was signalled"
+for false_pid in "$FALSE_SUFFIX_PID" "$FALSE_ARGUMENT_PID"; do
+  for false_child_pid in $(pgrep -P "$false_pid" 2>/dev/null || true); do kill -KILL "$false_child_pid" 2>/dev/null || true; done
+  kill -KILL "$false_pid" 2>/dev/null || true
+  wait "$false_pid" 2>/dev/null || true
+done
+TEST_PROCESS_PIDS=()
+pass "exact process identity rejects substring and argument false positives"
+
+# State files are advisory. Exact duplicate checkers, including an orphan not
+# named by either state file, are all owned by this installer and quiesced.
+DUPLICATE_DIR="$TEST_ROOT/duplicate-checkers"
+make_installer_case "$DUPLICATE_DIR"
+touch "$DUPLICATE_DIR/docker-compose.yaml"
+printf 'API_KEY=key-single\nNFT_TOKEN_ID=token-single\n' > "$DUPLICATE_DIR/.env"
+cat > "$DUPLICATE_DIR/worker-update-checker.sh" <<'DUPLICATE_CHECKER'
+#!/bin/bash
+trap 'exit 0' TERM
+while true; do sleep 60; done
+DUPLICATE_CHECKER
+chmod +x "$DUPLICATE_DIR/worker-update-checker.sh"
+bash "$DUPLICATE_DIR/worker-update-checker.sh" &
+DUPLICATE_PID_ONE=$!
+TEST_CALLER_DIR="$PWD"
+cd "$DUPLICATE_DIR"
+bash ./worker-update-checker.sh &
+DUPLICATE_PID_TWO=$!
+cd "$TEST_CALLER_DIR"
+TEST_PROCESS_PIDS+=("$DUPLICATE_PID_ONE" "$DUPLICATE_PID_TWO")
+printf '%s\n' "$DUPLICATE_PID_ONE" > "$DUPLICATE_DIR/.worker-update-checker.pid"
+printf '%s\n' "$DUPLICATE_PID_TWO" > "$DUPLICATE_DIR/.update-checker.lock"
+printf 'running\n' > "$TEST_ROOT/duplicate.state"
+(
+  cd "$DUPLICATE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/duplicate.state" \
+    MOCK_STOP_FLOW=1 \
+    bash ./worker-stop.sh --skip-update-check
+) > "$TEST_ROOT/duplicate-stop.out" 2>&1
+kill -0 "$DUPLICATE_PID_ONE" 2>/dev/null && fail "worker-stop left the first duplicate checker running"
+kill -0 "$DUPLICATE_PID_TWO" 2>/dev/null && fail "worker-stop left the orphan duplicate checker running"
+wait "$DUPLICATE_PID_ONE" 2>/dev/null || true
+wait "$DUPLICATE_PID_TWO" 2>/dev/null || true
+TEST_PROCESS_PIDS=()
+pass "duplicate and orphan exact checkers are all quiesced"
+
+# A manual restart must take ownership away from an already-running checker
+# before Compose enters its recreate section. The old checker below models the
+# v1.0.154 behavior: a lifecycle change wakes it and makes it issue a competing
+# `compose up`. The fixture records any overlap deterministically.
+RACE_DIR="$TEST_ROOT/restart-race"
+make_installer_case "$RACE_DIR"
+touch "$RACE_DIR/docker-compose.yaml"
+printf 'API_KEY=key-single\nNFT_TOKEN_ID=token-single\n' > "$RACE_DIR/.env"
+cat > "$RACE_DIR/worker-update-checker.sh" <<'RACE_CHECKER'
+#!/bin/bash
+set -Eeuo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PID_FILE="$SCRIPT_DIR/.worker-update-checker.pid"
+LOCK_FILE="$SCRIPT_DIR/.update-checker.lock"
+GUARD_FILE="$SCRIPT_DIR/.worker-update-checker.guard"
+
+cleanup() {
+  trap - EXIT INT TERM
+  [ "$(cat "$PID_FILE" 2>/dev/null || true)" != "$$" ] || rm -f "$PID_FILE"
+  [ "$(cat "$LOCK_FILE" 2>/dev/null || true)" != "$$" ] || rm -f "$LOCK_FILE"
+}
+trap cleanup EXIT
+trap 'exit 0' INT TERM
+
+if [ "${MOCK_OLD_CHECKER:-0}" != "1" ]; then
+  exec {GUARD_FD}<>"$GUARD_FILE"
+  flock -n "$GUARD_FD" || exit 0
+fi
+printf '%s\n' "$$" > "$PID_FILE"
+printf '%s\n' "$$" > "$LOCK_FILE"
+
+if [ "${MOCK_OLD_CHECKER:-0}" = "1" ]; then
+  while [ ! -e "${MOCK_COMPOSE_UP_MARKER:?}" ]; do sleep 0.05; done
+  docker compose --project-directory "$SCRIPT_DIR" -f "$SCRIPT_DIR/docker-compose.yaml" \
+    up -d --pull never --force-recreate || true
+fi
+while true; do sleep 60; done
+RACE_CHECKER
+chmod +x "$RACE_DIR/worker-update-checker.sh"
+
+: > "$TEST_ROOT/docker.log"
+rm -f "$TEST_ROOT/restart-race-up" "$TEST_ROOT/restart-race-up.overlap"
+TEST_CALLER_DIR="$PWD"
+cd "$RACE_DIR"
+PATH="$TEST_ROOT/bin:$PATH" \
+  MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+  MOCK_COMPOSE_UP_MARKER="$TEST_ROOT/restart-race-up" \
+  MOCK_COMPOSE_UP_DELAY=1 \
+  MOCK_OLD_CHECKER=1 \
+  bash ./worker-update-checker.sh --skip-update-check &
+OLD_RACE_CHECKER_PID=$!
+cd "$TEST_CALLER_DIR"
+BACKGROUND_PID="$OLD_RACE_CHECKER_PID"
+for _ in {1..100}; do
+  [ "$(cat "$RACE_DIR/.worker-update-checker.pid" 2>/dev/null || true)" = "$OLD_RACE_CHECKER_PID" ] && break
+  sleep 0.05
+done
+[ "$(cat "$RACE_DIR/.worker-update-checker.pid" 2>/dev/null || true)" = "$OLD_RACE_CHECKER_PID" ] || fail "old race checker did not initialize"
+
+(
+  cd "$RACE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_COMPOSE_UP_MARKER="$TEST_ROOT/restart-race-up" \
+    MOCK_COMPOSE_UP_DELAY=1 \
+    bash ./worker-restart.sh --skip-update-check --no-update
+) > "$TEST_ROOT/restart-race.out" 2>&1
+if kill -0 "$OLD_RACE_CHECKER_PID" 2>/dev/null; then
+  fail "restart left the old lifecycle-aware checker running"
+fi
+[ ! -e "$TEST_ROOT/restart-race-up.overlap" ] || fail "restart and update checker overlapped Compose recreation"
+NEW_RACE_CHECKER_PID="$(cat "$RACE_DIR/.worker-update-checker.pid")"
+[ "$NEW_RACE_CHECKER_PID" != "$OLD_RACE_CHECKER_PID" ] || fail "restart reused the old checker PID"
+kill -0 "$NEW_RACE_CHECKER_PID" 2>/dev/null || fail "restart did not relaunch a live update checker"
+[ "$(cat "$RACE_DIR/.update-checker.lock")" = "$NEW_RACE_CHECKER_PID" ] || fail "restarted checker PID and lock disagree"
+BACKGROUND_PID="$NEW_RACE_CHECKER_PID"
+assert_contains "$TEST_ROOT/restart-race.out" "Stopping background update checker"
+assert_contains "$TEST_ROOT/restart-race.out" "Background update checker started and verified"
+pass "restart quiesces the old checker before Compose recreation and relaunches one checker"
+
+# If Compose itself fails after the checker was quiesced, preserve the failure
+# while restoring background update ownership. A failed manual command must not
+# silently leave an otherwise-running installation without its updater.
+FAILED_RESTART_OLD_PID="$NEW_RACE_CHECKER_PID"
+if (
+  cd "$RACE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_COMPOSE_UP_FAIL=1 \
+    bash ./worker-restart.sh --skip-update-check --no-update
+) > "$TEST_ROOT/restart-race-failure.out" 2>&1; then
+  fail "restart should report a Compose failure"
+fi
+if kill -0 "$FAILED_RESTART_OLD_PID" 2>/dev/null; then
+  fail "failed restart left its original checker running"
+fi
+RESTORED_RACE_CHECKER_PID="$(cat "$RACE_DIR/.worker-update-checker.pid")"
+[ "$RESTORED_RACE_CHECKER_PID" != "$FAILED_RESTART_OLD_PID" ] || fail "failed restart did not replace the old checker"
+kill -0 "$RESTORED_RACE_CHECKER_PID" 2>/dev/null || fail "failed restart did not restore a live checker"
+[ "$(cat "$RACE_DIR/.update-checker.lock")" = "$RESTORED_RACE_CHECKER_PID" ] || fail "restored checker PID and lock disagree"
+BACKGROUND_PID="$RESTORED_RACE_CHECKER_PID"
+assert_contains "$TEST_ROOT/restart-race-failure.out" "restoring the background update checker"
+pass "failed restart preserves its error and restores background update ownership"
+
+# Preflight failure occurs before checker quiescence, while explicitly disabling
+# background updates stops an inherited checker and leaves it disabled.
+if (
+  cd "$RACE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_CONFIG_FAIL=1 \
+    bash ./worker-restart.sh --skip-update-check --no-update
+) > "$TEST_ROOT/restart-race-preflight.out" 2>&1; then
+  fail "restart should report an invalid Compose preflight"
+fi
+kill -0 "$RESTORED_RACE_CHECKER_PID" 2>/dev/null || fail "preflight failure stopped the existing checker"
+[ "$(cat "$RACE_DIR/.worker-update-checker.pid")" = "$RESTORED_RACE_CHECKER_PID" ] || fail "preflight failure changed checker ownership"
+
+(
+  cd "$RACE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    SOGNI_DISABLE_BACKGROUND_UPDATES=1 \
+    bash ./worker-restart.sh --skip-update-check --no-update
+) > "$TEST_ROOT/restart-race-disabled.out" 2>&1
+if kill -0 "$RESTORED_RACE_CHECKER_PID" 2>/dev/null; then
+  fail "disabled restart left the inherited checker running"
+fi
+[ ! -e "$RACE_DIR/.worker-update-checker.pid" ] || fail "disabled restart left an updater PID file"
+[ ! -e "$RACE_DIR/.update-checker.lock" ] || fail "disabled restart left an updater lock file"
+assert_contains "$TEST_ROOT/restart-race-disabled.out" "Background update checker disabled"
+BACKGROUND_PID=""
+pass "preflight preserves updater ownership and disabled restarts remove it intentionally"
 
 # Upgrades can inherit a pre-1.0.152 checker launched with a relative command
 # and blocked in a foreground sleep that defers SIGTERM. Verify cwd ownership,
@@ -201,6 +483,263 @@ fi
 assert_contains "$TEST_ROOT/legacy-stop.out" "did not stop gracefully"
 assert_contains "$TEST_ROOT/legacy-stop.out" "Sogni worker project stopped"
 pass "worker-stop recognizes and terminates a legacy relative-path update checker"
+
+# A checker with a foreground child other than sleep may be in the middle of a
+# Docker pull or Compose recreation. The stop helper must let that verified
+# operation finish instead of force-killing its process tree after the normal
+# TERM grace period.
+ACTIVE_DIR="$TEST_ROOT/active-checker"
+make_installer_case "$ACTIVE_DIR"
+touch "$ACTIVE_DIR/docker-compose.yaml"
+printf 'API_KEY=key-single\nNFT_TOKEN_ID=token-single\n' > "$ACTIVE_DIR/.env"
+cat > "$ACTIVE_DIR/worker-update-checker.sh" <<'ACTIVE_CHECKER'
+#!/bin/bash
+set -Eeuo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PID_FILE="$SCRIPT_DIR/.worker-update-checker.pid"
+LOCK_FILE="$SCRIPT_DIR/.update-checker.lock"
+CHILD_PID_FILE="${ACTIVE_CHECKER_CHILD_PID_FILE:?}"
+CHILD_COMPLETE_FILE="${ACTIVE_CHECKER_CHILD_COMPLETE_FILE:?}"
+
+cleanup() {
+  trap - EXIT INT TERM
+  [ "$(cat "$PID_FILE" 2>/dev/null || true)" != "$$" ] || rm -f "$PID_FILE"
+  [ "$(cat "$LOCK_FILE" 2>/dev/null || true)" != "$$" ] || rm -f "$LOCK_FILE"
+}
+trap cleanup EXIT
+trap 'exit 0' INT TERM
+
+printf '%s\n' "$$" > "$PID_FILE"
+printf '%s\n' "$$" > "$LOCK_FILE"
+
+# This direct child is deliberately `bash`, not `sleep`, matching the process
+# shape of a foreground operation wrapper. TERM remains pending in the checker
+# until the child records successful completion.
+bash -c 'printf "%s\n" "$$" > "$1"; sleep 7; : > "$2"' \
+  active-operation "$CHILD_PID_FILE" "$CHILD_COMPLETE_FILE"
+while true; do sleep 60; done
+ACTIVE_CHECKER
+chmod +x "$ACTIVE_DIR/worker-update-checker.sh"
+
+ACTIVE_CHECKER_CHILD_PID_FILE="$TEST_ROOT/active-checker-child.pid"
+ACTIVE_CHECKER_CHILD_COMPLETE_FILE="$TEST_ROOT/active-checker-child.complete"
+printf 'running\n' > "$TEST_ROOT/active-checker.state"
+: > "$TEST_ROOT/docker.log"
+TEST_CALLER_DIR="$PWD"
+cd "$ACTIVE_DIR"
+ACTIVE_CHECKER_CHILD_PID_FILE="$ACTIVE_CHECKER_CHILD_PID_FILE" \
+  ACTIVE_CHECKER_CHILD_COMPLETE_FILE="$ACTIVE_CHECKER_CHILD_COMPLETE_FILE" \
+  bash ./worker-update-checker.sh &
+ACTIVE_CHECKER_PID=$!
+cd "$TEST_CALLER_DIR"
+BACKGROUND_PID="$ACTIVE_CHECKER_PID"
+for _ in {1..100}; do
+  ACTIVE_CHECKER_CHILD_PID="$(cat "$ACTIVE_CHECKER_CHILD_PID_FILE" 2>/dev/null || true)"
+  [[ "$ACTIVE_CHECKER_CHILD_PID" =~ ^[0-9]+$ ]] && break
+  sleep 0.05
+done
+[[ "$ACTIVE_CHECKER_CHILD_PID" =~ ^[0-9]+$ ]] || fail "active checker did not start its foreground child"
+
+(
+  cd "$ACTIVE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/active-checker.state" \
+    MOCK_STOP_FLOW=1 \
+    bash ./worker-stop.sh --skip-update-check
+) > "$TEST_ROOT/active-checker-stop.out" 2>&1
+[ -e "$ACTIVE_CHECKER_CHILD_COMPLETE_FILE" ] || fail "worker-stop killed the active checker operation before it completed"
+if kill -0 "$ACTIVE_CHECKER_PID" 2>/dev/null; then
+  fail "worker-stop left the active checker running after its operation completed"
+fi
+if kill -0 "$ACTIVE_CHECKER_CHILD_PID" 2>/dev/null; then
+  fail "worker-stop left the active checker child running"
+fi
+assert_contains "$TEST_ROOT/active-checker-stop.out" "Waiting for the background update checker's active operation to finish"
+assert_not_contains "$TEST_ROOT/active-checker-stop.out" "terminating its verified wait process"
+assert_contains "$TEST_ROOT/active-checker-stop.out" "Sogni worker project stopped"
+BACKGROUND_PID=""
+ACTIVE_CHECKER_CHILD_PID=""
+pass "worker-stop waits for a verified checker's active operation before stopping"
+
+# A bounded wait must not send TERM before an active child finishes. After the
+# timeout, the checker is resumed unchanged and must remain alive even after
+# that child completes; otherwise a delayed pending TERM was left behind.
+TIMEOUT_DIR="$TEST_ROOT/active-timeout"
+make_installer_case "$TIMEOUT_DIR"
+touch "$TIMEOUT_DIR/docker-compose.yaml"
+printf 'API_KEY=key-single\nNFT_TOKEN_ID=token-single\n' > "$TIMEOUT_DIR/.env"
+cat > "$TIMEOUT_DIR/worker-update-checker.sh" <<'TIMEOUT_CHECKER'
+#!/bin/bash
+set -Eeuo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PID_FILE="$SCRIPT_DIR/.worker-update-checker.pid"
+LOCK_FILE="$SCRIPT_DIR/.update-checker.lock"
+trap 'exit 0' TERM
+printf '%s\n' "$$" > "$PID_FILE"
+printf '%s\n' "$$" > "$LOCK_FILE"
+bash -c 'printf "%s\n" "$$" > "$1"; sleep 3; : > "$2"' \
+  timeout-operation "${TIMEOUT_CHILD_PID_FILE:?}" "${TIMEOUT_CHILD_COMPLETE_FILE:?}"
+while true; do sleep 60; done
+TIMEOUT_CHECKER
+chmod +x "$TIMEOUT_DIR/worker-update-checker.sh"
+TIMEOUT_CHILD_PID_FILE="$TEST_ROOT/timeout-child.pid"
+TIMEOUT_CHILD_COMPLETE_FILE="$TEST_ROOT/timeout-child.complete"
+TEST_CALLER_DIR="$PWD"
+cd "$TIMEOUT_DIR"
+TIMEOUT_CHILD_PID_FILE="$TIMEOUT_CHILD_PID_FILE" \
+  TIMEOUT_CHILD_COMPLETE_FILE="$TIMEOUT_CHILD_COMPLETE_FILE" \
+  bash ./worker-update-checker.sh &
+TIMEOUT_CHECKER_PID=$!
+cd "$TEST_CALLER_DIR"
+TEST_PROCESS_PIDS+=("$TIMEOUT_CHECKER_PID")
+for _ in {1..100}; do
+  TIMEOUT_CHILD_PID="$(cat "$TIMEOUT_CHILD_PID_FILE" 2>/dev/null || true)"
+  [[ "$TIMEOUT_CHILD_PID" =~ ^[0-9]+$ ]] && break
+  sleep 0.05
+done
+[[ "$TIMEOUT_CHILD_PID" =~ ^[0-9]+$ ]] || fail "timeout checker did not start its active child"
+printf 'running\n' > "$TEST_ROOT/timeout.state"
+if (
+  cd "$TIMEOUT_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/timeout.state" \
+    MOCK_STOP_FLOW=1 \
+    SOGNI_UPDATE_CHECKER_STOP_TIMEOUT=1 \
+    bash ./worker-stop.sh --skip-update-check
+) > "$TEST_ROOT/timeout-stop.out" 2>&1; then
+  fail "worker-stop should fail when an active checker exceeds its safe timeout"
+fi
+kill -0 "$TIMEOUT_CHECKER_PID" 2>/dev/null || fail "timeout path terminated the active checker"
+for _ in {1..100}; do
+  [ -e "$TIMEOUT_CHILD_COMPLETE_FILE" ] && break
+  sleep 0.05
+done
+[ -e "$TIMEOUT_CHILD_COMPLETE_FILE" ] || fail "resumed active checker child did not complete"
+sleep 0.5
+kill -0 "$TIMEOUT_CHECKER_PID" 2>/dev/null || fail "checker exited later from a pending TERM after timeout"
+assert_contains "$TEST_ROOT/timeout-stop.out" "it was resumed unchanged"
+(
+  cd "$TIMEOUT_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/timeout.state" \
+    MOCK_STOP_FLOW=1 \
+    bash ./worker-stop.sh --skip-update-check
+) > "$TEST_ROOT/timeout-cleanup.out" 2>&1
+wait "$TIMEOUT_CHECKER_PID" 2>/dev/null || true
+TEST_PROCESS_PIDS=()
+pass "active-operation timeout resumes a checker without a delayed pending TERM"
+
+# If the lifecycle command itself is interrupted while it has paused a checker
+# parent, its EXIT cleanup must resume that exact checker before returning.
+INTERRUPT_DIR="$TEST_ROOT/active-interrupt"
+make_installer_case "$INTERRUPT_DIR"
+touch "$INTERRUPT_DIR/docker-compose.yaml"
+printf 'API_KEY=key-single\nNFT_TOKEN_ID=token-single\n' > "$INTERRUPT_DIR/.env"
+cat > "$INTERRUPT_DIR/worker-update-checker.sh" <<'INTERRUPT_CHECKER'
+#!/bin/bash
+set -Eeuo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+printf '%s\n' "$$" > "$SCRIPT_DIR/.worker-update-checker.pid"
+printf '%s\n' "$$" > "$SCRIPT_DIR/.update-checker.lock"
+trap 'exit 0' TERM
+bash -c 'sleep 3; :'
+while true; do sleep 60; done
+INTERRUPT_CHECKER
+chmod +x "$INTERRUPT_DIR/worker-update-checker.sh"
+TEST_CALLER_DIR="$PWD"
+cd "$INTERRUPT_DIR"
+bash ./worker-update-checker.sh &
+INTERRUPT_CHECKER_PID=$!
+cd "$TEST_CALLER_DIR"
+TEST_PROCESS_PIDS+=("$INTERRUPT_CHECKER_PID")
+for _ in {1..100}; do
+  INTERRUPT_CHILD_PID="$(pgrep -P "$INTERRUPT_CHECKER_PID" 2>/dev/null | head -n 1 || true)"
+  [[ "$INTERRUPT_CHILD_PID" =~ ^[0-9]+$ ]] && break
+  sleep 0.05
+done
+[[ "$INTERRUPT_CHILD_PID" =~ ^[0-9]+$ ]] || fail "interrupt checker did not start its active child"
+printf 'running\n' > "$TEST_ROOT/interrupt.state"
+(
+  cd "$INTERRUPT_DIR"
+  exec env PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/interrupt.state" \
+    MOCK_STOP_FLOW=1 \
+    bash ./worker-stop.sh --skip-update-check
+) > "$TEST_ROOT/interrupt-stop.out" 2>&1 &
+INTERRUPTED_STOP_PID=$!
+TEST_PROCESS_PIDS+=("$INTERRUPTED_STOP_PID")
+for _ in {1..100}; do
+  INTERRUPT_CHECKER_STATE="$(ps -p "$INTERRUPT_CHECKER_PID" -o stat= 2>/dev/null | tr -d '[:space:]')"
+  [[ "$INTERRUPT_CHECKER_STATE" == T* ]] && break
+  sleep 0.05
+done
+[[ "$INTERRUPT_CHECKER_STATE" == T* ]] || fail "worker-stop did not pause the checker for the interruption test"
+kill -TERM "$INTERRUPTED_STOP_PID"
+if wait "$INTERRUPTED_STOP_PID"; then
+  fail "interrupted worker-stop should return a failure status"
+fi
+sleep 0.2
+INTERRUPT_CHECKER_STATE="$(ps -p "$INTERRUPT_CHECKER_PID" -o stat= 2>/dev/null | tr -d '[:space:]')"
+[[ "$INTERRUPT_CHECKER_STATE" != T* ]] || fail "interrupted worker-stop left the checker suspended"
+kill -0 "$INTERRUPT_CHECKER_PID" 2>/dev/null || fail "interrupted worker-stop terminated the checker"
+(
+  cd "$INTERRUPT_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/interrupt.state" \
+    MOCK_STOP_FLOW=1 \
+    bash ./worker-stop.sh --skip-update-check
+) > "$TEST_ROOT/interrupt-cleanup.out" 2>&1
+wait "$INTERRUPT_CHECKER_PID" 2>/dev/null || true
+TEST_PROCESS_PIDS=()
+pass "interrupted lifecycle cleanup resumes every frozen checker"
+
+# Once Compose down has been attempted, a failure must leave the checker off.
+# Relaunching it could recreate partially stopped workers against user intent.
+DOWN_FAIL_DIR="$TEST_ROOT/stop-down-failure"
+make_installer_case "$DOWN_FAIL_DIR"
+cp "$INSTALLER_DIR/worker-update-checker.sh" "$DOWN_FAIL_DIR/"
+chmod +x "$DOWN_FAIL_DIR/worker-update-checker.sh"
+touch "$DOWN_FAIL_DIR/docker-compose.yaml"
+printf 'API_KEY=key-single\nNFT_TOKEN_ID=token-single\n' > "$DOWN_FAIL_DIR/.env"
+(
+  cd "$DOWN_FAIL_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_UPDATE_FLOW=current \
+    MOCK_DOCKER_STATE="$TEST_ROOT/down-failure.state" \
+    INTERVAL=60 \
+    bash ./worker-start.sh --skip-update-check --no-update
+) > "$TEST_ROOT/down-failure-start.out" 2>&1
+DOWN_FAIL_CHECKER_PID="$(cat "$DOWN_FAIL_DIR/.worker-update-checker.pid")"
+TEST_PROCESS_PIDS+=("$DOWN_FAIL_CHECKER_PID")
+if (
+  cd "$DOWN_FAIL_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_COMPOSE_DOWN_FAIL=1 \
+    bash ./worker-stop.sh --skip-update-check
+) > "$TEST_ROOT/down-failure-stop.out" 2>&1; then
+  fail "worker-stop should preserve a Compose down failure"
+fi
+if kill -0 "$DOWN_FAIL_CHECKER_PID" 2>/dev/null; then
+  fail "failed Compose down left the original checker running"
+fi
+sleep 0.3
+mapfile -t DOWN_FAIL_LIVE_PIDS < <(
+  SOGNI_INSTALLER_DIR="$DOWN_FAIL_DIR" bash -c \
+    'source "$SOGNI_INSTALLER_DIR/worker-compose.sh"; worker_update_checker_find_pids'
+)
+[ "${#DOWN_FAIL_LIVE_PIDS[@]}" -eq 0 ] || fail "failed Compose down relaunched an update checker"
+[ ! -e "$DOWN_FAIL_DIR/.worker-update-checker.pid" ] || fail "failed Compose down left a checker PID record"
+assert_not_contains "$TEST_ROOT/down-failure-stop.out" "restoring the background update checker"
+wait "$DOWN_FAIL_CHECKER_PID" 2>/dev/null || true
+TEST_PROCESS_PIDS=()
+pass "worker-stop failure preserves stop intent and does not relaunch the checker"
 
 # Uninstall must target the generated multi-GPU project, preserve bind-mounted
 # state, and avoid force-removing an image that another installation may use.
