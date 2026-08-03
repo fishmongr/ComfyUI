@@ -390,7 +390,7 @@ sync_ltx23_transition_lora() {
 sync_krea2_loras() {
     echo ""
     echo "=========================================="
-    echo "Syncing Krea 2 LoRAs (19 files, ~2.3 GB)"
+    echo "Syncing Krea 2 LoRAs (22 files, ~2.4 GB)"
     echo "=========================================="
 
     echo_skip "krea2filterbypass3.safetensors - already in R2"
@@ -402,6 +402,9 @@ sync_krea2_loras() {
     sync_file "models/loras/krea2_warm_light.safetensors" "models/loras"
     sync_file "models/loras/krea2_amateur.safetensors" "models/loras"
     sync_file "models/loras/krea2_breast.safetensors" "models/loras"
+    sync_file "models/loras/breast_fake_real_krea2_loraholic.safetensors" "models/loras"
+    sync_file "models/loras/nipples_protruding_krea2_loraholic.safetensors" "models/loras"
+    sync_file "models/loras/height_krea2_loraholic.safetensors" "models/loras"
     sync_file "models/loras/krea2_weight.safetensors" "models/loras"
     sync_file "models/loras/krea2_skin_tone.safetensors" "models/loras"
     sync_file "models/loras/krea2_wetness.safetensors" "models/loras"
