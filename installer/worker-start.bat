@@ -1,5 +1,7 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
+set "SCRIPT_DIR=%~dp0"
+cd /d "%SCRIPT_DIR%"
 
 REM ==============================================================================
 REM Sogni Fast Worker - Start Script (Windows)
@@ -10,8 +12,10 @@ REM ----------------------------------------------------------------------------
 REM Check for installer updates (unless --skip-update-check is passed)
 REM ------------------------------------------------------------------------------
 set "SKIP_UPDATE_CHECK=0"
+set "NO_UPDATE=0"
 for %%A in (%*) do (
   if /i "%%~A"=="--skip-update-check" set "SKIP_UPDATE_CHECK=1"
+  if /i "%%~A"=="--no-update" set "NO_UPDATE=1"
 )
 
 if "%SKIP_UPDATE_CHECK%"=="0" (
@@ -240,9 +244,9 @@ echo.
 echo Starting Sogni Worker...
 echo.
 
-if "%~1"=="--no-update" (
+if "%NO_UPDATE%"=="1" (
   echo Skipping update check as requested...
-  docker compose up -d
+  docker compose up -d --pull never
   if errorlevel 1 (
     echo [ERROR] Failed to start containers.
     exit /b 1
@@ -254,7 +258,7 @@ echo Checking for updates...
 docker compose pull
 if errorlevel 1 echo [WARN] Failed to check for updates. Starting with current images...
 
-docker compose up -d
+docker compose up -d --pull never
 if errorlevel 1 (
   echo [ERROR] Failed to start containers.
   exit /b 1
@@ -291,7 +295,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$wd=(Get-Location).Path; " ^
   "$checker=Join-Path $wd '%UPDATE_CHECKER%'; " ^
   "$log=Join-Path $wd '%UPDATE_CHECKER_LOG%'; " ^
-  "$cmd = 'call ""' + $checker + '"" >> ""' + $log + '"" 2^>^&1'; " ^
+  "$cmd = 'call ""' + $checker + '"" --skip-update-check >> ""' + $log + '"" 2^>^&1'; " ^
   "Start-Process -WindowStyle Hidden -FilePath 'cmd.exe' -ArgumentList @('/c', $cmd) | Out-Null"
 
 exit /b 0

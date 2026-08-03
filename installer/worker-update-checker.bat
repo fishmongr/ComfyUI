@@ -1,5 +1,7 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
+set "SCRIPT_DIR=%~dp0"
+cd /d "%SCRIPT_DIR%"
 
 REM ==============================================================================
 REM Sogni Fast Worker - Background Update Checker (Windows)
@@ -34,11 +36,11 @@ if exist "%~dp0.update-applied" (
   exit /b 0
 )
 
-set "INTERVAL=900"
-set "LOCK_FILE=.update-checker.lock"
-set "PID_FILE=.worker-update-checker.pid"
-set "PULL_RETRIES=2"
-set "PULL_RETRY_SLEEP=10"
+if not defined INTERVAL set "INTERVAL=900"
+set "LOCK_FILE=%SCRIPT_DIR%.update-checker.lock"
+set "PID_FILE=%SCRIPT_DIR%.worker-update-checker.pid"
+if not defined PULL_RETRIES set "PULL_RETRIES=2"
+if not defined PULL_RETRY_SLEEP set "PULL_RETRY_SLEEP=10"
 
 call :single_instance
 if errorlevel 1 exit /b 0
@@ -46,42 +48,25 @@ if errorlevel 1 exit /b 0
 echo [%date% %time%] === Sogni Worker Update Checker started; interval %INTERVAL%s ===
 
 :LOOP
-call :containers_running
-if errorlevel 1 (
-  echo [%date% %time%] No running containers. Exiting update checker.
-  call :cleanup
-  exit /b 0
-)
-
-call :get_images
-if errorlevel 1 (
-  echo [%date% %time%] [WARN] No images found in compose config.
-  goto :SLEEP
-)
-
-call :snapshot_ids BEFORE
 call :pull_with_retries
 if errorlevel 1 (
   echo [%date% %time%] [WARN] Pull failed after retries. Will try again next interval.
   goto :SLEEP
 )
 
-call :snapshot_ids AFTER
-call :detect_changes
+call :workers_need_recreate
 if errorlevel 1 (
-  echo [%date% %time%] No new images found
+  echo [%date% %time%] Worker containers already use the desired images
   goto :SLEEP
 )
 
-echo [%date% %time%] New image detected
-echo [%date% %time%] Restarting containers...
-docker compose up -d --force-recreate >nul 2>&1
+echo [%date% %time%] Worker containers do not match the desired images
+echo [%date% %time%] Recreating containers through Docker Compose...
+docker compose up -d --pull never --force-recreate >nul 2>&1
 if errorlevel 1 (
-  echo [%date% %time%] [ERROR] Failed to restart containers
+  echo [%date% %time%] [ERROR] Failed to recreate containers
 ) else (
-  echo [%date% %time%] Containers restarted with latest images
-  REM Clean up unused Docker resources after successful update
-  call :cleanup_docker
+  echo [%date% %time%] Containers recreated with the desired images
 )
 
 :SLEEP
@@ -121,48 +106,37 @@ exit /b 0
 
 
 REM ------------------------------------------------------------------------------
-REM Determine if any containers are running for this compose project
+REM Determine whether containers are missing, stopped, or pinned to an image ID
+REM that differs from the current local ID behind their configured image tag.
+REM This catches latest being pulled before this checker runs.
 REM ------------------------------------------------------------------------------
-:containers_running
-REM docker compose ps returns 0 even when empty; check output explicitly
-set "RUNNING_ID="
-for /f "usebackq delims=" %%R in (`docker compose ps --status running -q 2^>nul`) do (
-  if not defined RUNNING_ID set "RUNNING_ID=%%R"
-)
+:workers_need_recreate
+set "CONTAINER_COUNT=0"
+set "RUNNING_COUNT=0"
+set "NEEDS_RECREATE=0"
 
-if not defined RUNNING_ID exit /b 1
-exit /b 0
-
-
-REM ------------------------------------------------------------------------------
-REM Get all images referenced by compose config
-REM ------------------------------------------------------------------------------
-:get_images
-set "IMAGE_COUNT=0"
-for /f "usebackq delims=" %%A in (`docker compose config --images 2^>nul`) do (
-  set /a IMAGE_COUNT+=1
-  set "IMG_!IMAGE_COUNT!=%%A"
-)
-
-if !IMAGE_COUNT! LEQ 0 exit /b 1
-exit /b 0
-
-
-REM ------------------------------------------------------------------------------
-REM Snapshot image IDs for all images
-REM ------------------------------------------------------------------------------
-:snapshot_ids
-REM %1 is prefix: BEFORE or AFTER
-set "PREFIX=%~1"
-for /l %%I in (1,1,!IMAGE_COUNT!) do (
-  set "IMG=!IMG_%%I!"
-  set "ID="
-  for /f "usebackq delims=" %%Z in (`docker image inspect "!IMG!" -f "{{.Id}}" 2^>nul`) do (
-    set "ID=%%Z"
+for /f "usebackq delims=" %%C in (`docker compose ps --all -q 2^>nul`) do (
+  set /a CONTAINER_COUNT+=1
+  set "IMAGE_REF="
+  set "CONTAINER_IMAGE_ID="
+  set "DESIRED_IMAGE_ID="
+  for /f "usebackq delims=" %%R in (`docker inspect -f "{{.Config.Image}}" "%%C" 2^>nul`) do set "IMAGE_REF=%%R"
+  for /f "usebackq delims=" %%I in (`docker inspect -f "{{.Image}}" "%%C" 2^>nul`) do set "CONTAINER_IMAGE_ID=%%I"
+  if defined IMAGE_REF (
+    for /f "usebackq delims=" %%D in (`docker image inspect "!IMAGE_REF!" -f "{{.Id}}" 2^>nul`) do set "DESIRED_IMAGE_ID=%%D"
   )
-  set "!PREFIX!_ID_%%I=!ID!"
+  if not defined IMAGE_REF set "NEEDS_RECREATE=1"
+  if not defined CONTAINER_IMAGE_ID set "NEEDS_RECREATE=1"
+  if not defined DESIRED_IMAGE_ID set "NEEDS_RECREATE=1"
+  if not "!CONTAINER_IMAGE_ID!"=="!DESIRED_IMAGE_ID!" set "NEEDS_RECREATE=1"
 )
-exit /b 0
+
+for /f "usebackq delims=" %%C in (`docker compose ps --status running -q 2^>nul`) do set /a RUNNING_COUNT+=1
+
+if !CONTAINER_COUNT! EQU 0 set "NEEDS_RECREATE=1"
+if !RUNNING_COUNT! LSS !CONTAINER_COUNT! set "NEEDS_RECREATE=1"
+if "!NEEDS_RECREATE!"=="1" exit /b 0
+exit /b 1
 
 
 REM ------------------------------------------------------------------------------
@@ -181,53 +155,3 @@ if !TRY! GTR %PULL_RETRIES% exit /b 1
 echo [%date% %time%] [WARN] Pull failed; attempt !TRY! of %PULL_RETRIES%. Retrying in %PULL_RETRY_SLEEP%s.
 timeout /t %PULL_RETRY_SLEEP% /nobreak >nul
 goto :PULL_TRY
-
-
-REM ------------------------------------------------------------------------------
-REM Detect if any images changed
-REM ------------------------------------------------------------------------------
-:detect_changes
-set "CHANGED=0"
-for /l %%I in (1,1,!IMAGE_COUNT!) do (
-  set "B=!BEFORE_ID_%%I!"
-  set "A=!AFTER_ID_%%I!"
-  if not "!B!"=="!A!" (
-    if not "!A!"=="" (
-      set "CHANGED=1"
-      echo [%date% %time%] Updated image: !IMG_%%I!
-    )
-  )
-)
-
-if "!CHANGED!"=="1" exit /b 0
-exit /b 1
-
-
-REM ------------------------------------------------------------------------------
-REM Clean up unused Docker resources
-REM ------------------------------------------------------------------------------
-:cleanup_docker
-echo [%date% %time%] Cleaning up unused Docker resources...
-
-REM Remove dangling images - untagged images from previous builds
-REM This is safe - only removes images with no tag that are not used by any container
-docker image prune -f >nul 2>&1
-if not errorlevel 1 (
-  echo [%date% %time%] Removed dangling images
-)
-
-REM Clean build cache - removes old unused build layers
-REM This is safe - only affects Docker build cache, not runtime data
-docker builder prune -f >nul 2>&1
-if not errorlevel 1 (
-  echo [%date% %time%] Cleaned build cache
-)
-
-REM NOTE: We intentionally do NOT run docker volume prune automatically.
-REM While it would reclaim space from orphaned volumes, it could also delete
-REM volumes from other Docker projects on the system. Users who want to
-REM reclaim volume space can run docker volume prune manually.
-
-exit /b 0
-
-

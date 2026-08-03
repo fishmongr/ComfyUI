@@ -5,19 +5,42 @@
 
 set -Eeuo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
+
+# shellcheck source=worker-compose.sh
+source "$SCRIPT_DIR/worker-compose.sh"
+
+COMPOSE_OVERRIDE=""
+SKIP_UPDATE_CHECK=false
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --skip-update-check)
+      SKIP_UPDATE_CHECK=true
+      ;;
+    --compose-file)
+      shift
+      if [ "$#" -eq 0 ]; then
+        echo "[ERROR] --compose-file requires a path" >&2
+        exit 1
+      fi
+      COMPOSE_OVERRIDE="$1"
+      ;;
+    --compose-file=*)
+      COMPOSE_OVERRIDE="${1#*=}"
+      ;;
+    *)
+      echo "[ERROR] Unknown option: $1" >&2
+      exit 1
+      ;;
+  esac
+  shift
+done
+
 # ------------------------------------------------------------------------------
 # Check for installer updates (unless --skip-update-check is passed)
 # ------------------------------------------------------------------------------
-SKIP_UPDATE_CHECK=false
-for arg in "$@"; do
-  if [ "$arg" = "--skip-update-check" ]; then
-    SKIP_UPDATE_CHECK=true
-    break
-  fi
-done
-
 if [ "$SKIP_UPDATE_CHECK" = false ]; then
-  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   if [ -f "$SCRIPT_DIR/check-installer-update.sh" ]; then
     set +e
     bash "$SCRIPT_DIR/check-installer-update.sh"
@@ -32,18 +55,65 @@ if [ "$SKIP_UPDATE_CHECK" = false ]; then
   fi
 fi
 
-echo "Stopping Sogni Comfy Worker..."
+worker_compose_init "$COMPOSE_OVERRIDE"
+echo "Stopping Sogni worker project: $SOGNI_WORKER_COMPOSE_DISPLAY"
 
-docker compose down
-
-if [ $? -eq 0 ]; then
-    echo "[SUCCESS] Sogni Comfy Worker stopped."
-else
-    echo "[WARN] Some containers may still be running. Check with: docker ps"
+if ! worker_compose config >/dev/null 2>&1; then
+  echo "[ERROR] Worker Compose configuration is invalid: $SOGNI_WORKER_COMPOSE_DISPLAY" >&2
+  exit 1
 fi
 
-# Kill update checker if running
-pkill -f "worker-update-checker.sh" 2>/dev/null || true
+# Stop the exact host update checker before taking down Compose. Otherwise a
+# checker that finishes a pull concurrently could recreate containers while a
+# user is intentionally stopping the project.
+PID_FILE="$SCRIPT_DIR/.worker-update-checker.pid"
+LOCK_FILE="$SCRIPT_DIR/.update-checker.lock"
+CHECKER_PID=""
+PID_FILE_VALUE="$(cat "$PID_FILE" 2>/dev/null || true)"
+LOCK_FILE_VALUE="$(cat "$LOCK_FILE" 2>/dev/null || true)"
+
+if worker_update_checker_pid_matches "$PID_FILE_VALUE"; then
+  CHECKER_PID="$PID_FILE_VALUE"
+fi
+if worker_update_checker_pid_matches "$LOCK_FILE_VALUE"; then
+  if [ -n "$CHECKER_PID" ] && [ "$CHECKER_PID" != "$LOCK_FILE_VALUE" ]; then
+    echo "[ERROR] PID and lock files identify different live update checkers; refusing to stop ambiguously." >&2
+    exit 1
+  fi
+  CHECKER_PID="$LOCK_FILE_VALUE"
+fi
+
+if [ -n "$CHECKER_PID" ]; then
+  echo "Stopping background update checker (pid $CHECKER_PID)..."
+  if ! kill "$CHECKER_PID" 2>/dev/null && worker_update_checker_pid_matches "$CHECKER_PID"; then
+    echo "[ERROR] Could not signal background update checker; worker containers were left running." >&2
+    exit 1
+  fi
+  for _ in {1..50}; do
+    worker_update_checker_pid_matches "$CHECKER_PID" || break
+    sleep 0.1
+  done
+  if worker_update_checker_pid_matches "$CHECKER_PID"; then
+    echo "[ERROR] Background update checker did not stop; worker containers were left running." >&2
+    exit 1
+  fi
+elif [ -n "$PID_FILE_VALUE" ] || [ -n "$LOCK_FILE_VALUE" ]; then
+  echo "[WARN] Ignoring stale update-checker state files."
+fi
+rm -f "$PID_FILE" "$LOCK_FILE"
+
+if ! worker_compose down; then
+  echo "[ERROR] Failed to stop the Sogni worker project." >&2
+  exit 1
+fi
+
+if [ -n "$(worker_compose ps -q 2>/dev/null || true)" ]; then
+  echo "[ERROR] Some project containers are still present. Check with:" >&2
+  echo "  docker compose -f '$SOGNI_WORKER_COMPOSE_DISPLAY' ps" >&2
+  exit 1
+fi
+
+echo "[SUCCESS] Sogni worker project stopped."
 
 echo ""
 echo "To restart: ./worker-start.sh"

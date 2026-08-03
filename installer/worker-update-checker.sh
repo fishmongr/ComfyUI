@@ -7,6 +7,12 @@
 
 set -Eeuo pipefail
 
+SCRIPT_DIR="${SOGNI_INSTALLER_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+cd "$SCRIPT_DIR"
+
+# shellcheck source=worker-compose.sh
+source "$SCRIPT_DIR/worker-compose.sh"
+
 # ------------------------------------------------------------------------------
 # Check for installer updates (unless --skip-update-check is passed)
 # ------------------------------------------------------------------------------
@@ -19,7 +25,6 @@ for arg in "$@"; do
 done
 
 if [ "$SKIP_UPDATE_CHECK" = false ]; then
-  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   if [ -f "$SCRIPT_DIR/check-installer-update.sh" ]; then
     set +e
     bash "$SCRIPT_DIR/check-installer-update.sh"
@@ -35,62 +40,122 @@ if [ "$SKIP_UPDATE_CHECK" = false ]; then
 fi
 
 INTERVAL="${INTERVAL:-900}"          # 15 minutes default
-LOCK_FILE="${LOCK_FILE:-.update-checker.lock}"
+LOCK_FILE="${LOCK_FILE:-$SCRIPT_DIR/.update-checker.lock}"
+PID_FILE="${PID_FILE:-$SCRIPT_DIR/.worker-update-checker.pid}"
 PULL_RETRIES="${PULL_RETRIES:-2}"
 PULL_RETRY_SLEEP="${PULL_RETRY_SLEEP:-10}"
+MAX_CHECKS="${MAX_CHECKS:-0}"        # Test/diagnostic override; 0 means forever
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 
-cleanup() {
-  rm -f "$LOCK_FILE" 2>/dev/null || true
-  log "Exiting update checker"
-  exit 0
+WAIT_PID=""
+
+wait_seconds() {
+  local seconds="$1"
+  sleep "$seconds" &
+  WAIT_PID=$!
+  wait "$WAIT_PID"
+  WAIT_PID=""
 }
-trap cleanup SIGINT SIGTERM
+
+cleanup() {
+  local recorded_pid
+
+  trap - EXIT SIGINT SIGTERM
+  if [[ "$WAIT_PID" =~ ^[0-9]+$ ]]; then
+    kill "$WAIT_PID" 2>/dev/null || true
+    wait "$WAIT_PID" 2>/dev/null || true
+    WAIT_PID=""
+  fi
+  recorded_pid="$(cat "$LOCK_FILE" 2>/dev/null || true)"
+  if [ "$recorded_pid" = "$$" ]; then
+    rm -f "$LOCK_FILE" 2>/dev/null || true
+  fi
+  recorded_pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+  if [ "$recorded_pid" = "$$" ]; then
+    rm -f "$PID_FILE" 2>/dev/null || true
+  fi
+  log "Exiting update checker"
+}
+trap cleanup EXIT
+trap 'exit 0' SIGINT SIGTERM
 
 # ------------------------------------------------------------------------------
 # Single-instance guard
 # ------------------------------------------------------------------------------
 if [ -f "$LOCK_FILE" ]; then
-  if kill -0 "$(cat "$LOCK_FILE" 2>/dev/null)" 2>/dev/null; then
-    log "Another update checker is already running (pid $(cat "$LOCK_FILE")). Exiting."
+  EXISTING_CHECKER_PID="$(cat "$LOCK_FILE" 2>/dev/null || true)"
+  if worker_update_checker_pid_matches "$EXISTING_CHECKER_PID"; then
+    log "Another update checker is already running (pid $EXISTING_CHECKER_PID). Exiting."
     exit 0
   fi
+  log "Ignoring stale update-checker lock ($EXISTING_CHECKER_PID)."
 fi
 echo $$ > "$LOCK_FILE"
 
 # ------------------------------------------------------------------------------
-# Preconditions
+# Compose project and preconditions
 # ------------------------------------------------------------------------------
-if [ ! -f "docker-compose.yaml" ] && [ ! -f "docker-compose.yml" ]; then
-  log "❌ No docker-compose file found. Exiting."
+if ! worker_compose_init ""; then
+  log "No worker Compose file found. Exiting."
   exit 1
 fi
 
-if ! docker compose config >/dev/null 2>&1; then
-  log "❌ docker compose config failed (invalid compose file or docker unavailable). Exiting."
+if ! worker_compose config >/dev/null 2>&1; then
+  log "docker compose config failed for $SOGNI_WORKER_COMPOSE_DISPLAY. Exiting."
   exit 1
 fi
+mapfile -t WORKER_SERVICES < <(worker_compose_services)
+if [ "${#WORKER_SERVICES[@]}" -eq 0 ]; then
+  log "No worker services found in $SOGNI_WORKER_COMPOSE_DISPLAY. Exiting."
+  exit 1
+fi
+log "Managing Compose project: $SOGNI_WORKER_COMPOSE_DISPLAY"
 
-# Get images from compose config
-images_in_compose() {
-  docker compose config --images 2>/dev/null | sort -u
-}
+# Determine whether Compose must create, start, or recreate any worker. Compare
+# each container's immutable image ID to the current local ID behind its image
+# reference. This catches both a pull performed by this checker and an image
+# that another process pre-pulled while the container remained on the old ID.
+workers_need_recreate() {
+  local service container_id image_ref container_image_id desired_image_id running_ids
+  local -a container_ids=()
 
-image_id() {
-  docker image inspect "$1" -f '{{.Id}}' 2>/dev/null || true
-}
+  for service in "${WORKER_SERVICES[@]}"; do
+    mapfile -t container_ids < <(worker_compose ps --all -q "$service" 2>/dev/null || true)
+    if [ "${#container_ids[@]}" -eq 0 ]; then
+      log "Worker service $service has no container; Compose recreation is required"
+      return 0
+    fi
 
-containers_running() {
-  local running
-  running=$(docker compose ps --status running -q 2>/dev/null || true)
-  [ -n "$running" ]
+    running_ids="$(worker_compose ps --status running -q "$service" 2>/dev/null || true)"
+    if [ -z "$running_ids" ]; then
+      log "Worker service $service is not running; Compose recreation is required"
+      return 0
+    fi
+
+    for container_id in "${container_ids[@]}"; do
+      image_ref="$(docker inspect -f '{{.Config.Image}}' "$container_id" 2>/dev/null || true)"
+      container_image_id="$(docker inspect -f '{{.Image}}' "$container_id" 2>/dev/null || true)"
+      desired_image_id="$(docker image inspect "$image_ref" -f '{{.Id}}' 2>/dev/null || true)"
+
+      if [ -z "$image_ref" ] || [ -z "$container_image_id" ] || [ -z "$desired_image_id" ]; then
+        log "Could not resolve the desired image for $service; Compose recreation is required"
+        return 0
+      fi
+      if [ "$container_image_id" != "$desired_image_id" ]; then
+        log "Worker service $service is on $container_image_id; desired image is $desired_image_id"
+        return 0
+      fi
+    done
+  done
+
+  return 1
 }
 
 pull_with_retries() {
   local i=0
   while true; do
-    if docker compose pull; then
+    if worker_compose pull "${WORKER_SERVICES[@]}"; then
       return 0
     fi
     i=$((i+1))
@@ -98,84 +163,32 @@ pull_with_retries() {
       return 1
     fi
     log "⚠️ Pull failed (attempt $i/$PULL_RETRIES). Retrying in ${PULL_RETRY_SLEEP}s..."
-    sleep "$PULL_RETRY_SLEEP"
+    wait_seconds "$PULL_RETRY_SLEEP"
   done
-}
-
-cleanup_docker() {
-  log "Cleaning up unused Docker resources..."
-
-  # Remove dangling images (untagged images from previous builds)
-  # This is safe - only removes images with <none> tag that aren't used by any container
-  local dangling=$(docker image prune -f 2>&1 | grep -oP 'Total reclaimed space: \K[\d.]+ [KMGT]?B' || echo "0 B")
-  if [ "$dangling" != "0 B" ]; then
-    log "→ Removed dangling images: $dangling"
-  fi
-
-  # Clean build cache (keeps recent cache, removes old unused layers)
-  # This is safe - only affects Docker build cache, not runtime data
-  local cache=$(docker builder prune -f 2>&1 | grep -oP 'Total reclaimed space: \K[\d.]+ [KMGT]?B' || echo "0 B")
-  if [ "$cache" != "0 B" ]; then
-    log "→ Cleaned build cache: $cache"
-  fi
-
-  # NOTE: We intentionally do NOT run 'docker volume prune' automatically.
-  # While it would reclaim space from orphaned volumes, it could also delete
-  # volumes from other Docker projects on the system. Users who want to
-  # reclaim volume space can run 'docker volume prune' manually.
 }
 
 log "=== Sogni Worker Update Checker started (interval: ${INTERVAL}s) ==="
 
+CHECK_COUNT=0
 while true; do
-  # Exit if no containers running (worker was stopped)
-  if ! containers_running; then
-    log "No running containers. Exiting update checker."
-    exit 0
-  fi
-
-  mapfile -t IMAGES < <(images_in_compose)
-  if [ "${#IMAGES[@]}" -eq 0 ]; then
-    log "⚠️ No images found in compose config"
-    sleep "$INTERVAL"
-    continue
-  fi
-
-  # Record pre-pull IDs
-  declare -A BEFORE AFTER
-  for img in "${IMAGES[@]}"; do
-    BEFORE["$img"]="$(image_id "$img")"
-  done
-
   log "Checking for image updates..."
   if ! pull_with_retries; then
     log "⚠️ Pull failed after retries. Will try again next interval."
-    sleep "$INTERVAL"
-    continue
-  fi
-
-  # Compare IDs
-  changed=0
-  for img in "${IMAGES[@]}"; do
-    AFTER["$img"]="$(image_id "$img")"
-    if [ -n "${AFTER[$img]}" ] && [ "${BEFORE[$img]}" != "${AFTER[$img]}" ]; then
-      changed=1
-      log "→ Updated: $img"
-    fi
-  done
-
-  if [ "$changed" -eq 1 ]; then
-    log "New image detected → recreating containers"
-    if docker compose up -d --force-recreate; then
-      log "✅ Containers restarted with latest images"
-      # Clean up unused Docker resources after successful update
-      cleanup_docker
+  elif workers_need_recreate; then
+    log "Worker containers do not match the desired images; recreating through Compose"
+    if worker_compose_up true; then
+      log "Worker containers recreated with latest images"
     else
-      log "❌ Failed to restart containers"
+      log "Failed to recreate worker containers"
     fi
   else
-    log "No new images found"
+    log "Worker containers already use the desired images"
   fi
 
-  sleep "$INTERVAL"
+  CHECK_COUNT=$((CHECK_COUNT + 1))
+  if [ "$MAX_CHECKS" -gt 0 ] && [ "$CHECK_COUNT" -ge "$MAX_CHECKS" ]; then
+    log "Completed $CHECK_COUNT configured update check(s). Exiting."
+    exit 0
+  fi
+  wait_seconds "$INTERVAL"
 done

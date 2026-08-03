@@ -13,7 +13,8 @@
  * Usage:
  *   npm run pack-installer          # Creates both Windows and Linux zips
  *   npm run pack-installer:windows  # Creates Windows zip only
- *   npm run pack-installer:linux    # Creates Linux zip only
+ *   npm run pack-installer:linux    # Creates Linux archive only
+ *   node scripts/pack-installer.js linux --no-upload  # Validate without publishing
  *
  * Output:
  *   ../dist/sogni-fast-worker-windows-{version}.zip
@@ -54,6 +55,8 @@ const COMMON_FILES = [
   'worker-start.bat',
   'worker-stop.sh',
   'worker-stop.bat',
+  'worker-restart.sh',
+  'worker-compose.sh',
   'worker-debug.sh',
   'worker-debug.bat',
   'worker-uninstall.sh',
@@ -348,30 +351,31 @@ async function createPackage(platform) {
     return file.endsWith('.bat');
   });
 
+  const missingFiles = platformFiles.filter(file => !existsSync(join(INSTALLER_DIR, file)));
+  if (missingFiles.length > 0) {
+    throw new Error(`Cannot package ${platform}: missing required installer files: ${missingFiles.join(', ')}`);
+  }
+
   // Add installer files
   for (const file of platformFiles) {
     const srcPath = join(INSTALLER_DIR, file);
-    if (existsSync(srcPath)) {
-      let content = readFileSync(srcPath, 'utf-8');
+    let content = readFileSync(srcPath, 'utf-8');
 
-      // For shell scripts on Linux, ensure Unix line endings
-      if (!isWindows && file.endsWith('.sh')) {
-        content = content.replace(/\r\n/g, '\n');
-      }
-
-      // Make shell scripts executable (mode 755)
-      const mode = file.endsWith('.sh') ? 0o755 : 0o644;
-
-      if (archive instanceof TarArchive) {
-        archive.addFile(archivePrefix + file, content, mode);
-      } else {
-        archive.addFile(archivePrefix + file, content);
-      }
-
-      console.log(`  ✅ ${file}`);
-    } else {
-      console.log(`  ⚠️  ${file} (not found)`);
+    // For shell scripts on Linux, ensure Unix line endings
+    if (!isWindows && file.endsWith('.sh')) {
+      content = content.replace(/\r\n/g, '\n');
     }
+
+    // Make shell scripts executable (mode 755)
+    const mode = file.endsWith('.sh') ? 0o755 : 0o644;
+
+    if (archive instanceof TarArchive) {
+      archive.addFile(archivePrefix + file, content, mode);
+    } else {
+      archive.addFile(archivePrefix + file, content);
+    }
+
+    console.log(`  ✅ ${file}`);
   }
 
   // Write the archive
@@ -390,9 +394,9 @@ async function createPackage(platform) {
  */
 async function uploadToR2(packagePath) {
   const packageName = basename(packagePath);
-  
+
   console.log(`\n📤 Uploading ${packageName} to R2...`);
-  
+
   try {
     // Check if rclone is installed
     try {
@@ -406,7 +410,7 @@ async function uploadToR2(packagePath) {
     // Upload to R2
     const cmd = `rclone copy "${packagePath}" sogni-r2:safetensor-sogni-ai/workers/ --update --progress`;
     execSync(cmd, { stdio: 'inherit' });
-    
+
     console.log(`✅ Uploaded: ${packageName}`);
     return true;
   } catch (error) {
@@ -439,7 +443,8 @@ async function main() {
   updateVersionFile();
 
   const args = process.argv.slice(2);
-  const platform = args[0]?.toLowerCase();
+  const uploadEnabled = !args.includes('--no-upload');
+  const platform = args.find(arg => !arg.startsWith('--'))?.toLowerCase();
 
   const packages = [];
 
@@ -452,7 +457,7 @@ async function main() {
     packages.push(await createPackage('linux'));
   } else {
     console.error(`Unknown platform: ${platform}`);
-    console.error('Usage: npm run pack-installer [windows|linux|all]');
+    console.error('Usage: npm run pack-installer [windows|linux|all] [--no-upload]');
     process.exit(1);
   }
 
@@ -464,11 +469,16 @@ async function main() {
     console.log(`  • ${basename(pkg)}`);
   }
 
+  if (!uploadEnabled) {
+    console.log('\nUpload skipped (--no-upload).');
+    return;
+  }
+
   // Upload to R2
   console.log('\n╔══════════════════════════════════════════════════════════════╗');
   console.log('║                   Uploading to R2 CDN                         ║');
   console.log('╚══════════════════════════════════════════════════════════════╝');
-  
+
   let uploadedCount = 0;
   for (const pkg of packages) {
     if (await uploadToR2(pkg)) {
@@ -478,10 +488,8 @@ async function main() {
 
   if (uploadedCount === packages.length) {
     console.log('\n✅ All packages uploaded successfully!');
-  } else if (uploadedCount > 0) {
-    console.log(`\n⚠️  ${uploadedCount}/${packages.length} packages uploaded`);
   } else {
-    console.log('\n⚠️  No packages uploaded - check rclone configuration');
+    throw new Error(`Installer release incomplete: ${uploadedCount}/${packages.length} packages uploaded`);
   }
 }
 
@@ -489,4 +497,3 @@ main().catch(err => {
   console.error('Fatal error:', err);
   process.exit(1);
 });
-

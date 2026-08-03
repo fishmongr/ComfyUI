@@ -7,19 +7,39 @@
 
 set -Eeuo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
+
+# shellcheck source=worker-compose.sh
+source "$SCRIPT_DIR/worker-compose.sh"
+
+SKIP_UPDATE_CHECK=false
+ASSUME_YES=false
+DRY_RUN=false
+for arg in "$@"; do
+  case "$arg" in
+    --skip-update-check)
+      SKIP_UPDATE_CHECK=true
+      ;;
+    --yes)
+      ASSUME_YES=true
+      SKIP_UPDATE_CHECK=true
+      ;;
+    --dry-run)
+      DRY_RUN=true
+      SKIP_UPDATE_CHECK=true
+      ;;
+    *)
+      echo "[ERROR] Unknown option: $arg" >&2
+      exit 1
+      ;;
+  esac
+done
+
 # ------------------------------------------------------------------------------
 # Check for installer updates (unless --skip-update-check is passed)
 # ------------------------------------------------------------------------------
-SKIP_UPDATE_CHECK=false
-for arg in "$@"; do
-  if [ "$arg" = "--skip-update-check" ]; then
-    SKIP_UPDATE_CHECK=true
-    break
-  fi
-done
-
 if [ "$SKIP_UPDATE_CHECK" = false ]; then
-  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   if [ -f "$SCRIPT_DIR/check-installer-update.sh" ]; then
     set +e
     bash "$SCRIPT_DIR/check-installer-update.sh"
@@ -29,7 +49,8 @@ if [ "$SKIP_UPDATE_CHECK" = false ]; then
       exit 0
     fi
     if [ $UPDATE_EXIT_CODE -ne 0 ]; then
-      echo "[WARN] Installer update check failed (exit $UPDATE_EXIT_CODE). Continuing with current version."
+      echo "[ERROR] Installer update check failed (exit $UPDATE_EXIT_CODE). Installation aborted." >&2
+      exit "$UPDATE_EXIT_CODE"
     fi
   fi
 fi
@@ -94,9 +115,13 @@ check_system_requirements() {
        [[ "$GPU_MODEL" != *"A100"* ]]; then
         log_warn "GPU may not be fully supported: $GPU_MODEL"
         log_warn "Recommended GPUs: RTX 4090, RTX 5090, H100, A100"
-        read -p "Continue anyway? (Y/N): " CONTINUE
-        if [[ ! "$CONTINUE" =~ ^[Yy]$ ]]; then
-            exit 1
+        if [ "$DRY_RUN" = true ] || [ "$ASSUME_YES" = true ]; then
+            log_warn "Continuing read-only validation because --dry-run/--yes was supplied."
+        else
+            read -p "Continue anyway? (Y/N): " CONTINUE
+            if [[ ! "$CONTINUE" =~ ^[Yy]$ ]]; then
+                exit 1
+            fi
         fi
     fi
 
@@ -112,9 +137,13 @@ check_system_requirements() {
     if [ "$TOTAL_RAM" -lt 16 ]; then
         log_warn "Recommended minimum RAM is 16GB for image generation."
         log_warn "Comfy Worker video generation typically needs 40GB+."
-        read -p "Continue anyway? (Y/N): " CONTINUE
-        if [[ ! "$CONTINUE" =~ ^[Yy]$ ]]; then
-            exit 1
+        if [ "$DRY_RUN" = true ] || [ "$ASSUME_YES" = true ]; then
+            log_warn "Continuing read-only validation because --dry-run/--yes was supplied."
+        else
+            read -p "Continue anyway? (Y/N): " CONTINUE
+            if [[ ! "$CONTINUE" =~ ^[Yy]$ ]]; then
+                exit 1
+            fi
         fi
     fi
 
@@ -130,9 +159,13 @@ check_system_requirements() {
     if [ "$FREE_DISK_GB" -lt 30 ]; then
         log_warn "Sogni Fast Worker recommends at least 30GB of free disk space."
         log_warn "Comfy Worker requires 100-200GB for video models."
-        read -p "Continue anyway? (Y/N): " CONTINUE
-        if [[ ! "$CONTINUE" =~ ^[Yy]$ ]]; then
-            exit 1
+        if [ "$DRY_RUN" = true ] || [ "$ASSUME_YES" = true ]; then
+            log_warn "Continuing read-only validation because --dry-run/--yes was supplied."
+        else
+            read -p "Continue anyway? (Y/N): " CONTINUE
+            if [[ ! "$CONTINUE" =~ ^[Yy]$ ]]; then
+                exit 1
+            fi
         fi
     fi
 
@@ -289,6 +322,19 @@ check_docker() {
     log_error "Try restarting Docker, then verify:"
     log_error "  docker run --rm --gpus all $TEST_IMAGE nvidia-smi"
     exit 1
+}
+
+check_existing_docker() {
+    log_info "Checking Docker access for the existing installation..."
+    if ! command -v docker &> /dev/null; then
+        log_error "Docker is not installed or not available in PATH."
+        exit 1
+    fi
+    if ! docker info &>/dev/null; then
+        log_error "Docker is not running. Existing workers and configuration were left unchanged."
+        exit 1
+    fi
+    log_success "Docker is available"
 }
 
 # ==============================================================================
@@ -535,9 +581,13 @@ check_driver_baseline_for_selected_worker() {
         log_warn "For best results, update your NVIDIA driver."
         log_warn "Download: https://www.nvidia.com/Download/index.aspx"
         log_warn ""
-        read -p "Continue anyway? (Y/N): " CONTINUE_ANYWAY
-        if [[ ! "$CONTINUE_ANYWAY" =~ ^[Yy]$ ]]; then
-            exit 1
+        if [ "$DRY_RUN" = true ] || [ "$ASSUME_YES" = true ]; then
+            log_warn "Continuing read-only validation because --dry-run/--yes was supplied."
+        else
+            read -p "Continue anyway? (Y/N): " CONTINUE_ANYWAY
+            if [[ ! "$CONTINUE_ANYWAY" =~ ^[Yy]$ ]]; then
+                exit 1
+            fi
         fi
     else
         log_success "Driver baseline check passed"
@@ -719,6 +769,279 @@ setup_autostart() {
 }
 
 # ==============================================================================
+# Existing Multi-GPU Installation Detection and Reuse
+# ==============================================================================
+existing_env_value() {
+    local env_file="$1"
+    local key="$2"
+    awk -v key="$key" '
+        index($0, key "=") == 1 {
+            value = substr($0, length(key) + 2)
+            sub(/\r$/, "", value)
+            print value
+            exit
+        }
+    ' "$env_file"
+}
+
+existing_service_env_value() {
+    local service="$1"
+    local key="$2"
+    awk -v service="$service" -v key="$key" '
+        $0 == "  " service ":" {
+            in_service=1
+            next
+        }
+        in_service && $0 ~ /^  [^[:space:]][^:]*:/ {
+            in_service=0
+        }
+        in_service && index($0, "      " key ":") == 1 && !found {
+            value=substr($0, length(key) + 8)
+            sub(/^[[:space:]]+/, "", value)
+            sub(/[[:space:]]+$/, "", value)
+            if (length(value) >= 2) {
+                first=substr(value, 1, 1)
+                last=substr(value, length(value), 1)
+                if ((first == "\"" && last == "\"") ||
+                    (first == "\047" && last == "\047")) {
+                    value=substr(value, 2, length(value) - 2)
+                }
+            }
+            found=1
+        }
+        END {
+            if (found) print value
+        }
+    '
+}
+
+detect_existing_multi_gpu_install() {
+    local -a generated_files=()
+    local service
+
+    [ -f "$SCRIPT_DIR/docker-compose-generated.yml" ] && generated_files+=("$SCRIPT_DIR/docker-compose-generated.yml")
+    [ -f "$SCRIPT_DIR/docker-compose-generated.yaml" ] && generated_files+=("$SCRIPT_DIR/docker-compose-generated.yaml")
+
+    if [ "${#generated_files[@]}" -eq 0 ]; then
+        return 1
+    fi
+    if [ "${#generated_files[@]}" -gt 1 ]; then
+        log_error "Both docker-compose-generated.yml and docker-compose-generated.yaml exist."
+        log_error "Remove the stale file or pass an explicit Compose file to the lifecycle scripts."
+        exit 1
+    fi
+
+    worker_compose_init "${generated_files[0]}"
+    if ! worker_compose config >/dev/null 2>&1; then
+        log_error "Existing multi-GPU Compose configuration is invalid: ${generated_files[0]}"
+        log_error "No installer files were changed. Run this command for details:"
+        log_error "  docker compose -f '${generated_files[0]}' config"
+        exit 1
+    fi
+
+    EXISTING_WORKER_SERVICES=()
+    while IFS= read -r service; do
+        if [[ "$service" =~ ^worker([0-9]+)$ ]]; then
+            EXISTING_WORKER_SERVICES+=("$service")
+        fi
+    done < <(worker_compose_services)
+
+    if [ "${#EXISTING_WORKER_SERVICES[@]}" -eq 0 ]; then
+        log_error "Generated Compose file exists but contains no workerN services."
+        log_error "No installer files were changed."
+        exit 1
+    fi
+
+    EXISTING_GPU_COUNT="${#EXISTING_WORKER_SERVICES[@]}"
+    for ((i=0; i<EXISTING_GPU_COUNT; i++)); do
+        if ! printf '%s\n' "${EXISTING_WORKER_SERVICES[@]}" | grep -Fxq "worker$i"; then
+            log_error "Existing multi-GPU services must be contiguous from worker0 through worker$((EXISTING_GPU_COUNT - 1))."
+            log_error "Missing service: worker$i"
+            exit 1
+        fi
+    done
+
+    return 0
+}
+
+validate_existing_multi_gpu_install() {
+    local i service env_file api_key nft_token_id gpu_index gpu_count physical_gpu_count
+    local resolved_compose service_api_key service_nft_token_id service_gpu_index service_gpu_count
+    local service_cuda_visible service_nvidia_visible
+    local -a worker_images=()
+    declare -A seen_nft_token_ids=()
+
+    physical_gpu_count="$(nvidia-smi --list-gpus 2>/dev/null | awk 'NF { count++ } END { print count + 0 }')"
+    if ! [[ "$physical_gpu_count" =~ ^[0-9]+$ ]] || [ "$physical_gpu_count" -lt "$EXISTING_GPU_COUNT" ]; then
+        log_error "Existing Compose config defines $EXISTING_GPU_COUNT GPU workers, but nvidia-smi detected ${physical_gpu_count:-0} GPU(s)."
+        log_error "No installer files were changed. Restore GPU visibility before starting or restarting workers."
+        exit 1
+    fi
+
+    if ! resolved_compose="$(worker_compose config)"; then
+        log_error "Could not resolve the existing generated Compose configuration."
+        exit 1
+    fi
+
+    mapfile -t worker_images < <(worker_compose config --images | grep '^sogni/' | sort -u)
+    if [ "${#worker_images[@]}" -ne 1 ]; then
+        log_error "Expected exactly one Sogni worker image in the generated Compose file; found ${#worker_images[@]}."
+        log_error "No installer files were changed."
+        exit 1
+    fi
+    WORKER_IMAGE="${worker_images[0]}"
+
+    case "$WORKER_IMAGE" in
+        sogni/comfy-worker:*)
+            WORKER_CHOICE="1"
+            WORKER_NAME="Comfy Worker"
+            ;;
+        sogni/sogni-flux-worker:*)
+            WORKER_CHOICE="2"
+            WORKER_NAME="Flux Worker"
+            ;;
+        sogni/sogni-stable-diffusion-worker:*)
+            WORKER_CHOICE="3"
+            WORKER_NAME="Stable Diffusion Worker"
+            ;;
+        sogni/sogni-llm-worker:*)
+            WORKER_CHOICE="4"
+            WORKER_NAME="LLM Worker"
+            ;;
+        *)
+            log_error "Unsupported worker image in existing generated Compose file: $WORKER_IMAGE"
+            exit 1
+            ;;
+    esac
+
+    for ((i=0; i<EXISTING_GPU_COUNT; i++)); do
+        service="worker$i"
+        env_file="$SCRIPT_DIR/.env$i"
+        if [ ! -f "$env_file" ]; then
+            log_error "Existing multi-GPU credential file is missing: .env$i"
+            log_error "Restore .env$i from backup, or recreate it with the correct credentials and GPU metadata."
+            exit 1
+        fi
+
+        api_key="$(existing_env_value "$env_file" API_KEY)"
+        nft_token_id="$(existing_env_value "$env_file" NFT_TOKEN_ID)"
+        gpu_index="$(existing_env_value "$env_file" GPU_INDEX)"
+        gpu_count="$(existing_env_value "$env_file" GPU_COUNT)"
+
+        if [ -z "$api_key" ] || [ -z "$nft_token_id" ]; then
+            log_error ".env$i is missing API_KEY or NFT_TOKEN_ID."
+            log_error "No credential files were changed. Add the missing value and rerun the installer."
+            exit 1
+        fi
+        if [ "$gpu_index" != "$i" ] || [ "$gpu_count" != "$EXISTING_GPU_COUNT" ]; then
+            log_error ".env$i has inconsistent GPU_INDEX/GPU_COUNT metadata."
+            log_error "Expected GPU_INDEX=$i and GPU_COUNT=$EXISTING_GPU_COUNT; found GPU_INDEX=${gpu_index:-missing} and GPU_COUNT=${gpu_count:-missing}."
+            log_error "No credential files were changed. Correct only GPU_INDEX and GPU_COUNT in .env$i, then rerun."
+            exit 1
+        fi
+        if [ -n "${seen_nft_token_ids[$nft_token_id]:-}" ]; then
+            log_error "NFT_TOKEN_ID is duplicated in .env$i and ${seen_nft_token_ids[$nft_token_id]}."
+            log_error "Each GPU worker requires a unique NFT token."
+            exit 1
+        fi
+        seen_nft_token_ids["$nft_token_id"]=".env$i"
+
+        service_api_key="$(printf '%s\n' "$resolved_compose" | existing_service_env_value "$service" API_KEY)"
+        service_nft_token_id="$(printf '%s\n' "$resolved_compose" | existing_service_env_value "$service" NFT_TOKEN_ID)"
+        service_gpu_index="$(printf '%s\n' "$resolved_compose" | existing_service_env_value "$service" GPU_INDEX)"
+        service_gpu_count="$(printf '%s\n' "$resolved_compose" | existing_service_env_value "$service" GPU_COUNT)"
+        service_cuda_visible="$(printf '%s\n' "$resolved_compose" | existing_service_env_value "$service" CUDA_VISIBLE_DEVICES)"
+        service_nvidia_visible="$(printf '%s\n' "$resolved_compose" | existing_service_env_value "$service" NVIDIA_VISIBLE_DEVICES)"
+
+        if [ "$service_api_key" != "$api_key" ] || [ "$service_nft_token_id" != "$nft_token_id" ]; then
+            log_error "$service does not resolve credentials from the expected .env$i file."
+            log_error "No credential or Compose files were changed. Restore the workerN-to-.envN mapping before continuing."
+            exit 1
+        fi
+        if [ "$service_gpu_index" != "$i" ] || [ "$service_gpu_count" != "$EXISTING_GPU_COUNT" ]; then
+            log_error "$service resolves inconsistent GPU_INDEX/GPU_COUNT values."
+            log_error "Expected GPU_INDEX=$i and GPU_COUNT=$EXISTING_GPU_COUNT. No files were changed."
+            exit 1
+        fi
+        if { [ -n "$service_cuda_visible" ] && [ "$service_cuda_visible" != "$i" ]; } ||
+           { [ -n "$service_nvidia_visible" ] && [ "$service_nvidia_visible" != "$i" ]; } ||
+           { [ -z "$service_cuda_visible" ] && [ -z "$service_nvidia_visible" ]; }; then
+            log_error "$service is not bound unambiguously to GPU $i."
+            log_error "No files were changed. Restore CUDA_VISIBLE_DEVICES/NVIDIA_VISIBLE_DEVICES mapping before continuing."
+            exit 1
+        fi
+    done
+
+    EXISTING_RUNNING_COUNT=0
+    while IFS= read -r service; do
+        [[ "$service" =~ ^worker[0-9]+$ ]] && EXISTING_RUNNING_COUNT=$((EXISTING_RUNNING_COUNT + 1))
+    done < <(worker_compose ps --services --status running 2>/dev/null || true)
+
+    return 0
+}
+
+reuse_existing_multi_gpu_install() {
+    local reuse_choice restart_choice
+
+    validate_existing_multi_gpu_install
+
+    echo ""
+    log_success "Detected an existing multi-GPU Sogni installation"
+    log_info "Compose file: $SOGNI_WORKER_COMPOSE_DISPLAY"
+    log_info "Worker type: $WORKER_NAME"
+    log_info "Configured GPU workers: $EXISTING_GPU_COUNT"
+    log_info "Running GPU workers: $EXISTING_RUNNING_COUNT"
+    log_info "Credential files: .env0 through .env$((EXISTING_GPU_COUNT - 1))"
+    log_info "Existing Compose, credentials, model storage, and data directories will be reused unchanged."
+    echo ""
+
+    if [ "$DRY_RUN" = true ] || [ "$ASSUME_YES" = true ]; then
+        reuse_choice="Y"
+    else
+        read -r -p "Reuse this existing multi-GPU installation? (Y/n): " reuse_choice
+        reuse_choice="${reuse_choice:-Y}"
+    fi
+    if [[ ! "$reuse_choice" =~ ^[Yy]$ ]]; then
+        log_warn "Existing installation was left unchanged."
+        log_info "For a deliberate reconfiguration, back up the generated Compose and .envN files first."
+        return 0
+    fi
+
+    check_driver_baseline_for_selected_worker
+
+    echo ""
+    log_success "Existing multi-GPU installation validated successfully."
+    log_info "No Compose, credential, model, or data files were rewritten."
+
+    if [ "$DRY_RUN" = true ]; then
+        log_success "Dry run complete. No installer, container, or system state was changed."
+        return 0
+    fi
+
+    if [ "$EXISTING_RUNNING_COUNT" -eq "$EXISTING_GPU_COUNT" ]; then
+        if [ "$ASSUME_YES" = true ]; then
+            log_info "All workers are already running; --yes does not restart production workers."
+            return 0
+        fi
+        read -r -p "All workers are running. Recreate them now to apply the latest image? (y/N): " restart_choice
+        if [[ "$restart_choice" =~ ^[Yy]$ ]]; then
+            exec "$SCRIPT_DIR/worker-restart.sh" --skip-update-check
+        fi
+        return 0
+    fi
+
+    if [ "$ASSUME_YES" = true ]; then
+        log_info "Workers are not all running; --yes does not start production workers automatically."
+        log_info "Run ./worker-start.sh when ready."
+        return 0
+    fi
+    read -r -p "Start all configured workers now? (y/N): " restart_choice
+    if [[ "$restart_choice" =~ ^[Yy]$ ]]; then
+        exec "$SCRIPT_DIR/worker-start.sh" --skip-update-check
+    fi
+}
+
+# ==============================================================================
 # Main
 # ==============================================================================
 main() {
@@ -728,8 +1051,22 @@ main() {
     echo "=============================================="
     echo ""
 
+    if [ -f "$SCRIPT_DIR/docker-compose-generated.yml" ] || [ -f "$SCRIPT_DIR/docker-compose-generated.yaml" ]; then
+        check_system_requirements
+        check_existing_docker
+        detect_existing_multi_gpu_install
+        reuse_existing_multi_gpu_install
+        return 0
+    fi
+
+    if [ "$DRY_RUN" = true ] || [ "$ASSUME_YES" = true ]; then
+        log_error "No existing multi-GPU installation was detected. Validation made no changes."
+        return 1
+    fi
+
     check_system_requirements
     check_docker
+
     check_and_expand_subuid_subgid
     select_worker_type
     check_driver_baseline_for_selected_worker

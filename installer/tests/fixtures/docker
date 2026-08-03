@@ -1,0 +1,93 @@
+#!/bin/bash
+set -Eeuo pipefail
+
+printf '%s\n' "$*" >> "${MOCK_DOCKER_LOG:?}"
+
+if [ "${1:-}" = "compose" ]; then
+  case " $* " in
+    *" config --services "*)
+      if [ "${MOCK_CONFIG_FAIL:-0}" = "1" ]; then
+        exit 1
+      fi
+      if [[ " $* " == *"docker-compose-generated"* ]]; then
+        printf 'worker0\nworker1\nupdate_checker\n'
+      else
+        printf 'server\n'
+      fi
+      ;;
+    *" config --images "*)
+      if [ "${MOCK_CONFIG_FAIL:-0}" = "1" ]; then
+        exit 1
+      fi
+      if [[ " $* " == *"docker-compose-generated"* ]]; then
+        printf '%s\nalpine:latest\n' "${MOCK_CONFIG_IMAGE:-sogni/comfy-worker:latest}"
+      else
+        printf 'sogni/comfy-worker:latest\n'
+      fi
+      ;;
+    *" config "*)
+      if [ "${MOCK_CONFIG_FAIL:-0}" = "1" ] || \
+         { [ "${MOCK_STAGED_CONFIG_FAIL:-0}" = "1" ] && [[ " $* " == *".worker-generator."* ]]; }; then
+        exit 1
+      fi
+      if [ "${MOCK_INSTALL_FLOW:-0}" = "1" ]; then
+        cat <<'CONFIG'
+services:
+  worker0:
+    environment:
+      API_KEY: key-0
+      CUDA_VISIBLE_DEVICES: "0"
+      GPU_COUNT: "2"
+      GPU_INDEX: "0"
+      NFT_TOKEN_ID: token-0
+  worker1:
+    environment:
+      API_KEY: key-1
+      CUDA_VISIBLE_DEVICES: "1"
+      GPU_COUNT: "2"
+      GPU_INDEX: "1"
+      NFT_TOKEN_ID: token-1
+  update_checker:
+    image: alpine:latest
+CONFIG
+      fi
+      ;;
+    *" ps "*)
+      if [ "${MOCK_STOP_FLOW:-0}" = "1" ] && [ "$(cat "${MOCK_DOCKER_STATE:?}" 2>/dev/null || true)" = "stopped" ]; then
+        :
+      elif [ "${MOCK_INSTALL_FLOW:-0}" = "1" ] && [ "${MOCK_WORKERS_STOPPED:-0}" != "1" ]; then
+        printf 'worker0\nworker1\n'
+      elif [ "${MOCK_UPDATE_FLOW:-}" = "missing" ]; then
+        :
+      elif [ -n "${MOCK_UPDATE_FLOW:-}" ]; then
+        printf 'container-server\n'
+      fi
+      ;;
+    *" down "*)
+      if [ "${MOCK_STOP_FLOW:-0}" = "1" ]; then
+        printf 'stopped\n' > "${MOCK_DOCKER_STATE:?}"
+      fi
+      ;;
+    *" pull "*)
+      if [ "${MOCK_UPDATE_FLOW:-}" = "changed" ]; then
+        printf 'pulled\n' > "${MOCK_DOCKER_STATE:?}"
+      fi
+      ;;
+    *" up "*) ;;
+  esac
+elif [ "${1:-}" = "inspect" ] && [ -n "${MOCK_UPDATE_FLOW:-}" ]; then
+  if [[ " $* " == *" {{.Config.Image}} "* ]]; then
+    printf 'sogni/comfy-worker:latest\n'
+  elif [[ " $* " == *" {{.Image}} "* ]]; then
+    case "${MOCK_UPDATE_FLOW:-}" in
+      current) printf 'sha256:after\n' ;;
+      *) printf 'sha256:before\n' ;;
+    esac
+  fi
+elif [ "${1:-}" = "image" ] && [ "${2:-}" = "inspect" ] && [ -n "${MOCK_UPDATE_FLOW:-}" ]; then
+  if [ "${MOCK_UPDATE_FLOW:-}" = "changed" ] && [ "$(cat "${MOCK_DOCKER_STATE:?}" 2>/dev/null || true)" != "pulled" ]; then
+    printf 'sha256:before\n'
+  else
+    printf 'sha256:after\n'
+  fi
+fi

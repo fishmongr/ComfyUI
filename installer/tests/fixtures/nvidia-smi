@@ -1,0 +1,13 @@
+#!/bin/bash
+case " $* " in
+  *"--query-gpu=gpu_name"*)
+    printf 'NVIDIA GeForce RTX 4090\nNVIDIA GeForce RTX 4090\n'
+    ;;
+  *"--query-gpu=driver_version"*)
+    printf '580.95\n580.95\n'
+    ;;
+  *"--list-gpus"*)
+    printf 'GPU 0: NVIDIA GeForce RTX 4090\nGPU 1: NVIDIA GeForce RTX 4090\n'
+    ;;
+esac
+exit 0

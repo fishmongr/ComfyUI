@@ -147,6 +147,7 @@ You can switch modes at any time by rerunning the installer.
 | `worker-install.bat` | `./worker-install.sh` | First-time setup |
 | `worker-start.bat` | `./worker-start.sh` | Start worker |
 | `worker-stop.bat` | `./worker-stop.sh` | Stop worker |
+| — | `./worker-restart.sh` | Preflight and recreate worker container(s) |
 | `worker-debug.bat` | `./worker-debug.sh` | View logs |
 | `worker-uninstall.bat` | `./worker-uninstall.sh` | Uninstall |
 
@@ -303,13 +304,22 @@ For machines with multiple GPUs multiple copies of the Fast Worker can run as in
 
 Please note that each GPU requires at least 30gb of ram to allocate and each GPU needs to be configured with a separate Fast Worker NFT for authentication.
 
-Here are the the TLDR; steps:
-1. Run `./worker-generator.bat`  on Windows or `./worker-generator.sh` on Linux to generate
-2. Open each generated .env1, .env2 file etc, and supply the account API Key and NFT Token ID for each. Note that multiple workers can run under the same account / API Key but requires it's own NFT Token ID.
-3. Run all the workers:
+Here are the Linux/WSL TLDR steps:
+1. Run `./worker-generator.sh` to generate the multi-GPU configuration.
+2. Open each generated `.envN` file, starting with `.env0` and `.env1`, and supply the account API Key and NFT Token ID for each. Multiple workers can use the same account/API Key, but every worker requires its own NFT Token ID.
+3. Run all workers with the same lifecycle commands used by a single-GPU installation:
    ```bash
-   docker compose -f docker-compose-generated.yml up -d
+   ./worker-start.sh
+   ./worker-stop.sh
+   ./worker-restart.sh
+   ./worker-debug.sh
    ```
+
+The lifecycle scripts automatically prefer `docker-compose-generated.yml` when it exists. Use `--compose-file <path>` only when deliberately managing a different Compose configuration. `./worker-start.sh --no-update` starts from the locally available image without pulling.
+
+Rerunning `./worker-install.sh` detects an existing generated multi-GPU installation before entering the single-GPU setup flow. It validates the worker services, image, `.envN` files, GPU indices/count, and unique NFT tokens, then offers to reuse the installation without rewriting Compose files, credentials, models, or data directories. Use `./worker-install.sh --yes` for a validation-only rerun that never starts or restarts production workers.
+
+For offline installer-package validation, `./check-installer-update.sh --dry-run-archive <package.tar.gz>` verifies the archive and protected-state rules without changing files. `--apply-archive <package.tar.gz>` applies a validated package transactionally while preserving existing Compose configuration, generated multi-GPU configuration, credentials, models, and data.
 
 ### Running on Distributed GPU Cloud Platforms
 

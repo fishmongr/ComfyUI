@@ -4,19 +4,51 @@
 # ==============================================================================
 set -Eeuo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
+
+# shellcheck source=worker-compose.sh
+source "$SCRIPT_DIR/worker-compose.sh"
+
+NO_UPDATE=false
+FORCE_RECREATE=false
+COMPOSE_OVERRIDE=""
+SKIP_UPDATE_CHECK=false
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --no-update)
+      NO_UPDATE=true
+      ;;
+    --force-recreate)
+      FORCE_RECREATE=true
+      ;;
+    --skip-update-check)
+      SKIP_UPDATE_CHECK=true
+      ;;
+    --compose-file)
+      shift
+      if [ "$#" -eq 0 ]; then
+        echo "[ERROR] --compose-file requires a path" >&2
+        exit 1
+      fi
+      COMPOSE_OVERRIDE="$1"
+      ;;
+    --compose-file=*)
+      COMPOSE_OVERRIDE="${1#*=}"
+      ;;
+    *)
+      echo "[ERROR] Unknown option: $1" >&2
+      exit 1
+      ;;
+  esac
+  shift
+done
+
 # ------------------------------------------------------------------------------
 # Check for installer updates (unless --skip-update-check is passed)
 # ------------------------------------------------------------------------------
-SKIP_UPDATE_CHECK=false
-for arg in "$@"; do
-  if [ "$arg" = "--skip-update-check" ]; then
-    SKIP_UPDATE_CHECK=true
-    break
-  fi
-done
-
 if [ "$SKIP_UPDATE_CHECK" = false ]; then
-  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   if [ -f "$SCRIPT_DIR/check-installer-update.sh" ]; then
     set +e
     bash "$SCRIPT_DIR/check-installer-update.sh"
@@ -44,61 +76,99 @@ log_warn() { echo -e "${YELLOW}[WARN]${NC} $*"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $*" >&2; }
 
 # ------------------------------------------------------------------------------
-# Preconditions
+# Compose project and credential preconditions
 # ------------------------------------------------------------------------------
-if [ ! -f .env ]; then
-  log_error ".env file not found. Please run ./worker-install.sh first."
-  exit 1
-fi
-
-# shellcheck disable=SC1091
-source .env
-
-if [ -z "${API_KEY:-}" ] || [ -z "${NFT_TOKEN_ID:-}" ]; then
-  log_error "API_KEY or NFT_TOKEN_ID not set. Please run ./worker-install.sh"
-  exit 1
-fi
+worker_compose_init "$COMPOSE_OVERRIDE"
 
 # Basic compose sanity check (catches missing compose file, YAML errors, etc.)
-if ! docker compose config >/dev/null 2>&1; then
-  log_error "docker-compose.yaml appears invalid or missing. Fix it and try again."
-  log_error "Tip: run 'docker compose config' to see details."
+if ! worker_compose config >/dev/null 2>&1; then
+  log_error "Worker Compose configuration is invalid. Fix it and try again."
+  log_error "Tip: docker compose -f '$SOGNI_WORKER_COMPOSE_DISPLAY' config"
   exit 1
 fi
+COMPOSE_LAYOUT="$(worker_compose_layout)"
+log_info "Using $COMPOSE_LAYOUT configuration: $SOGNI_WORKER_COMPOSE_DISPLAY"
+
+env_value() {
+  local env_file="$1"
+  local key="$2"
+  awk -v key="$key" 'index($0, key "=") == 1 { print substr($0, length(key) + 2); exit }' "$env_file"
+}
+
+credential_files() {
+  local service
+  local found_multi=false
+
+  while IFS= read -r service; do
+    if [[ "$service" =~ ^worker([0-9]+)$ ]]; then
+      printf '%s/.env%s\n' "$SCRIPT_DIR" "${BASH_REMATCH[1]}"
+      found_multi=true
+    fi
+  done < <(worker_compose_services)
+
+  if [ "$found_multi" = false ]; then
+    printf '%s/.env\n' "$SCRIPT_DIR"
+  fi
+}
 
 # ------------------------------------------------------------------------------
 # Credential validation (non-fatal network errors, fatal auth errors)
 # ------------------------------------------------------------------------------
 validate_credentials() {
-  log_info "Validating credentials..."
+  local env_file="$1"
+  local api_key="$2"
+  local nft_token_id="$3"
+  local response curl_code http_code
+
+  log_info "Validating credentials from $(basename "$env_file")..."
   set +e
-  RESPONSE=$(curl -sS -m 15 -w "%{http_code}" -X POST "https://api.sogni.ai/v1/account/api-key/token" \
+  response=$(curl -sS -m 15 -w "%{http_code}" -X POST "https://api.sogni.ai/v1/account/api-key/token" \
     -H "Content-Type: application/json" \
-    -d "{\"apiKey\":\"$API_KEY\",\"tokenId\":\"$NFT_TOKEN_ID\"}")
-  CURL_CODE=$?
+    -d "{\"apiKey\":\"$api_key\",\"tokenId\":\"$nft_token_id\"}")
+  curl_code=$?
   set -e
 
-  if [ $CURL_CODE -ne 0 ]; then
-    log_warn "Credential validation request failed (network/timeout). Continuing anyway."
+  if [ "$curl_code" -ne 0 ]; then
+    log_warn "Credential validation request failed for $(basename "$env_file") (network/timeout). Continuing anyway."
     return 0
   fi
 
-  HTTP_CODE="${RESPONSE: -3}"
-  case "$HTTP_CODE" in
+  http_code="${response: -3}"
+  case "$http_code" in
     200)
-      log_success "Credentials validated"
+      log_success "Credentials validated for $(basename "$env_file")"
       ;;
     000|429|5??)
-      log_warn "Credential validation service unavailable (HTTP $HTTP_CODE). Continuing anyway."
+      log_warn "Credential validation service unavailable (HTTP $http_code). Continuing anyway."
       ;;
     *)
-      log_error "Invalid credentials (HTTP $HTTP_CODE). Please run ./worker-install.sh to update."
+      log_error "Invalid credentials in $(basename "$env_file") (HTTP $http_code)."
       exit 1
       ;;
   esac
 }
 
-validate_credentials
+declare -A SEEN_NFT_TOKEN_IDS=()
+while IFS= read -r env_file; do
+  if [ ! -f "$env_file" ]; then
+    log_error "Credential file not found: $env_file"
+    exit 1
+  fi
+
+  API_KEY_VALUE="$(env_value "$env_file" API_KEY)"
+  NFT_TOKEN_ID_VALUE="$(env_value "$env_file" NFT_TOKEN_ID)"
+  if [ -z "$API_KEY_VALUE" ] || [ -z "$NFT_TOKEN_ID_VALUE" ]; then
+    log_error "API_KEY or NFT_TOKEN_ID is missing from $(basename "$env_file")."
+    exit 1
+  fi
+  if [ -n "${SEEN_NFT_TOKEN_IDS[$NFT_TOKEN_ID_VALUE]:-}" ]; then
+    log_error "NFT_TOKEN_ID is duplicated in $(basename "$env_file") and ${SEEN_NFT_TOKEN_IDS[$NFT_TOKEN_ID_VALUE]}."
+    log_error "Each GPU worker requires a unique NFT token."
+    exit 1
+  fi
+  SEEN_NFT_TOKEN_IDS["$NFT_TOKEN_ID_VALUE"]="$(basename "$env_file")"
+  validate_credentials "$env_file" "$API_KEY_VALUE" "$NFT_TOKEN_ID_VALUE"
+done < <(credential_files)
 
 # ------------------------------------------------------------------------------
 # GPU passthrough check (avoid CUDA 12.8 strict gate false-negatives)
@@ -133,10 +203,16 @@ check_gpu_passthrough
 # ------------------------------------------------------------------------------
 # Pull updates (optional) + start
 # ------------------------------------------------------------------------------
-if [ "${1:-}" != "--no-update" ]; then
+mapfile -t WORKER_SERVICES < <(worker_compose_services)
+if [ "${#WORKER_SERVICES[@]}" -eq 0 ]; then
+  log_error "No worker services were found in $SOGNI_WORKER_COMPOSE_DISPLAY."
+  exit 1
+fi
+
+if [ "$NO_UPDATE" = false ]; then
   log_info "Checking for updates (docker compose pull)..."
   set +e
-  docker compose pull
+  worker_compose pull "${WORKER_SERVICES[@]}"
   PULL_CODE=$?
   set -e
 
@@ -148,7 +224,7 @@ else
 fi
 
 log_info "Starting containers..."
-docker compose up -d
+worker_compose_up "$FORCE_RECREATE"
 
 log_success "Worker started as a background process."
 echo ""
@@ -160,19 +236,46 @@ echo ""
 # ------------------------------------------------------------------------------
 # Background update checker (optional)
 # ------------------------------------------------------------------------------
-UPDATE_CHECKER="./worker-update-checker.sh"
-PID_FILE=".worker-update-checker.pid"
-LOG_FILE="update-checker.log"
+UPDATE_CHECKER="$SCRIPT_DIR/worker-update-checker.sh"
+PID_FILE="$SCRIPT_DIR/.worker-update-checker.pid"
+LOCK_FILE="$SCRIPT_DIR/.update-checker.lock"
+LOG_FILE="$SCRIPT_DIR/update-checker.log"
 
-if [ -f "$UPDATE_CHECKER" ]; then
-  # Don’t spawn duplicates
-  if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE" 2>/dev/null)" 2>/dev/null; then
-    log_info "Background update checker already running (pid $(cat "$PID_FILE"))."
+if [ "${SOGNI_DISABLE_BACKGROUND_UPDATES:-0}" = "1" ]; then
+  log_info "Background update checker disabled by SOGNI_DISABLE_BACKGROUND_UPDATES=1."
+elif [ -f "$UPDATE_CHECKER" ]; then
+  # Don’t spawn duplicates. If a prior launcher lost its PID file but the
+  # checker-owned lock still points to the right command, adopt that PID.
+  EXISTING_CHECKER_PID="$(cat "$PID_FILE" 2>/dev/null || true)"
+  if worker_update_checker_pid_matches "$EXISTING_CHECKER_PID"; then
+    log_info "Background update checker already running (pid $EXISTING_CHECKER_PID)."
   else
-    log_info "Starting background update checker..."
-    nohup bash "$UPDATE_CHECKER" >>"$LOG_FILE" 2>&1 &
-    echo $! > "$PID_FILE"
-    log_info "Background update checker started (pid $!)"
+    if [ -n "$EXISTING_CHECKER_PID" ]; then
+      log_warn "Ignoring stale update-checker PID file ($EXISTING_CHECKER_PID)."
+    fi
+    LOCK_CHECKER_PID="$(cat "$LOCK_FILE" 2>/dev/null || true)"
+    if worker_update_checker_pid_matches "$LOCK_CHECKER_PID"; then
+      printf '%s\n' "$LOCK_CHECKER_PID" > "$PID_FILE"
+      log_info "Background update checker already running (pid $LOCK_CHECKER_PID); refreshed PID file."
+    else
+      log_info "Starting background update checker..."
+      nohup env SOGNI_INSTALLER_DIR="$SCRIPT_DIR" SOGNI_WORKER_COMPOSE_FILE="$SOGNI_WORKER_COMPOSE_FILE" \
+        SOGNI_WORKER_COMPOSE_DISPLAY="$SOGNI_WORKER_COMPOSE_DISPLAY" \
+        bash "$UPDATE_CHECKER" --skip-update-check >>"$LOG_FILE" 2>&1 &
+      NEW_CHECKER_PID=$!
+      printf '%s\n' "$NEW_CHECKER_PID" > "$PID_FILE"
+
+      # A successful fork does not prove that the checker initialized. Verify
+      # the exact command after it has had time to parse Compose and take lock.
+      sleep 2
+      if ! worker_update_checker_pid_matches "$NEW_CHECKER_PID"; then
+        rm -f "$PID_FILE"
+        log_error "Background update checker exited during startup."
+        log_error "Review the latest entries in $LOG_FILE."
+        exit 1
+      fi
+      log_info "Background update checker started and verified (pid $NEW_CHECKER_PID)"
+    fi
   fi
 else
   log_info "No update checker found at $UPDATE_CHECKER (skipping)."
