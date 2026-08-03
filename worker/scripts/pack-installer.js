@@ -67,6 +67,7 @@ const COMMON_FILES = [
   'worker-uninstall.bat',
   'worker-update-checker.sh',
   'worker-update-checker.bat',
+  'worker-update-wait.ps1',
   'worker-generator.sh',
   'worker-generator.bat',
 ];
@@ -351,8 +352,8 @@ async function createPackage(platform) {
     if (!isWindows) {
       return file.endsWith('.sh');
     }
-    // Windows: only .bat files
-    return file.endsWith('.bat');
+    // Windows: include batch entry points and their PowerShell helper
+    return file.endsWith('.bat') || file.endsWith('.ps1');
   });
 
   const missingFiles = platformFiles.filter(file => !existsSync(join(INSTALLER_DIR, file)));

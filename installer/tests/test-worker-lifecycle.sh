@@ -344,4 +344,45 @@ pass "background update checker recreates a missing worker container"
 assert_not_contains "$TEST_ROOT/docker.log" "up -d"
 pass "background update checker leaves a current healthy worker untouched"
 
+# A Docker restart caused by the admin Boot signal increments RestartCount on
+# the same container. The checker must observe that lifecycle change and pull
+# again immediately instead of sleeping for the full periodic interval.
+: > "$TEST_ROOT/docker.log"
+: > "$TEST_ROOT/docker.state"
+(
+  cd "$UPDATE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/docker.state" \
+    MOCK_UPDATE_FLOW=event-changed \
+    INTERVAL=20 \
+    EVENT_POLL_INTERVAL=1 \
+    MAX_CHECKS=2 \
+    PULL_RETRIES=0 \
+    bash ./worker-update-checker.sh --skip-update-check
+) > "$TEST_ROOT/update-event.out" &
+EVENT_CHECKER_PID=$!
+for _ in {1..100}; do
+  [ "$(grep -c ' pull server' "$TEST_ROOT/docker.log" 2>/dev/null || true)" -ge 1 ] && break
+  sleep 0.05
+done
+[ "$(grep -c ' pull server' "$TEST_ROOT/docker.log" 2>/dev/null || true)" -ge 1 ] || fail "event checker did not complete its initial pull"
+printf 'booted\n' > "$TEST_ROOT/docker.state"
+for _ in {1..100}; do
+  if ! kill -0 "$EVENT_CHECKER_PID" 2>/dev/null; then
+    break
+  fi
+  sleep 0.05
+done
+if kill -0 "$EVENT_CHECKER_PID" 2>/dev/null; then
+  kill "$EVENT_CHECKER_PID" 2>/dev/null || true
+  wait "$EVENT_CHECKER_PID" 2>/dev/null || true
+  fail "container lifecycle change did not wake the updater"
+fi
+wait "$EVENT_CHECKER_PID"
+[ "$(grep -c ' pull server' "$TEST_ROOT/docker.log" 2>/dev/null || true)" -eq 2 ] || fail "Boot lifecycle change did not trigger exactly one immediate pull"
+assert_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate"
+assert_contains "$TEST_ROOT/update-event.out" "Worker container lifecycle changed; checking for updates immediately"
+pass "admin Boot lifecycle change wakes the updater and adopts the new image"
+
 echo "All $PASS_COUNT installer lifecycle tests passed."

@@ -40,6 +40,7 @@ if [ "$SKIP_UPDATE_CHECK" = false ]; then
 fi
 
 INTERVAL="${INTERVAL:-900}"          # 15 minutes default
+EVENT_POLL_INTERVAL="${EVENT_POLL_INTERVAL:-2}"
 LOCK_FILE="${LOCK_FILE:-$SCRIPT_DIR/.update-checker.lock}"
 PID_FILE="${PID_FILE:-$SCRIPT_DIR/.worker-update-checker.pid}"
 PULL_RETRIES="${PULL_RETRIES:-2}"
@@ -56,6 +57,46 @@ wait_seconds() {
   WAIT_PID=$!
   wait "$WAIT_PID"
   WAIT_PID=""
+}
+
+worker_state_fingerprint() {
+  local container_id state
+  local -a container_ids=()
+
+  mapfile -t container_ids < <(worker_compose ps --all -q "${WORKER_SERVICES[@]}" 2>/dev/null | sort || true)
+  if [ "${#container_ids[@]}" -eq 0 ]; then
+    printf 'workers|missing\n'
+    return 0
+  fi
+  for container_id in "${container_ids[@]}"; do
+    state="$(docker inspect -f '{{.Id}}|{{.RestartCount}}|{{.State.Status}}' "$container_id" 2>/dev/null || true)"
+    printf '%s\n' "${state:-$container_id|unavailable}"
+  done
+}
+
+wait_for_update_trigger() {
+  local baseline current elapsed=0 wait_for
+
+  if [ "$INTERVAL" -eq 0 ]; then
+    return 1
+  fi
+
+  baseline="$(worker_state_fingerprint)"
+  while [ "$elapsed" -lt "$INTERVAL" ]; do
+    wait_for="$EVENT_POLL_INTERVAL"
+    if [ $((elapsed + wait_for)) -gt "$INTERVAL" ]; then
+      wait_for=$((INTERVAL - elapsed))
+    fi
+    wait_seconds "$wait_for"
+    elapsed=$((elapsed + wait_for))
+    current="$(worker_state_fingerprint)"
+    if [ "$current" != "$baseline" ]; then
+      log "Worker container lifecycle changed; checking for updates immediately"
+      return 0
+    fi
+  done
+
+  return 1
 }
 
 cleanup() {
@@ -112,6 +153,15 @@ if [ "${#WORKER_SERVICES[@]}" -eq 0 ]; then
 fi
 log "Managing Compose project: $SOGNI_WORKER_COMPOSE_DISPLAY"
 
+if ! [[ "$INTERVAL" =~ ^[0-9]+$ ]]; then
+  log "INTERVAL must be a non-negative integer. Exiting."
+  exit 1
+fi
+if ! [[ "$EVENT_POLL_INTERVAL" =~ ^[1-9][0-9]*$ ]]; then
+  log "EVENT_POLL_INTERVAL must be a positive integer. Exiting."
+  exit 1
+fi
+
 # Determine whether Compose must create, start, or recreate any worker. Compare
 # each container's immutable image ID to the current local ID behind its image
 # reference. This catches both a pull performed by this checker and an image
@@ -167,7 +217,7 @@ pull_with_retries() {
   done
 }
 
-log "=== Sogni Worker Update Checker started (interval: ${INTERVAL}s) ==="
+log "=== Sogni Worker Update Checker started (interval: ${INTERVAL}s; lifecycle poll: ${EVENT_POLL_INTERVAL}s) ==="
 
 CHECK_COUNT=0
 while true; do
@@ -190,5 +240,5 @@ while true; do
     log "Completed $CHECK_COUNT configured update check(s). Exiting."
     exit 0
   fi
-  wait_seconds "$INTERVAL"
+  wait_for_update_trigger || true
 done

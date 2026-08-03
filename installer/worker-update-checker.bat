@@ -37,15 +37,24 @@ if exist "%~dp0.update-applied" (
 )
 
 if not defined INTERVAL set "INTERVAL=900"
+if not defined EVENT_POLL_INTERVAL set "EVENT_POLL_INTERVAL=2"
 set "LOCK_FILE=%SCRIPT_DIR%.update-checker.lock"
 set "PID_FILE=%SCRIPT_DIR%.worker-update-checker.pid"
 if not defined PULL_RETRIES set "PULL_RETRIES=2"
 if not defined PULL_RETRY_SLEEP set "PULL_RETRY_SLEEP=10"
+if not defined MAX_CHECKS set "MAX_CHECKS=0"
+set "CHECK_COUNT=0"
 
 call :single_instance
 if errorlevel 1 exit /b 0
 
-echo [%date% %time%] === Sogni Worker Update Checker started; interval %INTERVAL%s ===
+if not exist "%SCRIPT_DIR%worker-update-wait.ps1" (
+  echo [%date% %time%] [ERROR] Missing worker-update-wait.ps1
+  call :cleanup
+  exit /b 1
+)
+
+echo [%date% %time%] === Sogni Worker Update Checker started; interval %INTERVAL%s; lifecycle poll %EVENT_POLL_INTERVAL%s ===
 
 :LOOP
 call :pull_with_retries
@@ -70,7 +79,14 @@ if errorlevel 1 (
 )
 
 :SLEEP
-timeout /t %INTERVAL% /nobreak >nul
+set /a CHECK_COUNT+=1
+if %MAX_CHECKS% GTR 0 if !CHECK_COUNT! GEQ %MAX_CHECKS% (
+  echo [%date% %time%] Completed !CHECK_COUNT! configured update check; exiting.
+  call :cleanup
+  exit /b 0
+)
+powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%worker-update-wait.ps1" -IntervalSeconds %INTERVAL% -PollIntervalSeconds %EVENT_POLL_INTERVAL%
+if not errorlevel 1 echo [%date% %time%] Worker container lifecycle changed; checking for updates immediately
 goto :LOOP
 
 

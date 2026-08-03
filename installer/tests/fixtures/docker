@@ -76,7 +76,13 @@ CONFIG
     *" up "*) ;;
   esac
 elif [ "${1:-}" = "inspect" ] && [ -n "${MOCK_UPDATE_FLOW:-}" ]; then
-  if [[ " $* " == *" {{.Config.Image}} "* ]]; then
+  if [[ " $* " == *" {{.Id}}|{{.RestartCount}}|{{.State.Status}} "* ]]; then
+    if [ "$(cat "${MOCK_DOCKER_STATE:?}" 2>/dev/null || true)" = "booted" ]; then
+      printf 'container-server|1|running\n'
+    else
+      printf 'container-server|0|running\n'
+    fi
+  elif [[ " $* " == *" {{.Config.Image}} "* ]]; then
     printf 'sogni/comfy-worker:latest\n'
   elif [[ " $* " == *" {{.Image}} "* ]]; then
     case "${MOCK_UPDATE_FLOW:-}" in
@@ -85,9 +91,21 @@ elif [ "${1:-}" = "inspect" ] && [ -n "${MOCK_UPDATE_FLOW:-}" ]; then
     esac
   fi
 elif [ "${1:-}" = "image" ] && [ "${2:-}" = "inspect" ] && [ -n "${MOCK_UPDATE_FLOW:-}" ]; then
-  if [ "${MOCK_UPDATE_FLOW:-}" = "changed" ] && [ "$(cat "${MOCK_DOCKER_STATE:?}" 2>/dev/null || true)" != "pulled" ]; then
-    printf 'sha256:before\n'
-  else
-    printf 'sha256:after\n'
-  fi
+  case "${MOCK_UPDATE_FLOW:-}" in
+    changed)
+      if [ "$(cat "${MOCK_DOCKER_STATE:?}" 2>/dev/null || true)" != "pulled" ]; then
+        printf 'sha256:before\n'
+      else
+        printf 'sha256:after\n'
+      fi
+      ;;
+    event-changed)
+      if [ "$(cat "${MOCK_DOCKER_STATE:?}" 2>/dev/null || true)" = "booted" ]; then
+        printf 'sha256:after\n'
+      else
+        printf 'sha256:before\n'
+      fi
+      ;;
+    *) printf 'sha256:after\n' ;;
+  esac
 fi

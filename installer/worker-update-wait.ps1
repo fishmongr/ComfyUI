@@ -1,0 +1,49 @@
+param(
+    [ValidateRange(0, 86400)]
+    [int]$IntervalSeconds = 900,
+    [ValidateRange(1, 60)]
+    [int]$PollIntervalSeconds = 2
+)
+
+$ErrorActionPreference = 'Stop'
+
+function Get-WorkerStateFingerprint {
+    $containerIds = @(& docker compose ps --all -q 2>$null)
+    if ($LASTEXITCODE -ne 0) {
+        return 'compose-unavailable'
+    }
+    if ($containerIds.Count -eq 0) {
+        return 'workers-missing'
+    }
+
+    $states = foreach ($containerId in $containerIds) {
+        $state = & docker inspect -f '{{.Id}}|{{.RestartCount}}|{{.State.Status}}' $containerId 2>$null
+        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($state)) {
+            "$containerId|unavailable"
+        } else {
+            $state.Trim()
+        }
+    }
+    return ($states | Sort-Object) -join "`n"
+}
+
+if ($IntervalSeconds -eq 0) {
+    exit 1
+}
+
+$baseline = Get-WorkerStateFingerprint
+$timer = [System.Diagnostics.Stopwatch]::StartNew()
+while ($timer.Elapsed.TotalSeconds -lt $IntervalSeconds) {
+    $remaining = $IntervalSeconds - $timer.Elapsed.TotalSeconds
+    $sleepSeconds = [Math]::Min($PollIntervalSeconds, $remaining)
+    if ($sleepSeconds -gt 0) {
+        Start-Sleep -Milliseconds ([Math]::Max(1, [int]($sleepSeconds * 1000)))
+    }
+
+    $current = Get-WorkerStateFingerprint
+    if ($current -ne $baseline) {
+        exit 0
+    }
+}
+
+exit 1
