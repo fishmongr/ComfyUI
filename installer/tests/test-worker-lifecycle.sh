@@ -156,6 +156,43 @@ assert_contains "$TEST_ROOT/background-stop.out" "Sogni worker project stopped"
 BACKGROUND_PID=""
 pass "background update checker launch is verified and worker-stop shuts it down first"
 
+# Upgrades can inherit a pre-1.0.152 checker launched with a relative command
+# and blocked in a foreground sleep that defers SIGTERM. Verify cwd ownership,
+# recognize that legacy command, and terminate it before Compose is stopped.
+LEGACY_DIR="$TEST_ROOT/legacy-checker"
+make_installer_case "$LEGACY_DIR"
+touch "$LEGACY_DIR/docker-compose.yaml"
+printf 'API_KEY=key-single\nNFT_TOKEN_ID=token-single\n' > "$LEGACY_DIR/.env"
+cat > "$LEGACY_DIR/worker-update-checker.sh" <<'LEGACY_CHECKER'
+#!/bin/bash
+trap '' TERM
+while true; do sleep 60; done
+LEGACY_CHECKER
+chmod +x "$LEGACY_DIR/worker-update-checker.sh"
+(
+  cd "$LEGACY_DIR"
+  bash ./worker-update-checker.sh
+) &
+LEGACY_CHECKER_PID=$!
+printf '%s\n' "$LEGACY_CHECKER_PID" > "$LEGACY_DIR/.worker-update-checker.pid"
+printf '%s\n' "$LEGACY_CHECKER_PID" > "$LEGACY_DIR/.update-checker.lock"
+printf 'running\n' > "$TEST_ROOT/legacy.state"
+: > "$TEST_ROOT/docker.log"
+(
+  cd "$LEGACY_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/legacy.state" \
+    MOCK_STOP_FLOW=1 \
+    bash ./worker-stop.sh --skip-update-check
+) > "$TEST_ROOT/legacy-stop.out" 2>&1
+if kill -0 "$LEGACY_CHECKER_PID" 2>/dev/null; then
+  fail "worker-stop left the legacy relative-path checker running"
+fi
+assert_contains "$TEST_ROOT/legacy-stop.out" "did not stop gracefully"
+assert_contains "$TEST_ROOT/legacy-stop.out" "Sogni worker project stopped"
+pass "worker-stop recognizes and terminates a legacy relative-path update checker"
+
 # Uninstall must target the generated multi-GPU project, preserve bind-mounted
 # state, and avoid force-removing an image that another installation may use.
 UNINSTALL_DIR="$TEST_ROOT/uninstall"

@@ -85,12 +85,21 @@ worker_compose() {
 
 worker_update_checker_pid_matches() {
   local pid="${1:-}"
-  local process_args
+  local process_args process_cwd
 
   [[ "$pid" =~ ^[0-9]+$ ]] || return 1
   kill -0 "$pid" 2>/dev/null || return 1
   process_args="$(ps -p "$pid" -o args= 2>/dev/null || true)"
-  [[ "$process_args" == *"$SOGNI_INSTALLER_DIR/worker-update-checker.sh"* ]]
+  if [[ "$process_args" == *"$SOGNI_INSTALLER_DIR/worker-update-checker.sh"* ]]; then
+    return 0
+  fi
+
+  # Installers before 1.0.152 launched the checker as
+  # `bash ./worker-update-checker.sh`. Accept that legacy spelling only when
+  # the kernel confirms the process is running from this exact installer.
+  process_cwd="$(readlink -f "/proc/$pid/cwd" 2>/dev/null || true)"
+  [ "$process_cwd" = "$SOGNI_INSTALLER_DIR" ] && \
+    [[ "$process_args" == *"worker-update-checker.sh"* ]]
 }
 
 worker_compose_services() {

@@ -94,8 +94,19 @@ if [ -n "$CHECKER_PID" ]; then
     sleep 0.1
   done
   if worker_update_checker_pid_matches "$CHECKER_PID"; then
-    echo "[ERROR] Background update checker did not stop; worker containers were left running." >&2
-    exit 1
+    echo "[WARN] Background update checker did not stop gracefully; terminating the verified checker process." >&2
+    if ! kill -KILL "$CHECKER_PID" 2>/dev/null && worker_update_checker_pid_matches "$CHECKER_PID"; then
+      echo "[ERROR] Could not terminate the background update checker; worker containers were left running." >&2
+      exit 1
+    fi
+    for _ in {1..20}; do
+      worker_update_checker_pid_matches "$CHECKER_PID" || break
+      sleep 0.1
+    done
+    if worker_update_checker_pid_matches "$CHECKER_PID"; then
+      echo "[ERROR] Background update checker is still running; worker containers were left running." >&2
+      exit 1
+    fi
   fi
 elif [ -n "$PID_FILE_VALUE" ] || [ -n "$LOCK_FILE_VALUE" ]; then
   echo "[WARN] Ignoring stale update-checker state files."
