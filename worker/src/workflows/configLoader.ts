@@ -71,6 +71,15 @@ const WORKFLOW_VRAM_REQUIREMENTS: Record<string, { minVramGB: number; label: str
 const NON_PRODUCTION_ONLY_WORKFLOWS: string[] = [];
 
 /**
+ * Exact model paths retired from the persistent ComfyUI models volume.
+ * Keep this list explicit; cleanup must never infer deletion targets from
+ * catalog drift or broad filename patterns.
+ */
+const RETIRED_MODEL_FILES = [
+  'models/loras/krea2_identity_edit_sogni_v0_1_alpha.safetensors',
+] as const;
+
+/**
  * VRAM requirements for different model sizes (in GB).
  * Workflows with these patterns in their ID require the specified VRAM.
  */
@@ -96,9 +105,8 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   // Krea 2 Turbo FP8 (distilled): fits 16GB; requires ComfyUI core Krea 2 support (krea2 CLIP type)
   { pattern: /^krea2_turbo_fp8_scaled$/i, minVramGB: 16, label: 'Krea 2 Turbo FP8' },
   { pattern: /^krea2_identity_edit_v1_2$/i, minVramGB: 16, label: 'Krea 2 Identity Edit v1.2' },
-  { pattern: /^dark_beast_krea2_identity_edit_v1_2$/i, minVramGB: 16, label: 'Dark Beast KREA 2 Identity Edit v1.2' },
   { pattern: /^krea2_identity_edit_sogni_v0_2_alpha$/i, minVramGB: 16, label: 'Sogni Krea 2 Identity Edit v0.2 Alpha' },
-  { pattern: /^dark_beast_krea2_identity_edit_sogni_v0_2_alpha$/i, minVramGB: 16, label: 'Dark Beast + Sogni Identity Edit v0.2 Alpha' },
+  { pattern: /^dark_beast_krea2_identity_edit_v1_2$/i, minVramGB: 16, label: 'Dark Beast KREA 2 Identity Edit v1.2' },
   { pattern: /^dark_beast_z_image_turbo_v9_bf16$/i, minVramGB: 16, label: 'Dark Beast Z-Image Turbo v9 BF16' },
   { pattern: /^dark_beast_krea2_fp8$/i, minVramGB: 16, label: 'Dark Beast KREA 2 黑兽 FP8' },
   { pattern: /^one_obsession_v22_fp16$/i, minVramGB: 16, label: 'One Obsession v22 FP16' },
@@ -602,6 +610,45 @@ export class WorkflowConfigLoader {
     } else {
       logger.info('Spicy model cleanup: no spicy-exclusive files present on disk.');
     }
+    return { deleted, freedBytes };
+  }
+
+  /**
+   * Remove exact, superseded model files from the local persistent volume.
+   * Missing files are already retired and therefore succeed. Any other
+   * deletion failure aborts startup so a worker cannot silently retain v0.1.
+   */
+  pruneRetiredModelFiles(comfyRoot: string): { deleted: number; freedBytes: number } {
+    const modelsRoot = path.resolve(comfyRoot, 'models');
+    let deleted = 0;
+    let freedBytes = 0;
+
+    for (const relativePath of RETIRED_MODEL_FILES) {
+      const localPath = path.resolve(comfyRoot, relativePath);
+      if (!localPath.startsWith(`${modelsRoot}${path.sep}`)) {
+        throw new Error(`Refusing to prune retired model outside models root: ${localPath}`);
+      }
+
+      let stat: fs.Stats;
+      try {
+        stat = fs.lstatSync(localPath);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
+          continue;
+        }
+        throw err;
+      }
+
+      if (!stat.isFile() && !stat.isSymbolicLink()) {
+        throw new Error(`Refusing to prune non-file retired model path: ${localPath}`);
+      }
+
+      fs.unlinkSync(localPath);
+      deleted++;
+      freedBytes += stat.isFile() ? stat.size : 0;
+      logger.info(`Removed retired Sogni Identity Edit v0.1 Alpha model: ${localPath}`);
+    }
+
     return { deleted, freedBytes };
   }
 

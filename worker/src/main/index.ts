@@ -237,6 +237,12 @@ async function main() {
 
   logger.info(`ComfyUI root: ${config.comfyRoot}`);
 
+  // Only the local primary worker owns the shared models volume. Remove the
+  // exact v0.1 Alpha LoRA retired by v0.2 before model inventory is reported.
+  if (!config.isRemoteComfy && config.isPrimaryWorker) {
+    configLoader.pruneRetiredModelFiles(config.comfyRoot);
+  }
+
   // With DISABLE_SPICY_MODELS=purge, reclaim disk by removing any previously-downloaded
   // spicy-exclusive model files. Only a LOCAL PRIMARY worker prunes: it owns the shared
   // models volume, whereas remote-ComfyUI workers do not own the files and secondary
