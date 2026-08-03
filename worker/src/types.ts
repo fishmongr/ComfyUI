@@ -167,6 +167,7 @@ export interface WorkflowParameters {
   // Krea 2 workflows clamp to -100..100: the Krea 2 slider LoRAs are bipolar,
   // so a negative strength is the inverse effect, not "off". Per-LoRA ranges
   // come from the API LoRA catalog and are enforced before the job reaches here.
+  // Zero-strength entries are discarded before any LoRA asset is resolved.
   loraStrengths?: number[];
   // Audio/video start parameters (in seconds)
   audioStart?: number; // Start time in audio file (seconds)
@@ -311,6 +312,7 @@ export function isImageWorkflow(workflowId: WorkflowId): boolean {
  */
 export function isKrea2IdentityEditWorkflow(workflowId: WorkflowId): boolean {
   return workflowId === 'krea2_identity_edit_v1_2' ||
+    workflowId === 'krea2_identity_edit_sogni_v0_2_alpha' ||
     workflowId === 'dark_beast_krea2_identity_edit_v1_2';
 }
 

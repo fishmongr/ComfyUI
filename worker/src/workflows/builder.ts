@@ -198,6 +198,7 @@ export interface LoraSpec {
 const KREA2_LORA_WORKFLOW_IDS = new Set([
   'krea2_turbo_fp8_scaled',
   'krea2_identity_edit_v1_2',
+  'krea2_identity_edit_sogni_v0_2_alpha',
   'dark_beast_krea2_fp8',
   'dark_beast_krea2_identity_edit_v1_2',
 ]);
