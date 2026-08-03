@@ -251,10 +251,17 @@ start_background_update_checker() {
       return 0
     fi
     if ! worker_update_checker_pid_matches "$new_checker_pid"; then
+      # `$!` initially belongs to nohup/env and is only recognizable as the
+      # checker after exec replaces that process image with Bash. A live PID
+      # in that transition is still our direct child, not a failed launch.
+      if kill -0 "$new_checker_pid" 2>/dev/null; then
+        sleep 0.1
+        continue
+      fi
       mapfile -t existing_checker_pids < <(worker_update_checker_find_pids)
       if [ "${#existing_checker_pids[@]}" -eq 1 ] && \
          worker_update_checker_ownership_matches "${existing_checker_pids[0]}"; then
-        log_info "Background update checker already started and verified (pid ${existing_checker_pids[0]})."
+        log_info "Background update checker started and verified (pid ${existing_checker_pids[0]})."
         return 0
       fi
       break

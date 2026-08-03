@@ -7,6 +7,8 @@ BACKGROUND_PID=""
 ACTIVE_CHECKER_CHILD_PID=""
 TEST_PROCESS_PIDS=()
 cleanup() {
+  local proc_path test_process_args test_process_pid
+
   if [[ "$BACKGROUND_PID" =~ ^[0-9]+$ ]]; then
     kill "$BACKGROUND_PID" 2>/dev/null || true
   fi
@@ -15,6 +17,18 @@ cleanup() {
   fi
   for test_process_pid in "${TEST_PROCESS_PIDS[@]}"; do
     if [[ "$test_process_pid" =~ ^[0-9]+$ ]]; then
+      kill -CONT "$test_process_pid" 2>/dev/null || true
+      kill -KILL "$test_process_pid" 2>/dev/null || true
+    fi
+  done
+  # A failed launcher assertion must never leak a checker whose temporary
+  # directory is about to be removed. Match the canonical test root directly
+  # from /proc rather than trusting state files that may be part of the failure.
+  for proc_path in /proc/[0-9]*; do
+    test_process_pid="${proc_path##*/}"
+    [ -r "$proc_path/cmdline" ] || continue
+    test_process_args="$(tr '\0' ' ' < "$proc_path/cmdline" 2>/dev/null || true)"
+    if [[ "$test_process_args" == *"$TEST_ROOT/"*"worker-update-checker.sh"* ]]; then
       kill -CONT "$test_process_pid" 2>/dev/null || true
       kill -KILL "$test_process_pid" 2>/dev/null || true
     fi
@@ -126,7 +140,15 @@ pass "single-GPU start remains compatible and honors --no-update"
 # The host updater launcher must verify that the child initialized rather than
 # treating a successful background fork as proof that it is running.
 BACKGROUND_DIR="$TEST_ROOT/background"
+DELAYED_BIN="$TEST_ROOT/delayed-bin"
 make_installer_case "$BACKGROUND_DIR"
+mkdir -p "$DELAYED_BIN"
+cat > "$DELAYED_BIN/env" <<'DELAYED_ENV'
+#!/bin/bash
+sleep 0.3
+exec /usr/bin/env "$@"
+DELAYED_ENV
+chmod +x "$DELAYED_BIN/env"
 cp "$INSTALLER_DIR/worker-update-checker.sh" "$BACKGROUND_DIR/"
 chmod +x "$BACKGROUND_DIR/worker-update-checker.sh"
 touch "$BACKGROUND_DIR/docker-compose-generated.yml"
@@ -135,7 +157,7 @@ printf 'API_KEY=key-1\nNFT_TOKEN_ID=token-1\n' > "$BACKGROUND_DIR/.env1"
 : > "$TEST_ROOT/docker.log"
 (
   cd "$BACKGROUND_DIR"
-  PATH="$TEST_ROOT/bin:$PATH" \
+  PATH="$DELAYED_BIN:$TEST_ROOT/bin:$PATH" \
     MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
     MOCK_INSTALL_FLOW=1 \
     PID_FILE="$TEST_ROOT/must-not-be-used.pid" \
