@@ -456,14 +456,9 @@ COPY worker/package.json ./worker/package.json
 # Build TypeScript worker (bundles, minifies, obfuscates into single file)
 RUN cd worker && npm run build
 
-# --- LAYER: Generate integrity credentials ---
-RUN COMFY_INTEGRITY_SECRET=$(python -c "import secrets; print(secrets.token_hex(32))") && \
-    echo "$COMFY_INTEGRITY_SECRET" > /etc/comfy-integrity-secret && \
-    chmod 600 /etc/comfy-integrity-secret && \
-    python scripts/generate_integrity_manifest.py --print-self-hash > /etc/comfy-integrity-hash && \
-    python scripts/generate_integrity_manifest.py --print-combined-hash > /etc/comfy-combined-hash && \
-    COMFY_INTEGRITY_SECRET="$COMFY_INTEGRITY_SECRET" python scripts/generate_integrity_manifest.py && \
-    rm -f scripts/generate_integrity_manifest.py
+# --- LAYER: Generate external verification fingerprint ---
+RUN python scripts/generate_remote_integrity_hash.py > /etc/comfy-combined-hash && \
+    rm -f scripts/generate_remote_integrity_hash.py
 
 # Remove source files, dev dependencies, and build artifacts to keep image small
 # Only dist/worker.js should remain (the bundled/obfuscated output)

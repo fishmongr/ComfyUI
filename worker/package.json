@@ -1,6 +1,6 @@
 {
   "name": "comfy-worker",
-  "version": "1.0.152",
+  "version": "1.0.153",
   "description": "Sogni ComfyUI worker - supports LTX-2.3, Wan video, Flux, and other models",
   "private": true,
   "type": "module",
@@ -31,7 +31,6 @@
     "test:gpu-allocator-config": "bash ../scripts/test-gpu-allocator-config.sh"
   },
   "dependencies": {
-    "@noble/hashes": "^2.0.1",
     "@stable-canvas/comfyui-client": "^1.5.0",
     "@tensorflow/tfjs": "^4.22.0",
     "agentkeepalive": "^4.6.0",

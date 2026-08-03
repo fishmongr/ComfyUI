@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import WebSocket from 'ws';
@@ -9,7 +9,6 @@ import { logger, logErrorAndExit, gracefulExit } from '../logger.js';
 import { SogniJobPayload, WorkflowId, JobTimings, JobResultPayload } from '../types.js';
 import { HardwareInfo, getHardwareInfo, getNetworkGroup, isRunningInDocker } from '../hardware.js';
 import { httpClient } from '../utils/httpClient.js';
-import { checkIntegrity } from '../services/integrityChecker.js';
 import {
   collectRemoteSupportHealth,
   getRemoteSupportCapabilities,
@@ -822,20 +821,6 @@ export class SogniClient extends EventEmitter {
   // Diagnostics & Telemetry
   // ============================================================
 
-  reportSystemCheckFailure(
-    failedFiles: string[],
-    missingFiles: string[],
-    error?: string,
-  ) {
-    this.send('pythonIntegrityFailure', {
-      failedFiles,
-      missingFiles,
-      error: error || null,
-      timestamp: Date.now(),
-      workerVersion: WORKER_VERSION,
-    });
-  }
-
   private async handleDiagnostics(payload: {
     requestId: string;
     script: string;
@@ -848,6 +833,8 @@ export class SogniClient extends EventEmitter {
 
       const ctx = {
         readFileSync,
+        readdirSync,
+        existsSync,
         createHash,
         dirname,
         join,
@@ -868,32 +855,10 @@ export class SogniClient extends EventEmitter {
       const collectMetrics = new AsyncFunction('ctx', script);
       const nodeMetrics = await collectMetrics(ctx);
 
-      const comfyRoot = this.config.comfyRoot || process.env.COMFY_ROOT || '/opt/comfy';
-      const pythonIntegrity = checkIntegrity(comfyRoot);
-
-      const metrics = {
-        ...nodeMetrics,
-        pythonIntegrity: {
-          success: pythonIntegrity.success,
-          manifestFound: pythonIntegrity.pythonFiles.manifestFound,
-          checkedFiles: pythonIntegrity.pythonFiles.checked,
-          failedFiles: pythonIntegrity.pythonFiles.failed.map(f => f.file),
-          missingFiles: pythonIntegrity.pythonFiles.missing,
-          durationMs: pythonIntegrity.durationMs,
-        },
-      };
-
-      if (!pythonIntegrity.success && pythonIntegrity.pythonFiles.manifestFound) {
-        this.reportSystemCheckFailure(
-          pythonIntegrity.pythonFiles.failed.map(f => f.file),
-          pythonIntegrity.pythonFiles.missing,
-        );
-      }
-
       this.send('diagnosticsReport', {
         requestId,
         tid,
-        metrics,
+        metrics: nodeMetrics,
         ts: Date.now(),
         ok: true,
       });

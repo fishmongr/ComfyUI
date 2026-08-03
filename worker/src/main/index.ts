@@ -22,7 +22,6 @@ import { initializeNSFWModel, initializeNSFWTextTerms } from '../services/safety
 import { getHardwareInfo } from '../hardware.js';
 import { initializeETASystem, shutdownETASystem, getLastCompletedWorkflow } from '../eta.js';
 import { JobAssetManager } from '../assets/manager.js';
-import { startIntegrityWatcher, stopIntegrityWatcher } from '../services/integrityWatcher.js';
 
 // Get version - injected at bundle time or read from package.json in dev
 const __filename = fileURLToPath(import.meta.url);
@@ -856,10 +855,6 @@ async function main() {
     connectedToSogni = true;
     startLocalInventoryScanner();
 
-    // Start integrity watcher for both Node.js and Python code
-    // Checks every 30 seconds and reports any tampering to Sogni immediately
-    startIntegrityWatcher(sogniSocket, config.comfyRoot);
-
     // Mark as connected to Sogni (startup was already marked complete earlier)
     // This allows differentiation between "starting up" and "connected" states
   };
@@ -1158,9 +1153,6 @@ async function gracefulShutdown(reason: string) {
     clearInterval(localInventoryScanTimer);
     localInventoryScanTimer = undefined;
   }
-
-  // Stop integrity watcher
-  stopIntegrityWatcher();
 
   // Before tearing down ComfySession below: tell the server we're going away
   // and cancel any active jobs WITH notification. Without this, in-flight jobs

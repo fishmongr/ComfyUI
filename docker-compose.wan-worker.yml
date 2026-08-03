@@ -12,7 +12,6 @@
 # Build:
 #   docker build -f Dockerfile.wan-worker -t sogni/comfy-worker:latest .
 #
-# Note: Integrity signing secret is auto-generated during build - no configuration needed.
 # ==============================================================================
 
 services:
@@ -33,10 +32,8 @@ services:
     # ========================================================================
     # Security Hardening
     # ========================================================================
-    # Read-only root filesystem prevents runtime code modification.
+    # Read-only root filesystem prevents accidental runtime code modification.
     # tmpfs mounts provide writable space for required runtime directories.
-    # Combined with COMFY_INTEGRITY_SECRET signature verification, this
-    # ensures code integrity even if an attacker gains container access.
     read_only: true
     tmpfs:
       # Main temp - includes comfy-temp, downloads (job assets), .tmp-downloads (model temp)

@@ -1,1 +1,1 @@
-# Security modules for ComfyUI worker integrity protection
+"""Files retained as inputs to the worker release fingerprint."""

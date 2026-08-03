@@ -222,15 +222,6 @@ if args.enable_manager:
 
 execute_prestartup_script()
 
-try:
-    from app.security.integrity import verify_integrity_or_exit
-
-    verify_integrity_or_exit()
-except ImportError:
-    pass
-except Exception as e:
-    logging.warning(f"Startup check: {e}")
-
 # Main code
 import asyncio
 import threading
@@ -541,27 +532,6 @@ def start_comfyui(asyncio_loop=None):
             prompt_server,
         ),
     ).start()
-
-    try:
-        from app.security.integrity import (
-            start_monitoring,
-            _is_prod,
-            write_failure_status,
-        )
-
-        if _is_prod():
-
-            def _on_check_failure(result):
-                logging.error(
-                    "System check failed. Contact support@sogni.ai if you believe this is an error."
-                )
-                write_failure_status(result)
-
-            start_monitoring(interval_seconds=60.0, on_failure=_on_check_failure)
-    except ImportError:
-        pass
-    except Exception:
-        pass
 
     if args.quick_test_for_ci:
         exit(0)
