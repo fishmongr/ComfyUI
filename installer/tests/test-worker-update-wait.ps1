@@ -39,7 +39,14 @@ try {
 @echo off
 timeout /t 120 /nobreak >nul
 "@
-    $CheckerProcess = Start-Process -PassThru -WindowStyle Hidden -FilePath 'cmd.exe' -ArgumentList @('/d', '/c', "call `"$CheckerPath`"")
+    $CheckerLog = Join-Path $TestRoot 'checker.log'
+    $CheckerInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $CheckerInfo.FileName = $env:ComSpec
+    $CheckerInfo.Arguments = '/d /c ""{0}" --skip-update-check >> "{1}" 2>&1"' -f $CheckerPath, $CheckerLog
+    $CheckerInfo.WorkingDirectory = $TestRoot
+    $CheckerInfo.UseShellExecute = $true
+    $CheckerInfo.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
+    $CheckerProcess = [System.Diagnostics.Process]::Start($CheckerInfo)
     try {
         Start-Sleep -Milliseconds 500
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Helper -CheckerPid $CheckerProcess.Id -CheckerPath $CheckerPath

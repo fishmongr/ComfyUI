@@ -50,25 +50,9 @@ pause
 exit /b 0
 
 :stop_update_checker
-set "PID_FILE=%SCRIPT_DIR%.worker-update-checker.pid"
-set "LOCK_FILE=%SCRIPT_DIR%.update-checker.lock"
-set "CHECKER_PID="
-
-if exist "%PID_FILE%" set /p CHECKER_PID=<"%PID_FILE%"
-if not defined CHECKER_PID if exist "%LOCK_FILE%" set /p CHECKER_PID=<"%LOCK_FILE%"
-
-if defined CHECKER_PID (
-  tasklist /FI "PID eq !CHECKER_PID!" 2>nul | findstr /R /C:"[ ]!CHECKER_PID![ ]" >nul
-  if not errorlevel 1 (
-    echo Stopping background update checker; pid !CHECKER_PID!...
-    taskkill /PID !CHECKER_PID! /T /F >nul 2>&1
-    if errorlevel 1 (
-      echo [ERROR] Could not stop the background update checker. Worker containers were left running.
-      exit /b 1
-    )
-  )
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%SCRIPT_DIR%worker-startup.ps1" -Action StopUpdater -ConsoleOnly
+if errorlevel 1 (
+  echo [ERROR] Could not quiesce the background updater. Worker containers were left running.
+  exit /b 1
 )
-
-if exist "%PID_FILE%" del "%PID_FILE%" >nul 2>&1
-if exist "%LOCK_FILE%" del "%LOCK_FILE%" >nul 2>&1
 exit /b 0

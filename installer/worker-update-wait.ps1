@@ -15,11 +15,13 @@ if ($CheckerPid -gt 0 -or -not [string]::IsNullOrWhiteSpace($CheckerPath)) {
         exit 1
     }
     $process = Get-CimInstance Win32_Process -Filter "ProcessId = $CheckerPid" -ErrorAction SilentlyContinue
-    if ($null -eq $process -or [string]::IsNullOrWhiteSpace($process.CommandLine)) {
+    if ($null -eq $process -or $process.Name -ine 'cmd.exe' -or [string]::IsNullOrWhiteSpace($process.CommandLine)) {
         exit 1
     }
-    $expectedPath = [System.IO.Path]::GetFullPath($CheckerPath)
-    if ($process.CommandLine.IndexOf($expectedPath, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+    $expectedPath = [Regex]::Escape([System.IO.Path]::GetFullPath($CheckerPath))
+    $cmdExecutable = '(?:"[^"]*\\cmd\.exe"|[^\s"]*\\cmd\.exe)'
+    $pattern = '^\s*' + $cmdExecutable + '\s+/d\s+/c\s+""' + $expectedPath + '"\s+--skip-update-check(?:\s|$)'
+    if ([Regex]::IsMatch($process.CommandLine, $pattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)) {
         exit 0
     }
     exit 1

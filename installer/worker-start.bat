@@ -61,8 +61,16 @@ if "%STARTUP_MODE%"=="0" (
   if errorlevel 1 exit /b 1
 )
 
+call :stop_update_checker
+if errorlevel 1 exit /b 1
+
 call :start_worker %*
-exit /b %ERRORLEVEL%
+set "START_RESULT=%ERRORLEVEL%"
+if not "%START_RESULT%"=="0" (
+  echo [WARN] Worker start failed after quiescing the updater. Restoring background update checks...
+  call :start_update_checker
+)
+exit /b %START_RESULT%
 
 REM ------------------------------------------------------------------------------
 REM Load .env
@@ -328,6 +336,19 @@ echo [INFO] Starting background update checker...
 powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%SCRIPT_DIR%worker-startup.ps1" -Action StartUpdater -ConsoleOnly
 if errorlevel 1 (
   echo [ERROR] Background update checker failed to start or could not be verified.
+  exit /b 1
+)
+exit /b 0
+
+REM ------------------------------------------------------------------------------
+REM Stop only update checkers whose executable and full command line match this
+REM installer. The PowerShell helper also removes stale PID files without ever
+REM signaling an unrelated process that reused an old numeric PID.
+REM ------------------------------------------------------------------------------
+:stop_update_checker
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%SCRIPT_DIR%worker-startup.ps1" -Action StopUpdater -ConsoleOnly
+if errorlevel 1 (
+  echo [ERROR] Could not quiesce the background updater. Worker containers were left unchanged.
   exit /b 1
 )
 exit /b 0

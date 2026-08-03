@@ -115,8 +115,36 @@ exit /b 0
     if ($realPid -notmatch '^\d+$' -or $realLock -ne $realPid) {
         throw "Real checker ownership records are invalid: pid=$realPid lock=$realLock"
     }
-    & taskkill.exe /PID ([int]$realPid) /T /F *> $null
     Write-Host 'PASS: Windows updater establishes numeric PID ownership when detached from Task Scheduler'
+
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $realCheckerCase 'worker-startup.ps1') -Action StopUpdater
+    if ($LASTEXITCODE -ne 0) {
+        throw "Verified checker stop failed with exit code $LASTEXITCODE"
+    }
+    Start-Sleep -Milliseconds 250
+    if ($null -ne (Get-Process -Id ([int]$realPid) -ErrorAction SilentlyContinue)) {
+        throw 'Verified checker process survived StopUpdater'
+    }
+    if (Test-Path -LiteralPath (Join-Path $realCheckerCase '.worker-update-checker.pid')) {
+        throw 'Verified checker stop left stale ownership files'
+    }
+    Write-Host 'PASS: Windows lifecycle commands quiesce the exact updater before Compose work'
+
+    Set-Content -LiteralPath (Join-Path $realCheckerCase '.worker-update-checker.pid') -Value ([string]$PID) -NoNewline
+    Set-Content -LiteralPath (Join-Path $realCheckerCase '.update-checker.lock') -Value ([string]$PID) -NoNewline
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $realCheckerCase 'worker-startup.ps1') -Action StopUpdater
+    if ($LASTEXITCODE -ne 0 -or $null -eq (Get-Process -Id $PID -ErrorAction SilentlyContinue)) {
+        throw 'Stale updater PID handling signaled an unrelated process'
+    }
+    Write-Host 'PASS: Windows lifecycle commands never kill a process that merely reused a stale PID'
+
+    $startSource = Get-Content -LiteralPath (Join-Path $InstallerDir 'worker-start.bat') -Raw
+    $stopCallIndex = $startSource.IndexOf('call :stop_update_checker', [System.StringComparison]::OrdinalIgnoreCase)
+    $composeCallIndex = $startSource.IndexOf('call :start_worker %*', [System.StringComparison]::OrdinalIgnoreCase)
+    if ($stopCallIndex -lt 0 -or $composeCallIndex -lt 0 -or $stopCallIndex -gt $composeCallIndex) {
+        throw 'Manual worker start does not quiesce the updater before Compose work'
+    }
+    Write-Host 'PASS: Windows manual start orders updater quiescence before Compose mutation'
 
     $checkerSource = Get-Content -LiteralPath (Join-Path $InstallerDir 'worker-update-checker.bat') -Raw
     if ($checkerSource -notlike '*Start-Sleep -Seconds %PULL_RETRY_SLEEP%*') {

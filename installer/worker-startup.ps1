@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Run', 'Register', 'Unregister', 'Status', 'StartUpdater')]
+    [ValidateSet('Run', 'Register', 'Unregister', 'Status', 'StartUpdater', 'StopUpdater')]
     [string]$Action = 'Run',
 
     [ValidateNotNullOrEmpty()]
@@ -179,12 +179,46 @@ function Test-UpdateCheckerRunning {
     }
 
     $process = Get-CimInstance Win32_Process -Filter "ProcessId = $checkerPid" -ErrorAction SilentlyContinue
-    if ($null -eq $process -or [string]::IsNullOrWhiteSpace($process.CommandLine)) {
+    return Test-UpdateCheckerProcess -Process $process
+}
+
+function Test-UpdateCheckerProcess {
+    param($Process)
+
+    if ($null -eq $Process -or $Process.Name -ine 'cmd.exe' -or [string]::IsNullOrWhiteSpace($Process.CommandLine)) {
         return $false
     }
 
-    $expectedPath = [System.IO.Path]::GetFullPath($CheckerScript)
-    return $process.CommandLine.IndexOf($expectedPath, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+    $expectedPath = [Regex]::Escape([System.IO.Path]::GetFullPath($CheckerScript))
+    $cmdExecutable = '(?:"[^"]*\\cmd\.exe"|[^\s"]*\\cmd\.exe)'
+    $pattern = '^\s*' + $cmdExecutable + '\s+/d\s+/c\s+""' + $expectedPath + '"\s+--skip-update-check(?:\s|$)'
+    return [Regex]::IsMatch($Process.CommandLine, $pattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+}
+
+function Get-UpdateCheckerProcesses {
+    return @(Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { Test-UpdateCheckerProcess -Process $_ })
+}
+
+function Stop-UpdateChecker {
+    $checkerProcesses = @(Get-UpdateCheckerProcesses)
+    foreach ($checkerProcess in $checkerProcesses) {
+        Write-StartupLog "Stopping verified background updater pid $($checkerProcess.ProcessId)"
+        & taskkill.exe /PID $checkerProcess.ProcessId /T /F *> $null
+    }
+
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    do {
+        $remaining = @(Get-UpdateCheckerProcesses)
+        if ($remaining.Count -eq 0) {
+            Remove-Item -LiteralPath $CheckerPidFile, $CheckerLockFile -Force -ErrorAction SilentlyContinue
+            Write-StartupLog 'Background updater is quiesced'
+            return
+        }
+        Start-Sleep -Milliseconds 250
+    } while ([DateTime]::UtcNow -lt $deadline)
+
+    throw "Could not stop verified background updater process(es): $($remaining.ProcessId -join ', ')"
 }
 
 function Start-UpdateChecker {
@@ -291,6 +325,7 @@ try {
         'Unregister' { Unregister-StartupTask }
         'Status' { Show-StartupTaskStatus }
         'StartUpdater' { Start-UpdateChecker }
+        'StopUpdater' { Stop-UpdateChecker }
         'Run' { Invoke-Startup }
     }
 } catch {
