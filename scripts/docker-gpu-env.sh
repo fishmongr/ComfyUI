@@ -274,7 +274,8 @@ EOF
 # RTX 4090 (Ada Lovelace SM89) Optimizations
 # 24GB VRAM - Requires careful memory management for large models
 
-# CUDA Memory Allocator - conservative for 24GB
+# CUDA Memory Allocator - retained for native-allocator diagnostics. ComfyUI's
+# cudaMallocAsync backend ignores these native allocator tuning values.
 PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:256,garbage_collection_threshold:0.8,expandable_segments:True
 
 # Enable torch.compile for Ada
@@ -290,9 +291,9 @@ CUDA_LAUNCH_BLOCKING=0
 CUDA_MODULE_LOADING=LAZY
 
 # ComfyUI launch flags
-# Native allocation prevents cudaMallocAsync from exhausting the 24GB pool
-# while applying large video-model LoRAs.
-COMFY_EXTRA_ARGS=--normalvram --reserve-vram 4 --disable-cuda-malloc --use-sage-attention
+# cudaMallocAsync provides the best throughput and avoids native allocator
+# corruption after memory pressure.
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention
 
 # SageAttention is optimal for RTX 4090
 COMFY_ATTENTION=sage

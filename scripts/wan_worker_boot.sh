@@ -369,9 +369,9 @@ ensure_gpu() {
       COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --use-sage-attention"
       ;;
     ada_high)
-      # RTX 4090 - native allocation avoids cudaMallocAsync exhausting the full
-      # 24GB pool while applying large video-model LoRAs.
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --disable-cuda-malloc --use-sage-attention"
+      # RTX 4090 - cudaMallocAsync provides the best throughput and avoids
+      # native allocator corruption after memory pressure.
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 4 --cuda-malloc --use-sage-attention"
       ;;
     ada_mid)
       # RTX 4080 - 16GB
@@ -404,8 +404,9 @@ ensure_gpu() {
   # garbage_collection_threshold, roundup_power2_divisions, expandable_segments
   # If a GPU class uses --cuda-malloc, these settings have NO EFFECT.
   #
-  # RTX 4090 and RTX 5090 explicitly disable cudaMallocAsync after the Wan
-  # Animate OOM fix.
+  # RTX 5090 explicitly disables cudaMallocAsync for its current memory policy.
+  # RTX 4090 uses cudaMallocAsync, so the ada_high values below are retained as
+  # documentation and for controlled native-allocator diagnostics only.
   # Other GPU classes retain their existing allocator behavior.
   case "${gpu_class}" in
     blackwell_consumer)
