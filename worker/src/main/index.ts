@@ -10,6 +10,7 @@ import { WorkflowConfigLoader } from '../workflows/configLoader.js';
 import { ModelDownloadManager } from '../models/downloadManager.js';
 import { MODEL_DOWNLOAD_CAPACITY_ERROR_CODE } from '../utils/disk.js';
 import { LoraManager } from '../loras/loraManager.js';
+import { activeLoraParams } from '../loras/loraParams.js';
 import { JobPreparation, SogniClient } from '../sogni/client.js';
 import { loadOrCreateWorkerId } from '../sogni/workerIdentity.js';
 import { SogniAssetClient } from '../sogni/assets.js';
@@ -666,10 +667,25 @@ async function main() {
 
           // Check if job requires LoRAs and ensure they're downloaded
           // New format: loras[] contains LoRA IDs which are resolved to filenames via config API
-          const loraIds = job.clientParams?.loras as string[] | undefined;
-          const loraStrengths = job.clientParams?.loraStrengths as number[] | undefined;
+          const requestedLoraIds = job.clientParams?.loras as string[] | undefined;
+          const requestedLoraStrengths = job.clientParams?.loraStrengths as number[] | undefined;
+          const { loraIds, loraStrengths, omittedCount } = activeLoraParams(
+            requestedLoraIds,
+            requestedLoraStrengths,
+          );
 
-          if (loraIds && loraIds.length > 0 && !config.isRemoteComfy) {
+          if (omittedCount > 0) {
+            logger.info(`Job ${job.jobID}: omitted ${omittedCount} zero-strength LoRA(s)`);
+          }
+          if (loraIds.length > 0) {
+            job.clientParams.loras = loraIds;
+            job.clientParams.loraStrengths = loraStrengths;
+          } else {
+            delete job.clientParams.loras;
+            delete job.clientParams.loraStrengths;
+          }
+
+          if (loraIds.length > 0 && !config.isRemoteComfy) {
             const baseModelId = getBaseModelIdFromWorkflow(workflowId);
             logger.info(`Job ${job.jobID} requires ${loraIds.length} LoRA(s) for base model ${baseModelId}`);
             await loraManager.fetchLoraConfig();
