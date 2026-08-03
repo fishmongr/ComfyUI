@@ -22,7 +22,7 @@
  * ==============================================================================
  */
 
-import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'fs';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'fs';
 import { join, dirname, basename } from 'path';
 import { fileURLToPath } from 'url';
 import { createGzip } from 'zlib';
@@ -38,9 +38,13 @@ const PROJECT_ROOT = join(WORKER_ROOT, '..');
 const INSTALLER_DIR = join(PROJECT_ROOT, 'installer');
 const DIST_DIR = join(PROJECT_ROOT, 'dist');
 
-// Read version from package.json
-const packageJson = JSON.parse(readFileSync(join(WORKER_ROOT, 'package.json'), 'utf-8'));
-const VERSION = packageJson.version;
+// Installer releases are independent from Docker worker releases. Read the
+// installer-owned version so lifecycle-only fixes do not claim a worker image
+// version that was never built or published.
+const VERSION = readFileSync(join(INSTALLER_DIR, 'VERSION'), 'utf-8').trim();
+if (!/^\d+\.\d+\.\d+$/.test(VERSION)) {
+  throw new Error(`Invalid installer VERSION: ${VERSION}`);
+}
 
 // Files to include in the installer
 const COMMON_FILES = [
@@ -420,15 +424,6 @@ async function uploadToR2(packagePath) {
 }
 
 /**
- * Update VERSION file to match package.json version
- */
-function updateVersionFile() {
-  const versionFilePath = join(INSTALLER_DIR, 'VERSION');
-  writeFileSync(versionFilePath, `${VERSION}\n`, 'utf-8');
-  console.log(`📝 Updated VERSION file: ${VERSION}`);
-}
-
-/**
  * Main entry point
  */
 async function main() {
@@ -438,9 +433,6 @@ async function main() {
   console.log(`\nVersion: ${VERSION}`);
   console.log(`Source:  ${INSTALLER_DIR}`);
   console.log(`Output:  ${DIST_DIR}`);
-
-  // Update VERSION file to match package.json before packaging
-  updateVersionFile();
 
   const args = process.argv.slice(2);
   const uploadEnabled = !args.includes('--no-upload');
