@@ -15,6 +15,7 @@
     "test:ltx-vae-fallback": "tsx test/ltx-vae-fallback.ts",
     "test:watchdog": "tsx test/watchdog-test.ts",
     "test:remote-support": "tsx test/remote-support.ts",
+    "test:worker-identity": "tsx test/worker-identity.ts",
     "lint": "eslint . --ext .ts",
     "pack-installer": "node scripts/pack-installer.js",
     "pack-installer:windows": "node scripts/pack-installer.js windows",

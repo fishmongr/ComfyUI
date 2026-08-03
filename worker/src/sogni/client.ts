@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { randomUUID, createHash } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -128,9 +128,9 @@ export class SogniClient extends EventEmitter {
   private readonly cooldownEveryXJobsCount: number;
   private readonly cooldownEveryXJobsSec: number;
 
-  constructor(private readonly config: WorkerConfig, workerId?: string) {
+  constructor(private readonly config: WorkerConfig, workerId: string) {
     super();
-    this.workerId = workerId || randomUUID().toUpperCase();
+    this.workerId = workerId;
     this.sessionTimestamp = Math.floor(Date.now() / 1000);
     this.cooldownEveryXJobsCount = Number(process.env.COOLDOWN_EVERY_X_JOBS_COUNT) || 0;
     this.cooldownEveryXJobsSec = Number(process.env.COOLDOWN_EVERY_X_JOBS_SEC) || 0;

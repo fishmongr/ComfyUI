@@ -11,6 +11,7 @@ import { ModelDownloadManager } from '../models/downloadManager.js';
 import { MODEL_DOWNLOAD_CAPACITY_ERROR_CODE } from '../utils/disk.js';
 import { LoraManager } from '../loras/loraManager.js';
 import { JobPreparation, SogniClient } from '../sogni/client.js';
+import { loadOrCreateWorkerId } from '../sogni/workerIdentity.js';
 import { SogniAssetClient } from '../sogni/assets.js';
 import { JobRunner } from '../jobRunner.js';
 import { JobQueue } from '../jobQueue.js';
@@ -131,12 +132,14 @@ function getBaseModelIdFromWorkflow(workflowId: string): string {
 
 async function main() {
   const config = loadConfig();
+  const workerId = loadOrCreateWorkerId();
 
   // Track startup state for health checks
   let startupComplete = false;
 
   // Register worker metadata for logging
   registerAdditionalEventMetadata({
+    appId: workerId,
     workerType: config.workerType,
     sogniEnv: config.sogniEnv,
     gpuIndex: config.gpuIndex,
@@ -334,7 +337,7 @@ async function main() {
   };
 
   // Initialize Sogni clients (but don't connect yet)
-  sogniSocket = new SogniClient(config);
+  sogniSocket = new SogniClient(config, workerId);
   const sogniAssets = new SogniAssetClient(config);
   runner = new JobRunner(config, templates, sogniSocket, sogniAssets);
   const queue = new JobQueue(config.maxConcurrentJobs);
