@@ -1,5 +1,13 @@
 # H100 FlashAttention ABI Fix - Rebuild Instructions
 
+> **Historical incident procedure — do not execute as the current runbook.**
+> The current Dockerfile obtains an exact upstream FlashAttention
+> Torch-2.7/Python-3.11/CUDA-12/CXX11 wheel and fails its ABI guard when the base
+> tuple changes; it does not use the source-build flow described below. Release
+> images must retain FlashAttention, use unique versioned tags and the matching
+> external fingerprint, and require explicit approval before publication or
+> deployment. See [`docs/DOCKER_BUILD.md`](docs/DOCKER_BUILD.md).
+
 ## Issue
 H100 workers are showing:
 ```
@@ -90,4 +98,3 @@ python setup.py bdist_wheel
 - Builds from source against exact PyTorch 2.7.0 in container
 - Perfect ABI match
 - No symbol mismatch errors
-

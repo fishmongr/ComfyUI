@@ -22,9 +22,12 @@ Latest published images are available on Docker Hub:
 
 ## Runtime GPU Detection
 
-All Sogni workers automatically detect your GPU at startup and configure optimal settings
+All Sogni workers automatically detect your GPU at startup and configure optimal settings.
 
-> **Note:** Blackwell GPUs (RTX 5090, RTX Pro 6000, B100, B200) use PyTorch SDPA for attention because SageAttention2 kernels are not currently compiled for SM 12.0 architecture.
+> **Note:** RTX 5090 and RTX PRO 6000 Blackwell (SM120) request the compiled
+> SageAttention2++ SM120 path, verify it with a real CUDA kernel and SDPA cosine
+> check at startup, and fall back to SDPA on failure. B100/B200 datacenter
+> Blackwell (SM100) remain on PyTorch SDPA.
 
 All optimization settings are automatic and cannot be overridden by users.
 
@@ -51,6 +54,20 @@ The installer allows you to choose between Comfy Worker, Flux Worker, or Stable 
    git config --global core.autocrlf input
    ```
 
+Worker images must be built and validated on a designated Linux NVIDIA host,
+not on macOS. See [the build specification](docs/DOCKER_BUILD.md) for build-host,
+production-parity, release fingerprint, and GPU-matrix requirements.
+
+### Runtime Stack Upgrade Planning
+
+The current source image remains pinned to PyTorch 2.7.0/CUDA 12.8. A proposed
+PyTorch 2.11.0/CUDA 12.8 image is a tactical canary, not a shipped fact. Changing
+the three base tags is easy; rebuilding the pinned SageAttention and Hopper
+FlashAttention artifacts, qualifying Python 3.12/Ubuntu 24.04 dependencies, and
+testing Linux, WSL2, Salad, and the GPU matrix make it a medium-effort change.
+See [PyTorch 2.11/cu128 Tactical Bridge](docs/DOCKER_BUILD.md#pytorch-211cu128-tactical-bridge)
+for the estimate and exact gates.
+
 ### Building and Testing Locally
 
 ```shell
@@ -71,11 +88,12 @@ FlashAttention is built by default to ensure H100/H200 GPUs work optimally out o
 # Standard build (includes FlashAttention for Hopper support)
 docker build -f Dockerfile.wan-worker -t sogni/comfy-worker:local .
 
-# Skip FlashAttention if you don't have H100/H200 GPUs (faster build)
+# Local diagnostics only; this output is not release-eligible
 docker build -f Dockerfile.wan-worker --build-arg BUILD_FLASH_ATTN=0 -t sogni/comfy-worker:local .
 ```
 
-FlashAttention provides ~2x attention speedup over PyTorch SDPA on H100/H200.
+FlashAttention is the selected Hopper performance backend; measure its actual
+gain with the release candidate and representative workflows.
 
 ### Testing with Custom Configuration
 
@@ -118,21 +136,16 @@ docker login
 ```shell
 VERSION=1.0.0
 
-# Build universal image (works on all supported GPUs)
-docker build -f Dockerfile.wan-worker -t sogni/comfy-worker:${VERSION} -t sogni/comfy-worker:latest .
+# Build a uniquely versioned universal candidate (works on supported x86-64 GPUs)
+docker build -f Dockerfile.wan-worker -t sogni/comfy-worker:${VERSION} .
 
-# Push both tags
+# After candidate qualification, fingerprint registration, and explicit publication approval
 docker push sogni/comfy-worker:${VERSION}
-docker push sogni/comfy-worker:latest
 ```
 
-### Quick Latest Push
-
-```shell
-# Build and push latest
-docker build -f Dockerfile.wan-worker -t sogni/comfy-worker:latest .
-docker push sogni/comfy-worker:latest
-```
+Do not build, qualify, or publish directly to the floating `latest` tag. Moving
+that alias is a separate approved release operation after the versioned image
+and external fingerprint have been verified.
 
 **Note**: GPU-specific images (`:blackwell`, `:hopper`, etc.) are not needed. The universal image uses runtime detection to configure optimal settings for any supported GPU.
 
@@ -334,16 +347,23 @@ The latest Docker images (built after Dec 2024) have normalized file ownership t
 
 The RTX 5090 has known issues with `--highvram` due to pinned memory incompatibility with Blackwell architecture. The boot script automatically uses:
 ```
---normalvram --reserve-vram 2 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
+--normalvram --reserve-vram 2 --disable-cuda-malloc --disable-pinned-memory --use-sage-attention --preview-method none
 ```
 
 ### SageAttention CUDA Kernel Errors on Blackwell
 
-If you see errors like "no kernel image is available for execution on the device" when using SageAttention on RTX 5090/Blackwell GPUs, this is because the SageAttention2 kernels are not compiled for SM 12.0 (Blackwell) architecture. The boot script now uses PyTorch SDPA for Blackwell GPUs to avoid these errors.
+The current image compiles pinned SageAttention2/2++ for SM120. If an RTX 5090
+or RTX PRO 6000 reports "no kernel image is available," treat the image or wheel
+as stale or incorrectly built. The startup real-kernel check should fall back
+to PyTorch SDPA; capture the image digest and logs, then rebuild and qualify a
+new versioned image rather than replacing the package inside a running worker.
 
 ### H100/H200 Using PyTorch SDPA Instead of FlashAttention
 
-If you see "FlashAttention not available" warnings on Hopper GPUs, the image was built with `BUILD_FLASH_ATTN=0`. FlashAttention is now built by default to ensure H100/H200 support, since SageAttention doesn't support SM90 (Hopper).
+If you see "FlashAttention not available" warnings on Hopper GPUs, the image may
+have been built with `BUILD_FLASH_ATTN=0` or may contain an incompatible
+artifact. FlashAttention is required in release images because SageAttention
+doesn't support SM90 (Hopper).
 
 To fix, rebuild with the default settings (FlashAttention enabled):
 
@@ -351,7 +371,7 @@ To fix, rebuild with the default settings (FlashAttention enabled):
 docker build -f Dockerfile.wan-worker -t sogni/comfy-worker:local .
 ```
 
-FlashAttention provides ~2x attention speedup on Hopper.
+Confirm the performance delta against SDPA with the exact release candidate.
 
 ### Docker GPU Not Detected
 
@@ -385,8 +405,8 @@ First run downloads ~50GB of models. To speed up subsequent deployments:
 ## Notes
 
 - **tcmalloc**: The container uses tcmalloc (`LD_PRELOAD=libtcmalloc.so`) to prevent memory leaks during long-running video generation.
-- **SageAttention**: Built from source for GPU-specific optimizations (SM 8.0, 8.6, 8.9). Provides significant speedup for attention operations on Ada and Ampere GPUs. Blackwell GPUs use PyTorch SDPA instead.
-- **FlashAttention**: Built by default for Hopper GPUs (H100/H200). Provides ~2x attention speedup over PyTorch SDPA. Required since SageAttention doesn't support SM90.
+- **SageAttention**: The pinned CUDA wheel is built for SM80, SM86, SM89, and SM120. Ampere, Ada, RTX 5090, and RTX PRO 6000 routes run a startup kernel/cosine check and fall back to SDPA if it fails.
+- **FlashAttention**: Required in release images for Hopper GPUs (H100/H200), because SageAttention doesn't support SM90. Keep SDPA as the failure fallback and benchmark the exact candidate.
 - **Health Checks**: The health endpoint at `:8000/health` returns worker status including model availability and job queue state.
 
 ---
@@ -397,4 +417,4 @@ First run downloads ~50GB of models. To speed up subsequent deployments:
 - **Email**: app@sogni.ai
 - **Documentation**: https://docs.sogni.ai
 
-*Last updated: December 2025*
+*Last updated: August 3, 2026*

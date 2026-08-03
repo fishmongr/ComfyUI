@@ -17,6 +17,11 @@ The current production worker image is based on:
 
 Current runtime policy:
 
+> **Historical baseline:** This table records the June policy. The July SM120
+> experiment below and the current boot script supersede its consumer/workstation
+> Blackwell row: RTX 5090 and RTX PRO 6000 now request SageAttention2++ SM120,
+> run a real startup kernel/cosine check, and fall back to SDPA on failure.
+
 | GPU class | Examples | Attention backend |
 | --- | --- | --- |
 | Ampere | RTX 3090, A100/A800 | SageAttention2 |
@@ -122,7 +127,7 @@ SageAttention3 is the serious candidate for SM120 Blackwell GPUs such as RTX
 5090, RTX 5080, and RTX PRO 6000 Blackwell, but it is not suitable as a universal
 default in the current worker image.
 
-The official SageAttention3 instructions require:
+The upstream SageAttention3 instructions require:
 
 ```text
 python>=3.13
@@ -130,9 +135,18 @@ torch>=2.8.0
 CUDA>=12.8
 ```
 
-The current worker is Python 3.11 and PyTorch 2.7.0. SageAttention3 also warns
-that it does not guarantee lossless acceleration for all video models, and it
-recommends selective/hybrid use for some video workloads.
+That is the upstream-supported environment, but it is no longer the only
+practical installation path. Comfy-Org publishes patched SageAttention3 wheels
+for CUDA 12.8, PyTorch 2.7, and Python 3.10 through 3.13 on Linux and Windows.
+The exact current worker tuple therefore has an available
+`cu128torch2.7-cp311` wheel and does **not** require CUDA 13, PyTorch 2.8, or
+Python 3.13 merely to run a Blackwell canary. This compatibility path is outside
+upstream's documented base environment and must be treated as a separately
+qualified artifact.
+
+SageAttention3 also warns that it does not guarantee lossless acceleration for
+all video models, and it recommends selective/hybrid use for some video
+workloads.
 
 The official build script chooses a target based on the visible build GPU:
 
@@ -140,14 +154,18 @@ The official build script chooses a target based on the visible build GPU:
 - SM120: `compute_120a,code=sm_120a`
 - SM121: `compute_121a,code=sm_121a`
 
-That is not a safe naive fit for a single universal Docker image unless we
-deliberately produce and test a multi-architecture SageAttention3 artifact or
-separate per-architecture wheels.
+Comfy-Org's wheel build patches this GPU-local detection to consume
+`TORCH_CUDA_ARCH_LIST` and currently builds SM100 and SM120 together. That makes
+cross-compilation on the preferred RTX 4090 build hosts feasible. It does not
+make SageAttention3 portable to Ampere, Ada, or Hopper at runtime; the universal
+image must dispatch it only on a validated Blackwell architecture.
 
-ComfyUI has a registered `"sage3"` attention function if `sageattn3` imports,
-but the existing `--use-sage-attention` flag selects SageAttention2, not
-SageAttention3. Using SageAttention3 globally would require an explicit launcher
-or workflow-level override policy plus quality gates.
+ComfyUI has a registered `"sage3"` attention function if `sageattn3` imports.
+Its adapter falls back to PyTorch for masks, unsupported dtypes, head dimensions
+of 256 or greater, sequences of 1024 tokens or fewer, and runtime exceptions.
+The existing `--use-sage-attention` flag still selects SageAttention2, not
+SageAttention3. Using SageAttention3 requires an explicit Blackwell-only backend
+selection or workflow/model override policy plus quality gates.
 
 ## Production Recommendation
 
@@ -161,15 +179,22 @@ For the current worker line:
 | RTX 5090 / RTX PRO 6000 Blackwell | SageAttention2++ SM120 | Validated on RTX 5090; retain automatic SDPA fallback |
 | B200 / GB200 | PyTorch SDPA | Evaluate FlashAttention-4 separately |
 
-For the next Blackwell performance branch:
+For Blackwell attention experiments and the eventual CUDA 13 performance
+branch:
 
-1. Move the experimental image to CUDA 13.x and PyTorch 2.11+ or newer.
-2. Validate PyTorch SDPA/cuDNN attention first on SM120 and SM100.
-3. Evaluate SageAttention3 on SM120 with quality gates for Qwen, Wan, LTX, and
-   other video/image workloads.
-4. Evaluate FlashAttention-4 on SM100/SM103 through a real ComfyUI integration
+1. Evaluate SageAttention3 independently in the current CUDA 12.8/PyTorch 2.7
+   image using the exact Comfy-Org compatibility wheel; CUDA 13 is not a
+   prerequisite.
+2. Validate it against both SageAttention2++ and PyTorch SDPA on SM120 with
+   quality gates for Qwen, Krea, Wan, LTX, and other video/image workloads.
+3. Move the separate platform image to stable CUDA 13.0 and a matching supported
+   PyTorch release. A PyTorch 2.11/cu128 bridge remains a separate platform
+   canary, not the CUDA 13 end state.
+4. Re-establish PyTorch SDPA/cuDNN attention results on SM120 and SM100 after
+   any platform change.
+5. Evaluate FlashAttention-4 on SM100/SM103 through a real ComfyUI integration
    path, not through the existing FlashAttention-2 flag.
-5. Do not ship a new Blackwell attention backend in the universal worker until it
+6. Do not ship a new Blackwell attention backend in the universal worker until it
    passes startup, import, synthetic attention, and representative workflow
    generation tests on both Linux and WSL2.
 
@@ -178,11 +203,12 @@ For the next Blackwell performance branch:
 The pinned SageAttention commit (`d1a57a5`) now contains an explicit SM120 path
 in SageAttention 2.2/2++. Its `sageattn()` dispatcher selects
 `sageattn_qk_int8_pv_fp8_cuda` with per-warp quantization on RTX 5090 and RTX PRO
-6000 Blackwell GPUs. Unlike SageAttention3, this path supports the worker's
-current Python 3.11, PyTorch 2.7, and CUDA 12.8 base.
+6000 Blackwell GPUs. This path was already built and exercised on the worker's
+Python 3.11, PyTorch 2.7, and CUDA 12.8 base; the separate Comfy-Org Sage3
+compatibility artifact had not yet been qualified there.
 
 The `codex/blackwell-attention` experiment therefore evaluates SageAttention2++
-before changing the base image for SageAttention3:
+before adding SageAttention3 and its more aggressive FP4 attention policy:
 
 1. Compile the existing SageAttention wheel for SM80, SM86, SM89, and SM120.
 2. Route only SM120 consumer/workstation GPUs to `--use-sage-attention`.
@@ -213,11 +239,46 @@ seconds. Ten additional SageAttention seeds completed in 4.08-4.59 seconds;
 all thirteen Sage outputs were visually clean, with none of the repeated,
 posterized, or tiled corruption under investigation.
 
-This validates SageAttention2++ as the immediate SM120 candidate and avoids the
-Python/CUDA/PyTorch migration required by SageAttention3. Quantized attention
-does change diffusion numerics, so Qwen, Wan, and LTX workflow coverage remains
-required before a production image is published. RTX PRO 6000 uses the same
-SM120 kernel path but still needs a direct hardware smoke test.
+This validates SageAttention2++ as the immediate SM120 candidate without adding
+SageAttention3's more aggressive FP4 attention path or new routing policy. A
+Comfy-Org SageAttention3 compatibility wheel can now be evaluated on this same
+Python 3.11/PyTorch 2.7/CUDA 12.8 base, but that does not remove the numerical
+quality requirement. Qwen, Krea, Wan, and LTX workflow coverage remains required
+before a production image is published. RTX PRO 6000 uses the same SM120 kernel
+path but still needs a direct hardware smoke test.
+
+The measurements above establish extension feasibility and useful performance
+context. They are not release qualification: the record does not establish an
+exact candidate image version/digest started through the normal installer and
+production entrypoint with its complete environment, allocator policy, runtime
+arguments, dependency set, and model mounts. Treat them as diagnostic,
+non-parity evidence until reproduced through that path.
+
+## August 2026 PyTorch 2.11/cu128 Bridge Assessment
+
+PyTorch `2.11.0+cu128` is a practical tactical bridge if CUDA 13 deployment is
+not imminent. Keeping CUDA 12.8 avoids a new fleet driver floor and preserves
+the ONNX Runtime GPU 1.26 CUDA line, while moving the official image to Python
+3.12, Ubuntu 24.04, cuDNN 9.17.1, and Triton 3.6. It does not enable the
+CUDA-13-only `comfy-kitchen` backend or support DGX Spark/GB10.
+
+The RTX 5090 result above reduces the risk of rebuilding pinned SageAttention
+for SM120, but a universal image must still rebuild and run real kernels on
+SM86, SM89, and SM120. Hopper is the critical artifact gap: the checked
+official FlashAttention 2.8.3.post1 CUDA-12 wheels stop at Torch 2.8, so there
+is no official Torch 2.11 wheel to substitute for the current exact
+Torch-2.7/Python-3.11 wheel. A release image needs a reviewed, immutable,
+SM90-only source-built wheel or another explicitly validated artifact, plus a
+real H100/H200 kernel test.
+
+Estimated effort is 1–2 engineering days for a bootable single-GPU canary,
+4–6 focused engineering days plus a 48–72 hour soak for a release-quality x86
+image, and 7–10 engineering days (about two calendar weeks) for native Linux,
+WSL2, Salad, and the full GPU matrix. DGX Spark is a separate 5–10 day
+ARM64/SM121/cu130 project. See
+[`CUDA13_WORKER_QUANTIZATION_AND_ATTENTION_AUGUST_2026.md`](CUDA13_WORKER_QUANTIZATION_AND_ATTENTION_AUGUST_2026.md)
+for the exact tuple, dependency gotchas, validation gates, Salad guidance, and
+the decision boundary between this bridge and the eventual CUDA 13 migration.
 
 ## Sources
 
@@ -231,6 +292,11 @@ SM120 kernel path but still needs a direct hardware smoke test.
   https://pytorch.org/blog/flexattention-flashattention-4-fast-and-flexible/
 - SageAttention3 README:
   https://github.com/thu-ml/SageAttention/tree/main/sageattention3_blackwell
+- Comfy-Org SageAttention3 wheel build matrix and cross-compilation patch:
+  https://github.com/Comfy-Org/wheels/blob/main/packages/sageattn3.yml
+  https://github.com/Comfy-Org/wheels/blob/main/patches/sageattn3.py
+- Comfy-Org SageAttention3 wheel index:
+  https://comfy-org.github.io/wheels/sageattn3/
 - SageAttention3 Hugging Face model card:
   https://huggingface.co/jt-zhang/SageAttention3
 - ComfyUI Blackwell support thread:

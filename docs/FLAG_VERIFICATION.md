@@ -1,9 +1,17 @@
 # ComfyUI Flag Verification
 
+> **Historical v0.1.67 snapshot.** The flag-existence checks remain useful, but
+> the RTX 5090 allocator and attention policy below has been superseded. The
+> current worker requests SageAttention2++ SM120 with
+> `--disable-cuda-malloc`, verifies a real kernel at startup, and falls back to
+> SDPA only on failure. Use [`DOCKER_GPU_GUIDE.md`](DOCKER_GPU_GUIDE.md) and the
+> current boot script for operational settings; do not use the historical timing
+> claims below for release or performance conclusions.
+
 This document verifies that all flags used in our RTX 5090 configuration are legitimate and not hallucinated.
 
-**Version:** v0.1.67  
-**Date:** 2025-12-26  
+**Version:** v0.1.67
+**Date:** 2025-12-26
 **Verified Against:** ComfyUI source code (`comfy/cli_args.py`)
 
 ---
@@ -206,8 +214,8 @@ OMP_NUM_THREADS=8
 | `CUDA_MODULE_LOADING` | ✅ VERIFIED | CUDA 11.7+ standard |
 | `OMP_NUM_THREADS` | ✅ VERIFIED | OpenMP standard |
 
-**Total Flags:** 16  
-**Verified:** 16  
+**Total Flags:** 16
+**Verified:** 16
 **Hallucinated:** 0
 
 ---
@@ -217,4 +225,3 @@ OMP_NUM_THREADS=8
 ✅ **All flags and settings used in v0.1.67 are legitimate and verified.**
 
 No hallucinations detected. All command-line flags exist in ComfyUI's `cli_args.py`, and all environment variables are standard PyTorch/CUDA/OpenMP variables.
-

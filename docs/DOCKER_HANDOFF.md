@@ -1,5 +1,13 @@
 # Handoff: ComfyUI Docker Worker Build
 
+> **Historical snapshot — do not use as the current build runbook.** This file
+> preserves an earlier handoff state. The current image compiles pinned
+> SageAttention CUDA kernels for SM80/86/89/120, does not require a populated
+> `pip-packages/` cache, excludes xFormers, and requires FlashAttention in
+> release builds. Use [`DOCKER_BUILD.md`](DOCKER_BUILD.md),
+> [`DOCKER_GPU_GUIDE.md`](DOCKER_GPU_GUIDE.md), the current Dockerfile, and the
+> boot script for operational decisions.
+
 ## Project Goal
 Build a Docker image for ComfyUI + Node.js Supervisor worker that:
 - Automatically optimizes for any supported NVIDIA GPU (RTX 4090, 5090, H100, etc.)
@@ -116,4 +124,3 @@ Uses `API_KEY` and `NFT_TOKEN_ID` environment variables (NOT username/password).
 | RTX 3090 | 24GB | SageAttention | No |
 | H100 | 80GB | FlashAttention | Yes |
 | A100 | 40/80GB | SageAttention | Yes |
-

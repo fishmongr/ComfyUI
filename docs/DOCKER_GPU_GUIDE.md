@@ -1,12 +1,81 @@
-# Sogni Comfy Worker - Docker GPU Reference
+# Sogni Comfy Worker Docker GPU Reference
 
-Internal reference for GPU-specific optimizations. **End users do not need this guide** - the Docker image auto-detects GPU and configures everything automatically.
+This is the operator/developer reference for the runtime policy implemented by
+[`scripts/wan_worker_boot.sh`](../scripts/wan_worker_boot.sh). End users should
+start the worker through the installer; GPU detection and backend selection are
+automatic.
 
----
+For image build, release, and PyTorch 2.11/cu128 upgrade requirements, use
+[`DOCKER_BUILD.md`](DOCKER_BUILD.md).
 
-## For End Users
+## Supported Runtime Routes
 
-Just run the installer:
+| GPU | Architecture | Attention route | Memory/allocator highlights | `torch.compile` |
+| --- | --- | --- | --- | --- |
+| RTX 3090 | Ampere SM86 | SageAttention 2/2++ | normal VRAM, 4 GB reserve, CUDA async allocator | off |
+| A100/A800 | Ampere SM80 | SageAttention 2/2++ | GPU-only, CUDA async allocator | off |
+| RTX 4090 | Ada SM89 | SageAttention 2/2++ | normal VRAM, 4 GB reserve, CUDA async allocator | off |
+| RTX 4080 | Ada SM89 | SageAttention 2/2++ | normal VRAM, 2 GB reserve, CUDA async allocator | off |
+| RTX 6000 Ada | Ada SM89 | SageAttention 2/2++ | normal VRAM, 4 GB reserve | off |
+| RTX 5090 | Blackwell SM120 | SageAttention 2++ | normal VRAM, 2 GB reserve, native allocator, pinned memory off | off |
+| RTX PRO 6000 Blackwell | Blackwell SM120 | SageAttention 2++ | normal VRAM, 4 GB reserve, CUDA async allocator, pinned memory off | on |
+| H100/H200 | Hopper SM90 | FlashAttention 2 | normal VRAM, 4 GB reserve, CUDA async allocator | on |
+| B100/B200 | Blackwell SM100 | PyTorch SDPA | GPU-only, 1 GB reserve, CUDA async allocator, pinned memory off | on |
+| Unknown/future GPU | unknown | PyTorch SDPA | conservative generic policy | off |
+
+RTX 5090 and RTX PRO 6000 are SM120, not SM100. B100/B200 are the distinct
+SM100 datacenter route. DGX Spark/GB10 is SM121 Linux ARM64 and is not supported
+by the current x86-64 CUDA 12.8 image.
+
+## Backend Safety Checks
+
+The image contains a pinned SageAttention CUDA wheel compiled for SM80, SM86,
+SM89, and SM120. Each Sage route runs a representative BF16 CUDA kernel at
+startup, requires finite output, and checks cosine similarity of at least
+`0.98` against PyTorch SDPA. Failure automatically replaces the Sage flag with
+`--use-pytorch-cross-attention`.
+
+H100/H200 request FlashAttention. If the package import fails, startup falls
+back to SDPA. Release images must contain FlashAttention; a build made with
+`BUILD_FLASH_ATTN=0` is diagnostic-only and cannot be released. When changing
+the Flash artifact, qualification must include a real SM90 kernel test rather
+than relying only on the runtime import check.
+
+The image intentionally does not install xFormers.
+
+## Exact Notable Launch Policies
+
+RTX 5090:
+
+```text
+--normalvram --reserve-vram 2 --disable-cuda-malloc --disable-pinned-memory --use-sage-attention --preview-method none
+```
+
+RTX PRO 6000 Blackwell:
+
+```text
+--normalvram --reserve-vram 4 --cuda-malloc --disable-pinned-memory --use-sage-attention
+```
+
+H100/H200 with FlashAttention available:
+
+```text
+--normalvram --reserve-vram 4 --cuda-malloc --use-flash-attention
+```
+
+B100/B200:
+
+```text
+--gpu-only --reserve-vram 1 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
+```
+
+Do not infer a GPU's behavior from VRAM size alone. The boot script uses model
+and architecture classification because RTX PRO 6000, H100/H200, and B100/B200
+need different policies despite all having large memory.
+
+## Running
+
+Use the normal installer lifecycle for production and production-parity tests:
 
 ```bash
 # Windows
@@ -18,102 +87,78 @@ worker-start.bat
 ./worker-start.sh
 ```
 
-Or with Docker Compose:
+Or use the repository Compose configuration for a deliberately local run:
 
 ```bash
 docker compose -f docker-compose.wan-worker.yml up -d
 ```
 
-**That's it.** GPU detection and optimization happens automatically at runtime.
+Before a compatibility, memory, or performance conclusion, capture the exact
+image version/digest, normal entrypoint, environment, launch arguments,
+selected backend, allocator/VRAM policy, dependencies, and model mounts. An ad
+hoc `python main.py`, dependency overlay, manually selected backend, or alternate
+memory flag is diagnostic and must not be represented as release-parity data.
 
----
+## Diagnostic Builds
 
-## Supported GPUs (Auto-Detected)
-
-| GPU | Architecture | VRAM | Status |
-|-----|--------------|------|--------|
-| RTX 5090 | Blackwell | 32GB | ✅ Supported |
-| RTX Pro 6000 | Blackwell | 96GB | ✅ Supported |
-| B100 / B200 | Blackwell | 180-192GB | ✅ Supported |
-| H100 / H200 | Hopper | 80-141GB | ✅ Supported |
-| RTX 4090 | Ada | 24GB | ✅ Supported |
-| RTX 4080 | Ada | 16GB | ✅ Supported |
-| RTX 3090 | Ampere | 24GB | ✅ Supported |
-| A100 | Ampere | 40/80GB | ✅ Supported |
-
----
-
-## Developer Reference
-
-### How GPU Detection Works
-
-The boot script (`scripts/wan_worker_boot.sh`) auto-detects GPU at container startup and configures:
-- Memory management flags (`--normalvram`, `--gpu-only`, etc.)
-- Attention backend (SageAttention, FlashAttention, or PyTorch SDPA)
-- CUDA allocator settings
-- Thread counts
-
-### Attention Backend Selection (Automatic)
-
-| GPU Architecture | Backend | Reason |
-|-----------------|---------|--------|
-| Blackwell (SM 12.0) | PyTorch SDPA | SageAttention kernels not compiled for SM 12.0 |
-| Ada (SM 8.9) | SageAttention | Optimal performance |
-| Ampere (SM 8.0/8.6) | SageAttention | Optimal performance |
-| Hopper (SM 9.0) | FlashAttention | Built by default (~2x speedup) |
-
-FlashAttention is now built by default since SageAttention doesn't support SM90 (Hopper). To skip FlashAttention for faster builds (if you don't have H100/H200), use `--build-arg BUILD_FLASH_ATTN=0`.
-
-### Key Implementation Details
-
-**Blackwell GPUs require:**
-- `--disable-pinned-memory` (pinned memory causes OOM)
-- `--normalvram` (not `--highvram`)
-- PyTorch SDPA for attention
-
-**Memory Settings by GPU:**
-- 24GB GPUs: `--normalvram --reserve-vram 4`
-- 32GB GPUs: `--normalvram --reserve-vram 2`
-- 80GB+ GPUs: `--gpu-only`
-
-### Troubleshooting
-
-**Blackwell OOM with --highvram:**
-This is a known Blackwell architecture issue. The boot script uses `--normalvram` automatically.
-
-**SageAttention CUDA errors on Blackwell:**
-Expected - kernels not compiled for SM 12.0. Boot script uses PyTorch SDPA instead.
-
-**H100/H200 "FlashAttention not available":**
-FlashAttention is built by default, so this shouldn't happen with a fresh build. If you see this warning, rebuild the image without `BUILD_FLASH_ATTN=0`. Without FlashAttention, Hopper falls back to PyTorch SDPA (functional but slower).
-
-**Container exits immediately:**
-```bash
-docker logs <container_id>
-```
-Usually: missing NVIDIA Container Toolkit or driver mismatch.
-
----
-
-## Building (Developers Only)
+Build only on a designated Linux NVIDIA host, never on macOS. Inspect current
+build/compiler processes first and run only one native Docker build per host.
 
 ```bash
-# Build universal image (includes FlashAttention for Hopper, ~25 min build)
-# Ada/Ampere use SageAttention, Hopper uses FlashAttention, Blackwell uses PyTorch SDPA
-docker build -f Dockerfile.wan-worker -t sogni/comfy-worker:latest .
-
-# Build without FlashAttention (faster, no Hopper support)
-docker build -f Dockerfile.wan-worker --build-arg BUILD_FLASH_ATTN=0 -t sogni/comfy-worker:latest .
-
-# Push to registry
-docker push sogni/comfy-worker:latest
+docker build -f Dockerfile.wan-worker -t sogni/comfy-worker:dev .
 ```
 
-The single image works on all supported GPUs via runtime detection.
+The following is permitted only to isolate a local build problem; it removes
+the required Hopper artifact and cannot become a release image:
 
-### Why FlashAttention is Built by Default
+```bash
+docker build -f Dockerfile.wan-worker --build-arg BUILD_FLASH_ATTN=0 -t sogni/comfy-worker:no-flash-diagnostic .
+```
 
-- **Required for Hopper**: SageAttention doesn't support SM90 (Hopper architecture)
-- **Significant speedup**: FlashAttention provides ~2x attention speedup over PyTorch SDPA on H100/H200
-- **Universal image**: One image works optimally on all GPU architectures
-- **Opt-out available**: Use `BUILD_FLASH_ATTN=0` for faster builds if you don't have Hopper GPUs
+Do not build, qualify, or push directly to `latest`. Release candidates use a
+unique versioned tag, the matching worker version, and an externally registered
+fingerprint. Publishing or moving an alias requires separate explicit approval.
+
+## Troubleshooting
+
+### SageAttention kernel failure on RTX 5090 or RTX PRO 6000
+
+The current wheel has an SM120 path. A missing-kernel error indicates a stale
+or incorrectly built artifact, not an expected Blackwell limitation. Confirm
+that startup logged the SDPA fallback, capture the image digest and logs, and
+qualify a new versioned image. Do not patch a running worker with a different
+wheel.
+
+### H100/H200 uses SDPA
+
+An import failure causes the safe SDPA fallback. Check whether the image was a
+diagnostic no-Flash build or contains an ABI-incompatible Flash artifact. A
+release candidate must be rebuilt with the reviewed artifact and tested with a
+real SM90 kernel.
+
+### RTX 5090 OOM or allocator instability
+
+Confirm that the effective arguments exactly match the RTX 5090 policy above.
+`--highvram`, pinned memory, or the CUDA async allocator are not the current
+production route. Do not draw conclusions from a launch with different flags.
+
+### H100/H200 OOM despite large VRAM
+
+The current route deliberately uses `--normalvram --reserve-vram 4`, not
+`--gpu-only`, so LTX audio/video workflows retain CPU-offload headroom.
+
+### GPU is not detected in Docker
+
+On the target host, verify that an NVIDIA CUDA 12.8 container can run
+`nvidia-smi` and then inspect NVIDIA Container Toolkit and host-driver setup.
+Do not run this validation on macOS.
+
+## Planned Runtime Upgrade
+
+The source image remains PyTorch 2.7.0/CUDA 12.8. PyTorch 2.11.0/CUDA 12.8 is a
+planned tactical canary with an estimated 4–6 focused engineering days plus a
+48–72 hour soak for a release-quality x86 image, or 7–10 days for the complete
+Linux/WSL2/Salad/GPU qualification. The base-tag edit is not the hard part: the
+Sage and Hopper Flash native artifacts and Python 3.12/custom-node stack must be
+rebuilt and verified. See
+[`DOCKER_BUILD.md#pytorch-211cu128-tactical-bridge`](DOCKER_BUILD.md#pytorch-211cu128-tactical-bridge).
