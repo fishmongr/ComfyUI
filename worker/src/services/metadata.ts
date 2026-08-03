@@ -136,6 +136,16 @@ function extractMetadataFromComfyUIWorkflow(workflow: ComfyUIWorkflow): PngMetad
           if (typeof inputs.noise_seed === 'number') seed = inputs.noise_seed;
           break;
 
+        // MiniMax H3 carries the prompt and dimensions on the conditioning node
+        case 'MiniMaxH3ImageToVideo':
+        case 'MiniMaxH3ReferenceToVideo':
+          if (typeof inputs.prompt === 'string') {
+            positivePrompt += inputs.prompt + ' ';
+          }
+          if (typeof inputs.width === 'number') width = inputs.width;
+          if (typeof inputs.height === 'number') height = inputs.height;
+          break;
+
         case 'Krea2EditGroundedEncode':
         case 'TextEncodeQwenImageEditPlus':
         case 'CLIPTextEncode':

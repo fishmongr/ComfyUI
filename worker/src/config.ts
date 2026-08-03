@@ -230,8 +230,9 @@ export function loadConfig(): WorkerConfig {
   // Defaults to include the image, LTX-2.3, and audio workflow manifests
   const imageManifest = path.join(comfyRoot, 'workflows', 'image', 'manifest.json');
   const ltx23Manifest = path.join(comfyRoot, 'workflows', 'ltx23', 'manifest.json');
+  const minimaxH3Manifest = path.join(comfyRoot, 'workflows', 'minimax-h3', 'manifest.json');
   const audioManifest = path.join(comfyRoot, 'workflows', 'audio', 'manifest.json');
-  const defaultManifests = [imageManifest, ltx23Manifest, audioManifest];
+  const defaultManifests = [imageManifest, ltx23Manifest, minimaxH3Manifest, audioManifest];
   const additionalManifests = process.env.ADDITIONAL_WORKFLOW_MANIFESTS
     ? process.env.ADDITIONAL_WORKFLOW_MANIFESTS.split(',').map(p => p.trim())
     : defaultManifests;

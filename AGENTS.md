@@ -51,6 +51,25 @@ the current working directory, and `/tmp` may be used as intermediate staging
 locations, but they are not the final local destination. Report the resulting
 `~/Downloads/agent-results/<subfolder>/` path in the handoff.
 
+## Production-Parity GPU Validation (CRITICAL)
+
+Never benchmark, render, diagnose memory, or declare compatibility using an
+ad hoc Comfy launch or a runtime configuration that differs from the candidate
+that will be deployed. Before every GPU runtime test, capture and verify the
+target image digest/version, normal installer entrypoint, environment,
+Comfy arguments, attention backend, allocator/VRAM settings, dependency
+versions, and model mounts. Start the test through that production path, or
+build the exact candidate image when source/dependencies have changed.
+
+Direct `python main.py` launches, manually selected attention backends,
+one-off memory flags, dependency overlays, and unsigned-source harnesses are
+diagnostics only. Do not use their output for performance, pricing, hardware
+eligibility, regression, or release conclusions. If an unavoidable test-only
+difference exists, state it before running, label every result non-parity, and
+follow it with the exact deploy configuration. Abort the validation when
+production parity cannot be established; never substitute a convenient
+configuration.
+
 ## Common Commands
 
 ### Running ComfyUI

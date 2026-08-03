@@ -40,18 +40,20 @@ import {
 /**
  * Video workflow types for Wan 2.2 models.
  */
-type VideoWorkflowType = 't2v' | 'i2v' | 's2v' | 'animate-move' | 'animate-replace' | 'v2v' | null;
+type VideoWorkflowType = 't2v' | 'i2v' | 'flf2v' | 's2v' | 'animate-move' | 'animate-replace' | 'v2v' | null;
 
 /**
  * Get the video workflow type from a workflow ID.
  * Returns null for non-video or unknown workflows.
- * Supports both WAN 2.2 (wan_*) and LTX-2.3 (ltx23-*) video workflows.
+ * Supports WAN 2.2, LTX-2.3, and MiniMax H3 video workflows.
  */
 function getVideoWorkflowType(workflowId: WorkflowId): VideoWorkflowType {
   if (!workflowId) return null;
-  // Check for video workflow prefixes (wan_ for WAN 2.2, ltx23- for LTX-2.3)
-  const isVideoWorkflow = workflowId.startsWith('wan_') || workflowId.startsWith('ltx23-');
+  const isVideoWorkflow = workflowId.startsWith('wan_') ||
+    workflowId.startsWith('ltx23-') ||
+    workflowId.startsWith('minimax-h3-');
   if (!isVideoWorkflow) return null;
+  if (workflowId.includes('_flf2v')) return 'flf2v';
   if (workflowId.includes('_i2v')) return 'i2v';
   if (workflowId.includes('_s2v')) return 's2v';
   if (workflowId.includes('_animate-move')) return 'animate-move';
@@ -72,6 +74,7 @@ function getVideoWorkflowType(workflowId: WorkflowId): VideoWorkflowType {
 const VIDEO_WORKFLOW_REQUIRED_ASSETS: Record<NonNullable<VideoWorkflowType>, string[]> = {
   't2v': [],  // No assets required
   'i2v': ['referenceImage'],  // Special case: referenceImage OR referenceImageEnd (see detectTestJob)
+  'flf2v': ['referenceImage', 'referenceImageEnd'],
   's2v': ['referenceImage', 'audio'],  // Both required
   'animate-move': ['referenceImage', 'video'],  // Both required
   'animate-replace': ['referenceImage', 'video'],  // Both required
@@ -324,6 +327,9 @@ function detectTestJob(job: SogniJobPayload): TestJobDetectionResult {
     if (workflowType === 's2v') {
       substituteAssets.referenceImage = { path: path.join(__dirname, '../test-assets/placeholder.jpg') };
       substituteAssets.audio = { path: path.join(__dirname, '../test-assets/placeholder.m4a') };
+    } else if (workflowType === 'flf2v') {
+      substituteAssets.referenceImage = { path: path.join(__dirname, '../test-assets/placeholder.jpg') };
+      substituteAssets.referenceImageEnd = { path: path.join(__dirname, '../test-assets/placeholder.jpg') };
     } else if (workflowType === 'animate-move' || workflowType === 'animate-replace') {
       substituteAssets.referenceImage = { path: path.join(__dirname, '../test-assets/placeholder.jpg') };
       substituteAssets.video = { path: path.join(__dirname, '../test-assets/placeholder.mp4') };

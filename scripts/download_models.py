@@ -31,6 +31,7 @@ Usage:
     # Download specific workflow models only
     python scripts/download_models.py --workflow t2v
     python scripts/download_models.py --workflow ltx23
+    python scripts/download_models.py --workflow minimax-h3
     python scripts/download_models.py --workflow z-image-turbo
     python scripts/download_models.py --workflow z-image
     python scripts/download_models.py --workflow dark-beast-z-image-turbo
@@ -80,6 +81,7 @@ WORKFLOW_VRAM_REQUIREMENTS: Dict[str, int] = {
     "ltx23-dev": 32,  # LTX-2.3 22B Dev requires 32GB+ VRAM (5090+)
     "ltx23-dev-all": 32,  # LTX-2.3 22B Dev all workflows require 32GB+ VRAM
     "ltx23-10eros": 32,  # 10Eros v1.4 full fp8mixed checkpoint (~27GB) requires 32GB+ VRAM
+    "minimax-h3": 32,  # Initial Sogni release is limited to 32GB workers pending fleet-runtime validation
     "ace-step-1.5-xl-sft": 23,  # ACE-Step XL full-quality path requires a 24GB-class GPU
     "ace-step-1.5-xl-turbo": 23,  # ACE-Step XL full-quality path requires a 24GB-class GPU
     "ace-step-1.5-xl": 23,
@@ -819,6 +821,44 @@ MODELS = {
     # ==========================================================================
     # LTX-2 VIDEO WORKFLOWS (19B parameter model, 23GB+ VRAM)
     # ==========================================================================
+    "minimax-h3": [
+        {
+            "name": "MiniMax H3 FL2VA Pruned FP8 Scaled",
+            "repo": "Comfy-Org/MiniMax-H3",
+            "filename": "diffusion_models/minimax_h3_fl2va_pruned_fp8_scaled.safetensors",
+            "local_path": "models/diffusion_models/minimax_h3_fl2va_pruned_fp8_scaled.safetensors",
+            "size": "19.53 GB",
+            "size_bytes": 20958205608,
+            "sha256": "12944c1f7791637e7de12208aef04da82bd26b95271b1b47d817364315ade993",
+        },
+        {
+            "name": "MiniMax H3 Qwen3-VL-32B NVFP4 AWQ Text Encoder",
+            "repo": "Comfy-Org/MiniMax-H3",
+            "filename": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "local_path": "models/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "size": "14.61 GB",
+            "size_bytes": 15687142551,
+            "sha256": "35a88d51044231fe332301d7a62aa81e3f2cba62febeb446e2c1e3e0ef76f2c6",
+        },
+        {
+            "name": "MiniMax H3 Video VAE FP16",
+            "repo": "Comfy-Org/MiniMax-H3",
+            "filename": "vae/minimax_h3_video_vae_fp16.safetensors",
+            "local_path": "models/vae/minimax_h3_video_vae_fp16.safetensors",
+            "size": "4.85 GB",
+            "size_bytes": 5207808496,
+            "sha256": "7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522",
+        },
+        {
+            "name": "MiniMax H3 Audio VAE FP32",
+            "repo": "Comfy-Org/MiniMax-H3",
+            "filename": "vae/minimax_h3_audio_vae_fp32.safetensors",
+            "local_path": "models/vae/minimax_h3_audio_vae_fp32.safetensors",
+            "size": "577 MB",
+            "size_bytes": 605254808,
+            "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+        },
+    ],
     # LTX-2 shared models (VAE, text encoder, and embeddings connectors)
     # NOTE: The original ltx-video-2b-v0.9.1.safetensors VAE was INCORRECT for LTX-2.
     # The correct VAE is LTX2_video_vae_bf16.safetensors from Kijai's repo.
@@ -1135,6 +1175,7 @@ WORKFLOW_MODELS = {
     "i2v": ["shared", "i2v"],
     "s2v": ["shared", "s2v"],
     "animate": ["shared", "animate", "dwpose"],
+    "minimax-h3": ["minimax-h3"],
     # Video workflows (LTX-2.3 22B)
     "ltx23": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
     "ltx23-a2v": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
@@ -1372,6 +1413,7 @@ VRAM_GATED_WORKFLOWS = [
     "ltx23-dev",
     "ltx23-dev-all",
     "ltx23-10eros",
+    "minimax-h3",
     "ace-step-1.5-xl",
     "ace-step-1.5-xl-sft",
     "ace-step-1.5-xl-turbo",

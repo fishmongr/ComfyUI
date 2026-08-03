@@ -124,6 +124,11 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   // LTX-2.3 10Eros v1.4: 2 phases (Stage 1 + Stage 2 after 2x upscale)
   'ltx23-22b-10eros-v1.4-fp8mixed_i2v': 2,
 
+  // MiniMax H3 uses one joint audio/video sampling phase.
+  'minimax-h3-fl2va-fp8_t2v': 1,
+  'minimax-h3-fl2va-fp8_i2v': 1,
+  'minimax-h3-fl2va-fp8_flf2v': 1,
+
   // Image workflows: 1 phase (single diffusion pass)
   // Z-Image Turbo: Fast 6B param model (16GB+ VRAM)
   'z_image_turbo_bf16': 1,
@@ -203,6 +208,11 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
 
   // LTX-2.3 10Eros v1.4: DMD LoRA fixed 9-step Stage 1 manual sigmas (+ fixed Stage 2)
   'ltx23-22b-10eros-v1.4-fp8mixed_i2v': 9,
+
+  // Official CFG-distilled MiniMax H3 workflow.
+  'minimax-h3-fl2va-fp8_t2v': 20,
+  'minimax-h3-fl2va-fp8_i2v': 20,
+  'minimax-h3-fl2va-fp8_flf2v': 20,
 
   // Image workflows
   'z_image_turbo_bf16': 4,  // Turbo model uses fewer steps

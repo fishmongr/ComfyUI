@@ -1,0 +1,381 @@
+{
+  "version": "2026-08-03",
+  "defaultAssets": {
+    "image": "../../worker/test-assets/placeholder.jpg"
+  },
+  "templates": [
+    {
+      "id": "minimax-h3-t2v",
+      "workflowId": "minimax-h3-fl2va-fp8_t2v",
+      "variant": "t2v",
+      "isDefault": true,
+      "path": "t2v.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.prompt"
+        },
+        "width": {
+          "node": "20",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "20",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "20",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "32",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "30",
+          "path": "inputs.steps"
+        },
+        "sampler": {
+          "node": "31",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "30",
+          "path": "inputs.scheduler"
+        },
+        "fps": {
+          "node": "50",
+          "path": "inputs.fps"
+        },
+        "filenamePrefix": {
+          "node": "60",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 32,
+          "max": 1344,
+          "step": 32,
+          "default": 1344
+        },
+        "height": {
+          "min": 32,
+          "max": 1344,
+          "step": 32,
+          "default": 768
+        },
+        "frames": {
+          "min": 124,
+          "max": 362,
+          "step": 17,
+          "default": 124
+        },
+        "steps": {
+          "min": 20,
+          "max": 20,
+          "step": 1,
+          "default": 20
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "res_multistep"
+        ],
+        "scheduler": [
+          "simple"
+        ],
+        "fps": [
+          24
+        ]
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "maxPixels": 1032192,
+        "nativeFps": 24,
+        "defaults": {
+          "width": 1344,
+          "height": 768,
+          "frames": 124,
+          "fps": 24,
+          "steps": 20,
+          "sampler": "res_multistep",
+          "scheduler": "simple",
+          "generateAudio": true
+        },
+        "description": "MiniMax H3 text-to-video with jointly generated stereo audio.",
+        "license": {
+          "name": "MiniMax H3 Community License Agreement",
+          "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
+        },
+        "tips": [
+          "Official pruned FP8-scaled FL2VA checkpoint with NVFP4-AWQ Qwen3-VL encoder",
+          "Native 24 fps video and 32 kHz stereo audio",
+          "Frame count follows the 17k+5 grid; 124-362 frames is the trained range",
+          "Canvas axes use a 32px grid and should stay within 768\u00d71344 total pixel area",
+          "Initial Sogni release targets 32GB GPUs; 64GB system RAM recommended"
+        ]
+      }
+    },
+    {
+      "id": "minimax-h3-i2v",
+      "workflowId": "minimax-h3-fl2va-fp8_i2v",
+      "variant": "i2v",
+      "isDefault": true,
+      "path": "i2v.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.prompt"
+        },
+        "width": {
+          "node": "20",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "20",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "20",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "32",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "30",
+          "path": "inputs.steps"
+        },
+        "sampler": {
+          "node": "31",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "30",
+          "path": "inputs.scheduler"
+        },
+        "fps": {
+          "node": "50",
+          "path": "inputs.fps"
+        },
+        "filenamePrefix": {
+          "node": "60",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "assets": {
+        "image": {
+          "node": "5",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": false,
+          "defaultAsset": "image"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 32,
+          "max": 1344,
+          "step": 32,
+          "default": 1344
+        },
+        "height": {
+          "min": 32,
+          "max": 1344,
+          "step": 32,
+          "default": 768
+        },
+        "frames": {
+          "min": 124,
+          "max": 362,
+          "step": 17,
+          "default": 124
+        },
+        "steps": {
+          "min": 20,
+          "max": 20,
+          "step": 1,
+          "default": 20
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "res_multistep"
+        ],
+        "scheduler": [
+          "simple"
+        ],
+        "fps": [
+          24
+        ]
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "maxPixels": 1032192,
+        "nativeFps": 24,
+        "defaults": {
+          "width": 1344,
+          "height": 768,
+          "frames": 124,
+          "fps": 24,
+          "steps": 20,
+          "sampler": "res_multistep",
+          "scheduler": "simple",
+          "generateAudio": true
+        },
+        "description": "MiniMax H3 first-frame image-to-video with jointly generated stereo audio.",
+        "license": {
+          "name": "MiniMax H3 Community License Agreement",
+          "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
+        },
+        "tips": [
+          "Official pruned FP8-scaled FL2VA checkpoint with NVFP4-AWQ Qwen3-VL encoder",
+          "Native 24 fps video and 32 kHz stereo audio",
+          "Frame count follows the 17k+5 grid; 124-362 frames is the trained range",
+          "Canvas axes use a 32px grid and should stay within 768\u00d71344 total pixel area",
+          "Initial Sogni release targets 32GB GPUs; 64GB system RAM recommended"
+        ]
+      }
+    },
+    {
+      "id": "minimax-h3-flf2v",
+      "workflowId": "minimax-h3-fl2va-fp8_flf2v",
+      "variant": "flf2v",
+      "isDefault": true,
+      "path": "flf2v.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.prompt"
+        },
+        "width": {
+          "node": "20",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "20",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "20",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "32",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "30",
+          "path": "inputs.steps"
+        },
+        "sampler": {
+          "node": "31",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "30",
+          "path": "inputs.scheduler"
+        },
+        "fps": {
+          "node": "50",
+          "path": "inputs.fps"
+        },
+        "filenamePrefix": {
+          "node": "60",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "assets": {
+        "image": {
+          "node": "5",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": false,
+          "defaultAsset": "image"
+        },
+        "lastFrame": {
+          "node": "6",
+          "path": "inputs.image",
+          "jobKey": "referenceImageEnd",
+          "optional": false,
+          "defaultAsset": "image"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 32,
+          "max": 1344,
+          "step": 32,
+          "default": 1344
+        },
+        "height": {
+          "min": 32,
+          "max": 1344,
+          "step": 32,
+          "default": 768
+        },
+        "frames": {
+          "min": 124,
+          "max": 362,
+          "step": 17,
+          "default": 124
+        },
+        "steps": {
+          "min": 20,
+          "max": 20,
+          "step": 1,
+          "default": 20
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "res_multistep"
+        ],
+        "scheduler": [
+          "simple"
+        ],
+        "fps": [
+          24
+        ]
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "maxPixels": 1032192,
+        "nativeFps": 24,
+        "defaults": {
+          "width": 1344,
+          "height": 768,
+          "frames": 124,
+          "fps": 24,
+          "steps": 20,
+          "sampler": "res_multistep",
+          "scheduler": "simple",
+          "generateAudio": true
+        },
+        "description": "MiniMax H3 first-and-last-frame video generation with jointly generated stereo audio.",
+        "license": {
+          "name": "MiniMax H3 Community License Agreement",
+          "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
+        },
+        "tips": [
+          "Official pruned FP8-scaled FL2VA checkpoint with NVFP4-AWQ Qwen3-VL encoder",
+          "Native 24 fps video and 32 kHz stereo audio",
+          "Frame count follows the 17k+5 grid; 124-362 frames is the trained range",
+          "Canvas axes use a 32px grid and should stay within 768\u00d71344 total pixel area",
+          "Initial Sogni release targets 32GB GPUs; 64GB system RAM recommended"
+        ]
+      }
+    }
+  ]
+}
