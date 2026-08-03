@@ -71,6 +71,15 @@ const WORKFLOW_VRAM_REQUIREMENTS: Record<string, { minVramGB: number; label: str
 const NON_PRODUCTION_ONLY_WORKFLOWS: string[] = [];
 
 /**
+ * Exact model paths retired from the persistent ComfyUI models volume.
+ * Keep this list explicit; cleanup must never infer deletion targets from
+ * catalog drift or broad filename patterns.
+ */
+const RETIRED_MODEL_FILES = [
+  'models/loras/krea2_identity_edit_sogni_v0_1_alpha.safetensors',
+] as const;
+
+/**
  * VRAM requirements for different model sizes (in GB).
  * Workflows with these patterns in their ID require the specified VRAM.
  */
@@ -601,6 +610,45 @@ export class WorkflowConfigLoader {
     } else {
       logger.info('Spicy model cleanup: no spicy-exclusive files present on disk.');
     }
+    return { deleted, freedBytes };
+  }
+
+  /**
+   * Remove exact, superseded model files from the local persistent volume.
+   * Missing files are already retired and therefore succeed. Any other
+   * deletion failure aborts startup so a worker cannot silently retain v0.1.
+   */
+  pruneRetiredModelFiles(comfyRoot: string): { deleted: number; freedBytes: number } {
+    const modelsRoot = path.resolve(comfyRoot, 'models');
+    let deleted = 0;
+    let freedBytes = 0;
+
+    for (const relativePath of RETIRED_MODEL_FILES) {
+      const localPath = path.resolve(comfyRoot, relativePath);
+      if (!localPath.startsWith(`${modelsRoot}${path.sep}`)) {
+        throw new Error(`Refusing to prune retired model outside models root: ${localPath}`);
+      }
+
+      let stat: fs.Stats;
+      try {
+        stat = fs.lstatSync(localPath);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
+          continue;
+        }
+        throw err;
+      }
+
+      if (!stat.isFile() && !stat.isSymbolicLink()) {
+        throw new Error(`Refusing to prune non-file retired model path: ${localPath}`);
+      }
+
+      fs.unlinkSync(localPath);
+      deleted++;
+      freedBytes += stat.isFile() ? stat.size : 0;
+      logger.info(`Removed retired Sogni Identity Edit v0.1 Alpha model: ${localPath}`);
+    }
+
     return { deleted, freedBytes };
   }
 
