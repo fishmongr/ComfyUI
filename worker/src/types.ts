@@ -53,6 +53,10 @@ export type WorkflowId =
   | 'ltx23-22b-fp8_ia2v_dev'
   // Video: LTX-2.3 10Eros v1.4 finetune (uncensored i2v, full fp8mixed checkpoint, 32GB+ VRAM)
   | 'ltx23-22b-10eros-v1.4-fp8mixed_i2v'
+  // Video: MiniMax H3 FL2VA pruned FP8 (initially 32GB+ VRAM)
+  | 'minimax-h3-fl2va-fp8_t2v'
+  | 'minimax-h3-fl2va-fp8_i2v'
+  | 'minimax-h3-fl2va-fp8_flf2v'
   // Image: Z-Image BF16 models (16GB+ VRAM)
   // Uses templateVariant='i2i' for image-to-image, default is t2i
   | 'z_image_bf16'
@@ -266,8 +270,9 @@ export interface JobResultPayload {
  * Used to disable image-specific features like NSFW detection.
  */
 export function isVideoWorkflow(workflowId: WorkflowId): boolean {
-  // All WAN and LTX-2.3 workflows produce video
-  return workflowId.startsWith('wan_') || workflowId.startsWith('ltx23-');
+  return workflowId.startsWith('wan_') ||
+    workflowId.startsWith('ltx23-') ||
+    workflowId.startsWith('minimax-h3-');
 }
 
 /**

@@ -15,6 +15,7 @@ from .llama import (
     Llama2_,
     Qwen3VL_4BConfig,
     Qwen3VL_8BConfig,
+    Qwen3VL_32BConfig,
 )
 
 
@@ -31,6 +32,12 @@ QWEN3VL_VISION = {
         depth=27,
         deepstack_visual_indexes=[8, 16, 24],
     ),
+    "qwen3vl_32b": dict(
+        hidden_size=1152,
+        intermediate_size=4304,
+        depth=27,
+        deepstack_visual_indexes=[8, 16, 24],
+    ),
 }
 QWEN3VL_VISION_COMMON = dict(
     num_heads=16,
@@ -41,7 +48,11 @@ QWEN3VL_VISION_COMMON = dict(
     num_position_embeddings=2304,
 )
 
-QWEN3VL_CONFIGS = {"qwen3vl_4b": Qwen3VL_4BConfig, "qwen3vl_8b": Qwen3VL_8BConfig}
+QWEN3VL_CONFIGS = {
+    "qwen3vl_4b": Qwen3VL_4BConfig,
+    "qwen3vl_8b": Qwen3VL_8BConfig,
+    "qwen3vl_32b": Qwen3VL_32BConfig,
+}
 
 
 class Qwen3VLDeepstackMerger(nn.Module):
@@ -151,6 +162,40 @@ class Qwen3VL(BaseLlama, BaseQwen3, BaseGenerate, torch.nn.Module):
                     torch.cat([deepstack[i], ds[i]], dim=0) for i in range(len(ds))
                 ]
         return position_ids, visual_pos_masks, deepstack
+
+    def forward(
+        self,
+        input_ids,
+        attention_mask=None,
+        embeds=None,
+        num_tokens=None,
+        intermediate_output=None,
+        final_layer_norm_intermediate=True,
+        dtype=None,
+        embeds_info=[],
+        **kwargs,
+    ):
+        position_ids = kwargs.pop("position_ids", None)
+        visual_pos_masks = kwargs.pop("visual_pos_masks", None)
+        deepstack_embeds = kwargs.pop("deepstack_embeds", None)
+        if embeds is not None and position_ids is None:
+            position_ids, visual_pos_masks, deepstack_embeds = self.build_image_inputs(
+                embeds, embeds_info
+            )
+        return self.model(
+            input_ids,
+            attention_mask=attention_mask,
+            embeds=embeds,
+            num_tokens=num_tokens,
+            intermediate_output=intermediate_output,
+            final_layer_norm_intermediate=final_layer_norm_intermediate,
+            dtype=dtype,
+            position_ids=position_ids,
+            embeds_info=embeds_info,
+            visual_pos_masks=visual_pos_masks,
+            deepstack_embeds=deepstack_embeds,
+            **kwargs,
+        )
 
 
 def _make_qwen3vl_model(model_type):

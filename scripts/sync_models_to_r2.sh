@@ -15,10 +15,11 @@
 #   - Models already downloaded locally via download_models.py
 #
 # Usage:
-#   ./scripts/sync_models_to_r2.sh [--all|--ltx23|--ltx23-dev|--qwen-image-2512|--chroma1-hd|--dark-beast|--one-obsession|--angles-lora|--krea2-loras|--ace-step-xl]
+#   ./scripts/sync_models_to_r2.sh [--all|--minimax-h3|--ltx23|--ltx23-dev|--qwen-image-2512|--chroma1-hd|--dark-beast|--one-obsession|--angles-lora|--krea2-loras|--ace-step-xl]
 #
 # Examples:
 #   ./scripts/sync_models_to_r2.sh --all              # Sync all new models
+#   ./scripts/sync_models_to_r2.sh --minimax-h3      # Sync only MiniMax H3 models
 #   ./scripts/sync_models_to_r2.sh --ltx23            # Sync only LTX-2.3 models
 #   ./scripts/sync_models_to_r2.sh --qwen-image-2512  # Sync only Qwen Image 2512 models
 #   ./scripts/sync_models_to_r2.sh --angles-lora      # Sync only Multiple Angles LoRA
@@ -77,6 +78,17 @@ sync_file() {
     else
         echo_warn "File not found: $full_local (skipping)"
     fi
+}
+
+sync_minimax_h3() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing MiniMax H3 models"
+    echo "=========================================="
+    sync_file "models/diffusion_models/minimax_h3_fl2va_pruned_fp8_scaled.safetensors" "models/diffusion_models"
+    sync_file "models/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors" "models/text_encoders"
+    sync_file "models/vae/minimax_h3_video_vae_fp16.safetensors" "models/vae"
+    sync_file "models/vae/minimax_h3_audio_vae_fp32.safetensors" "models/vae"
 }
 
 # =============================================================================
@@ -483,13 +495,14 @@ sync_ltx23_10eros() {
 # Main
 # =============================================================================
 print_usage() {
-    echo "Usage: $0 [--all|--ltx23|--ltx23-id-lora|--qwen-image-2512|--chroma1-hd|--dark-beast|--one-obsession|--angles-lora|--z-image|--krea2-identity-edit|--sogni-krea2-identity-edit|--ace-step|--ace-step-turbo|--ace-step-xl]"
+    echo "Usage: $0 [--all|--minimax-h3|--ltx23|--ltx23-id-lora|--qwen-image-2512|--chroma1-hd|--dark-beast|--one-obsession|--angles-lora|--z-image|--krea2-identity-edit|--sogni-krea2-identity-edit|--ace-step|--ace-step-turbo|--ace-step-xl]"
     echo ""
     echo "Syncs NEW models to R2 (models not already in the bucket)"
     echo ""
     echo "Options:"
     echo "  --all                  Sync all new models"
     echo "  --ltx23                Sync LTX-2.3 22B models (distilled fp8, text proj, VAE, upscaler)"
+    echo "  --minimax-h3            Sync MiniMax H3 FL2VA models"
     echo "  --ltx23-ic-lora-union  Sync LTX-2.3 IC-LoRA Union Control (canny+depth+pose)"
     echo "  --ltx23-ic-lora-outpaint  Sync LTX-2.3 IC-LoRA Outpaint (video canvas expansion)"
     echo "  --ltx23-id-lora        Sync LTX-2.3 ID-LoRA TalkVid-3K (speaker identity transfer)"
@@ -531,6 +544,7 @@ fi
 
 case "$1" in
     --all)
+        sync_minimax_h3
         sync_ltx23
         sync_ltx23_dev
         sync_ltx23_10eros
@@ -555,6 +569,9 @@ case "$1" in
         ;;
     --ltx23)
         sync_ltx23
+        ;;
+    --minimax-h3)
+        sync_minimax_h3
         ;;
     --ltx23-ic-lora-union)
         sync_ltx23_ic_lora_union

@@ -949,12 +949,59 @@ if CUBLAS_IS_AVAILABLE:
 # ==============================================================================
 # Mixed Precision Operations
 # ==============================================================================
+from . import quant_ops
 from .quant_ops import (
     QuantizedTensor,
     QUANT_ALGOS,
     TensorCoreFP8Layout,
+    TensorWiseINT8Layout,
     get_layout_class,
 )
+
+
+def _swiglu_eager(x):
+    gate, up = x.chunk(2, dim=-1)
+    return torch.nn.functional.silu(gate).mul_(up)
+
+
+INPUT_ACT_EAGER = {
+    "gelu_tanh": lambda x: torch.nn.functional.gelu(x, approximate="tanh"),
+    "swiglu": _swiglu_eager,
+}
+
+
+def linear_input_act(linear, x, input_act):
+    """Apply an activation before a linear layer, folding it into INT8 when possible."""
+    weight = linear.weight
+    if (
+        comfy.model_management.in_training
+        or not isinstance(weight, QuantizedTensor)
+        or weight._layout_cls != "TensorWiseINT8Layout"
+        or getattr(weight._params, "transposed", False)
+    ):
+        return linear(INPUT_ACT_EAGER[input_act](x))
+
+    weight, bias, offload_stream = cast_bias_weight(
+        linear, x, offloadable=True, compute_dtype=x.dtype, want_requant=True
+    )
+    try:
+        if not isinstance(weight, QuantizedTensor):
+            return torch.nn.functional.linear(
+                INPUT_ACT_EAGER[input_act](x), weight, bias
+            )
+        qdata, scale = TensorWiseINT8Layout.get_plain_tensors(weight)
+        return quant_ops.ck.int8_linear(
+            x,
+            qdata,
+            scale,
+            bias,
+            x.dtype,
+            convrot=getattr(weight._params, "convrot", False),
+            convrot_groupsize=getattr(weight._params, "convrot_groupsize", 256),
+            input_act=input_act,
+        )
+    finally:
+        uncast_bias_weight(linear, weight, bias, offload_stream)
 
 
 def mixed_precision_ops(
@@ -1114,6 +1161,35 @@ def mixed_precision_ops(
                             orig_dtype=MixedPrecisionOps._compute_dtype,
                             orig_shape=(self.out_features, self.in_features),
                         )
+                    elif self.quant_format == "int8_tensorwise":
+                        scale = self._load_scale_param(
+                            state_dict,
+                            prefix,
+                            "weight_scale",
+                            device,
+                            manually_loaded_keys,
+                        )
+                        if scale is None:
+                            raise ValueError(
+                                f"Missing INT8 weight scale for layer {layer_name}"
+                            )
+                        params_conf = layer_conf.get("params", {})
+                        if not isinstance(params_conf, dict):
+                            params_conf = {}
+                        params = layout_cls.Params(
+                            scale=scale,
+                            orig_dtype=MixedPrecisionOps._compute_dtype,
+                            orig_shape=(self.out_features, self.in_features),
+                            convrot=layer_conf.get(
+                                "convrot", params_conf.get("convrot", False)
+                            ),
+                            convrot_groupsize=int(
+                                layer_conf.get(
+                                    "convrot_groupsize",
+                                    params_conf.get("convrot_groupsize", 256),
+                                )
+                            ),
+                        )
                     else:
                         raise ValueError(
                             f"Unsupported quantization format: {self.quant_format}"
@@ -1181,6 +1257,14 @@ def mixed_precision_ops(
                     quant_conf = {"format": self.quant_format}
                     if self._full_precision_mm_config:
                         quant_conf["full_precision_matrix_mult"] = True
+                    params = getattr(self.weight, "_params", None)
+                    if self.quant_format == "int8_tensorwise" and getattr(
+                        params, "convrot", False
+                    ):
+                        quant_conf["convrot"] = True
+                        quant_conf["convrot_groupsize"] = getattr(
+                            params, "convrot_groupsize", 256
+                        )
                     sd["{}comfy_quant".format(prefix)] = torch.tensor(
                         list(json.dumps(quant_conf).encode("utf-8")), dtype=torch.uint8
                     )
@@ -1188,6 +1272,9 @@ def mixed_precision_ops(
                     input_scale = getattr(self, "input_scale", None)
                     if input_scale is not None:
                         sd["{}input_scale".format(prefix)] = input_scale
+                    pre_quant_scale = getattr(self, "pre_quant_scale", None)
+                    if pre_quant_scale is not None:
+                        sd["{}pre_quant_scale".format(prefix)] = pre_quant_scale
                 else:
                     sd["{}weight".format(prefix)] = self.weight
                 return sd
@@ -1196,15 +1283,32 @@ def mixed_precision_ops(
                 return torch.nn.functional.linear(input, weight, bias)
 
             def forward_comfy_cast_weights(
-                self, input, compute_dtype=None, want_requant=False
+                self,
+                input,
+                compute_dtype=None,
+                want_requant=False,
+                weight_only_quant=False,
             ):
-                weight, bias, offload_stream = cast_bias_weight(
-                    self,
-                    input,
-                    offloadable=True,
-                    compute_dtype=compute_dtype,
-                    want_requant=want_requant,
-                )
+                if weight_only_quant:
+                    weight, bias, offload_stream = cast_bias_weight(
+                        self,
+                        input=None,
+                        dtype=self.weight.dtype,
+                        device=input.device,
+                        bias_dtype=input.dtype,
+                        offloadable=True,
+                        compute_dtype=compute_dtype,
+                        want_requant=want_requant,
+                    )
+                    weight = weight.to(dtype=input.dtype)
+                else:
+                    weight, bias, offload_stream = cast_bias_weight(
+                        self,
+                        input,
+                        offloadable=True,
+                        compute_dtype=compute_dtype,
+                        want_requant=want_requant,
+                    )
                 x = self._forward(input, weight, bias)
                 uncast_bias_weight(self, weight, bias, offload_stream)
                 return x
@@ -1212,19 +1316,30 @@ def mixed_precision_ops(
             def forward(self, input, *args, **kwargs):
                 run_every_op()
 
+                pre_quant_scale = getattr(self, "pre_quant_scale", None)
+                if pre_quant_scale is not None:
+                    input = input * comfy.model_management.cast_to_device(
+                        pre_quant_scale, input.device, input.dtype
+                    )
+
                 input_shape = input.shape
                 reshaped_3d = False
                 # If cast needs to apply lora, it should be done in the compute dtype
                 compute_dtype = input.dtype
 
-                if (
+                use_quantized = (
                     getattr(self, "layout_type", None) is not None
                     and not isinstance(input, QuantizedTensor)
                     and not self._full_precision_mm
                     and not getattr(self, "comfy_force_cast_weights", False)
                     and len(self.weight_function) == 0
                     and len(self.bias_function) == 0
-                ):
+                )
+                quantize_input = QUANT_ALGOS.get(
+                    getattr(self, "quant_format", None), {}
+                ).get("quantize_input", True)
+
+                if use_quantized and quantize_input:
                     # Reshape 3D tensors to 2D for quantization (needed for NVFP4 and others)
                     input_reshaped = (
                         input.reshape(-1, input_shape[2]) if input.ndim == 3 else input
@@ -1247,6 +1362,11 @@ def mixed_precision_ops(
                     input,
                     compute_dtype,
                     want_requant=isinstance(input, QuantizedTensor),
+                    weight_only_quant=(
+                        use_quantized
+                        and not quantize_input
+                        and isinstance(self.weight, QuantizedTensor)
+                    ),
                 )
 
                 # Reshape output back to 3D if input was 3D
@@ -1310,6 +1430,164 @@ def mixed_precision_ops(
                     if buf is not None:
                         self._buffers[key] = fn(buf)
                 return self
+
+        class Embedding(manual_cast.Embedding):
+            def _load_from_state_dict(
+                self,
+                state_dict,
+                prefix,
+                local_metadata,
+                strict,
+                missing_keys,
+                unexpected_keys,
+                error_msgs,
+            ):
+                weight_key = f"{prefix}weight"
+                layer_conf = state_dict.pop(f"{prefix}comfy_quant", None)
+                if layer_conf is not None:
+                    layer_conf = json.loads(layer_conf.numpy().tobytes())
+
+                # Only fp8 and int8_tensorwise support per-row dequant via index select.
+                # Block-scaled formats (NVFP4, MXFP8) can't do per-row lookup efficiently.
+                quant_format = (
+                    layer_conf.get("format") if layer_conf is not None else None
+                )
+                manually_loaded_keys = []
+
+                if (
+                    quant_format in ("float8_e4m3fn", "float8_e5m2", "int8_tensorwise")
+                    and weight_key in state_dict
+                ):
+                    self.quant_format = quant_format
+                    qconfig = QUANT_ALGOS[quant_format]
+                    self.layout_type = qconfig["comfy_tensor_layout"]
+                    layout_cls = get_layout_class(self.layout_type)
+                    weight = state_dict.pop(weight_key)
+                    manually_loaded_keys.append(weight_key)
+
+                    scale_key = f"{prefix}weight_scale"
+                    scale = state_dict.pop(scale_key, None)
+                    if scale is not None:
+                        scale = scale.float()
+                        manually_loaded_keys.append(scale_key)
+
+                    extra = {}
+                    if quant_format == "int8_tensorwise" and layer_conf.get(
+                        "convrot", False
+                    ):
+                        # rotated embedding table: record it so the forward un-rotates after lookup
+                        extra["convrot"] = True
+                        extra["convrot_groupsize"] = int(
+                            layer_conf.get("convrot_groupsize", 256)
+                        )
+                    params = layout_cls.Params(
+                        scale=scale
+                        if scale is not None
+                        else torch.ones((), dtype=torch.float32),
+                        orig_dtype=MixedPrecisionOps._compute_dtype,
+                        orig_shape=(self.num_embeddings, self.embedding_dim),
+                        **extra,
+                    )
+                    self.weight = torch.nn.Parameter(
+                        QuantizedTensor(
+                            weight.to(dtype=qconfig["storage_t"]),
+                            qconfig["comfy_tensor_layout"],
+                            params,
+                        ),
+                        requires_grad=False,
+                    )
+                elif layer_conf is not None:
+                    # Unsupported format — restore the marker so it round-trips; fall through to default load.
+                    state_dict[f"{prefix}comfy_quant"] = torch.tensor(
+                        list(json.dumps(layer_conf).encode("utf-8")), dtype=torch.uint8
+                    )
+
+                super()._load_from_state_dict(
+                    state_dict,
+                    prefix,
+                    local_metadata,
+                    strict,
+                    missing_keys,
+                    unexpected_keys,
+                    error_msgs,
+                )
+                for k in manually_loaded_keys:
+                    if k in missing_keys:
+                        missing_keys.remove(k)
+
+            def state_dict(self, *args, destination=None, prefix="", **kwargs):
+                sd = destination if destination is not None else {}
+                if not isinstance(self.weight, QuantizedTensor):
+                    return super().state_dict(
+                        *args, destination=destination, prefix=prefix, **kwargs
+                    )
+
+                sd_out = self.weight.state_dict("{}weight".format(prefix))
+                for k in sd_out:
+                    sd[k] = sd_out[k]
+                quant_conf = {"format": self.quant_format}
+                params = getattr(self.weight, "_params", None)
+                if self.quant_format == "int8_tensorwise" and getattr(
+                    params, "convrot", False
+                ):
+                    quant_conf["convrot"] = True
+                    quant_conf["convrot_groupsize"] = getattr(
+                        params, "convrot_groupsize", 256
+                    )
+                sd["{}comfy_quant".format(prefix)] = torch.tensor(
+                    list(json.dumps(quant_conf).encode("utf-8")), dtype=torch.uint8
+                )
+                return sd
+
+            def forward_comfy_cast_weights(self, input, out_dtype=None):
+                weight = self.weight
+
+                # Optimized path: lookup in fp8/int8, dequantize only the selected rows.
+                if (
+                    isinstance(weight, QuantizedTensor)
+                    and len(self.weight_function) == 0
+                ):
+                    qdata, _, offload_stream = cast_bias_weight(
+                        self, device=input.device, dtype=weight.dtype, offloadable=True
+                    )
+                    if isinstance(qdata, QuantizedTensor):
+                        params = qdata._params
+                        scale = params.scale
+                        qdata = qdata._qdata
+                    else:
+                        params = weight._params
+                        scale = None
+
+                    # int8: per-row scale plus possible ConvRot, so let the layout do the gather
+                    if self.quant_format == "int8_tensorwise":
+                        x = get_layout_class(self.layout_type).dequantize_embedding(
+                            qdata, params, input
+                        )
+                        uncast_bias_weight(self, qdata, None, offload_stream)
+                        return x if out_dtype is None else x.to(dtype=out_dtype)
+
+                    x = torch.nn.functional.embedding(
+                        input,
+                        qdata,
+                        self.padding_idx,
+                        self.max_norm,
+                        self.norm_type,
+                        self.scale_grad_by_freq,
+                        self.sparse,
+                    )
+                    uncast_bias_weight(self, qdata, None, offload_stream)
+                    target_dtype = (
+                        out_dtype
+                        if out_dtype is not None
+                        else weight._params.orig_dtype
+                    )
+                    x = x.to(dtype=target_dtype)
+                    if scale is not None and scale != 1.0:
+                        x = x * scale.to(dtype=target_dtype)
+                    return x
+
+                # Fallback for non-quantized or weight_function (LoRA) case
+                return super().forward_comfy_cast_weights(input, out_dtype=out_dtype)
 
     return MixedPrecisionOps
 

@@ -12,6 +12,7 @@
     "test:workflows": "tsx src/test-workflows.ts",
     "test:10eros": "tsx test/10eros-build.ts",
     "test:ltx-dimensions": "tsx test/ltx-dimensions.ts",
+    "test:minimax-h3": "tsx test/minimax-h3-build.ts",
     "test:ltx-vae-fallback": "tsx test/ltx-vae-fallback.ts",
     "test:watchdog": "tsx test/watchdog-test.ts",
     "test:remote-support": "tsx test/remote-support.ts",

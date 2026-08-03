@@ -62,6 +62,9 @@ import comfy.text_encoders.anima
 import comfy.text_encoders.ace15
 import comfy.text_encoders.longcat_image
 import comfy.text_encoders.qwen3vl
+import comfy.text_encoders.minimax
+import comfy.ldm.minimax.vae
+import comfy.ldm.minimax.audio_vae
 import comfy.text_encoders.krea2
 
 import comfy.model_patcher
@@ -561,6 +564,8 @@ class VAE:
         self.upscale_index_formula = None
         self.extra_1d_channel = None
         self.crop_input = True
+        self.handles_tiling = False
+        self.format_encoded = None
 
         self.audio_sample_rate = 44100
 
@@ -1145,6 +1150,89 @@ class VAE:
                 self.working_dtypes = [torch.bfloat16, torch.float16, torch.float32]
                 self.disable_offload = True
                 self.extra_1d_channel = 16
+            elif (
+                "decoder.transformer_blocks.0.scale1" in sd
+                and "encoder.down.5.block.0.conv1.weight" in sd
+            ):  # MiniMax H3 video VAE
+                self.first_stage_model = comfy.ldm.minimax.vae.MiniMaxH3VideoVAE()
+                self.latent_channels = 24
+                self.latent_dim = 3
+                # frames 17k+5 <-> latents 5k+2, 16x spatial
+                self.upscale_ratio = (lambda a: max(1, (a - 2) // 5 * 17 + 5), 16, 16)
+                self.upscale_index_formula = (4, 16, 16)
+                self.downscale_ratio = (
+                    lambda a: max(1, (a - 5) // 17 * 5 + 2) if a > 1 else 1,
+                    16,
+                    16,
+                )
+                self.downscale_index_formula = (4, 16, 16)
+                self.working_dtypes = [torch.float16, torch.float32]
+                # the model tiles internally (256px spatial, 17-frame temporal chunks)
+                self.handles_tiling = True
+
+                def estimate_encode_memory(frames, height, width, dtype):
+                    fixed = 110_000_000 if frames == 1 else 1_300_000_000
+                    elements_per_pixel = 7 if frames == 1 else 9.5
+                    return (
+                        (elements_per_pixel * frames * height * width + fixed)
+                        * model_management.dtype_size(dtype)
+                        * 1.03
+                    )
+
+                def estimate_decode_memory(frames, height, width, dtype):
+                    fixed = 110_000_000 if frames <= 22 else 270_000_000
+                    return (
+                        (9.5 * frames * height * width + fixed)
+                        * model_management.dtype_size(dtype)
+                        * 1.03
+                    )
+
+                self.memory_used_encode = lambda shape, dtype: estimate_encode_memory(
+                    shape[2], shape[3], shape[4], dtype
+                )
+                self.memory_used_decode = lambda shape, dtype: estimate_decode_memory(
+                    self.upscale_ratio[0](shape[2]),
+                    shape[3] * self.upscale_ratio[1],
+                    shape[4] * self.upscale_ratio[2],
+                    dtype,
+                )
+            elif (
+                "pre_block.attn.zero_k_bias" in sd
+            ):  # MiniMax H3 audio VAE (DAC encoder + BigVGAN decoder)
+                self.first_stage_model = comfy.ldm.minimax.audio_vae.MiniMaxH3AudioVAE()
+                self.latent_channels = 32
+                self.output_channels = 2
+                self.pad_channel_value = "replicate"
+                self.audio_sample_rate = 32000
+                self.upscale_ratio = 800
+                self.downscale_ratio = 800
+                self.latent_dim = 2  # [B, 32, stereo 2, T]
+                self.process_output = lambda audio: audio
+                self.process_input = lambda audio: audio
+                self.working_dtypes = [torch.float32]
+
+                # encode gets the waveform shape [B, 2, samples], decode the latent shape [B, 32, 2, T]
+                def estimate_encode_memory(samples, dtype):
+                    return (
+                        (900 * samples + 105_000_000)
+                        * model_management.dtype_size(dtype)
+                        * 1.03
+                    )
+
+                def estimate_decode_memory(samples, dtype):
+                    return (
+                        max(42_000_000, 220 * samples + 20_000_000)
+                        * model_management.dtype_size(dtype)
+                        * 1.03
+                    )
+
+                self.memory_used_encode = lambda shape, dtype: estimate_encode_memory(
+                    shape[2], dtype
+                )
+                self.memory_used_decode = lambda shape, dtype: estimate_decode_memory(
+                    shape[-1] * self.upscale_ratio, dtype
+                )
+
             elif "pixel_space_vae" in sd:
                 self.first_stage_model = (
                     comfy.pixel_space_convert.PixelspaceConversionVAE()
@@ -1456,6 +1544,12 @@ class VAE:
         )
 
     def encode_tiled_(self, pixel_samples, tile_x=512, tile_y=512, overlap=64):
+        # Models such as MiniMax H3 own their tile boundaries internally.
+        # The generic compositor must not split those temporal chunks again.
+        if self.handles_tiling:
+            return self._encode_tiled_owned(
+                pixel_samples, tile_x=tile_x, tile_y=tile_y, overlap=overlap
+            )
         steps = pixel_samples.shape[0] * comfy.utils.get_tiled_scale_steps(
             pixel_samples.shape[3], pixel_samples.shape[2], tile_x, tile_y, overlap
         )
@@ -1569,6 +1663,35 @@ class VAE:
             output_device=self.output_device,
         )
 
+    def _decode_tiled_owned(self, samples, **kwargs):
+        out = self.first_stage_model.decode_tiled(
+            samples.to(self.vae_dtype).to(self.device), **kwargs
+        )
+        return self.process_output(
+            out.to(device=self.output_device, dtype=self.vae_output_dtype(), copy=True)
+        )
+
+    def _encode_tiled_owned(self, pixel_samples, **kwargs):
+        x = self.process_input(pixel_samples).to(self.vae_dtype).to(self.device)
+        out = self.first_stage_model.encode_tiled(x, **kwargs)
+        return out.to(device=self.output_device, dtype=self.vae_output_dtype())
+
+    def _owned_tiled_args(
+        self, tile_x=None, tile_y=None, overlap=None, tile_t=None, overlap_t=None
+    ):
+        args = {}
+        if tile_x is not None:
+            args["tile_x"] = tile_x
+        if tile_y is not None:
+            args["tile_y"] = tile_y
+        if overlap is not None:
+            args["overlap"] = overlap
+        if tile_t is not None:
+            args["tile_t"] = tile_t
+        if overlap_t is not None:
+            args["overlap_t"] = overlap_t
+        return args
+
     def decode(self, samples_in, vae_options={}):
         self.throw_exception_if_invalid()
         pixel_samples = None
@@ -1616,13 +1739,28 @@ class VAE:
             if dims == 1 or self.extra_1d_channel is not None:
                 pixel_samples = self.decode_tiled_1d(samples_in)
             elif dims == 2:
-                pixel_samples = self.decode_tiled_(samples_in)
+                if self.handles_tiling:
+                    tile = 256 // self.spacial_compression_decode()
+                    overlap = tile // 4
+                    pixel_samples = self._decode_tiled_owned(
+                        samples_in, tile_x=tile, tile_y=tile, overlap=overlap
+                    )
+                else:
+                    pixel_samples = self.decode_tiled_(samples_in)
             elif dims == 3:
                 tile = 256 // self.spacial_compression_decode()
                 overlap = tile // 4
-                pixel_samples = self.decode_tiled_3d(
-                    samples_in, tile_x=tile, tile_y=tile, overlap=(1, overlap, overlap)
-                )
+                if self.handles_tiling:
+                    pixel_samples = self._decode_tiled_owned(
+                        samples_in, tile_x=tile, tile_y=tile, overlap=overlap
+                    )
+                else:
+                    pixel_samples = self.decode_tiled_3d(
+                        samples_in,
+                        tile_x=tile,
+                        tile_y=tile,
+                        overlap=(1, overlap, overlap),
+                    )
 
         pixel_samples = pixel_samples.to(self.output_device).movedim(1, -1)
         return pixel_samples
@@ -1654,7 +1792,12 @@ class VAE:
         if overlap is not None:
             args["overlap"] = overlap
 
-        if dims == 1 or self.extra_1d_channel is not None:
+        if self.handles_tiling and dims in (2, 3):
+            output = self._decode_tiled_owned(
+                samples,
+                **self._owned_tiled_args(tile_x, tile_y, overlap, tile_t, overlap_t),
+            )
+        elif dims == 1 or self.extra_1d_channel is not None:
             args.pop("tile_y")
             output = self.decode_tiled_1d(samples, **args)
         elif dims == 2:
@@ -1723,17 +1866,24 @@ class VAE:
             if self.latent_dim == 3:
                 tile = 256
                 overlap = tile // 4
-                samples = self.encode_tiled_3d(
-                    pixel_samples,
-                    tile_x=tile,
-                    tile_y=tile,
-                    overlap=(1, overlap, overlap),
-                )
+                if self.handles_tiling:
+                    samples = self._encode_tiled_owned(
+                        pixel_samples, tile_x=tile, tile_y=tile, overlap=overlap
+                    )
+                else:
+                    samples = self.encode_tiled_3d(
+                        pixel_samples,
+                        tile_x=tile,
+                        tile_y=tile,
+                        overlap=(1, overlap, overlap),
+                    )
             elif self.latent_dim == 1 or self.extra_1d_channel is not None:
                 samples = self.encode_tiled_1d(pixel_samples)
             else:
                 samples = self.encode_tiled_(pixel_samples)
 
+        if self.format_encoded is not None:
+            samples = self.format_encoded(samples)
         return samples
 
     def encode_tiled(
@@ -1749,7 +1899,7 @@ class VAE:
         pixel_samples = self.vae_encode_crop_pixels(pixel_samples)
         dims = self.latent_dim
         pixel_samples = pixel_samples.movedim(-1, 1)
-        if dims == 3:
+        if dims == 3 and pixel_samples.ndim < 5:
             if not self.not_video:
                 pixel_samples = pixel_samples.movedim(1, 0).unsqueeze(0)
             else:
@@ -1778,15 +1928,25 @@ class VAE:
         elif dims == 2:
             samples = self.encode_tiled_(pixel_samples, **args)
         elif dims == 3:
-            if tile_t is not None:
+            if self.handles_tiling:
+                samples = self._encode_tiled_owned(
+                    pixel_samples,
+                    **self._owned_tiled_args(
+                        tile_x, tile_y, overlap, tile_t, overlap_t
+                    ),
+                )
+            elif tile_t is not None:
                 tile_t_latent = max(2, self.downscale_ratio[0](tile_t))
+                args["tile_t"] = self.upscale_ratio[0](tile_t_latent)
             else:
                 tile_t_latent = 9999
-            args["tile_t"] = self.upscale_ratio[0](tile_t_latent)
+                args["tile_t"] = self.upscale_ratio[0](tile_t_latent)
 
-            if overlap_t is None:
-                args["overlap"] = (1, overlap, overlap)
-            else:
+            if not self.handles_tiling and overlap_t is None:
+                spatial_overlap = overlap if overlap is not None else 64
+                args["overlap"] = (1, spatial_overlap, spatial_overlap)
+            elif not self.handles_tiling:
+                spatial_overlap = overlap if overlap is not None else 64
                 args["overlap"] = (
                     self.upscale_ratio[0](
                         max(
@@ -1794,14 +1954,17 @@ class VAE:
                             min(tile_t_latent // 2, self.downscale_ratio[0](overlap_t)),
                         )
                     ),
-                    overlap,
-                    overlap,
+                    spatial_overlap,
+                    spatial_overlap,
                 )
-            maximum = pixel_samples.shape[2]
-            maximum = self.upscale_ratio[0](self.downscale_ratio[0](maximum))
+            if not self.handles_tiling:
+                maximum = pixel_samples.shape[2]
+                maximum = self.upscale_ratio[0](self.downscale_ratio[0](maximum))
 
-            samples = self.encode_tiled_3d(pixel_samples[:, :, :maximum], **args)
+                samples = self.encode_tiled_3d(pixel_samples[:, :, :maximum], **args)
 
+        if self.format_encoded is not None:
+            samples = self.format_encoded(samples)
         return samples
 
     def get_sd(self):
@@ -1877,6 +2040,7 @@ class CLIPType(Enum):
     FLUX2 = 25
     LONGCAT_IMAGE = 26
     KREA2 = 27
+    MINIMAX = 28
 
 
 def load_clip_model_patcher(
@@ -1948,6 +2112,7 @@ class TEModel(Enum):
     GEMMA_3_4B_VISION = 22
     QWEN3VL_4B = 23
     QWEN3VL_8B = 24
+    QWEN3VL_32B = 25
 
 
 def detect_te_model(sd):
@@ -1995,6 +2160,11 @@ def detect_te_model(sd):
             if sd["model.visual.merger.linear_fc2.weight"].shape[0] == 2560
             else TEModel.QWEN3VL_8B
         )
+    if (
+        "visual.deepstack_merger_list.0.norm.weight" in sd
+        and "model.layers.49.self_attn.q_proj.weight" in sd
+    ):
+        return TEModel.QWEN3VL_32B
     if "model.layers.0.post_attention_layernorm.weight" in sd:
         weight = sd["model.layers.0.post_attention_layernorm.weight"]
         if "model.layers.0.self_attn.q_norm.weight" in sd:
@@ -2234,6 +2404,9 @@ def load_text_encoder_state_dicts(
             )
             clip_target.clip = comfy.text_encoders.krea2.te(**llama_detect(clip_data))
             clip_target.tokenizer = comfy.text_encoders.krea2.Krea2Tokenizer
+        elif te_model == TEModel.QWEN3VL_32B:
+            clip_target.clip = comfy.text_encoders.minimax.te(**llama_detect(clip_data))
+            clip_target.tokenizer = comfy.text_encoders.minimax.MiniMaxH3Tokenizer
         elif te_model == TEModel.QWEN3_2B:
             clip_target.clip = comfy.text_encoders.ovis.te(**llama_detect(clip_data))
             clip_target.tokenizer = comfy.text_encoders.ovis.OvisTokenizer

@@ -73,6 +73,7 @@ const WAN_NATIVE_FPS = 16;
  * This constant is used only as a fallback when a template does not declare fps.
  */
 const LTX2_NATIVE_FPS = 24;
+const MINIMAX_H3_NATIVE_FPS = 24;
 
 /**
  * ACE-Step's LM plans a musical ending inside the duration stated in its CoT
@@ -87,6 +88,9 @@ const ACE_SEMANTIC_CODES_PER_SECOND = 5;
  * Different video models have different native generation rates.
  */
 function getNativeFps(workflowId: string): number {
+  if (workflowId.startsWith('minimax-h3-')) {
+    return MINIMAX_H3_NATIVE_FPS;
+  }
   if (workflowId.startsWith('ltx23-')) {
     return LTX2_NATIVE_FPS;
   }
@@ -99,6 +103,21 @@ function getNativeFps(workflowId: string): number {
  */
 function isLtx2Workflow(workflowId: string): boolean {
   return workflowId.startsWith('ltx23-');
+}
+
+function isMiniMaxH3Workflow(workflowId: string): boolean {
+  return workflowId.startsWith('minimax-h3-');
+}
+
+function alignMiniMaxH3Frames(value: number, bounds?: { min?: number; max?: number }): number {
+  const min = bounds?.min ?? 124;
+  const max = bounds?.max ?? 362;
+  let aligned = Math.max(min, Math.ceil(value));
+  aligned += (5 - (aligned % 17) + 17) % 17;
+  if (aligned > max) {
+    aligned = max - ((max - 5) % 17 + 17) % 17;
+  }
+  return aligned;
 }
 
 /**
@@ -255,6 +274,18 @@ export function buildWorkflowPrompt(
   let outputWidth = requestedWidth;
   let outputHeight = requestedHeight;
 
+  if (isMiniMaxH3Workflow(job.workflowId)) {
+    const maxPixels = Number(template.descriptor.metadata?.maxPixels);
+    if (!Number.isFinite(maxPixels) || maxPixels <= 0) {
+      throw new Error(`MiniMax H3 workflow '${job.workflowId}' is missing a valid metadata.maxPixels limit`);
+    }
+    if (requestedWidth * requestedHeight > maxPixels) {
+      throw new Error(
+        `MiniMax H3 resolution ${requestedWidth}x${requestedHeight} exceeds the ${maxPixels}-pixel workflow limit`,
+      );
+    }
+  }
+
   // LTX-2 2-stage pipeline: the caller specifies OUTPUT dimensions, the graph needs
   // stage-1 INPUT dimensions (half), which stage 2 upscales 2x.
   // e.g. 1536x1024 requested → stage 1 runs 768x512 → upscaled back to 1536x1024.
@@ -273,10 +304,13 @@ export function buildWorkflowPrompt(
     );
   }
 
-  const frames = clamp(
+  let frames = clamp(
     job.clientParams.frames ?? numberDefault(defaults.frames) ?? 81,
     limits.frames,
   );
+  if (isMiniMaxH3Workflow(job.workflowId)) {
+    frames = alignMiniMaxH3Frames(frames, limits.frames);
+  }
   const shift = pickNumber(job, ['shift', 'samplingShift']) ?? numberDefault(defaults.shift) ?? 8;
 
   // Get model-specific native fps (WAN=16fps, LTX-2=24fps)
@@ -301,11 +335,11 @@ export function buildWorkflowPrompt(
   let interpolationMethod: InterpolationMethod;
   let shouldInterpolate: boolean;
 
-  // LTX-2 passes fps directly to the workflow - never interpolate
+  // LTX-2 and MiniMax H3 pass their native fps directly - never interpolate
   const isLtx2 = isLtx2Workflow(job.workflowId);
+  const isMiniMaxH3 = isMiniMaxH3Workflow(job.workflowId);
 
-  if (isLtx2) {
-    // LTX-2: pass fps directly to workflow, no interpolation
+  if (isLtx2 || isMiniMaxH3) {
     interpolationMethod = 'none';
     shouldInterpolate = false;
   } else if (explicitInterpolation === 'none') {
