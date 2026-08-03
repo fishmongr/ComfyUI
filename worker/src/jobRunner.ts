@@ -393,6 +393,11 @@ interface ActiveJob {
   // with the end of a prompt, so the cancellation path must provide its own
   // deterministic completion signal.
   completionAbort: AbortController;
+  // Resolves only after run() has stopped touching the shared Comfy session
+  // and completed its finally cleanup. Cancellation must not advertise worker
+  // readiness before this boundary.
+  runSettled: Promise<void>;
+  resolveRunSettled: () => void;
 }
 
 export class JobRunner {
@@ -1208,6 +1213,10 @@ export class JobRunner {
     const retryLabel = oomRetryCount > 0 ? ` (OOM retry ${oomRetryCount}/${this.MAX_OOM_RETRIES})` : '';
     logger.info(`Starting job ${job.jobID} (${job.workflowId})${retryLabel}`);
 
+    let resolveRunSettled!: () => void;
+    const runSettled = new Promise<void>((resolve) => {
+      resolveRunSettled = resolve;
+    });
     const activeJob: ActiveJob = {
       job,
       session: this.sharedSession, // Reuse shared session for all jobs
@@ -1232,6 +1241,8 @@ export class JobRunner {
       // Render watchdog liveness clock (updated on every progress/preview event)
       lastComfyActivityMs: Date.now(),
       completionAbort: new AbortController(),
+      runSettled,
+      resolveRunSettled,
     };
 
     this.activeJobs.set(job.jobID, activeJob);
@@ -1481,20 +1492,21 @@ export class JobRunner {
 
       //logger.info(`Job ${job.jobID} preview config: enablePreviews=${enablePreviews}, previewsEnabled=${activeJob.previewsEnabled}, job.previews=${job.previews}, workflow=${job.workflowId}`);
 
+      // Cancellation can arrive while assets are downloading or the workflow is
+      // being prepared. Never submit a prompt after that terminal decision. No
+      // await belongs between this guard and queuePrompt(): cancellation that
+      // arrives after submission begins is coordinated by completionAbort below.
+      if (activeJob.cancelled) {
+        logger.info(`Job ${job.jobID}: cancelled before prompt submission; skipping ComfyUI queue`);
+        return;
+      }
       activeJob.promptId = await activeJob.session.queuePrompt(prompt, { enablePreviews });
 
       // If we were doing model init, calculate that time now and start inference
       if (activeJob.modelInitStart) {
-        activeJob.timings.modelInit = (Date.now() - activeJob.modelInitStart) / 1000;
-        delete activeJob.modelInitStart;
-
-        // Record model load completion for ETA benchmarking
-        markModelLoadComplete(activeJob.etaState);
-
-        // Now send jobStarted and begin inference tracking
-        this.sogniSocket.jobStarted(job.jobID, job.imageId);
-        activeJob.sentJobStart = true;
-        activeJob.inferenceStart = Date.now();
+        // Use the idempotent helper because cancellation may have sent the
+        // required state transition while queuePrompt was in flight.
+        this.ensureJobStartedSent(activeJob, job, 'prompt submission');
       }
 
       // Reset ETA inference start timestamp now that actual inference begins
@@ -1528,6 +1540,13 @@ export class JobRunner {
       const uploadStart = Date.now();
       const artifacts = await this.publishArtifacts(activeJob);
       activeJob.timings.assetUpload = (Date.now() - uploadStart) / 1000;
+
+      // Cancellation may arrive during post-processing or upload. Do not emit a
+      // conflicting success after the cancellation path has become terminal.
+      if (activeJob.cancelled) {
+        logger.info(`Job ${job.jobID} was cancelled during artifact publishing`);
+        return;
+      }
 
       // Check if NSFW was detected during artifact processing (final image check)
       // handleNSFWDetected already queued the proper error messages via setTimeout,
@@ -1851,11 +1870,17 @@ export class JobRunner {
         });
       }
 
-      this.activeJobs.delete(job.jobID);
+      if (this.activeJobs.get(job.jobID) === activeJob) {
+        this.activeJobs.delete(job.jobID);
+      }
 
       // Clear event listeners to prevent accumulation across jobs
       // (session stays open for reuse, but listeners from this job are cleaned up)
-      this.sharedSession.clearListeners();
+      try {
+        this.sharedSession.clearListeners();
+      } finally {
+        activeJob.resolveRunSettled();
+      }
     }
   }
 
@@ -1897,6 +1922,7 @@ export class JobRunner {
 
     // Stop ETA logging
     stopETALogging(activeJob.etaState);
+    this.stopRenderWatchdog(activeJob);
 
     // Step 1: Tell Sogni we're not ready for new jobs while aborting
     // This prevents new job assignments during the abort process
@@ -1973,11 +1999,10 @@ export class JobRunner {
       }
     }
 
-    // Clean up
-    this.activeJobs.delete(jobId);
-
-    // Clear event listeners to prevent accumulation across jobs
-    this.sharedSession.clearListeners();
+    // run() may still be preparing a prompt or unwinding an in-flight prompt
+    // submission. Keep the worker unavailable until that execution path has
+    // crossed its finally boundary; otherwise a new job can overlap it.
+    await activeJob.runSettled;
 
     // Step 4: Verify ComfyUI queue is truly empty before accepting new jobs
     // This extra check helps prevent race conditions where we accept a new job
