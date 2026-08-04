@@ -453,11 +453,8 @@ class MiniMaxH3SigmaShift(io.ComfyNode):
         ):
             pass
 
-        original = m.get_model_object("model_sampling")
         model_sampling = ModelSamplingAdvanced(model.model.model_config)
         model_sampling.set_parameters(shift=shift_video)
-        if hasattr(original, "noise_scale"):
-            model_sampling.set_noise_scale(original.noise_scale)
         m.add_object_patch("model_sampling", model_sampling)
 
         to = m.model_options["transformer_options"] = m.model_options.get(
