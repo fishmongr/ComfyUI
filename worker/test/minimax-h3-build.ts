@@ -81,6 +81,36 @@ async function main() {
   }
   assert(oversizedRejected, 'oversized H3 canvases fail hard inside the worker');
 
+  // ---------------------------------------------------------------------------
+  // fps pin: H3 muxes 24fps video with real-time 32kHz stereo audio, so any other
+  // container fps plays the picture fast/slow against its own soundtrack.
+  // sogni-socket coerces fps to 24 before dispatch; the builder pin is the
+  // non-socket safety net, and it forces (never throws) so coerced jobs still build.
+  // ---------------------------------------------------------------------------
+  const fpsPinCases: [WorkflowId, AssetMap][] = [
+    ['minimax-h3-fl2va-fp8_t2v', {}],
+    ['minimax-h3-fl2va-fp8_i2v', { referenceImage: { path: 'first.png' } }],
+    [
+      'minimax-h3-fl2va-fp8_flf2v',
+      { referenceImage: { path: 'first.png' }, referenceImageEnd: { path: 'last.png' } },
+    ],
+    ['minimax-h3-ref2va-fp8_r2v', { referenceImage1: { path: 'ref1.png' } }],
+  ];
+  for (const [workflowId, fpsAssets] of fpsPinCases) {
+    const fastJob = job(workflowId);
+    fastJob.clientParams.fps = 48;
+    const fastBuild = buildWorkflowPrompt(fastJob, await manager.getTemplate(workflowId), fpsAssets);
+    assert(
+      (fastBuild.prompt['50'].inputs as any).fps === 24,
+      `${workflowId} pins a client fps=48 back to the native 24 in CreateVideo`,
+    );
+    assert(fastBuild.outputFps === 24, `${workflowId} reports outputFps 24 for a client fps=48`);
+    assert(
+      !Object.values(fastBuild.prompt).some((node: any) => node.class_type === 'FILM VFI'),
+      `${workflowId} never interpolates toward a client fps=48`,
+    );
+  }
+
   const i2v = await build(
     manager,
     'minimax-h3-fl2va-fp8_i2v',

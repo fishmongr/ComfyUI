@@ -590,7 +590,19 @@ export function buildWorkflowPrompt(
 
   // Get model-specific native fps (WAN=16fps, LTX-2=24fps)
   const nativeFps = getNativeFps(job.workflowId);
-  const requestedFps = pickNumber(job, ['fps', 'frameRate']) ?? numberDefault(defaults.fps) ?? nativeFps;
+  let requestedFps = pickNumber(job, ['fps', 'frameRate']) ?? numberDefault(defaults.fps) ?? nativeFps;
+  if (isMiniMaxH3Workflow(job.workflowId)) {
+    // MiniMax H3 muxes its 24fps video with jointly generated REAL-TIME 32kHz stereo
+    // audio, and the H3 branch below never interpolates, so any other container fps
+    // plays the picture fast or slow against its own soundtrack. sogni-socket is the
+    // primary enforcer (it coerces fps to 24 before dispatch); this pin only keeps a
+    // non-socket caller from producing A/V-desynced output. Force rather than throw
+    // so socket-coerced jobs keep working unchanged.
+    if (requestedFps !== MINIMAX_H3_NATIVE_FPS) {
+      console.warn(`[BUILDER] MiniMax H3 renders at ${MINIMAX_H3_NATIVE_FPS}fps only; overriding requested fps=${requestedFps}`);
+    }
+    requestedFps = MINIMAX_H3_NATIVE_FPS;
+  }
 
   // Handle seed: -1 means "generate random seed" (matching automatic-query behavior)
   const rawSeed = pickNumber(job, ['seed']);
