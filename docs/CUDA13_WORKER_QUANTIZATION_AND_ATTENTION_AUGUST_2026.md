@@ -609,6 +609,29 @@ elapsed schedule to two or three weeks.
 10. PyTorch 2.11/cu128 is a lower-driver-risk bridge, but it duplicates
     native-extension qualification if CUDA 13 follows soon.
 
+## Addendum 2026-08-03 (evening): Measured Eager-Fallback Penalty and Fleet Audit
+
+The MiniMax H3 bring-up produced the first hard measurement of the CUDA-13
+kernel gate's cost on the current cu128 image (RTX 5090, 33B DiT,
+1344x768/124f, 20 steps, production flags, diagnostic container):
+
+- int8_convrot DiT: **45.5 s/it** (comfy-kitchen CUDA backend disabled below
+  CUDA 13 → eager fallback)
+- fp8_scaled DiT: **9.9 s/it** via native `torch._scaled_mm` — **4.6x faster**,
+  same ~20.0 GB VRAM residency.
+
+This confirms conclusion 5's caution empirically: on the current runtime,
+int8/nvfp4-class formats are not merely unoptimized — they are slow enough to
+be product-breaking, while fp8_scaled remains the only fast quantized path.
+
+A fleet-wide format audit followed; findings, follow-ups, and the deployable
+fixes (notably the LTX-2.3 `gemma_3_12B_it_fp4_mixed` text encoder running the
+same eager path on every LTX job) are recorded in
+[`BLACKWELL_MODEL_FORMAT_AUDIT_AUGUST_2026.md`](BLACKWELL_MODEL_FORMAT_AUDIT_AUGUST_2026.md).
+That audit also confirmed int8_convrot/mxfp8/gguf files are unloadable on
+master (missing QUANT_ALGOS entries) — publishing them requires the Release C
+quantization backport described above.
+
 ## Future Revalidation Checklist
 
 Before implementation or resuming this investigation:

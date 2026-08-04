@@ -66,7 +66,7 @@
         "12",
         0
       ],
-      "prompt": "A cinematic wide shot of a bioluminescent forest at blue hour. The camera glides slowly between luminous plants while distant birds call and leaves rustle in a soft breeze.",
+      "prompt": "Use the supplied first frame as the opening and the supplied last frame as the final pose, and move continuously between them in one unbroken shot.\n\n[0-2 seconds] A barista sets a white cup on the counter and begins pouring steamed milk from a steel jug, wrist rotating slowly. Overhead three-quarter angle in soft window light from the left.\n\n[2-4 seconds] The pour tightens as a rosetta forms on the surface, the camera easing down toward the cup.\n\n[4-5 seconds] He lifts the jug away and slides the finished cup forward, settling into the exact framing and pose of the final frame.\n\nAudio: the steam wand hissing down to silence, milk folding into crema, ceramic scraping softly on wood, quiet room tone with a distant grinder.\nMusic: none.\n\nOne continuous take with no cuts. Do not add a second person or extra hands.",
       "width": 1344,
       "height": 768,
       "length": 124,

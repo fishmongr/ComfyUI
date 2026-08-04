@@ -82,6 +82,53 @@ const REFERENCE_RESOLUTION = 640 * 640;
 const REFERENCE_FRAMES = 81;
 
 /**
+ * End-to-end render references for workflows whose native runtime is not
+ * represented by the generic Wan-era GPU baseline above.
+ *
+ * MiniMax H3 was measured through the exact 1.0.155 production image and
+ * entrypoint on an RTX 5090 at its native 1344x768, 124-frame, 20-step setup.
+ * These values cover prompt execution through the completed local video. They
+ * are used only until this worker has a matching local history sample; live
+ * progress still takes over as soon as ComfyUI starts reporting steps.
+ */
+const WORKFLOW_REFERENCE_RENDER_BENCHMARKS: Record<string, {
+  renderSeconds: number;
+  width: number;
+  height: number;
+  frames: number;
+}> = {
+  'minimax-h3-fl2va-fp8_t2v': {
+    renderSeconds: 365.677,
+    width: 1344,
+    height: 768,
+    frames: 124,
+  },
+  'minimax-h3-fl2va-fp8_i2v': {
+    renderSeconds: 410.841,
+    width: 1344,
+    height: 768,
+    frames: 124,
+  },
+  'minimax-h3-fl2va-fp8_flf2v': {
+    renderSeconds: 544.567,
+    width: 1344,
+    height: 768,
+    frames: 124,
+  },
+};
+
+const REFERENCE_RENDER_GPU_BASELINE = GPU_BASELINES['RTX 5090'].msPerStepBase;
+
+/**
+ * H3-specific scale measured from the production 1344x768/362-frame I2V job:
+ * 1030.157s on an RTX PRO 6000 versus the 5090 reference scaled to 362 frames.
+ * Other GPUs retain the existing relative GPU baseline as a conservative prior.
+ */
+const WORKFLOW_REFERENCE_GPU_SCALE_OVERRIDES: Record<string, number> = {
+  'RTX PRO 6000': 0.858900301,
+};
+
+/**
  * Historical job performance record
  */
 export interface JobPerformanceRecord {
@@ -489,6 +536,44 @@ export class ETABenchmarkStorage {
     }
 
     return estimate;
+  }
+
+  /**
+   * Return a measured end-to-end render prior for workflows that have one.
+   *
+   * A matching local completion is always preferred because benchmark files
+   * are GPU-specific and therefore more authoritative than the shipped prior.
+   * Otherwise the reference is scaled by pixel-frame work and the existing
+   * relative GPU baseline. Returns null for workflows without a dedicated
+   * reference so their ETA behavior remains unchanged.
+   */
+  getWorkflowReferenceRenderEstimateMs(
+    workflowId: WorkflowId,
+    params: { width: number; height: number; frames: number },
+    isColdStart: boolean,
+  ): number | null {
+    const reference = WORKFLOW_REFERENCE_RENDER_BENCHMARKS[workflowId];
+    if (!reference) return null;
+
+    const historicalEstimateMs = this.getHistoricalTotalEstimateMs(workflowId, params, isColdStart);
+    if (historicalEstimateMs !== null) {
+      return historicalEstimateMs;
+    }
+
+    const referencePixels = reference.width * reference.height;
+    const requestedPixels = Math.max(1, params.width * params.height);
+    const resolutionScale = requestedPixels / referencePixels;
+    const frameScale = Math.max(1, params.frames) / reference.frames;
+
+    let gpuScale = this.findGpuBaseline().msPerStepBase / REFERENCE_RENDER_GPU_BASELINE;
+    for (const [gpuPattern, overrideScale] of Object.entries(WORKFLOW_REFERENCE_GPU_SCALE_OVERRIDES)) {
+      if (this.gpuModel.includes(gpuPattern)) {
+        gpuScale = overrideScale;
+        break;
+      }
+    }
+
+    return reference.renderSeconds * 1000 * resolutionScale * frameScale * gpuScale;
   }
 
   /**
@@ -902,6 +987,45 @@ export class ETABenchmarkStorage {
     const confidence = recencyConfidence * sampleBoost;
 
     return { estimate, confidence };
+  }
+
+  /**
+   * Use the median of recent same-GPU end-to-end completions for the initial
+   * ETA. Matching cold/hot samples are preferred, and different pixel/frame
+   * configurations are normalized linearly to the requested job.
+   */
+  private getHistoricalTotalEstimateMs(
+    workflowId: WorkflowId,
+    params: { width: number; height: number; frames: number },
+    isColdStart: boolean,
+  ): number | null {
+    if (!this.data?.jobs.length) return null;
+
+    const requestedPixels = Math.max(1, params.width * params.height);
+    const workflowJobs = this.data.jobs.filter((job) => {
+      if (job.workflowId !== workflowId || !(job.totalInferenceSeconds > 0)) return false;
+      const jobPixels = job.resolution.width * job.resolution.height;
+      const resolutionDiff = Math.abs(jobPixels - requestedPixels) / requestedPixels;
+      return resolutionDiff < 0.3;
+    });
+    if (!workflowJobs.length) return null;
+
+    const matchingThermalState = workflowJobs.filter((job) => job.wasColdStart === isColdStart);
+    const candidates = (matchingThermalState.length ? matchingThermalState : workflowJobs)
+      .sort((a, b) => b.timestamp - a.timestamp)
+      .slice(0, 5)
+      .map((job) => {
+        const jobPixels = Math.max(1, job.resolution.width * job.resolution.height);
+        const resolutionScale = requestedPixels / jobPixels;
+        const frameScale = Math.max(1, params.frames) / Math.max(1, job.frames);
+        return job.totalInferenceSeconds * 1000 * resolutionScale * frameScale;
+      })
+      .sort((a, b) => a - b);
+
+    const middle = Math.floor(candidates.length / 2);
+    return candidates.length % 2 === 1
+      ? candidates[middle]
+      : (candidates[middle - 1] + candidates[middle]) / 2;
   }
 
   /**

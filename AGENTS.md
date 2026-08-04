@@ -27,14 +27,34 @@ GPU host.
 
 Preferred Linux build/test hosts are `allen` and `popos` (RTX 4090). `2gpu` is a
 shared dual-4090 production box. `nvidia-4090` and `nvidia-5090` are native
-Windows hosts and must not be treated as Linux/WSL by assumption.
+Windows hosts and must not be treated as Linux/WSL by assumption. The
+`nvidia-4090` and `nvidia-5090` boxes are agent-first test machines that run
+production workers only as a secondary/backup source: reboot them whenever
+needed without asking (e.g., to clear a Docker Desktop session binding); the
+installer's Windows startup path restores the worker after reboot.
+
+Never run two ComfyUI instances on one GPU host. Before starting a test and
+periodically during it, confirm with `docker ps`, `ps aux | grep main.py`
+inside the container, and `nvidia-smi` that exactly one instance is running. If
+a production or auto-restarted worker appears mid-test, stop it and restart the
+test: a live worker issues global ComfyUI interrupts to serve incoming jobs,
+which silently kills in-flight test renders and voids any timing, VRAM, or
+release conclusion.
 
 Before using a shared GPU, inspect active containers/processes and current GPU
 usage. Stop a production worker only when the requested test or deployment
 authorizes it, verify VRAM is released, and restore it with the installer's
 normal lifecycle command when finished. Do not race another test, build, or
-installer lifecycle lock. Use 720p for routine video tests unless the requested
-validation specifically requires a larger output.
+installer lifecycle lock.
+
+To update a worker host to a new image, stop and start the worker via the
+installer folder's normal lifecycle: the compose `pull_policy: always` pulls
+`latest` daemon-side on start. Never use direct `docker pull` for this (it
+fails over SSH on the Windows hosts because Docker Desktop's credential helper
+needs an interactive session, even for public images), and never side-load
+images via ssh pipes or registry downloads for release validation. Use 720p for
+routine video tests unless the requested validation specifically requires a
+larger output.
 
 Whenever remote validation produces reports or media, copy them into a new
 unique directory under `~/Downloads/agent-results/` and report that path.

@@ -112,11 +112,14 @@
           "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
         },
         "tips": [
-          "Official pruned FP8-scaled FL2VA checkpoint with NVFP4-AWQ Qwen3-VL encoder",
-          "Native 24 fps video and 32 kHz stereo audio",
-          "Frame count follows the 17k+5 grid; 124-362 frames is the trained range",
-          "Canvas axes use a 32px grid and should stay within 768\u00d71344 total pixel area",
-          "Initial Sogni release targets 32GB GPUs; 64GB system RAM recommended"
+          "Use natural cinematic prose; add [0-2 seconds] beats when the prompt has multiple actions",
+          "Describe ambience, effects, dialogue, and music because H3 generates video and stereo audio together",
+          "Set generateAudio=false to strip the generated audio track before upload",
+          "Text-to-video has no image anchors; establish the subject, setting, and framing in the prompt",
+          "There is no negative-prompt branch; put requested exclusions in the positive prompt",
+          "Fixed 24 fps and 20 steps; valid frame counts are 124-362 on a 17-frame grid",
+          "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
+          "Official pruned FP8-scaled FL2VA checkpoint with NVFP4-AWQ Qwen3-VL encoder"
         ]
       }
     },
@@ -237,11 +240,14 @@
           "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
         },
         "tips": [
-          "Official pruned FP8-scaled FL2VA checkpoint with NVFP4-AWQ Qwen3-VL encoder",
-          "Native 24 fps video and 32 kHz stereo audio",
-          "Frame count follows the 17k+5 grid; 124-362 frames is the trained range",
-          "Canvas axes use a 32px grid and should stay within 768\u00d71344 total pixel area",
-          "Initial Sogni release targets 32GB GPUs; 64GB system RAM recommended"
+          "Use natural cinematic prose; add [0-2 seconds] beats when the prompt has multiple actions",
+          "Describe ambience, effects, dialogue, and music because H3 generates video and stereo audio together",
+          "Set generateAudio=false to strip the generated audio track before upload",
+          "The supplied image is the literal first frame; describe motion forward from it",
+          "There is no negative-prompt branch; put requested exclusions in the positive prompt",
+          "Fixed 24 fps and 20 steps; valid frame counts are 124-362 on a 17-frame grid",
+          "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
+          "Official pruned FP8-scaled FL2VA checkpoint with NVFP4-AWQ Qwen3-VL encoder"
         ]
       }
     },
@@ -369,11 +375,14 @@
           "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
         },
         "tips": [
-          "Official pruned FP8-scaled FL2VA checkpoint with NVFP4-AWQ Qwen3-VL encoder",
-          "Native 24 fps video and 32 kHz stereo audio",
-          "Frame count follows the 17k+5 grid; 124-362 frames is the trained range",
-          "Canvas axes use a 32px grid and should stay within 768\u00d71344 total pixel area",
-          "Initial Sogni release targets 32GB GPUs; 64GB system RAM recommended"
+          "Use natural cinematic prose; add [0-2 seconds] beats when the prompt has multiple actions",
+          "Describe ambience, effects, dialogue, and music because H3 generates video and stereo audio together",
+          "Set generateAudio=false to strip the generated audio track before upload",
+          "Both supplied images are required; describe one continuous path from the opening frame to the closing frame",
+          "There is no negative-prompt branch; put requested exclusions in the positive prompt",
+          "Fixed 24 fps and 20 steps; valid frame counts are 124-362 on a 17-frame grid",
+          "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
+          "Official pruned FP8-scaled FL2VA checkpoint with NVFP4-AWQ Qwen3-VL encoder"
         ]
       }
     }

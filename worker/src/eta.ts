@@ -532,7 +532,19 @@ export function createETAState(
     }
     uploadMs = postProc.uploadMs;
   }
-  const initialETASeconds = Math.round((modelLoadMs + inferenceMs + tailMs + uploadMs) / 1000);
+  // H3's joint audio/video pipeline is several times slower than the generic
+  // Wan-era per-step prior. Prefer its measured end-to-end reference until a
+  // same-GPU local completion replaces it. The reference already includes
+  // model execution and local post-processing, so do not add those estimates
+  // a second time.
+  const workflowReferenceRenderMs = benchmarkStorage?.getWorkflowReferenceRenderEstimateMs(
+    workflowId,
+    { width, height, frames },
+    isColdStart,
+  ) ?? null;
+  const initialETASeconds = Math.round(
+    (workflowReferenceRenderMs ?? (modelLoadMs + inferenceMs + tailMs + uploadMs)) / 1000,
+  );
 
   return {
     currentPhase: 1,
@@ -669,7 +681,19 @@ export function getInitialETAEstimate(state: ETAState): {
     uploadMs = postProc.uploadMs;
   }
 
-  const totalMs = modelLoadMs + inferenceMs + tailMs + uploadMs;
+  // Dedicated workflow references represent the complete render and must not
+  // be combined with generic model-load/tail estimates. Once this GPU records
+  // a matching job, the benchmark store returns that local end-to-end timing.
+  const workflowReferenceRenderMs = benchmarkStorage?.getWorkflowReferenceRenderEstimateMs(
+    state.workflowId,
+    {
+      width: state.jobParams.width,
+      height: state.jobParams.height,
+      frames: state.jobParams.frames,
+    },
+    state.wasColdStart,
+  ) ?? null;
+  const totalMs = workflowReferenceRenderMs ?? (modelLoadMs + inferenceMs + tailMs + uploadMs);
   const etaSeconds = Math.round(totalMs / 1000);
 
   // Get confidence interval (wider for initial estimate)
@@ -689,10 +713,10 @@ export function getInitialETAEstimate(state: ETAState): {
     etaSeconds,
     confidenceInterval,
     breakdown: {
-      modelLoadSeconds: Math.round(modelLoadMs / 1000),
-      inferenceSeconds: Math.round(inferenceMs / 1000),
-      postProcessingSeconds: Math.round(tailMs / 1000),
-      uploadSeconds: Math.round(uploadMs / 1000),
+      modelLoadSeconds: workflowReferenceRenderMs === null ? Math.round(modelLoadMs / 1000) : 0,
+      inferenceSeconds: Math.round((workflowReferenceRenderMs ?? inferenceMs) / 1000),
+      postProcessingSeconds: workflowReferenceRenderMs === null ? Math.round(tailMs / 1000) : 0,
+      uploadSeconds: workflowReferenceRenderMs === null ? Math.round(uploadMs / 1000) : 0,
     },
   };
 }
