@@ -22,6 +22,7 @@ const MANAGED_ENV = [
   'COMFY_ROOT',
   'COMFY_HOST',
   'GPU_INDEX',
+  'NOSANA_GROUP_ID',
   'DISABLE_AUTOMATIC_DOWNLOADS',
   'DISABLE_LORA_DOWNLOADS',
   'ENABLE_LORA_DOWNLOADS',
@@ -113,6 +114,22 @@ async function main(): Promise<void> {
     const defaults = configFor(root);
     assert(!defaults.disableAutomaticDownloads, 'automatic model downloads default to enabled');
     assert(defaults.enableLoraDownloads, 'runtime LoRA downloads default to enabled');
+
+    const nosanaDefaults = configFor(root, { NOSANA_GROUP_ID: 'test-nosana-group' });
+    assert(nosanaDefaults.disableAutomaticDownloads, 'Nosana disables automatic downloads by default');
+    assert(!nosanaDefaults.enableLoraDownloads, 'Nosana disables runtime LoRA downloads by default');
+    assert(process.env.DISABLE_AUTOMATIC_DOWNLOADS === '1', 'Nosana sets the automatic-download opt-out env default');
+    assert(process.env.DISABLE_LORA_DOWNLOADS === '1', 'Nosana sets the LoRA-download opt-out env default');
+
+    const nosanaOverrides = configFor(root, {
+      NOSANA_GROUP_ID: 'test-nosana-group',
+      DISABLE_AUTOMATIC_DOWNLOADS: '0',
+      DISABLE_LORA_DOWNLOADS: 'false',
+    });
+    assert(!nosanaOverrides.disableAutomaticDownloads, 'Nosana preserves an explicit automatic-download override');
+    assert(nosanaOverrides.enableLoraDownloads, 'Nosana preserves an explicit LoRA-download override');
+    assert(process.env.DISABLE_AUTOMATIC_DOWNLOADS === '0', 'Nosana does not replace the incoming automatic-download env value');
+    assert(process.env.DISABLE_LORA_DOWNLOADS === 'false', 'Nosana does not replace the incoming LoRA-download env value');
 
     const broadOptOut = configFor(root, { DISABLE_AUTOMATIC_DOWNLOADS: 'yes' });
     assert(broadOptOut.disableAutomaticDownloads, 'broad opt-out accepts yes');

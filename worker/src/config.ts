@@ -163,6 +163,24 @@ const numeric = (value: string | undefined, fallback: number) => {
 };
 
 /**
+ * Nosana workers use ephemeral storage, so runtime downloads are disabled by
+ * default. Preserve any explicitly supplied value, including false-like values
+ * such as 0, false, and no.
+ */
+function applyNosanaDownloadDefaults(): void {
+  if (process.env.NOSANA_GROUP_ID === undefined) {
+    return;
+  }
+
+  if (process.env.DISABLE_AUTOMATIC_DOWNLOADS === undefined) {
+    process.env.DISABLE_AUTOMATIC_DOWNLOADS = '1';
+  }
+  if (process.env.DISABLE_LORA_DOWNLOADS === undefined) {
+    process.env.DISABLE_LORA_DOWNLOADS = '1';
+  }
+}
+
+/**
  * Check if a host is a local/loopback address.
  * Returns false (i.e., "is remote") for any non-localhost address.
  */
@@ -177,6 +195,8 @@ function isLocalHost(host: string): boolean {
 }
 
 export function loadConfig(): WorkerConfig {
+  applyNosanaDownloadDefaults();
+
   const apiKey = process.env.API_KEY;
   if (!apiKey) {
     throw new Error('API_KEY is required');

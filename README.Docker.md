@@ -247,9 +247,12 @@ Environment:
   - NFT_TOKEN_ID=your_token
 ```
 
-Models download automatically on first run. They persist only where a real
-volume is mounted (docker-compose, bare metal); on platforms with ephemeral
-container storage they are re-fetched on each placement.
+The presence of Nosana's `NOSANA_GROUP_ID` environment variable automatically
+defaults both `DISABLE_AUTOMATIC_DOWNLOADS=1` and `DISABLE_LORA_DOWNLOADS=1`.
+An explicitly supplied value for either variable takes precedence over its
+Nosana default; set both to `0` to enable all runtime downloads. Downloads only
+persist where a real volume is mounted, so enabling them with ephemeral
+container storage causes assets to be re-fetched on each placement.
 
 `DISABLE_AUTOMATIC_DOWNLOADS=1` is the broad download opt-out for Comfy Worker:
 the worker advertises only complete workflows already present on disk and uses
