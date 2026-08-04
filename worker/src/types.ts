@@ -104,7 +104,7 @@ export type WorkflowId =
   // Audio: ACE-Step 1.5 Turbo (8GB+ VRAM)
   // Fast music generation in 4-16 steps, no CFG support
   | 'ace_step_1.5_turbo'
-  // Audio: ACE-Step 1.5 XL (24GB+ VRAM)
+  // Audio: ACE-Step 1.5 XL (20GB+ VRAM)
   // 4B DiT variants using the same 4B LM composer
   | 'ace_step_1.5_xl_sft'
   | 'ace_step_1.5_xl_turbo';

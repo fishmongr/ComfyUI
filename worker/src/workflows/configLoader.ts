@@ -110,7 +110,7 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   { pattern: /^dark_beast_z_image_turbo_v9_bf16$/i, minVramGB: 16, label: 'Dark Beast Z-Image Turbo v9 BF16' },
   { pattern: /^dark_beast_krea2_fp8$/i, minVramGB: 16, label: 'Dark Beast KREA 2 黑兽 FP8' },
   { pattern: /^one_obsession_v22_fp16$/i, minVramGB: 16, label: 'One Obsession v22 FP16' },
-  { pattern: /^ace_step_1\.5_xl_/i, minVramGB: 23, label: 'ACE-Step 1.5 XL' },
+  { pattern: /^ace_step_1\.5_xl_/i, minVramGB: 20, label: 'ACE-Step 1.5 XL' },
 ];
 
 /**
