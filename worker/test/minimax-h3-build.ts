@@ -302,13 +302,13 @@ async function main() {
   );
   assert(refVideoKeys(r2vAudio).length === 0, 'an audio reference does not occupy a video slot');
 
-  // The full 9 + 3 + 3 set the node accepts.
+  // A full 12-file set at the product cap: 6 images + 3 videos + 3 audios.
   const fullAssets: AssetMap = {};
-  for (let i = 1; i <= 9; i += 1) fullAssets[`referenceImage${i}`] = { path: `ref${i}.png` };
+  for (let i = 1; i <= 6; i += 1) fullAssets[`referenceImage${i}`] = { path: `ref${i}.png` };
   for (let i = 1; i <= 3; i += 1) fullAssets[`referenceVideo${i}`] = { path: `motion${i}.mp4`, hasAudio: true };
   for (let i = 1; i <= 3; i += 1) fullAssets[`referenceAudio${i}`] = { path: `sound${i}.wav` };
   const r2vFull = await build(manager, 'minimax-h3-ref2va-fp8_r2v', fullAssets);
-  assert(refImageKeys(r2vFull).length === 9, 'the full set wires nine image slots');
+  assert(refImageKeys(r2vFull).length === 6, 'the 12-file set wires six image slots');
   assert(refVideoKeys(r2vFull).length === 3, 'the full set wires three video slots');
   assert(refVideoAudioKeys(r2vFull).length === 3, 'the full set pairs a soundtrack with every video');
   assert(refAudioKeys(r2vFull).length === 3, 'the full set wires three standalone audio slots');
@@ -416,6 +416,23 @@ async function main() {
     }
     assert(rejected, `a fourth ${label.slice(0, -1)} is rejected rather than dropped`);
   }
+
+  let totalOverCapRejected = false;
+  try {
+    injectMiniMaxH3References(structuredClone(r2vTemplate.graph), {
+      images: Array.from({ length: 9 }, (_, index) => `ref${index + 1}.png`),
+      videos: [
+        { path: 'motion1.mp4' },
+        { path: 'motion2.mp4' },
+        { path: 'motion3.mp4' },
+      ],
+      audios: ['voice.wav'],
+    });
+  } catch (error) {
+    totalOverCapRejected =
+      error instanceof Error && error.message.includes('at most 12 total reference files, got 13');
+  }
+  assert(totalOverCapRejected, 'a 13-file mixed reference set is rejected inside the worker');
 
   const oversizedR2vJob = job('minimax-h3-ref2va-fp8_r2v');
   oversizedR2vJob.clientParams.height = 1344;

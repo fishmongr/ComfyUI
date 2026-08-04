@@ -145,6 +145,7 @@ export function isMiniMaxH3ReferenceWorkflow(workflowId: string): boolean {
 const MINIMAX_H3_MAX_REFERENCE_IMAGES = 9;
 const MINIMAX_H3_MAX_REFERENCE_VIDEOS = 3;
 const MINIMAX_H3_MAX_REFERENCE_AUDIOS = 3;
+const MINIMAX_H3_MAX_REFERENCE_FILES = 12;
 
 /**
  * Build a numbered job-key list, e.g. referenceImage1..referenceImage9.
@@ -296,6 +297,13 @@ export function injectMiniMaxH3References(
     if (got > max) {
       throw new Error(`MiniMax H3 ref2va accepts at most ${max} ${label}, got ${got}`);
     }
+  }
+  const totalReferences = imagePaths.length + videos.length + audioPaths.length;
+  if (totalReferences > MINIMAX_H3_MAX_REFERENCE_FILES) {
+    throw new Error(
+      `MiniMax H3 ref2va accepts at most ${MINIMAX_H3_MAX_REFERENCE_FILES} total reference files, ` +
+        `got ${totalReferences} (${imagePaths.length} image, ${videos.length} video, ${audioPaths.length} audio)`,
+    );
   }
 
   const referenceEntry = Object.entries(graph).find(
