@@ -199,10 +199,33 @@ Before a release-candidate build:
    explicitly authorizes it.
 3. Build with FlashAttention enabled and a unique versioned candidate tag. Do
    not qualify or publish a floating `latest` tag.
-4. Verify the final package/ABI invariants and external fingerprint.
+4. Extract `/etc/comfy-redis-cmd` from the final versioned image. Confirm its
+   atomic `HSET` contains both the critical-code fingerprint field and the
+   `:custom-nodes` fingerprint field for the exact worker version. Register and
+   read back both values before rollout; do not reconstruct either value from a
+   handwritten node list.
 5. Start through the normal installer lifecycle, capture the image digest,
    entrypoint, environment, Comfy arguments, attention route, allocator/VRAM
    policy, dependency versions, and model mounts.
+
+Before deploying the socket verifier that requires custom-node fingerprints,
+backfill both fields for every worker version still admitted in production. For
+an older immutable image that predates `/etc/comfy-custom-nodes-hash`, mount the
+current generator into that exact image digest and emit the same atomic command:
+
+```bash
+docker run --rm \
+  -v "$PWD/scripts/generate_remote_integrity_hash.py:/tmp/generate_remote_integrity_hash.py:ro" \
+  --entrypoint python \
+  sogni/comfy-worker@sha256:<digest> \
+  /tmp/generate_remote_integrity_hash.py \
+  --root /opt/comfy \
+  --registration-command \
+  --version <version>
+```
+
+Apply and read back the command before deploying the verifier. This migration
+does not authorize publishing an image, moving `latest`, or restarting workers.
 
 Minimum release matrix:
 

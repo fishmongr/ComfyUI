@@ -456,8 +456,13 @@ COPY worker/package.json ./worker/package.json
 # Build TypeScript worker (bundles, minifies, obfuscates into single file)
 RUN cd worker && npm run build
 
-# --- LAYER: Generate external verification fingerprint ---
-RUN python scripts/generate_remote_integrity_hash.py > /etc/comfy-combined-hash && \
+# --- LAYER: Generate external verification fingerprints ---
+# The custom-node fingerprint is derived from the final image contents so the
+# verifier cannot drift from Dockerfile-installed nodes.
+RUN VERSION=$(node -e "console.log(require('/opt/comfy/worker/package.json').version)") && \
+    python scripts/generate_remote_integrity_hash.py > /etc/comfy-combined-hash && \
+    python scripts/generate_remote_integrity_hash.py --custom-nodes > /etc/comfy-custom-nodes-hash && \
+    python scripts/generate_remote_integrity_hash.py --registration-command --version "$VERSION" > /etc/comfy-redis-cmd && \
     rm -f scripts/generate_remote_integrity_hash.py
 
 # Remove source files, dev dependencies, and build artifacts to keep image small
@@ -543,10 +548,7 @@ HEALTHCHECK --interval=30s --timeout=30s --start-period=300s --retries=10 \
 
 # --- Generate Redis command for integrity registration ---
 # Run after build: docker run --rm <image> cat /etc/comfy-redis-cmd
-RUN VERSION=$(node -e "console.log(require('/opt/comfy/worker/package.json').version)") && \
-    HASH=$(cat /etc/comfy-combined-hash) && \
-    echo "HSET sogni.variables comfy-worker-${VERSION} ${HASH}" > /etc/comfy-redis-cmd && \
-    echo "" && \
+RUN echo "" && \
     echo "========================================" && \
     echo "  REDIS COMMAND FOR INTEGRITY SETUP" && \
     echo "========================================" && \

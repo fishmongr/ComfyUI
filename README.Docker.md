@@ -139,9 +139,22 @@ VERSION=1.0.0
 # Build a uniquely versioned universal candidate (works on supported x86-64 GPUs)
 docker build -f Dockerfile.wan-worker -t sogni/comfy-worker:${VERSION} .
 
-# After candidate qualification, fingerprint registration, and explicit publication approval
+# Inspect the atomic, version-specific integrity registration command. It
+# contains both the critical-code and custom-node fingerprints generated from
+# the final image. Register it externally before any worker rollout.
+docker run --rm --entrypoint cat sogni/comfy-worker:${VERSION} /etc/comfy-redis-cmd
+
+# After candidate qualification, both fingerprint fields are registered and
+# verified, and explicit publication approval has been given
 docker push sogni/comfy-worker:${VERSION}
 ```
+
+The socket verifier deliberately has no handwritten custom-node allowlist. A
+release registration is incomplete unless both `comfy-worker-${VERSION}` and
+`comfy-worker-${VERSION}:custom-nodes` match the values in the candidate image.
+Apply the emitted `HSET` as one operation, verify both fields, and only then
+start workers on that version. Missing registration is a server configuration
+failure; a custom-node fingerprint mismatch is a worker integrity failure.
 
 Do not build, qualify, or publish directly to the floating `latest` tag. Moving
 that alias is a separate approved release operation after the versioned image
