@@ -506,6 +506,12 @@ class MiniMaxH3Video(LatentFormat):
 class MiniMaxH3AV(MiniMaxH3Video):
     # max channels across the two streams (video 24, audio 32) so per-stream slices keep both streams whole
     latent_channels = 32
+    # The sampling callback sees the PACKED AV latent [batch, 1, N], not a spatial
+    # video latent, so the inherited 24-channel RGB factors cannot decode it and
+    # Latent2RGBPreviewer would crash on every step. Null them (same pattern as
+    # LTXAV above) so get_previewer() skips latent2rgb previews gracefully.
+    latent_rgb_factors = None
+    latent_rgb_factors_bias = None
 
 
 class HunyuanVideo(LatentFormat):
