@@ -86,6 +86,8 @@ sync_minimax_h3() {
     echo "Syncing MiniMax H3 models"
     echo "=========================================="
     sync_file "models/diffusion_models/minimax_h3_fl2va_pruned_fp8_scaled.safetensors" "models/diffusion_models"
+    # ref2va (reference-to-video) checkpoint; shares the text encoder and both VAEs with fl2va
+    sync_file "models/diffusion_models/minimax_h3_ref2va_pruned_fp8_scaled.safetensors" "models/diffusion_models"
     sync_file "models/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors" "models/text_encoders"
     sync_file "models/vae/minimax_h3_video_vae_fp16.safetensors" "models/vae"
     sync_file "models/vae/minimax_h3_audio_vae_fp32.safetensors" "models/vae"

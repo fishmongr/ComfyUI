@@ -8,6 +8,7 @@ import {
   initializeETASystem,
   shutdownETASystem,
 } from '../src/eta.js';
+import { WorkflowTemplateManager } from '../src/workflows/templateManager.js';
 import type { WorkflowId } from '../src/types.js';
 
 const H3_DEFAULTS = {
@@ -40,13 +41,49 @@ function initialSeconds(workflowId: WorkflowId, frames = H3_DEFAULTS.frames): nu
   return estimate.etaSeconds;
 }
 
+/**
+ * Every H3 workflow the worker can run, read from the manifest rather than
+ * hand-listed: a mode missing from WORKFLOW_REFERENCE_RENDER_BENCHMARKS does not
+ * fail loudly, it silently falls back to the generic Wan-era per-step prior,
+ * which under-estimates H3 by more than an order of magnitude. r2v shipped that
+ * way until it was caught. Deriving the list means registering a new H3 mode
+ * automatically puts it under this guard.
+ */
+const manifestManager = await WorkflowTemplateManager.create('../workflows/minimax-h3/manifest.json');
+const H3_WORKFLOWS = manifestManager.listWorkflowIds() as WorkflowId[];
+assert(H3_WORKFLOWS.length >= 4, 'the H3 manifest registers every mode under test');
+
 await withGpu('NVIDIA GeForce RTX 5090', async () => {
   assert.equal(initialSeconds('minimax-h3-fl2va-fp8_t2v'), 366, 'T2V uses the measured 5090 reference');
   assert.equal(initialSeconds('minimax-h3-fl2va-fp8_i2v'), 411, 'I2V uses the measured 5090 reference');
   assert.equal(initialSeconds('minimax-h3-fl2va-fp8_flf2v'), 545, 'FLF2V uses the measured 5090 reference');
+  assert.equal(initialSeconds('minimax-h3-ref2va-fp8_r2v'), 545, 'R2V is seeded from the FLF2V reference');
 
-  const wan = initialSeconds('wan_v2.2-14b-fp8_t2v');
-  assert(wan > 0 && wan < 100, 'the H3 prior does not alter existing WAN estimates');
+  // Guard the whole family, not just the modes that exist today: the Wan prior
+  // lands near 60-70s at the H3 default, so anything in that range means the
+  // workflow fell through instead of using an H3 reference.
+  const wanPrior = initialSeconds('wan_v2.2-14b-fp8_t2v');
+  for (const workflowId of H3_WORKFLOWS) {
+    const eta = initialSeconds(workflowId);
+    assert(
+      eta > wanPrior * 3,
+      `${workflowId} must use an H3 reference, not the generic Wan prior ` +
+      `(got ${eta}s, Wan prior is ${wanPrior}s -- add it to WORKFLOW_REFERENCE_RENDER_BENCHMARKS)`,
+    );
+  }
+
+  // Frame scaling must be linear and must actually bite: a 15s job is ~3x a 5s job.
+  for (const workflowId of H3_WORKFLOWS) {
+    const short = initialSeconds(workflowId, 124);
+    const long = initialSeconds(workflowId, 362);
+    const ratio = long / short;
+    assert(
+      Math.abs(ratio - 362 / 124) < 0.05,
+      `${workflowId} must scale linearly with frames (got ${ratio.toFixed(3)}x for 362/124 frames)`,
+    );
+  }
+
+  assert(wanPrior > 0 && wanPrior < 100, 'the H3 prior does not alter existing WAN estimates');
 });
 
 await withGpu('NVIDIA RTX PRO 6000 Blackwell Workstation Edition', async () => {

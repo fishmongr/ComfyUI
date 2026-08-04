@@ -1,6 +1,12 @@
 import { WorkflowTemplateManager } from '../src/workflows/templateManager.js';
-import { buildWorkflowPrompt } from '../src/workflows/builder.js';
+import { buildWorkflowPrompt, injectMiniMaxH3References } from '../src/workflows/builder.js';
 import type { AssetMap } from '../src/workflows/builder.js';
+import {
+  planMiniMaxH3ReferenceVideo,
+  MINIMAX_H3_REF_VIDEO_FPS,
+  MINIMAX_H3_REF_VIDEO_MIN_SECONDS,
+  MINIMAX_H3_REF_VIDEO_MAX_SECONDS,
+} from '../src/utils/video.js';
 import type { SogniJobPayload, WorkflowId } from '../src/types.js';
 
 const MANIFEST = '../workflows/minimax-h3/manifest.json';
@@ -37,10 +43,23 @@ async function build(
   return buildWorkflowPrompt(job(workflowId, 125), template, assets).prompt;
 }
 
+/** Dotted Autogrow keys of one reference kind currently wired on the ref2va node. */
+function refKeys(graph: Record<string, any>, prefix: string): string[] {
+  return Object.keys(graph['20'].inputs)
+    .filter((key) => key.startsWith(prefix))
+    .sort();
+}
+
+const refImageKeys = (graph: Record<string, any>) => refKeys(graph, 'ref_images.ref_image_');
+const refVideoKeys = (graph: Record<string, any>) => refKeys(graph, 'ref_videos.ref_video_');
+const refVideoAudioKeys = (graph: Record<string, any>) => refKeys(graph, 'ref_video_audios.ref_video_audio_');
+const refAudioKeys = (graph: Record<string, any>) => refKeys(graph, 'ref_audios.ref_audio_');
+
 async function main() {
   const manager = await WorkflowTemplateManager.create(MANIFEST);
   const ids = manager.listWorkflowIds();
-  assert(ids.length === 3, 'all three MiniMax H3 FL2VA workflows are registered');
+  assert(ids.length === 4, 'all three FL2VA workflows plus REF2VA r2v are registered');
+  assert(ids.includes('minimax-h3-ref2va-fp8_r2v'), 'the ref2va reference-to-video workflow is registered');
 
   const t2v = await build(manager, 'minimax-h3-fl2va-fp8_t2v');
   assert((t2v['20'].inputs as any).length === 141, 'frames snap upward to the 17k+5 grid');
@@ -82,6 +101,332 @@ async function main() {
   assert((flf2v['6'].inputs as any).image === 'last.png', 'last frame is injected for FLF2V');
   assert((flf2v['20'].inputs as any).last_frame[0] === '6', 'last frame conditions H3');
 
+  // ---------------------------------------------------------------------------
+  // ref2va: 1-9 reference images land on the node's Autogrow input, which the API
+  // graph carries as the dotted, zero-indexed keys ref_images.ref_image_0..8.
+  // Unfilled slots must not survive - a key pointing at a missing LoadImage node
+  // (or a LoadImage node nothing consumes) is rejected or executed for nothing.
+  // ---------------------------------------------------------------------------
+  const r2vSingle = await build(
+    manager,
+    'minimax-h3-ref2va-fp8_r2v',
+    { referenceImage1: { path: 'ref1.png' } },
+  );
+  assert(
+    r2vSingle['20'].class_type === 'MiniMaxH3ReferenceToVideo',
+    'r2v conditions through MiniMaxH3ReferenceToVideo',
+  );
+  assert(
+    (r2vSingle['20'].inputs as any).audio_vae[0] === '13',
+    'r2v passes the audio VAE that ref2va requires (fl2va does not take one)',
+  );
+  assert(
+    (r2vSingle['20'].inputs as any).ref_image_size === 'match',
+    'reference sizing stays on the fast "match" mode',
+  );
+  assert(
+    JSON.stringify(refImageKeys(r2vSingle)) === JSON.stringify(['ref_images.ref_image_0']),
+    'one reference image emits exactly one dotted slot key',
+  );
+  assert((r2vSingle['20'].inputs as any)['ref_images.ref_image_0'][0] === '5', 'slot 0 uses the shipped loader node');
+  assert((r2vSingle['5'].inputs as any).image === 'ref1.png', 'the reference image path is injected');
+  assert(!r2vSingle['6'], 'the second shipped LoadImage node is removed when unused');
+  assert((r2vSingle['20'].inputs as any).length === 141, 'r2v frames snap upward to the 17k+5 grid');
+  assert((r2vSingle['50'].inputs as any).audio[0] === '41', 'r2v muxes the generated stereo audio');
+
+  assert(refVideoKeys(r2vSingle).length === 0, 'an image-only job wires no reference video slot');
+  assert(refVideoAudioKeys(r2vSingle).length === 0, 'an image-only job wires no paired-soundtrack slot');
+  assert(refAudioKeys(r2vSingle).length === 0, 'an image-only job wires no standalone audio slot');
+
+  // ---------------------------------------------------------------------------
+  // sogni-socket emits one canonical numbered contract:
+  // referenceImage1..9 / referenceVideo1..3 / referenceAudio1..3.
+  // ---------------------------------------------------------------------------
+  const r2vNumbered = await build(
+    manager,
+    'minimax-h3-ref2va-fp8_r2v',
+    {
+      referenceImage1: { path: 'slot1.png' },
+      referenceImage2: { path: 'slot2.png' },
+      referenceImage3: { path: 'slot3.png' },
+    },
+  );
+  assert(refImageKeys(r2vNumbered).length === 3, 'the numbered socket slots fill three reference slots');
+  assert(
+    (r2vNumbered['5'].inputs as any).image === 'slot1.png' &&
+      (r2vNumbered['6'].inputs as any).image === 'slot2.png' &&
+      (r2vNumbered['70'].inputs as any).image === 'slot3.png',
+    'referenceImage1..3 map to <Picture 1..3> in order',
+  );
+
+  // The same downloaded path repeated across numbered slots occupies one model
+  // slot: presenting one object twice would waste a slot and shift later ordinals.
+  const r2vDuplicate = await build(
+    manager,
+    'minimax-h3-ref2va-fp8_r2v',
+    {
+      referenceImage1: { path: 'same.png' },
+      referenceImage2: { path: 'same.png' },
+    },
+  );
+  assert(refImageKeys(r2vDuplicate).length === 1, 'one file arriving under several keys still fills one slot');
+
+  // ---------------------------------------------------------------------------
+  // Reference VIDEO: injected as LoadVideo -> GetVideoComponents. The frames
+  // output feeds ref_videos.ref_video_N and the SAME node's audio output feeds
+  // ref_video_audios.ref_video_audio_N ("soundtrack of the same-numbered
+  // reference video"). The soundtrack link is wired ONLY for a clip the worker
+  // probed and found to carry audio; a silent clip omits the key rather than
+  // leaving the node to receive a runtime null.
+  // ---------------------------------------------------------------------------
+  const r2vVideo = await build(
+    manager,
+    'minimax-h3-ref2va-fp8_r2v',
+    {
+      referenceImage1: { path: 'ref1.png' },
+      referenceVideo1: { path: 'motion1.mp4', hasAudio: true },
+      referenceVideo2: { path: 'motion2.mp4', hasAudio: true },
+    },
+  );
+  assert(
+    JSON.stringify(refVideoKeys(r2vVideo)) ===
+      JSON.stringify(['ref_videos.ref_video_0', 'ref_videos.ref_video_1']),
+    'two reference videos emit two dotted video slot keys',
+  );
+  assert((r2vVideo['80'] as any).class_type === 'LoadVideo', 'reference video 1 gets a LoadVideo node');
+  assert((r2vVideo['80'].inputs as any).file === 'motion1.mp4', 'LoadVideo takes the path on its "file" input');
+  assert((r2vVideo['81'] as any).class_type === 'GetVideoComponents', 'the video is demuxed by GetVideoComponents');
+  assert((r2vVideo['81'].inputs as any).video[0] === '80', 'GetVideoComponents reads the LoadVideo node');
+  assert(
+    JSON.stringify((r2vVideo['20'].inputs as any)['ref_videos.ref_video_0']) === JSON.stringify(['81', 0]),
+    'ref_video_0 takes the frames output (index 0) of GetVideoComponents',
+  );
+  assert(
+    JSON.stringify((r2vVideo['20'].inputs as any)['ref_video_audios.ref_video_audio_0']) === JSON.stringify(['81', 1]),
+    'ref_video_audio_0 takes the audio output (index 1) of the SAME GetVideoComponents',
+  );
+  assert(
+    JSON.stringify((r2vVideo['20'].inputs as any)['ref_video_audios.ref_video_audio_1']) === JSON.stringify(['83', 1]),
+    'each reference video is paired with its own soundtrack by index',
+  );
+  assert(!r2vVideo['84'] && !r2vVideo['85'], 'the unused third video loader pair is never created');
+  assert(refAudioKeys(r2vVideo).length === 0, 'a video reference does not occupy a standalone audio slot');
+
+  // A SILENT reference video: GetVideoComponents would emit None on its audio
+  // output, so the paired slot key is omitted entirely. The frames slot, the
+  // LoadVideo node and the GetVideoComponents node all stay, because the video
+  // itself is still a reference.
+  const r2vSilentVideo = await build(
+    manager,
+    'minimax-h3-ref2va-fp8_r2v',
+    {
+      referenceImage1: { path: 'ref1.png' },
+      referenceVideo1: { path: 'silent.mp4', hasAudio: false },
+    },
+  );
+  assert(
+    JSON.stringify(refVideoKeys(r2vSilentVideo)) === JSON.stringify(['ref_videos.ref_video_0']),
+    'a silent reference video still fills its frames slot',
+  );
+  assert(
+    refVideoAudioKeys(r2vSilentVideo).length === 0,
+    'a silent reference video wires NO ref_video_audios key (never a null)',
+  );
+  assert(
+    (r2vSilentVideo['81'] as any).class_type === 'GetVideoComponents' &&
+      (r2vSilentVideo['80'].inputs as any).file === 'silent.mp4',
+    'the silent clip is still loaded and demuxed for its frames',
+  );
+
+  // An UNPROBED reference video is treated as silent for the same reason: the
+  // soundtrack key exists only where the worker proved there is a soundtrack.
+  const r2vUnprobedVideo = await build(
+    manager,
+    'minimax-h3-ref2va-fp8_r2v',
+    {
+      referenceImage1: { path: 'ref1.png' },
+      referenceVideo1: { path: 'unprobed.mp4' },
+    },
+  );
+  assert(refVideoKeys(r2vUnprobedVideo).length === 1, 'an unprobed reference video still fills its frames slot');
+  assert(
+    refVideoAudioKeys(r2vUnprobedVideo).length === 0,
+    'an unprobed reference video wires no soundtrack slot',
+  );
+
+  // Mixed set: the soundtrack slots keep the INDEX of their own video, so a
+  // silent first clip must not shift the second clip's soundtrack down a slot.
+  const r2vMixedVideo = await build(
+    manager,
+    'minimax-h3-ref2va-fp8_r2v',
+    {
+      referenceImage1: { path: 'ref1.png' },
+      referenceVideo1: { path: 'silent.mp4', hasAudio: false },
+      referenceVideo2: { path: 'loud.mp4', hasAudio: true },
+    },
+  );
+  assert(
+    JSON.stringify(refVideoAudioKeys(r2vMixedVideo)) ===
+      JSON.stringify(['ref_video_audios.ref_video_audio_1']),
+    'only the clip with sound gets a soundtrack slot, and it keeps its own index',
+  );
+  assert(
+    JSON.stringify((r2vMixedVideo['20'].inputs as any)['ref_video_audios.ref_video_audio_1']) ===
+      JSON.stringify(['83', 1]),
+    'the surviving soundtrack still reads its own GetVideoComponents node',
+  );
+
+  // ---------------------------------------------------------------------------
+  // Reference AUDIO: standalone LoadAudio nodes feeding ref_audios.ref_audio_N.
+  // ---------------------------------------------------------------------------
+  const r2vAudio = await build(
+    manager,
+    'minimax-h3-ref2va-fp8_r2v',
+    {
+      referenceImage1: { path: 'ref1.png' },
+      referenceAudio1: { path: 'voice.wav' },
+      referenceAudio2: { path: 'music.mp3' },
+      referenceAudio3: { path: 'room-tone.wav' },
+    },
+  );
+  assert(
+    JSON.stringify(refAudioKeys(r2vAudio)) ===
+      JSON.stringify(['ref_audios.ref_audio_0', 'ref_audios.ref_audio_1', 'ref_audios.ref_audio_2']),
+    'three reference audios emit three dotted audio slot keys',
+  );
+  assert((r2vAudio['90'] as any).class_type === 'LoadAudio', 'reference audio 1 gets a LoadAudio node');
+  assert((r2vAudio['90'].inputs as any).audio === 'voice.wav', 'LoadAudio takes the path on its "audio" input');
+  assert(
+    JSON.stringify((r2vAudio['20'].inputs as any)['ref_audios.ref_audio_2']) === JSON.stringify(['92', 0]),
+    'the third standalone audio uses the last reserved LoadAudio node id',
+  );
+  assert(refVideoKeys(r2vAudio).length === 0, 'an audio reference does not occupy a video slot');
+
+  // The full 9 + 3 + 3 set the node accepts.
+  const fullAssets: AssetMap = {};
+  for (let i = 1; i <= 9; i += 1) fullAssets[`referenceImage${i}`] = { path: `ref${i}.png` };
+  for (let i = 1; i <= 3; i += 1) fullAssets[`referenceVideo${i}`] = { path: `motion${i}.mp4`, hasAudio: true };
+  for (let i = 1; i <= 3; i += 1) fullAssets[`referenceAudio${i}`] = { path: `sound${i}.wav` };
+  const r2vFull = await build(manager, 'minimax-h3-ref2va-fp8_r2v', fullAssets);
+  assert(refImageKeys(r2vFull).length === 9, 'the full set wires nine image slots');
+  assert(refVideoKeys(r2vFull).length === 3, 'the full set wires three video slots');
+  assert(refVideoAudioKeys(r2vFull).length === 3, 'the full set pairs a soundtrack with every video');
+  assert(refAudioKeys(r2vFull).length === 3, 'the full set wires three standalone audio slots');
+
+  const r2vFive = await build(
+    manager,
+    'minimax-h3-ref2va-fp8_r2v',
+    {
+      referenceImage1: { path: 'ref1.png' },
+      referenceImage2: { path: 'ref2.png' },
+      referenceImage3: { path: 'ref3.png' },
+      referenceImage4: { path: 'ref4.png' },
+      referenceImage5: { path: 'ref5.png' },
+    },
+  );
+  assert(refImageKeys(r2vFive).length === 5, 'five reference images emit five dotted slot keys');
+  const fiveNodeIds = refImageKeys(r2vFive).map((key) => (r2vFive['20'].inputs as any)[key][0]);
+  assert(
+    JSON.stringify(fiveNodeIds) === JSON.stringify(['5', '6', '70', '71', '72']),
+    'slots beyond the two shipped loaders get injected LoadImage nodes',
+  );
+  fiveNodeIds.forEach((nodeId, index) => {
+    assert(
+      (r2vFive[nodeId] as any).class_type === 'LoadImage' &&
+        (r2vFive[nodeId].inputs as any).image === `ref${index + 1}.png`,
+      `reference ${index + 1} is loaded by node ${nodeId} in submission order`,
+    );
+  });
+  assert(!r2vFive['73'] && !r2vFive['74'] && !r2vFive['75'] && !r2vFive['76'], 'unused reference loaders are never created');
+
+  // A gap in the incoming keys still produces contiguous slots so the <Picture i>
+  // ordinals the prompt refers to stay predictable.
+  const r2vGap = await build(
+    manager,
+    'minimax-h3-ref2va-fp8_r2v',
+    {
+      referenceImage1: { path: 'ref1.png' },
+      referenceImage4: { path: 'ref4.png' },
+    },
+  );
+  assert(
+    JSON.stringify(refImageKeys(r2vGap)) ===
+      JSON.stringify(['ref_images.ref_image_0', 'ref_images.ref_image_1']),
+    'a gap in the supplied keys is compacted into contiguous slots',
+  );
+  assert((r2vGap['6'].inputs as any).image === 'ref4.png', 'the second supplied image becomes <Picture 2>');
+
+  const nineAssets: AssetMap = {};
+  for (let i = 1; i <= 9; i += 1) {
+    nineAssets[`referenceImage${i}`] = { path: `ref${i}.png` };
+  }
+  const r2vNine = await build(manager, 'minimax-h3-ref2va-fp8_r2v', nineAssets);
+  assert(refImageKeys(r2vNine).length === 9, 'nine reference images fill every slot');
+  assert(
+    (r2vNine['20'].inputs as any)['ref_images.ref_image_8'][0] === '76',
+    'the ninth slot uses the last reserved loader node id',
+  );
+
+  const emptyR2vJob = job('minimax-h3-ref2va-fp8_r2v');
+  const r2vTemplate = await manager.getTemplate('minimax-h3-ref2va-fp8_r2v');
+  let emptyRejected = false;
+  try {
+    buildWorkflowPrompt(emptyR2vJob, r2vTemplate, {});
+  } catch (error) {
+    emptyRejected = error instanceof Error && error.message.includes('requires at least one of');
+  }
+  assert(emptyRejected, 'a ref2va job with no reference image fails hard inside the worker');
+
+  // Reference video/audio are ADDITIONS to the image set, never replacements:
+  // MiniMaxH3ReferenceToVideo has no keyframe input, so a job with only motion or
+  // only sound has nothing to look at.
+  let mediaOnlyRejected = false;
+  try {
+    buildWorkflowPrompt(job('minimax-h3-ref2va-fp8_r2v'), r2vTemplate, {
+      referenceVideo1: { path: 'motion.mp4' },
+      referenceAudio1: { path: 'voice.wav' },
+    });
+  } catch (error) {
+    mediaOnlyRejected = error instanceof Error && error.message.includes('requires at least one of');
+  }
+  assert(mediaOnlyRejected, 'a ref2va job with video/audio but no reference image fails hard');
+
+  // Over-cap sets are rejected by sogni-socket before pricing; the builder is the
+  // second line, so a caller that bypasses the socket cannot silently truncate.
+  const overCap: [string, Parameters<typeof injectMiniMaxH3References>[1]][] = [
+    [
+      'reference videos',
+      {
+        images: ['a.png'],
+        videos: [{ path: '1.mp4' }, { path: '2.mp4' }, { path: '3.mp4' }, { path: '4.mp4' }],
+        audios: [],
+      },
+    ],
+    [
+      'reference audios',
+      { images: ['a.png'], videos: [], audios: ['1.wav', '2.wav', '3.wav', '4.wav'] },
+    ],
+  ];
+  for (const [label, references] of overCap) {
+    let rejected = false;
+    try {
+      injectMiniMaxH3References(structuredClone(r2vTemplate.graph), references);
+    } catch (error) {
+      rejected = error instanceof Error && error.message.includes(`at most 3 ${label}`);
+    }
+    assert(rejected, `a fourth ${label.slice(0, -1)} is rejected rather than dropped`);
+  }
+
+  const oversizedR2vJob = job('minimax-h3-ref2va-fp8_r2v');
+  oversizedR2vJob.clientParams.height = 1344;
+  let oversizedR2vRejected = false;
+  try {
+    buildWorkflowPrompt(oversizedR2vJob, r2vTemplate, { referenceImage1: { path: 'ref1.png' } });
+  } catch (error) {
+    oversizedR2vRejected = error instanceof Error && error.message.includes('exceeds the 1032192-pixel workflow limit');
+  }
+  assert(oversizedR2vRejected, 'the H3 pixel cap still applies to ref2va');
+
   // H3 is prompted in natural language: cinematic prose, a timed shot list with bracketed
   // timecodes, inline audio direction and exclusions as plain sentences. The bracketed
   // timecodes, the straight quotes around dialogue and the blank lines between beats all
@@ -116,14 +461,53 @@ async function main() {
     'minimax-h3-fl2va-fp8_t2v',
     'minimax-h3-fl2va-fp8_i2v',
     'minimax-h3-fl2va-fp8_flf2v',
+    'minimax-h3-ref2va-fp8_r2v',
   ] as const) {
     const template = await manager.getTemplate(workflowId);
     const defaultPrompt = String((template.graph['20'] as any).inputs.prompt);
-    assert(defaultPrompt.includes('[0-2 seconds]'), `${workflowId} default prompt uses a timed shot list`);
+    assert(/\[\d+-\d+ seconds\]/.test(defaultPrompt), `${workflowId} default prompt uses a timed shot list`);
     assert(/\nAudio: /.test(defaultPrompt), `${workflowId} default prompt directs the audio explicitly`);
     assert(!defaultPrompt.includes('integrated_multimodal_description'), `${workflowId} default prompt is natural language, not IR`);
     assert(!defaultPrompt.includes('<d>'), `${workflowId} default prompt has no tagged dialogue`);
   }
+
+  // ref2va's own prompt discipline: every reference has to be given an explicit job,
+  // because that is the only thing separating identity from style and motion.
+  //
+  // The reference is addressed with the tag the model actually receives. The H3
+  // tokenizer splices literal "<Picture i>: " / "<Video k>: " / "<Audio j>: " text in
+  // front of each reference and appends the artist's prompt after all of them
+  // (comfy/text_encoders/minimax.py, MiniMaxH3Tokenizer.tokenize_with_weights lines
+  // 216-244), so prose like "Image 1" names something the model was never shown.
+  const r2vDefaultPrompt = String(
+    ((await manager.getTemplate('minimax-h3-ref2va-fp8_r2v')).graph['20'] as any).inputs.prompt,
+  );
+  assert(
+    /Use <Picture 1>/.test(r2vDefaultPrompt),
+    'r2v default prompt assigns <Picture 1> an explicit job using the tokenizer’s own tag',
+  );
+  assert(
+    /Use <Picture 2>/.test(r2vDefaultPrompt),
+    'r2v default prompt assigns <Picture 2> an explicit job using the tokenizer’s own tag',
+  );
+  assert(
+    !/\bImage [123]\b/.test(r2vDefaultPrompt),
+    'r2v default prompt never falls back to the prose "Image N" form the model never sees',
+  );
+
+  // The manifest tips have to teach the same tag form, otherwise the surface that
+  // artists read and the text the encoder emits disagree.
+  const r2vDescriptor = (await manager.getTemplate('minimax-h3-ref2va-fp8_r2v')).descriptor as any;
+  const r2vTips: string[] = r2vDescriptor.metadata?.tips ?? [];
+  assert(r2vTips.length > 0, 'the r2v template publishes prompting tips');
+  assert(
+    r2vTips.some((tip) => tip.includes('<Picture 1>') && tip.includes('<Video 1>') && tip.includes('<Audio 1>')),
+    'a tip spells out the <Picture i> / <Video k> / <Audio j> tags the encoder emits',
+  );
+  assert(
+    !r2vTips.some((tip) => /\bUse Image \d\b/.test(tip)),
+    'no tip teaches the prose "Image N" form',
+  );
 
   // MiniMax's tagged markup is OPTIONAL for artists, but when they do write it, it must survive
   // the builder byte-for-byte. Angle-bracket tags (<d>, </d>, <Picture 1>, <scenetrans>,
@@ -150,6 +534,68 @@ async function main() {
     (irGraph['20'].inputs as any).prompt === irPrompt,
     'H3-Context-IR markup reaches the node verbatim (no escaping or quote normalisation)',
   );
+
+  // ---------------------------------------------------------------------------
+  // Reference-video NORMALISATION. MiniMaxH3ReferenceToVideo reads ref_video
+  // frames as a flat 24fps batch (comfy_extras/nodes_minimax_h3.py samples every
+  // FPS // 2 = 12th frame and labels the samples "<0.0 seconds>", "<0.5 seconds>",
+  // ...), and nothing in the graph resamples or clamps. planMiniMaxH3ReferenceVideo
+  // is the pure decision the worker's ffmpeg pass executes.
+  // ---------------------------------------------------------------------------
+  assert(MINIMAX_H3_REF_VIDEO_FPS === 24, 'the reference-video contract is 24fps');
+  assert(MINIMAX_H3_REF_VIDEO_MIN_SECONDS === 2, 'the reference-video floor is 2s');
+  assert(MINIMAX_H3_REF_VIDEO_MAX_SECONDS === 15, 'the reference-video ceiling is 15s');
+
+  const conforming = planMiniMaxH3ReferenceVideo({ fps: 24, duration: 8 });
+  assert(!conforming.transcode, 'a 24fps clip inside the window is left untouched');
+  assert(conforming.keepSeconds === 8, 'an in-window clip keeps its whole duration');
+
+  const wrongFps = planMiniMaxH3ReferenceVideo({ fps: 30, duration: 6 });
+  assert(wrongFps.transcode, 'a 30fps clip must be resampled');
+  assert(wrongFps.targetFps === 24, 'resampling targets the node’s 24fps');
+  assert(wrongFps.keepSeconds === 6, 'resampling alone does not shorten the clip');
+  assert(
+    wrongFps.reasons.some((reason) => reason.includes('24')),
+    'the resample reason names the target frame rate',
+  );
+
+  // 23.976 (24000/1001) reads as "nearly 24" but drifts against the model's
+  // half-second timestamps, so it is normalised too.
+  assert(
+    planMiniMaxH3ReferenceVideo({ fps: 24000 / 1001, duration: 5 }).transcode,
+    '23.976fps is not treated as 24fps',
+  );
+
+  const tooLong = planMiniMaxH3ReferenceVideo({ fps: 24, duration: 42 });
+  assert(tooLong.transcode, 'a clip past the 15s ceiling must be clamped');
+  assert(tooLong.keepSeconds === MINIMAX_H3_REF_VIDEO_MAX_SECONDS, 'the clamp keeps exactly 15s');
+
+  const bothWrong = planMiniMaxH3ReferenceVideo({ fps: 60, duration: 30 });
+  assert(
+    bothWrong.transcode && bothWrong.keepSeconds === 15 && bothWrong.reasons.length === 2,
+    'one pass covers both the resample and the clamp',
+  );
+
+  // Under the floor there is nothing to resample INTO: padding would invent frames
+  // the artist never supplied, so the job fails with a message that says what to do.
+  let tooShortRejected = false;
+  try {
+    planMiniMaxH3ReferenceVideo({ fps: 24, duration: 1.4 }, "reference video 'referenceVideo1'");
+  } catch (error) {
+    tooShortRejected =
+      error instanceof Error &&
+      error.message.includes("referenceVideo1") &&
+      error.message.includes('at least 2s');
+  }
+  assert(tooShortRejected, 'a clip under 2s is rejected with a clear, addressable message');
+
+  let unknownDurationRejected = false;
+  try {
+    planMiniMaxH3ReferenceVideo({ fps: 24, duration: 0 });
+  } catch (error) {
+    unknownDurationRejected = error instanceof Error && error.message.includes('could not read a duration');
+  }
+  assert(unknownDurationRejected, 'an unreadable duration fails instead of being guessed at');
 
   console.log('MiniMax H3 workflow build tests passed.');
 }

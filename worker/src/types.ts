@@ -57,6 +57,10 @@ export type WorkflowId =
   | 'minimax-h3-fl2va-fp8_t2v'
   | 'minimax-h3-fl2va-fp8_i2v'
   | 'minimax-h3-fl2va-fp8_flf2v'
+  // Video: MiniMax H3 REF2VA pruned FP8 (separate checkpoint, 32GB+ VRAM)
+  // Reference-to-video: 1-9 reference images guide identity/style/setting.
+  // References are guidance, not keyframes - nothing is pinned to a frame index.
+  | 'minimax-h3-ref2va-fp8_r2v'
   // Image: Z-Image BF16 models (16GB+ VRAM)
   // Uses templateVariant='i2i' for image-to-image, default is t2i
   | 'z_image_bf16'

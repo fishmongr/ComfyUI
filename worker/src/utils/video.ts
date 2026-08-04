@@ -56,6 +56,65 @@ export async function isFFmpegAvailable(): Promise<boolean> {
 }
 
 /**
+ * Encoder settings shared by every re-encode in this module, so a change to
+ * quality or container flags lands on all of them at once.
+ */
+const H264_ENCODE_ARGS: readonly string[] = [
+  '-c:v', 'libx264',
+  '-preset', 'fast',
+  '-crf', '18',
+  '-pix_fmt', 'yuv420p',
+  '-c:a', 'aac',
+  '-b:a', '192k',
+  '-movflags', '+faststart',
+];
+
+/**
+ * Re-encode a video through a single video filter, then prove the result is real.
+ *
+ * Every filtered re-encode here (motion interpolation, reference-video retiming)
+ * needs the same three things: consistent encoder settings, a check that ffmpeg
+ * actually produced a usable file rather than exiting 0 on a stub, and removal of
+ * the partial output when it did not. Kept in one place so those cannot drift
+ * apart between callers.
+ *
+ * Runs ffmpeg via execFile, so paths containing spaces or shell metacharacters
+ * are passed through as literal arguments rather than being re-parsed by a shell.
+ *
+ * @param trimSeconds - when set, caps output duration (ffmpeg `-t`)
+ * @throws Error if ffmpeg fails or the output is missing/too small to be a video
+ */
+async function encodeWithVideoFilter(options: {
+  inputPath: string;
+  outputPath: string;
+  filter: string;
+  trimSeconds?: number;
+  timeoutMs: number;
+}): Promise<void> {
+  const { inputPath, outputPath, filter, trimSeconds, timeoutMs } = options;
+
+  const args = [
+    '-y',
+    '-i', inputPath,
+    ...(trimSeconds !== undefined ? ['-t', trimSeconds.toFixed(3)] : []),
+    '-filter:v', filter,
+    ...H264_ENCODE_ARGS,
+    outputPath,
+  ];
+
+  try {
+    await execFileAsync('ffmpeg', args, { timeout: timeoutMs });
+    const stats = await fs.stat(outputPath);
+    if (stats.size < 1000) {
+      throw new Error(`output file is suspiciously small (${stats.size} bytes)`);
+    }
+  } catch (error) {
+    await fs.unlink(outputPath).catch(() => {});
+    throw error;
+  }
+}
+
+/**
  * Transcode a WebM video to MP4 with proper metadata.
  *
  * WebM videos often have missing or incomplete metadata (fps, duration, frame count)
@@ -168,7 +227,7 @@ export async function getVideoMetadata(filePath: string): Promise<{
       'ffprobe',
       '-v', 'error',
       '-select_streams', 'v:0',
-      '-show_entries', 'stream=r_frame_rate,duration,nb_frames',
+      '-show_entries', 'stream=r_frame_rate,duration,nb_frames:format=duration',
       '-of', 'json',
       `"${filePath}"`,
     ].join(' ');
@@ -184,7 +243,9 @@ export async function getVideoMetadata(filePath: string): Promise<{
       if (den && den > 0) fps = num / den;
     }
 
-    const duration = parseFloat(stream.duration) || 0;
+    // Some containers only carry the duration at the format level, not on the
+    // video stream, so fall back to it rather than reporting 0.
+    const duration = parseFloat(stream.duration) || parseFloat(data.format?.duration) || 0;
     const frameCount = parseInt(stream.nb_frames, 10) || Math.round(duration * fps);
 
     return { fps, duration, frameCount };
@@ -193,6 +254,212 @@ export async function getVideoMetadata(filePath: string): Promise<{
     // Return defaults
     return { fps: 16, duration: 0, frameCount: 0 };
   }
+}
+
+/**
+ * Report whether a media file carries at least one audio stream.
+ *
+ * @throws Error if ffprobe cannot read the file - callers use this to decide
+ *         whether a graph input may be wired, so a guess is worse than a failure.
+ */
+export async function hasAudioStream(filePath: string): Promise<boolean> {
+  const { stdout } = await execFileAsync('ffprobe', [
+    '-v', 'error',
+    '-select_streams', 'a',
+    '-show_entries', 'stream=index',
+    '-of', 'json',
+    filePath,
+  ], { timeout: 30000 });
+  const data = JSON.parse(stdout);
+  return Array.isArray(data.streams) && data.streams.length > 0;
+}
+
+/**
+ * MiniMax H3 ref2va reference-video contract.
+ *
+ * MiniMaxH3ReferenceToVideo reads a reference clip's frames as a plain 24fps
+ * batch: it samples every FPS // 2 = 12th frame for Qwen and labels those samples
+ * "<0.0 seconds>", "<0.5 seconds>", ... (comfy/text_encoders/minimax.py). Nothing
+ * in the graph resamples, so a 30fps or 60fps upload is presented to the model as
+ * a slowed-down clip with wrong timestamps, and a clip longer than the trained
+ * 15s window burns reference tokens on frames the model was never trained to read.
+ */
+export const MINIMAX_H3_REF_VIDEO_FPS = 24;
+export const MINIMAX_H3_REF_VIDEO_MIN_SECONDS = 2;
+export const MINIMAX_H3_REF_VIDEO_MAX_SECONDS = 15;
+
+/** Tolerance for "already 24fps": 23.976 (24000/1001) is NOT close enough. */
+const REF_VIDEO_FPS_TOLERANCE = 0.01;
+
+export interface ReferenceVideoPlan {
+  /** True when the file has to be re-encoded to satisfy the contract. */
+  transcode: boolean;
+  /** Frame rate the re-encode targets. */
+  targetFps: number;
+  /** Seconds of source kept (the clamp), always <= MINIMAX_H3_REF_VIDEO_MAX_SECONDS. */
+  keepSeconds: number;
+  /** Human-readable reasons the re-encode is needed; empty when transcode is false. */
+  reasons: string[];
+}
+
+/**
+ * Decide what has to happen to a reference video before it reaches the graph.
+ *
+ * Pure so it can be exercised without ffmpeg. Fails hard rather than padding: a
+ * clip under the trained minimum cannot be repaired without inventing frames.
+ *
+ * @throws Error if the duration is unknown or below MINIMAX_H3_REF_VIDEO_MIN_SECONDS
+ */
+export function planMiniMaxH3ReferenceVideo(
+  metadata: { fps: number; duration: number },
+  label = 'reference video',
+): ReferenceVideoPlan {
+  const { fps, duration } = metadata;
+  if (!Number.isFinite(duration) || duration <= 0) {
+    throw new Error(
+      `MiniMax H3 ${label}: could not read a duration from the file, so it cannot be ` +
+      `normalized to ${MINIMAX_H3_REF_VIDEO_FPS}fps within the ` +
+      `${MINIMAX_H3_REF_VIDEO_MIN_SECONDS}-${MINIMAX_H3_REF_VIDEO_MAX_SECONDS}s window. ` +
+      'Re-upload it as an MP4.'
+    );
+  }
+  if (duration < MINIMAX_H3_REF_VIDEO_MIN_SECONDS) {
+    throw new Error(
+      `MiniMax H3 ${label} is ${duration.toFixed(2)}s; reference videos must be at least ` +
+      `${MINIMAX_H3_REF_VIDEO_MIN_SECONDS}s (the trained window is ` +
+      `${MINIMAX_H3_REF_VIDEO_MIN_SECONDS}-${MINIMAX_H3_REF_VIDEO_MAX_SECONDS}s at ` +
+      `${MINIMAX_H3_REF_VIDEO_FPS}fps). Use a longer clip.`
+    );
+  }
+
+  const keepSeconds = Math.min(duration, MINIMAX_H3_REF_VIDEO_MAX_SECONDS);
+  const reasons: string[] = [];
+  if (!Number.isFinite(fps) || Math.abs(fps - MINIMAX_H3_REF_VIDEO_FPS) > REF_VIDEO_FPS_TOLERANCE) {
+    reasons.push(`${Number.isFinite(fps) ? fps.toFixed(3) : 'unknown'}fps -> ${MINIMAX_H3_REF_VIDEO_FPS}fps`);
+  }
+  if (keepSeconds < duration) {
+    reasons.push(`${duration.toFixed(2)}s -> ${keepSeconds.toFixed(2)}s`);
+  }
+
+  return {
+    transcode: reasons.length > 0,
+    targetFps: MINIMAX_H3_REF_VIDEO_FPS,
+    keepSeconds,
+    reasons,
+  };
+}
+
+/**
+ * Retime a video so its container declares exactly `targetFps`, optionally
+ * trimming the tail.
+ *
+ * This is deliberately NOT interpolateVideoToFps, which solves the opposite
+ * problem. That function RAISES a frame rate by synthesising intermediate frames
+ * (FILM, then ffmpeg minterpolate) so motion stays smooth and duration is
+ * preserved, and by design returns the input untouched when the target is at or
+ * below the source. Retiming instead makes the declared rate exactly right by
+ * dropping or duplicating whole frames. It has to work downwards - the common
+ * case is a 30 or 60fps upload - which the interpolator cannot do, and it must
+ * not invent motion, because the consumer is reading these frames as conditioning
+ * rather than playing them back.
+ *
+ * Use interpolateVideoToFps when the output is watched; use this when a node
+ * reads frames as a fixed-rate batch.
+ *
+ * @param trimSeconds - when set, caps output duration
+ * @returns path to the retimed file (a new file alongside the input)
+ * @throws Error if ffmpeg is unavailable or the encode fails
+ */
+export async function retimeVideoToFps(
+  inputPath: string,
+  targetFps: number,
+  options: { trimSeconds?: number; suffix?: string; timeoutMs?: number } = {},
+): Promise<string> {
+  const { trimSeconds, suffix = `_${targetFps}fps`, timeoutMs = 300000 } = options;
+
+  if (!(await isFFmpegAvailable())) {
+    throw new Error(`ffmpeg not available to retime ${inputPath} to ${targetFps}fps`);
+  }
+
+  const baseName = path.basename(inputPath, path.extname(inputPath));
+  const outputPath = path.join(path.dirname(inputPath), `${baseName}${suffix}.mp4`);
+
+  await encodeWithVideoFilter({
+    inputPath,
+    outputPath,
+    filter: `fps=${targetFps}`,
+    trimSeconds,
+    timeoutMs,
+  });
+
+  return outputPath;
+}
+
+/**
+ * Bring one MiniMax H3 reference video onto the node's 24fps / 2-15s contract.
+ *
+ * Retiming happens here rather than in the graph because ComfyUI has no
+ * frame-rate node: LoadVideo -> GetVideoComponents hands the node whatever rate
+ * the container declares, and MiniMaxH3ReferenceToVideo then samples every
+ * FPS // 2 frame and labels the samples "<0.0 seconds>", "<0.5 seconds>", ...
+ * assuming 24 (comfy_extras/nodes_minimax_h3.py). A 60fps upload is therefore
+ * described to the model as running 2.5x slow.
+ *
+ * The soundtrack is preserved because ref_video_audios feeds the same clip's
+ * audio to the model; the returned `hasAudio` is probed from the file that will
+ * actually be loaded.
+ *
+ * @returns the path to use (may differ from the input) and its probed audio state
+ * @throws Error if the clip is shorter than 2s, unreadable, or ffmpeg is missing
+ */
+export async function normalizeMiniMaxH3ReferenceVideo(
+  inputPath: string,
+  label = 'reference video',
+): Promise<{ path: string; hasAudio: boolean; fps: number; duration: number }> {
+  const metadata = await getVideoMetadata(inputPath);
+  const plan = planMiniMaxH3ReferenceVideo(metadata, label);
+
+  if (!plan.transcode) {
+    const hasAudio = await hasAudioStream(inputPath);
+    logger.info(
+      `MiniMax H3 ${label} already conforms: ${MINIMAX_H3_REF_VIDEO_FPS}fps, ` +
+      `${metadata.duration.toFixed(2)}s, audio=${hasAudio}`
+    );
+    return { path: inputPath, hasAudio, fps: metadata.fps, duration: metadata.duration };
+  }
+
+  logger.info(`Normalizing MiniMax H3 ${label}: ${plan.reasons.join(', ')}`);
+  const startMs = Date.now();
+
+  let outputPath: string;
+  try {
+    outputPath = await retimeVideoToFps(inputPath, plan.targetFps, {
+      trimSeconds: plan.keepSeconds,
+      suffix: '_h3ref',
+    });
+  } catch (error) {
+    const errorMessage = (error as Error).message || String(error);
+    logger.error(`MiniMax H3 ${label} normalization failed: ${errorMessage}`);
+    throw new Error(`MiniMax H3 ${label} normalization failed: ${errorMessage}`);
+  }
+
+  const normalized = await getVideoMetadata(outputPath);
+  const hasAudio = await hasAudioStream(outputPath);
+  const elapsed = ((Date.now() - startMs) / 1000).toFixed(1);
+  logger.info(
+    `MiniMax H3 ${label} normalized in ${elapsed}s: ${normalized.fps.toFixed(3)}fps, ` +
+    `${normalized.duration.toFixed(2)}s, ${normalized.frameCount} frames, audio=${hasAudio}`
+  );
+
+  // The source is a per-job download; replacing it keeps the job directory small.
+  await fs.unlink(inputPath).catch(() => {});
+
+  return {
+    path: outputPath,
+    hasAudio,
+    fps: normalized.fps,
+    duration: normalized.duration,
+  };
 }
 
 /**
@@ -433,42 +700,21 @@ async function tryFfmpegInterpolation(
     const dir = path.dirname(inputPath);
     const outputPath = path.join(dir, `${baseName}_${targetFps}fps${ext}`);
 
-    // Build FFmpeg command with minterpolate filter
+    logger.info(`Running FFmpeg minterpolate: ${inputPath} -> ${targetFps}fps`);
+    const startTime = Date.now();
+
     // mi_mode=mci: motion compensated interpolation (highest quality)
     // mc_mode=aobmc: adaptive overlapped block motion compensation
     // me_mode=bidir: bidirectional motion estimation
     // vsbmc=1: variable-size block motion compensation
-    const cmd = [
-      'ffmpeg',
-      '-y',
-      '-i', `"${inputPath}"`,
-      '-filter:v', `minterpolate=fps=${targetFps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1`,
-      '-c:v', 'libx264',
-      '-preset', 'fast',
-      '-crf', '18',
-      '-c:a', 'aac',
-      '-b:a', '192k',
-      '-movflags', '+faststart',
-      '-pix_fmt', 'yuv420p',
-      `"${outputPath}"`,
-    ].join(' ');
-
-    logger.info(`Running FFmpeg minterpolate: ${inputPath} -> ${targetFps}fps`);
-    const startTime = Date.now();
-
-    await execAsync(cmd, {
-      timeout: 600000, // 10 minute timeout
+    await encodeWithVideoFilter({
+      inputPath,
+      outputPath,
+      filter: `minterpolate=fps=${targetFps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1`,
+      timeoutMs: 600000, // 10 minute timeout
     });
 
     const duration = ((Date.now() - startTime) / 1000).toFixed(1);
-
-    // Verify output exists
-    const stats = await fs.stat(outputPath);
-    if (stats.size < 1000) {
-      await fs.unlink(outputPath).catch(() => {});
-      throw new Error(`FFmpeg output file is suspiciously small (${stats.size} bytes)`);
-    }
-
     logger.info(`FFmpeg interpolation completed in ${duration}s: ${outputPath}`);
     return outputPath;
   } catch (error) {

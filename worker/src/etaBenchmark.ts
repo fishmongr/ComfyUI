@@ -115,6 +115,24 @@ const WORKFLOW_REFERENCE_RENDER_BENCHMARKS: Record<string, {
     height: 768,
     frames: 124,
   },
+  // UNCALIBRATED: r2v has never been measured on a GPU. It is temporarily seeded
+  // from flf2v so this new workflow has a bounded ETA instead of falling through
+  // to an unrelated default. Reference count changes preprocessing and token
+  // volume, so no claim is made that this seed is conservative. This mirrors the
+  // socket seed so both layers agree about the same job. Re-measure the exact
+  // production candidate at the tier default and update this together with
+  // sogni-socket's MINIMAX_H3_VIDEO_BENCHMARKS.r2v and
+  // modelTiers.json -> minimax-h3-ref2va-fp8_r2v.benchmark.
+  //
+  // Omitting the entry is NOT a safe default: without it this workflow falls
+  // through to the generic Wan-era per-step prior, which predicts ~1m44s for a
+  // 362-frame job that takes ~26m -- a 15x under-estimate.
+  'minimax-h3-ref2va-fp8_r2v': {
+    renderSeconds: 544.567,
+    width: 1344,
+    height: 768,
+    frames: 124,
+  },
 };
 
 const REFERENCE_RENDER_GPU_BASELINE = GPU_BASELINES['RTX 5090'].msPerStepBase;

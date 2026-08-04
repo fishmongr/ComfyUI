@@ -846,7 +846,9 @@ MODELS = {
         },
     ],
     # ==========================================================================
-    # LTX-2 VIDEO WORKFLOWS (19B parameter model, 23GB+ VRAM)
+    # MINIMAX H3 VIDEO+AUDIO WORKFLOWS (pruned FP8 checkpoints, 32GB+ VRAM)
+    # Two task checkpoints (fl2va for t2v/i2v/flf2v, ref2va for r2v) sharing one
+    # text encoder and both VAEs.
     # ==========================================================================
     "minimax-h3": [
         {
@@ -857,6 +859,17 @@ MODELS = {
             "size": "19.53 GB",
             "size_bytes": 20958205608,
             "sha256": "12944c1f7791637e7de12208aef04da82bd26b95271b1b47d817364315ade993",
+        },
+        {
+            # ref2va: reference-to-video (1-9 reference images / videos / audio).
+            # Separate checkpoint from fl2va; shares the text encoder and both VAEs below.
+            "name": "MiniMax H3 REF2VA Pruned FP8 Scaled",
+            "repo": "Comfy-Org/MiniMax-H3",
+            "filename": "diffusion_models/minimax_h3_ref2va_pruned_fp8_scaled.safetensors",
+            "local_path": "models/diffusion_models/minimax_h3_ref2va_pruned_fp8_scaled.safetensors",
+            "size": "19.53 GB",
+            "size_bytes": 20958205608,
+            "sha256": "f86f2f79ebd2d76eb8eeb46091e83982e6ff51d255747e7b16e92834b392b8e9",
         },
         {
             "name": "MiniMax H3 Qwen3-VL-32B NVFP4 AWQ Text Encoder",

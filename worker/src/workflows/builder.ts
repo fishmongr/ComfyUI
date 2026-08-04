@@ -22,6 +22,14 @@ export interface AssetMap {
   [key: string]: {
     path: string;
     mimeType?: string;
+    /**
+     * Set ONLY by code that has probed the file: true when it carries an audio
+     * stream, false when it was probed and is silent. Left undefined when the
+     * asset was never probed. MiniMax H3 ref2va uses this to decide whether a
+     * reference video's soundtrack slot may be wired at all - see
+     * injectMiniMaxH3References.
+     */
+    hasAudio?: boolean;
   };
 }
 
@@ -107,6 +115,264 @@ function isLtx2Workflow(workflowId: string): boolean {
 
 function isMiniMaxH3Workflow(workflowId: string): boolean {
   return workflowId.startsWith('minimax-h3-');
+}
+
+/**
+ * MiniMax H3 ref2va (reference-to-video): MiniMaxH3ReferenceToVideo conditions on
+ * a whole reference SET, delivered through four Autogrow inputs that serialise
+ * into the API graph as dotted, ZERO-indexed keys:
+ *
+ *   ref_images.ref_image_0..8            up to 9 IMAGE  -> "<Picture i>: "
+ *   ref_videos.ref_video_0..2            up to 3 IMAGE  (24fps frame batches,
+ *                                        2-15s) -> "<Video k>: "
+ *   ref_video_audios.ref_video_audio_0..2  up to 3 AUDIO, the soundtrack of the
+ *                                        SAME-NUMBERED ref_video -> "<Audio j>: "
+ *   ref_audios.ref_audio_0..2            up to 3 AUDIO standalone -> "<Audio j>: "
+ *
+ * Those labels are literal text the tokenizer splices in front of each reference
+ * before the prompt itself (comfy/text_encoders/minimax.py, MiniMaxH3Tokenizer.
+ * tokenize_with_weights), which is why a prompt addresses references with exactly
+ * the same tags. Ordinals are 1-based PER TYPE; the JSON keys are 0-indexed.
+ *
+ * The node reads ref_video frames as 24fps and the trained window is 2-15s, but
+ * nothing in the graph resamples or clamps an uploaded clip - the worker does
+ * that before the graph is built (normalizeMiniMaxH3ReferenceVideo).
+ */
+export function isMiniMaxH3ReferenceWorkflow(workflowId: string): boolean {
+  return isMiniMaxH3Workflow(workflowId) && workflowId.endsWith('_r2v');
+}
+
+const MINIMAX_H3_MAX_REFERENCE_IMAGES = 9;
+const MINIMAX_H3_MAX_REFERENCE_VIDEOS = 3;
+const MINIMAX_H3_MAX_REFERENCE_AUDIOS = 3;
+
+/**
+ * Build a numbered job-key list, e.g. referenceImage1..referenceImage9.
+ */
+function numberedKeys(prefix: string, count: number): string[] {
+  return Array.from({ length: count }, (_, index) => `${prefix}${index + 1}`);
+}
+
+/** Canonical numbered reference fields emitted by sogni-socket, in prompt order. */
+const MINIMAX_H3_REFERENCE_IMAGE_JOB_KEYS: readonly string[] = numberedKeys(
+  'referenceImage',
+  MINIMAX_H3_MAX_REFERENCE_IMAGES,
+);
+
+export const MINIMAX_H3_REFERENCE_VIDEO_JOB_KEYS: readonly string[] = numberedKeys(
+  'referenceVideo',
+  MINIMAX_H3_MAX_REFERENCE_VIDEOS,
+);
+
+const MINIMAX_H3_REFERENCE_AUDIO_JOB_KEYS: readonly string[] = numberedKeys(
+  'referenceAudio',
+  MINIMAX_H3_MAX_REFERENCE_AUDIOS,
+);
+
+/** Every job-asset key ref2va reads, for test-job detection and error text. */
+export const MINIMAX_H3_REFERENCE_JOB_KEYS: readonly string[] = [
+  ...MINIMAX_H3_REFERENCE_IMAGE_JOB_KEYS,
+  ...MINIMAX_H3_REFERENCE_VIDEO_JOB_KEYS,
+  ...MINIMAX_H3_REFERENCE_AUDIO_JOB_KEYS,
+];
+
+/**
+ * LoadImage node ids used for the image reference slots, in order. '5' and '6'
+ * ship in r2v.json; the rest are injected. These match the manifest asset entries.
+ */
+const MINIMAX_H3_REFERENCE_LOADER_NODE_IDS: readonly string[] = [
+  '5', '6', '70', '71', '72', '73', '74', '75', '76',
+];
+
+/**
+ * Per reference-video slot: the injected LoadVideo node id and the
+ * GetVideoComponents node id that demuxes it. GetVideoComponents outputs are
+ * [0] images, [1] audio, [2] fps - so ONE loader feeds both `ref_videos`
+ * (frames) and `ref_video_audios` (that video's own soundtrack).
+ */
+const MINIMAX_H3_REFERENCE_VIDEO_NODE_IDS: readonly { load: string; components: string }[] = [
+  { load: '80', components: '81' },
+  { load: '82', components: '83' },
+  { load: '84', components: '85' },
+];
+
+/** LoadAudio node ids for the standalone reference-audio slots, in order. */
+const MINIMAX_H3_REFERENCE_AUDIO_NODE_IDS: readonly string[] = ['90', '91', '92'];
+
+/**
+ * Collect one reference kind for a ref2va job, compacted into submission order.
+ *
+ * Paths are de-duplicated defensively: presenting one downloaded object to the
+ * model twice would both waste a slot and shift every later ordinal.
+ *
+ * Over-cap sets are NOT truncated here. sogni-socket rejects them before the job
+ * is priced, so more distinct references than the node has slots means something
+ * upstream is wrong, and injectMiniMaxH3References fails the job rather than
+ * silently dropping a reference the artist paid for and wrote a prompt around.
+ */
+function collectMiniMaxH3References(assets: AssetMap, jobKeys: readonly string[]): string[] {
+  const paths: string[] = [];
+  for (const key of jobKeys) {
+    const assetPath = assets[key]?.path;
+    if (assetPath && !paths.includes(assetPath)) {
+      paths.push(assetPath);
+    }
+  }
+  return paths;
+}
+
+/**
+ * One reference video slot: the file plus whether the worker PROVED it carries a
+ * soundtrack.
+ *
+ * `hasAudio` is deliberately tri-state. Only `true` - meaning the worker probed
+ * the file and found an audio stream - wires the paired
+ * `ref_video_audios.ref_video_audio_N` key. See injectMiniMaxH3References for why.
+ */
+export interface MiniMaxH3ReferenceVideo {
+  path: string;
+  hasAudio?: boolean;
+}
+
+/**
+ * Collect the reference videos, compacted into submission order and carrying the
+ * probe result the reference-video normalisation pass recorded on the asset.
+ */
+function collectMiniMaxH3ReferenceVideos(assets: AssetMap): MiniMaxH3ReferenceVideo[] {
+  const videos: MiniMaxH3ReferenceVideo[] = [];
+  for (const key of MINIMAX_H3_REFERENCE_VIDEO_JOB_KEYS) {
+    const asset = assets[key];
+    if (asset?.path && !videos.some((video) => video.path === asset.path)) {
+      videos.push({ path: asset.path, hasAudio: asset.hasAudio });
+    }
+  }
+  return videos;
+}
+
+/**
+ * Wire a ref2va job's reference set onto the MiniMaxH3ReferenceToVideo node.
+ *
+ * Every dotted Autogrow key the template ships with is dropped first and only the
+ * filled slots are re-added, so no key can survive pointing at a loader node that
+ * is no longer in the graph (ComfyUI would reject the prompt), and no orphan
+ * loader is left behind to be executed for nothing.
+ *
+ * Reference videos are loaded with LoadVideo -> GetVideoComponents. The frames
+ * output feeds `ref_videos.ref_video_N`; the SAME node's audio output feeds the
+ * same-numbered `ref_video_audios.ref_video_audio_N`, which is exactly what that
+ * input means ("Soundtrack of the same-numbered reference video").
+ *
+ * The soundtrack key is wired ONLY when the worker has proved the file carries an
+ * audio stream (`hasAudio === true`, set by the reference-video normalisation
+ * pass in jobRunner, which ffprobes every reference video). For a silent clip
+ * GetVideoComponents returns None on its audio output, and while
+ * MiniMaxH3ReferenceToVideo does guard the value (`if soundtrack is not None`)
+ * and ComfyUI's dynamic-input assembly does carry a None through
+ * (comfy_api/latest/_io.py build_nested_inputs), that path has never been
+ * executed on a GPU here - so the key is omitted entirely rather than staked on a
+ * runtime null. An unprobed reference video is treated the same way.
+ *
+ * NOTE the ordinal consequence: a reference video WITH sound emits its own
+ * <Audio j> label before its <Video k> (comfy_extras/nodes_minimax_h3.py), so
+ * standalone reference audios are numbered after it.
+ *
+ * @returns the number of slots wired per reference kind, plus how many of the
+ *          videos contributed a paired soundtrack
+ */
+export function injectMiniMaxH3References(
+  graph: Record<string, unknown>,
+  references: { images: string[]; videos: MiniMaxH3ReferenceVideo[]; audios: string[] },
+): { images: number; videos: number; audios: number; videoAudios: number } {
+  const { images: imagePaths, videos, audios: audioPaths } = references;
+  if (imagePaths.length === 0) {
+    throw new Error('MiniMax H3 ref2va requires at least one reference image');
+  }
+  const overCap: [string, number, number][] = [
+    ['reference images', imagePaths.length, MINIMAX_H3_MAX_REFERENCE_IMAGES],
+    ['reference videos', videos.length, MINIMAX_H3_MAX_REFERENCE_VIDEOS],
+    ['reference audios', audioPaths.length, MINIMAX_H3_MAX_REFERENCE_AUDIOS],
+  ];
+  for (const [label, got, max] of overCap) {
+    if (got > max) {
+      throw new Error(`MiniMax H3 ref2va accepts at most ${max} ${label}, got ${got}`);
+    }
+  }
+
+  const referenceEntry = Object.entries(graph).find(
+    ([, node]) => (node as Record<string, unknown>).class_type === 'MiniMaxH3ReferenceToVideo',
+  );
+  if (!referenceEntry) {
+    throw new Error('MiniMax H3 ref2va template has no MiniMaxH3ReferenceToVideo node');
+  }
+  const inputs = (referenceEntry[1] as Record<string, unknown>).inputs as
+    | Record<string, unknown>
+    | undefined;
+  if (!inputs) {
+    throw new Error('MiniMax H3 ref2va MiniMaxH3ReferenceToVideo node has no inputs');
+  }
+
+  for (const key of Object.keys(inputs)) {
+    if (
+      key.startsWith('ref_images.ref_image_') ||
+      key.startsWith('ref_videos.ref_video_') ||
+      key.startsWith('ref_video_audios.ref_video_audio_') ||
+      key.startsWith('ref_audios.ref_audio_')
+    ) {
+      delete inputs[key];
+    }
+  }
+
+  const putNode = (nodeId: string, classType: string, title: string, nodeInputs: Record<string, unknown>) => {
+    const existing = graph[nodeId] as Record<string, unknown> | undefined;
+    if (existing && existing.class_type !== classType) {
+      throw new Error(
+        `MiniMax H3 ref2va would overwrite node ${nodeId} (${String(existing.class_type)}) with a ${classType}`,
+      );
+    }
+    graph[nodeId] = { _meta: { title }, class_type: classType, inputs: nodeInputs };
+  };
+
+  imagePaths.forEach((imagePath, index) => {
+    const nodeId = MINIMAX_H3_REFERENCE_LOADER_NODE_IDS[index];
+    putNode(nodeId, 'LoadImage', `Reference Image ${index + 1}`, { image: imagePath });
+    inputs[`ref_images.ref_image_${index}`] = [nodeId, 0];
+  });
+
+  let videoAudios = 0;
+  videos.forEach((video, index) => {
+    const { load, components } = MINIMAX_H3_REFERENCE_VIDEO_NODE_IDS[index];
+    putNode(load, 'LoadVideo', `Reference Video ${index + 1}`, { file: video.path });
+    putNode(components, 'GetVideoComponents', `Reference Video ${index + 1} Components`, { video: [load, 0] });
+    inputs[`ref_videos.ref_video_${index}`] = [components, 0];
+    if (video.hasAudio === true) {
+      inputs[`ref_video_audios.ref_video_audio_${index}`] = [components, 1];
+      videoAudios += 1;
+    }
+  });
+
+  audioPaths.forEach((audioPath, index) => {
+    const nodeId = MINIMAX_H3_REFERENCE_AUDIO_NODE_IDS[index];
+    putNode(nodeId, 'LoadAudio', `Reference Audio ${index + 1}`, { audio: audioPath });
+    inputs[`ref_audios.ref_audio_${index}`] = [nodeId, 0];
+  });
+
+  const unusedNodeIds = [
+    ...MINIMAX_H3_REFERENCE_LOADER_NODE_IDS.slice(imagePaths.length),
+    ...MINIMAX_H3_REFERENCE_VIDEO_NODE_IDS.slice(videos.length).flatMap(({ load, components }) => [components, load]),
+    ...MINIMAX_H3_REFERENCE_AUDIO_NODE_IDS.slice(audioPaths.length),
+  ];
+  for (const nodeId of unusedNodeIds) {
+    if (graph[nodeId]) {
+      removeNodeAndReferences(graph, nodeId);
+    }
+  }
+
+  return {
+    images: imagePaths.length,
+    videos: videos.length,
+    audios: audioPaths.length,
+    videoAudios,
+  };
 }
 
 function alignMiniMaxH3Frames(value: number, bounds?: { min?: number; max?: number }): number {
@@ -807,6 +1073,23 @@ export function buildWorkflowPrompt(
         `Workflow ${template.descriptor.id} requires at least one of: ${requireAtLeastOneOfKeys.join(', ')}`
       );
     }
+  }
+
+  // Wire the reference set for MiniMax H3 ref2va. Every reference slot is
+  // dynamicInjection in the manifest, so this is the only code that touches the
+  // node's ref_images.* / ref_videos.* / ref_video_audios.* / ref_audios.* keys
+  // and their loader nodes.
+  if (isMiniMaxH3ReferenceWorkflow(job.workflowId)) {
+    const wired = injectMiniMaxH3References(graph, {
+      images: collectMiniMaxH3References(assets, MINIMAX_H3_REFERENCE_IMAGE_JOB_KEYS),
+      videos: collectMiniMaxH3ReferenceVideos(assets),
+      audios: collectMiniMaxH3References(assets, MINIMAX_H3_REFERENCE_AUDIO_JOB_KEYS),
+    });
+    console.log(
+      `[BUILDER] MiniMax H3 ref2va: wired ${wired.images} reference image(s), ` +
+        `${wired.videos} video(s) (${wired.videoAudios} with a paired soundtrack), ` +
+        `${wired.audios} standalone audio(s)`,
+    );
   }
 
   // Inject additional context images for Qwen Image Edit workflows

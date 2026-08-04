@@ -1,0 +1,245 @@
+{
+  "5": {
+    "inputs": {
+      "image": "placeholder.jpg"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Reference Image 1"
+    }
+  },
+  "10": {
+    "inputs": {
+      "unet_name": "minimax_h3_ref2va_pruned_fp8_scaled.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "MiniMax H3 REF2VA Model"
+    }
+  },
+  "11": {
+    "inputs": {
+      "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "type": "minimax",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "MiniMax H3 Text Encoder"
+    }
+  },
+  "12": {
+    "inputs": {
+      "vae_name": "minimax_h3_video_vae_fp16.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "MiniMax H3 Video VAE"
+    }
+  },
+  "13": {
+    "inputs": {
+      "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "MiniMax H3 Audio VAE"
+    }
+  },
+  "20": {
+    "inputs": {
+      "clip": [
+        "11",
+        0
+      ],
+      "vae": [
+        "12",
+        0
+      ],
+      "audio_vae": [
+        "13",
+        0
+      ],
+      "prompt": "Use <Picture 1> as the strict identity reference for the woman: keep her face, hairstyle and the red jacket exactly. Use <Picture 2> only for the environment, lighting palette and film texture; do not copy any person from it.\n\n[0-4 seconds] She walks toward camera along the rain-slicked street, neon reflections sliding across the wet asphalt. Handheld medium shot on a fast 50mm, shallow focus.\n\n[4-9 seconds] She stops, glances back over her shoulder, and the camera arcs slowly around her as a bus passes behind, its headlights sweeping her face.\n\n[9-15 seconds] She turns back to camera, smiles faintly, and the shot settles into a medium close-up as the street lights bloom behind her. Hold the final composition.\n\nAudio: steady rain on asphalt, tyres hissing through standing water, distant traffic, and a low warm synth pad that swells for the final hold. No music before six seconds.\n\nNo on-screen text, no subtitles, no logos or watermarks, no extra people, no distorted hands, no camera shake.",
+      "width": 1344,
+      "height": 768,
+      "length": 124,
+      "ref_image_size": "match",
+      "ref_images.ref_image_0": [
+        "5",
+        0
+      ],
+      "ref_images.ref_image_1": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "MiniMaxH3ReferenceToVideo",
+    "_meta": {
+      "title": "MiniMax H3 Reference to Video"
+    }
+  },
+  "30": {
+    "inputs": {
+      "model": [
+        "10",
+        0
+      ],
+      "scheduler": "simple",
+      "steps": 20,
+      "denoise": 1
+    },
+    "class_type": "BasicScheduler",
+    "_meta": {
+      "title": "MiniMax H3 Scheduler"
+    }
+  },
+  "31": {
+    "inputs": {
+      "sampler_name": "res_multistep"
+    },
+    "class_type": "KSamplerSelect",
+    "_meta": {
+      "title": "MiniMax H3 Sampler"
+    }
+  },
+  "32": {
+    "inputs": {
+      "noise_seed": 1
+    },
+    "class_type": "RandomNoise",
+    "_meta": {
+      "title": "Random Noise"
+    }
+  },
+  "33": {
+    "inputs": {
+      "model": [
+        "10",
+        0
+      ],
+      "conditioning": [
+        "20",
+        0
+      ]
+    },
+    "class_type": "BasicGuider",
+    "_meta": {
+      "title": "MiniMax H3 Guider"
+    }
+  },
+  "34": {
+    "inputs": {
+      "noise": [
+        "32",
+        0
+      ],
+      "guider": [
+        "33",
+        0
+      ],
+      "sampler": [
+        "31",
+        0
+      ],
+      "sigmas": [
+        "30",
+        0
+      ],
+      "latent_image": [
+        "20",
+        1
+      ]
+    },
+    "class_type": "SamplerCustomAdvanced",
+    "_meta": {
+      "title": "Sample MiniMax H3"
+    }
+  },
+  "35": {
+    "inputs": {
+      "av_latent": [
+        "34",
+        0
+      ]
+    },
+    "class_type": "LTXVSeparateAVLatent",
+    "_meta": {
+      "title": "Separate Video and Audio Latents"
+    }
+  },
+  "40": {
+    "inputs": {
+      "samples": [
+        "35",
+        0
+      ],
+      "vae": [
+        "12",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "Decode Video"
+    }
+  },
+  "41": {
+    "inputs": {
+      "samples": [
+        "35",
+        1
+      ],
+      "vae": [
+        "13",
+        0
+      ]
+    },
+    "class_type": "VAEDecodeAudio",
+    "_meta": {
+      "title": "Decode Stereo Audio"
+    }
+  },
+  "50": {
+    "inputs": {
+      "images": [
+        "40",
+        0
+      ],
+      "fps": 24,
+      "audio": [
+        "41",
+        0
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Create 24fps Video with Audio"
+    }
+  },
+  "60": {
+    "inputs": {
+      "video": [
+        "50",
+        0
+      ],
+      "filename_prefix": "video/MiniMax-H3-R2V",
+      "format": "mp4",
+      "codec": "auto"
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Save MiniMax H3 Video"
+    }
+  },
+  "6": {
+    "inputs": {
+      "image": "placeholder.jpg"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Reference Image 2"
+    }
+  }
+}

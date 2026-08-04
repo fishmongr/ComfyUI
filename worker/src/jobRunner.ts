@@ -7,7 +7,13 @@ import { WorkerConfig } from './config.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 import { SogniJobPayload, JobTimings, JobResultPayload, isVideoWorkflow, isImageWorkflow, isQwenImageEditWorkflow, isKrea2IdentityEditWorkflow, WorkflowId, AssetReference } from './types.js';
 import { WorkflowTemplateManager } from './workflows/templateManager.js';
-import { buildWorkflowPrompt, AssetMap } from './workflows/builder.js';
+import {
+  buildWorkflowPrompt,
+  AssetMap,
+  MINIMAX_H3_REFERENCE_JOB_KEYS,
+  MINIMAX_H3_REFERENCE_VIDEO_JOB_KEYS,
+  isMiniMaxH3ReferenceWorkflow,
+} from './workflows/builder.js';
 import { SogniClient, ensureCompleteTimings } from './sogni/client.js';
 import { SogniAssetClient } from './sogni/assets.js';
 import { JobAssetManager } from './assets/manager.js';
@@ -17,7 +23,7 @@ import { evaluateWatchdog, WATCHDOG_CHECK_INTERVAL_MS, WATCHDOG_EXIT_CODE, Watch
 import { checkIfPromptIsNSFW, detectNSFW } from './services/safety.js';
 import { validateMetadata, validateVideoSize, validateImageSize, MIN_VALID_IMAGE_SIZE } from './services/metadata.js';
 import { convertImageFormat } from './services/imageConvert.js';
-import { trimVideoFrames, getVideoMetadata, interpolateVideoToFps, convertAudioFormat, stripAudioFromVideo } from './utils/video.js';
+import { trimVideoFrames, getVideoMetadata, interpolateVideoToFps, convertAudioFormat, stripAudioFromVideo, normalizeMiniMaxH3ReferenceVideo } from './utils/video.js';
 import {
   ETAState,
   createETAState,
@@ -40,7 +46,14 @@ import {
 /**
  * Video workflow types for Wan 2.2 models.
  */
-type VideoWorkflowType = 't2v' | 'i2v' | 'flf2v' | 's2v' | 'animate-move' | 'animate-replace' | 'v2v' | null;
+type VideoWorkflowType = 't2v' | 'i2v' | 'flf2v' | 'r2v' | 's2v' | 'animate-move' | 'animate-replace' | 'v2v' | null;
+
+/**
+ * Reference job fields accepted by MiniMax H3 ref2va, in slot order. Imported
+ * from workflows/builder.ts rather than restated so the detector and the graph
+ * wiring can never disagree about what counts as a reference.
+ */
+const MINIMAX_H3_REFERENCE_JOB_FIELDS = MINIMAX_H3_REFERENCE_JOB_KEYS;
 
 /**
  * Get the video workflow type from a workflow ID.
@@ -54,6 +67,7 @@ function getVideoWorkflowType(workflowId: WorkflowId): VideoWorkflowType {
     workflowId.startsWith('minimax-h3-');
   if (!isVideoWorkflow) return null;
   if (workflowId.includes('_flf2v')) return 'flf2v';
+  if (workflowId.includes('_r2v')) return 'r2v';
   if (workflowId.includes('_i2v')) return 'i2v';
   if (workflowId.includes('_s2v')) return 's2v';
   if (workflowId.includes('_animate-move')) return 'animate-move';
@@ -75,6 +89,7 @@ const VIDEO_WORKFLOW_REQUIRED_ASSETS: Record<NonNullable<VideoWorkflowType>, str
   't2v': [],  // No assets required
   'i2v': ['referenceImage'],  // Special case: referenceImage OR referenceImageEnd (see detectTestJob)
   'flf2v': ['referenceImage', 'referenceImageEnd'],
+  'r2v': ['referenceImage1'],  // Special case: any one of the ref2va reference slots (see detectTestJob)
   's2v': ['referenceImage', 'audio'],  // Both required
   'animate-move': ['referenceImage', 'video'],  // Both required
   'animate-replace': ['referenceImage', 'video'],  // Both required
@@ -308,6 +323,34 @@ function detectTestJob(job: SogniJobPayload): TestJobDetectionResult {
     }
     // At least one reference image present - valid production job
     return { isTestJob: false, substituteAssets: null, validationError: null };
+  }
+
+  // MiniMax H3 ref2va conditions on a reference SET (up to 9 images, 3 videos,
+  // 3 audios) and any one of those assets makes this a real job. The set's own
+  // rules - at least one IMAGE, and the per-kind caps - are enforced by the
+  // builder, which is the code that actually has to place them in slots.
+  // Only an explicit socket test job may run on a placeholder: a real job with no
+  // reference at all is malformed and must fail instead of spending several
+  // GPU-minutes rendering the placeholder.
+  if (workflowType === 'r2v') {
+    const hasAnyReference = MINIMAX_H3_REFERENCE_JOB_FIELDS.some((field) => presentAssets.has(field));
+    if (hasAnyReference) {
+      return { isTestJob: false, substituteAssets: null, validationError: null };
+    }
+    if (job.isTest === true) {
+      return {
+        isTestJob: true,
+        substituteAssets: {
+          referenceImage1: { path: path.join(__dirname, '../test-assets/placeholder.jpg') },
+        },
+        validationError: null,
+      };
+    }
+    return {
+      isTestJob: false,
+      substituteAssets: null,
+      validationError: `${job.workflowId} workflow requires at least one numbered reference asset (referenceImage1..9, referenceVideo1..3 or referenceAudio1..3) but none were provided`,
+    };
   }
 
   // For s2v and animate workflows, ALL required assets must be present or ALL missing
@@ -1354,6 +1397,35 @@ export class JobRunner {
                 `V2V post-interpolation: interpolated video has ${interpolatedMetadata.frameCount} frames, ` +
                 `sufficient for requested ${requestedFrames} frames`
               );
+            }
+          }
+        }
+      }
+
+      // MiniMax H3 ref2va: bring every reference video onto the node's documented
+      // contract before the graph is built. MiniMaxH3ReferenceToVideo reads
+      // ref_video frames as a flat 24fps batch over a 2-15s window and nothing in
+      // the graph resamples or clamps, so an unnormalized upload is presented to
+      // the model time-distorted. The probe also decides whether the paired
+      // ref_video_audios slot may be wired at all (see injectMiniMaxH3References).
+      if (isMiniMaxH3ReferenceWorkflow(job.workflowId)) {
+        const normalizedPaths = new Set<string>();
+        for (const key of MINIMAX_H3_REFERENCE_VIDEO_JOB_KEYS) {
+          const asset = assets[key];
+          if (!asset || normalizedPaths.has(asset.path)) continue;
+          const sourcePath = this.config.isRemoteComfy
+            ? asset.path
+            : this.resolveLocalComfyInputPath(asset.path);
+          const result = await normalizeMiniMaxH3ReferenceVideo(sourcePath, `reference video '${key}'`);
+          const finalPath = this.config.isRemoteComfy
+            ? result.path
+            : this.toComfyInputReference(result.path);
+          normalizedPaths.add(finalPath);
+          // The same file can arrive under several keys; keep every one of them
+          // pointing at the normalized copy so de-duplication still collapses them.
+          for (const otherKey of MINIMAX_H3_REFERENCE_VIDEO_JOB_KEYS) {
+            if (assets[otherKey]?.path === asset.path) {
+              assets[otherKey] = { ...assets[otherKey], path: finalPath, hasAudio: result.hasAudio };
             }
           }
         }
