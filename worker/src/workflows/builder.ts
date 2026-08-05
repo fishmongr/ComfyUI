@@ -22,6 +22,9 @@ export interface AssetMap {
   [key: string]: {
     path: string;
     mimeType?: string;
+    /** Pixel dimensions retained from image validation, when available. */
+    width?: number;
+    height?: number;
     /**
      * Set ONLY by code that has probed the file: true when it carries an audio
      * stream, false when it was probed and is silent. Left undefined when the
@@ -115,6 +118,44 @@ function isLtx2Workflow(workflowId: string): boolean {
 
 function isMiniMaxH3Workflow(workflowId: string): boolean {
   return workflowId.startsWith('minimax-h3-');
+}
+
+const MINIMAX_H3_KEYFRAME_ASPECT_TOLERANCE = 0.02;
+
+/**
+ * H3 keyframes are geometry anchors, not loose references. Refuse a materially
+ * different aspect ratio before spending GPU time: stretching changes identity
+ * and composition, while a large cover-crop silently discards authored content.
+ * A 2% tolerance admits common source/canvas pairs such as 1080x1920 -> 768x1344.
+ */
+function validateMiniMaxH3KeyframeAspectRatios(
+  workflowId: string,
+  outputWidth: number,
+  outputHeight: number,
+  assets: AssetMap,
+): void {
+  if (!isMiniMaxH3Workflow(workflowId) || (!workflowId.endsWith('_i2v') && !workflowId.endsWith('_flf2v'))) {
+    return;
+  }
+
+  const outputAspect = outputWidth / outputHeight;
+  const keyframes = workflowId.endsWith('_flf2v')
+    ? [['referenceImage', 'first frame'], ['referenceImageEnd', 'last frame']] as const
+    : [['referenceImage', 'first frame']] as const;
+
+  for (const [assetKey, label] of keyframes) {
+    const asset = assets[assetKey];
+    if (!asset?.width || !asset?.height) continue;
+    const sourceAspect = asset.width / asset.height;
+    const relativeError = Math.abs(sourceAspect - outputAspect) / outputAspect;
+    if (relativeError > MINIMAX_H3_KEYFRAME_ASPECT_TOLERANCE) {
+      throw new Error(
+        `MiniMax H3 ${label} '${assetKey}' is ${asset.width}x${asset.height}, which does not match ` +
+          `the ${outputWidth}x${outputHeight} output aspect ratio. Crop the image to the output aspect ratio ` +
+          'or choose a matching output size; H3 keyframes are never stretched or heavily cropped automatically.',
+      );
+    }
+  }
 }
 
 /**
@@ -285,8 +326,12 @@ export function injectMiniMaxH3References(
   references: { images: string[]; videos: MiniMaxH3ReferenceVideo[]; audios: string[] },
 ): { images: number; videos: number; audios: number; videoAudios: number } {
   const { images: imagePaths, videos, audios: audioPaths } = references;
-  if (imagePaths.length === 0) {
-    throw new Error('MiniMax H3 ref2va requires at least one reference image');
+  if (imagePaths.length === 0 && videos.length === 0) {
+    throw new Error(
+      audioPaths.length > 0
+        ? 'MiniMax H3 ref2va audio references require at least one reference image or video'
+        : 'MiniMax H3 ref2va requires at least one reference image or video',
+    );
   }
   const overCap: [string, number, number][] = [
     ['reference images', imagePaths.length, MINIMAX_H3_MAX_REFERENCE_IMAGES],
@@ -559,6 +604,12 @@ export function buildWorkflowPrompt(
         `MiniMax H3 resolution ${requestedWidth}x${requestedHeight} exceeds the ${maxPixels}-pixel workflow limit`,
       );
     }
+    validateMiniMaxH3KeyframeAspectRatios(
+      job.workflowId,
+      requestedWidth,
+      requestedHeight,
+      assets,
+    );
   }
 
   // LTX-2 2-stage pipeline: the caller specifies OUTPUT dimensions, the graph needs

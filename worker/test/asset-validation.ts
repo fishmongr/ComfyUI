@@ -58,6 +58,10 @@ async function main() {
 
     const assets = await manager.prepare(job(validPath));
     assert(Boolean(assets.contextImage1?.path), 'an 8x8 image remains accepted');
+    assert(
+      assets.contextImage1?.width === 8 && assets.contextImage1?.height === 8,
+      'validated image dimensions are retained for workflow preflight',
+    );
     assert(fs.existsSync(assets.contextImage1.path), 'the accepted asset is written to disk');
     console.log('✓ tiny context placeholders are rejected before ComfyUI');
     console.log('✓ valid image assets remain accepted');

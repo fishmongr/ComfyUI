@@ -114,10 +114,32 @@ async function main() {
   const i2v = await build(
     manager,
     'minimax-h3-fl2va-fp8_i2v',
-    { referenceImage: { path: 'first.png' } },
+    { referenceImage: { path: 'first.png', width: 1920, height: 1080 } },
   );
   assert((i2v['5'].inputs as any).image === 'first.png', 'first frame is injected');
   assert((i2v['20'].inputs as any).first_frame[0] === '5', 'first frame conditions H3');
+
+  let mismatchedAspectRejected = false;
+  try {
+    buildWorkflowPrompt(
+      job('minimax-h3-fl2va-fp8_i2v'),
+      await manager.getTemplate('minimax-h3-fl2va-fp8_i2v'),
+      { referenceImage: { path: 'square.png', width: 1024, height: 1024 } },
+    );
+  } catch (error) {
+    mismatchedAspectRejected =
+      error instanceof Error && error.message.includes('does not match the 1344x768 output aspect ratio');
+  }
+  assert(mismatchedAspectRejected, 'a materially mismatched H3 keyframe is rejected instead of stretched');
+
+  const portraitJob = job('minimax-h3-fl2va-fp8_i2v');
+  portraitJob.clientParams.width = 768;
+  portraitJob.clientParams.height = 1344;
+  buildWorkflowPrompt(
+    portraitJob,
+    await manager.getTemplate('minimax-h3-fl2va-fp8_i2v'),
+    { referenceImage: { path: 'portrait.png', width: 1080, height: 1920 } },
+  );
 
   const flf2v = await build(
     manager,
@@ -405,21 +427,46 @@ async function main() {
   } catch (error) {
     emptyRejected = error instanceof Error && error.message.includes('requires at least one of');
   }
-  assert(emptyRejected, 'a ref2va job with no reference image fails hard inside the worker');
+  assert(emptyRejected, 'a ref2va job with no visual reference fails hard inside the worker');
 
-  // Reference video/audio are ADDITIONS to the image set, never replacements:
-  // MiniMaxH3ReferenceToVideo has no keyframe input, so a job with only motion or
-  // only sound has nothing to look at.
-  let mediaOnlyRejected = false;
+  // Official Ref2VA accepts a video as the only visual reference. Audio may
+  // accompany visual context, but cannot be the entire conditioning set.
+  const videoOnly = buildWorkflowPrompt(job('minimax-h3-ref2va-fp8_r2v'), r2vTemplate, {
+    referenceVideo1: { path: 'motion.mp4', hasAudio: false },
+  }).prompt;
+  assert(refVideoKeys(videoOnly).length === 1, 'video-only Ref2VA input is admitted and wired');
+
+  const videoAndAudio = buildWorkflowPrompt(job('minimax-h3-ref2va-fp8_r2v'), r2vTemplate, {
+    referenceVideo1: { path: 'motion.mp4', hasAudio: false },
+    referenceAudio1: { path: 'voice.wav' },
+  }).prompt;
+  assert(
+    refVideoKeys(videoAndAudio).length === 1 && refAudioKeys(videoAndAudio).length === 1,
+    'video plus standalone audio is admitted without an image',
+  );
+
+  let audioOnlyRejected = false;
   try {
     buildWorkflowPrompt(job('minimax-h3-ref2va-fp8_r2v'), r2vTemplate, {
-      referenceVideo1: { path: 'motion.mp4' },
       referenceAudio1: { path: 'voice.wav' },
     });
   } catch (error) {
-    mediaOnlyRejected = error instanceof Error && error.message.includes('requires at least one of');
+    audioOnlyRejected = error instanceof Error && error.message.includes('requires at least one of');
   }
-  assert(mediaOnlyRejected, 'a ref2va job with video/audio but no reference image fails hard');
+  assert(audioOnlyRejected, 'audio-only Ref2VA input fails hard');
+
+  let directAudioOnlyRejected = false;
+  try {
+    injectMiniMaxH3References(structuredClone(r2vTemplate.graph), {
+      images: [],
+      videos: [],
+      audios: ['voice.wav'],
+    });
+  } catch (error) {
+    directAudioOnlyRejected =
+      error instanceof Error && error.message.includes('audio references require at least one reference image or video');
+  }
+  assert(directAudioOnlyRejected, 'direct builder injection also rejects audio without visual context');
 
   // Over-cap sets are rejected by sogni-socket before pricing; the builder is the
   // second line, so a caller that bypasses the socket cannot silently truncate.
@@ -516,6 +563,10 @@ async function main() {
     assert(/\nAudio: /.test(defaultPrompt), `${workflowId} default prompt directs the audio explicitly`);
     assert(!defaultPrompt.includes('integrated_multimodal_description'), `${workflowId} default prompt is natural language, not IR`);
     assert(!defaultPrompt.includes('<d>'), `${workflowId} default prompt has no tagged dialogue`);
+    assert(
+      (template.graph['60'] as any).inputs.crf === 18,
+      `${workflowId} pins SaveVideo to high-quality CRF 18`,
+    );
   }
 
   // ref2va's own prompt discipline: every reference has to be given an explicit job,

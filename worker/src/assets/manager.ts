@@ -55,6 +55,8 @@ export class JobAssetManager {
       // causing "cannot identify image file" errors in ComfyUI's LoadImage node.
       // sharp supports these formats and can convert them to PNG.
       let finalBuffer = buffer;
+      let imageWidth: number | undefined;
+      let imageHeight: number | undefined;
       const isImageAsset = this.mapResource(plan.ref.type) === 'image';
       if (isImageAsset && !isPilCompatible(buffer)) {
         const format = detectFormatName(buffer);
@@ -80,7 +82,7 @@ export class JobAssetManager {
       }
 
       if (isImageAsset) {
-        let dimensions: { width?: number; height?: number };
+        let dimensions: { width?: number; height?: number; orientation?: number };
         try {
           dimensions = await sharp(finalBuffer).metadata();
         } catch (err) {
@@ -89,8 +91,13 @@ export class JobAssetManager {
             `${(err as Error).message}`
           );
         }
-        const width = dimensions.width ?? 0;
-        const height = dimensions.height ?? 0;
+        // ComfyUI applies PIL's exif_transpose when it loads an image. Mirror
+        // that geometry here so a camera JPEG stored sideways is validated
+        // against the dimensions the H3 node will actually receive.
+        const swapsAxes = dimensions.orientation !== undefined &&
+          dimensions.orientation >= 5 && dimensions.orientation <= 8;
+        const width = (swapsAxes ? dimensions.height : dimensions.width) ?? 0;
+        const height = (swapsAxes ? dimensions.width : dimensions.height) ?? 0;
         if (width < MIN_IMAGE_ASSET_DIMENSION || height < MIN_IMAGE_ASSET_DIMENSION) {
           throw new Error(
             `Asset '${plan.key}' is ${width}x${height}; image assets must be at least ` +
@@ -98,6 +105,8 @@ export class JobAssetManager {
             'Remove and re-add the image before retrying.'
           );
         }
+        imageWidth = width;
+        imageHeight = height;
       }
 
       await fs.writeFile(finalTargetPath, finalBuffer);
@@ -110,7 +119,12 @@ export class JobAssetManager {
         finalPath = await processVideoAsset(finalTargetPath);
       }
 
-      assets[plan.key] = { path: finalPath };
+      assets[plan.key] = {
+        path: finalPath,
+        ...(imageWidth !== undefined && imageHeight !== undefined
+          ? { width: imageWidth, height: imageHeight }
+          : {}),
+      };
     }
     return assets;
   }

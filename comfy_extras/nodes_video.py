@@ -110,6 +110,14 @@ class SaveVideo(io.ComfyNode):
                     default="auto",
                     tooltip="The codec to use for the video.",
                 ),
+                io.Int.Input(
+                    "crf",
+                    default=18,
+                    min=0,
+                    max=51,
+                    step=1,
+                    tooltip="H.264 constant-rate factor: lower values preserve more detail at a higher variable bitrate. 18 is visually lossless for most generated video and is Sogni's quality-first default.",
+                ),
             ],
             hidden=[io.Hidden.prompt, io.Hidden.extra_pnginfo],
             is_output_node=True,
@@ -117,7 +125,7 @@ class SaveVideo(io.ComfyNode):
 
     @classmethod
     def execute(
-        cls, video: Input.Video, filename_prefix, format: str, codec
+        cls, video: Input.Video, filename_prefix, format: str, codec, crf=18
     ) -> io.NodeOutput:
         width, height = video.get_dimensions()
         full_output_folder, filename, counter, subfolder, filename_prefix = (
@@ -140,6 +148,7 @@ class SaveVideo(io.ComfyNode):
             format=Types.VideoContainer(format),
             codec=codec,
             metadata=saved_metadata,
+            crf=crf,
         )
         return io.NodeOutput(
             ui=ui.PreviewVideo([ui.SavedResult(file, subfolder, io.FolderType.output)])

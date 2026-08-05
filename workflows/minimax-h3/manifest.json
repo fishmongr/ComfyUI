@@ -244,6 +244,7 @@
           "Describe ambience, effects, dialogue, and music because H3 generates video and stereo audio together",
           "Set generateAudio=false to strip the generated audio track before upload",
           "The supplied image is the literal first frame; describe motion forward from it",
+          "Crop the first frame to the selected output aspect ratio before submission; materially mismatched keyframes are rejected rather than stretched or heavily cropped",
           "There is no negative-prompt branch; put requested exclusions in the positive prompt",
           "Fixed 24 fps and 20 steps; valid frame counts are 124-362 on a 17-frame grid",
           "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
@@ -379,6 +380,7 @@
           "Describe ambience, effects, dialogue, and music because H3 generates video and stereo audio together",
           "Set generateAudio=false to strip the generated audio track before upload",
           "Both supplied images are required; describe one continuous path from the opening frame to the closing frame",
+          "Crop both keyframes to the selected output aspect ratio before submission; materially mismatched frames are rejected rather than stretched or heavily cropped",
           "There is no negative-prompt branch; put requested exclusions in the positive prompt",
           "Fixed 24 fps and 20 steps; valid frame counts are 124-362 on a 17-frame grid",
           "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
@@ -597,7 +599,10 @@
           "referenceImage6",
           "referenceImage7",
           "referenceImage8",
-          "referenceImage9"
+          "referenceImage9",
+          "referenceVideo1",
+          "referenceVideo2",
+          "referenceVideo3"
         ]
       },
       "limits": {
@@ -654,7 +659,7 @@
           "scheduler": "simple",
           "generateAudio": true
         },
-        "description": "MiniMax H3 reference-to-video: 1-9 reference images plus optional reference videos and reference audio, with jointly generated stereo audio.",
+        "description": "MiniMax H3 reference-to-video: one or more visual references (up to 9 images and/or 3 videos) plus optional reference audio, with jointly generated stereo audio.",
         "license": {
           "name": "MiniMax H3 Community License Agreement",
           "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
@@ -668,6 +673,7 @@
           "Separate identity from style and motion from appearance, and say which reference wins when two of them conflict",
           "Tags are numbered 1-based per type in submission order, so the second reference image is always <Picture 2> even if you also sent videos or audio",
           "References are guidance, not keyframes; nothing is pinned to frame 0, so state the opening framing in the prompt",
+          "At least one image or video is required; a video may be the only visual reference, but audio cannot be the sole input",
           "At most 9 reference images, 3 reference videos, 3 reference audios, and 12 reference files in total",
           "A reference video with a soundtrack also presents that soundtrack as an <Audio j>, numbered before any standalone reference audio",
           "Reference videos are normalised to 24fps and clamped to 15s before rendering; clips shorter than 2s are rejected",

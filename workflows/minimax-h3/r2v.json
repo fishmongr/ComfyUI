@@ -226,7 +226,8 @@
       ],
       "filename_prefix": "video/MiniMax-H3-R2V",
       "format": "mp4",
-      "codec": "auto"
+      "codec": "auto",
+      "crf": 18
     },
     "class_type": "SaveVideo",
     "_meta": {
