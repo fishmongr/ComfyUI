@@ -112,6 +112,7 @@ class SaveVideo(io.ComfyNode):
                 ),
                 io.Int.Input(
                     "crf",
+                    optional=True,
                     default=18,
                     min=0,
                     max=51,
@@ -125,7 +126,12 @@ class SaveVideo(io.ComfyNode):
 
     @classmethod
     def execute(
-        cls, video: Input.Video, filename_prefix, format: str, codec, crf=18
+        cls,
+        video: Input.Video,
+        filename_prefix,
+        format: str,
+        codec,
+        crf: Optional[int] = None,
     ) -> io.NodeOutput:
         width, height = video.get_dimensions()
         full_output_folder, filename, counter, subfolder, filename_prefix = (
