@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -52,6 +52,10 @@ export interface HealthStatus {
   activeJob: boolean;
 }
 
+export interface WorkerReadinessEvidence {
+  postDisconnectCleanupComplete?: boolean;
+}
+
 export interface JobPreparation {
   phase: 'downloadingAssets';
   assetType: 'lora';
@@ -90,6 +94,9 @@ export class SogniClient extends EventEmitter {
   private availableWorkflows: WorkflowId[] = [];
   private refreshWorkflowsCallback: (() => WorkflowId[]) | null = null;
   private availableLoras: string[] = [];
+  private readonly readinessSessionId = randomUUID();
+  private readonly readinessHolds = new Map<number, string>();
+  private nextReadinessHoldId = 1;
 
   private modelDownloadsEnabled(): boolean {
     return (
@@ -359,9 +366,42 @@ export class SogniClient extends EventEmitter {
    * @param ready - true if ready to accept jobs, false if busy/aborting
    * @param reason - Optional reason for the state change (for logging)
    */
-  readyToAcceptJobs(ready: boolean, reason?: string) {
+  readyToAcceptJobs(ready: boolean, reason?: string, evidence: WorkerReadinessEvidence = {}) {
     // logger.info(`Sending readyToAcceptJobs: ${ready}${reason ? ` (${reason})` : ''}`);
-    this.send('readyToAcceptJobs', { ready, reason: reason || '' });
+    const holdReason = this.readinessHolds.values().next().value as string | undefined;
+    const effectiveReady = ready && this.readinessHolds.size === 0;
+    this.send('readyToAcceptJobs', {
+      ready: effectiveReady,
+      reason: effectiveReady ? reason || '' : holdReason || reason || 'worker readiness held',
+      ...(effectiveReady && evidence.postDisconnectCleanupComplete === true
+        ? {
+            postDisconnectCleanupComplete: true,
+            readinessSessionId: this.readinessSessionId,
+          }
+        : {}),
+    });
+  }
+
+  /**
+   * Prevent every caller, including authentication and normal job-finally paths,
+   * from advertising readiness while a shared ComfyUI lifecycle transition is
+   * still in progress. The returned release function is idempotent and only
+   * publishes cleanup evidence after the final overlapping hold is gone.
+   */
+  holdJobReadiness(reason: string): (releaseReason?: string, evidence?: WorkerReadinessEvidence) => void {
+    const holdId = this.nextReadinessHoldId++;
+    this.readinessHolds.set(holdId, reason);
+    this.readyToAcceptJobs(false, reason);
+
+    let released = false;
+    return (releaseReason = 'worker readiness hold released', evidence = {}) => {
+      if (released) return;
+      released = true;
+      this.readinessHolds.delete(holdId);
+      if (this.readinessHolds.size === 0) {
+        this.readyToAcceptJobs(true, releaseReason, evidence);
+      }
+    };
   }
 
   /**
@@ -494,6 +534,10 @@ export class SogniClient extends EventEmitter {
       modelDownloadsEnabled: this.modelDownloadsEnabled(),
       loraDownloadsEnabled: this.loraDownloadsEnabled(),
       remoteSupport: getRemoteSupportCapabilities(),
+      // Protocol v1 means every ready=true signal is fenced behind outstanding
+      // disconnect cleanup, and postDisconnectCleanupComplete is authoritative.
+      postDisconnectCleanupReadinessProtocol: 1,
+      readinessSessionId: this.readinessSessionId,
     };
     logger.info('Sending worker info', {
       workflows: this.availableWorkflows.length,
@@ -717,7 +761,9 @@ export class SogniClient extends EventEmitter {
         // This is critical for job matching - the server uses this signal to determine
         // which workers are available for new jobs. Without this, workers may appear
         // idle but never get matched with jobs.
-        this.readyToAcceptJobs(true, 'authenticated');
+        this.readyToAcceptJobs(true, 'authenticated', {
+          postDisconnectCleanupComplete: true,
+        });
 
         this.initialConnectionMade = true;
         this.emit('authenticated');

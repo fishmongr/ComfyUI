@@ -327,8 +327,8 @@ function detectTestJob(job: SogniJobPayload): TestJobDetectionResult {
 
   // MiniMax H3 ref2va conditions on a reference SET (up to 9 images, 3 videos,
   // 3 audios) and any one of those assets makes this a real job. The set's own
-  // rules - at least one IMAGE, and the per-kind caps - are enforced by the
-  // builder, which is the code that actually has to place them in slots.
+  // rules - at least one IMAGE OR VIDEO (audio cannot stand alone), plus the
+  // per-kind caps - are enforced by the builder, which places them in slots.
   // Only an explicit socket test job may run on a placeholder: a real job with no
   // reference at all is malformed and must fail instead of spending several
   // GPU-minutes rendering the placeholder.
@@ -446,6 +446,7 @@ interface ActiveJob {
 export class JobRunner {
   private readonly assetManager: JobAssetManager;
   private readonly activeJobs = new Map<string, ActiveJob>();
+  private disconnectCancellation: Promise<void> | null = null;
 
   // Track currently loaded workflow to know when to send initiatingModel
   private currentlyLoadedWorkflow: WorkflowId | null = null;
@@ -1969,7 +1970,13 @@ export class JobRunner {
    * @param skipNotifications - If true, don't send notifications to Sogni (e.g., when socket is disconnected)
    * @param reason - The reason for cancellation (for logging)
    */
-  async cancel(jobId: string, userCanceled = false, skipNotifications = false, reason = 'unknown'): Promise<void> {
+  async cancel(
+    jobId: string,
+    userCanceled = false,
+    skipNotifications = false,
+    reason = 'unknown',
+    { interruptTimeoutMs = 300000 }: { interruptTimeoutMs?: number } = {},
+  ): Promise<void> {
     const activeJob = this.activeJobs.get(jobId);
     if (!activeJob) {
       logger.warn(`Cancel requested for job ${jobId} but job not found in active jobs (reason: ${reason})`);
@@ -2005,7 +2012,7 @@ export class JobRunner {
     // Step 2: Interrupt ComfyUI and wait for it to be fully ready
     // This ensures the job is completely aborted before we accept new work
     logger.info(`Job ${jobId}: Sending interrupt to ComfyUI and waiting for ready state...`);
-    const interruptSuccess = await activeJob.session.interruptAndWaitForReady();
+    const interruptSuccess = await activeJob.session.interruptAndWaitForReady(interruptTimeoutMs);
 
     if (!interruptSuccess) {
       await logErrorAndExit(
@@ -2155,6 +2162,11 @@ export class JobRunner {
    * This interrupts ComfyUI without trying to send notifications.
    */
   async cancelAllDueToDisconnect(): Promise<void> {
+    if (this.disconnectCancellation) {
+      await this.disconnectCancellation;
+      return;
+    }
+
     const activeJobIds = Array.from(this.activeJobs.keys());
 
     if (activeJobIds.length === 0) {
@@ -2163,10 +2175,27 @@ export class JobRunner {
 
     logger.info(`Socket disconnected - cancelling ${activeJobIds.length} active job(s): ${activeJobIds.join(', ')}`);
 
-    // Cancel all active jobs in parallel
-    await Promise.all(
-      activeJobIds.map(jobId => this.cancel(jobId, false, true, 'socket disconnected'))
-    );
+    // A lost Socket connection is not allowed to hold the fleet for ComfyUI's
+    // generic five-minute interrupt ceiling. If the old prompt cannot prove it
+    // stopped within 15 seconds, cancel() exits the worker and the container's
+    // normal restart path gives the replacement process a clean GPU lifecycle.
+    const cancellation = Promise.all(
+      activeJobIds.map(jobId => this.cancel(
+        jobId,
+        false,
+        true,
+        'socket disconnected',
+        { interruptTimeoutMs: 15000 },
+      ))
+    ).then(() => undefined);
+    this.disconnectCancellation = cancellation;
+    try {
+      await cancellation;
+    } finally {
+      if (this.disconnectCancellation === cancellation) {
+        this.disconnectCancellation = null;
+      }
+    }
   }
 
   /**

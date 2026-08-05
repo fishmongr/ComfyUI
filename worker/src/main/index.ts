@@ -13,6 +13,7 @@ import { LoraManager } from '../loras/loraManager.js';
 import { activeLoraParams } from '../loras/loraParams.js';
 import { JobPreparation, SogniClient } from '../sogni/client.js';
 import { loadOrCreateWorkerId } from '../sogni/workerIdentity.js';
+import { ConnectionWorkFence } from '../sogni/connectionWorkFence.js';
 import { SogniAssetClient } from '../sogni/assets.js';
 import { JobRunner } from '../jobRunner.js';
 import { JobQueue } from '../jobQueue.js';
@@ -35,6 +36,7 @@ const require = createRequire(import.meta.url);
  * headroom for a slow tick.
  */
 const LORA_DOWNLOAD_KEEPALIVE_MS = 40_000;
+const POST_DISCONNECT_CLEANUP_TIMEOUT_MS = 15_000;
 declare const __BUNDLED_VERSION__: string | undefined;
 declare const __BUNDLED_PACKAGE_PATH__: string | undefined;
 const packageJsonPath = typeof __BUNDLED_PACKAGE_PATH__ !== 'undefined'
@@ -347,6 +349,7 @@ async function main() {
   const sogniAssets = new SogniAssetClient(config);
   runner = new JobRunner(config, templates, sogniSocket, sogniAssets);
   const queue = new JobQueue(config.maxConcurrentJobs);
+  const connectionWorkFence = new ConnectionWorkFence();
 
   // Start health check server with both Sogni and ComfyUI status
   const getHealthStatus = (): HealthStatus => {
@@ -609,8 +612,13 @@ async function main() {
       // before this job runs, causing jobRunner.ts to incorrectly assume jobStarted was already sent.
       job.sentInitiatingModel = needsModelInit;
 
+      const connectionWork = connectionWorkFence.accept();
       queue.enqueue(async () => {
         try {
+          // A queued task accepted by a closed Socket generation must never
+          // enter setup or GPU execution after the replacement authenticates.
+          if (!connectionWork.isCurrent()) return;
+
           // Check if workflow models are available
           if (!configLoader.isWorkflowAvailable(workflowId)) {
             // Stop advertising a workflow as soon as a missing dependency is
@@ -699,6 +707,7 @@ async function main() {
             let completedDownloads = 0;
             let latestPreparation: JobPreparation | undefined;
             const reportPreparation = (preparation: JobPreparation) => {
+              if (!connectionWork.isCurrent()) return;
               latestPreparation = preparation;
               sogniSocket.initiatingModel(job.jobID, job.imageId, preparation);
             };
@@ -709,6 +718,7 @@ async function main() {
             // inside the 120s initiatingModel budget.
             const keepAlive = missingLoraIds.length > 0
               ? setInterval(() => {
+                  if (!connectionWork.isCurrent()) return;
                   logger.info(`Job ${job.jobID}: still downloading LoRA(s), holding the job open`);
                   sogniSocket.initiatingModel(job.jobID, job.imageId, latestPreparation);
                 }, LORA_DOWNLOAD_KEEPALIVE_MS)
@@ -821,8 +831,17 @@ async function main() {
             logger.info(`Resolved LoRA filenames for job ${job.jobID}: ${resolvedFilenames.join(', ')}`);
           }
 
+          // No await is permitted between this generation fence and run():
+          // run() registers the active job synchronously before its first await,
+          // so a close either invalidates this task here or finds it in the
+          // runner's cancellation map. There is no unowned middle state.
+          if (!connectionWork.isCurrent()) return;
           await runner.run(job);
         } catch (error) {
+          if (!connectionWork.isCurrent()) {
+            logger.info(`Discarded stale setup pipeline for job ${job.jobID} after Socket reconnect`);
+            return;
+          }
           // This catch handles errors from model availability/download checks above
           // runner.run() handles its own errors internally and doesn't re-throw
           const setupError = error as JobSetupError;
@@ -842,6 +861,8 @@ async function main() {
                 }
               : {}),
           });
+        } finally {
+          connectionWork.settle();
         }
       });
     });
@@ -855,9 +876,40 @@ async function main() {
       logger.info(`Cancel completed for job ${jobID}`);
     });
 
-    // Handle socket disconnect - cancel any active jobs in ComfyUI
-    sogniSocket.on('close', async () => {
-      await runner.cancelAllDueToDisconnect();
+    // Handle socket disconnect - cancel any active jobs in ComfyUI. Acquire the
+    // readiness hold synchronously inside the close emission so a reconnect can
+    // never authenticate as ready while the old prompt is still unwinding.
+    sogniSocket.on('close', () => {
+      const closedGeneration = connectionWorkFence.closeCurrentGeneration();
+      const releaseReadiness = sogniSocket.holdJobReadiness('post-disconnect cleanup in progress');
+      const cleanup = Promise.all([
+        runner.cancelAllDueToDisconnect(),
+        closedGeneration.settled,
+      ]).then(() => undefined);
+      let cleanupTimeout: NodeJS.Timeout | undefined;
+      const boundedCleanup = Promise.race([
+        cleanup,
+        new Promise<void>((_resolve, reject) => {
+          cleanupTimeout = setTimeout(
+            () => reject(new Error(`post-disconnect cleanup exceeded ${POST_DISCONNECT_CLEANUP_TIMEOUT_MS}ms`)),
+            POST_DISCONNECT_CLEANUP_TIMEOUT_MS,
+          );
+        }),
+      ]).finally(() => {
+        if (cleanupTimeout) clearTimeout(cleanupTimeout);
+      });
+
+      void boundedCleanup
+        .then(() => {
+          releaseReadiness('post-disconnect cleanup complete', {
+            postDisconnectCleanupComplete: true,
+          });
+        })
+        .catch((error: Error) => {
+          return logErrorAndExit('Post-disconnect job cleanup failed; restarting worker', 1, {
+            error: error.message,
+          });
+        });
     });
 
     // Log when connected (workerInfo will be sent on 'authenticated' automatically)

@@ -691,18 +691,48 @@ start_supervisor() {
 # ==============================================================================
 # Shutdown Handler
 # ==============================================================================
+stop_child_bounded() {
+  local pid="$1"
+  local label="$2"
+  local attempt
+
+  if ! kill -0 "${pid}" >/dev/null 2>&1; then
+    wait "${pid}" 2>/dev/null || true
+    return
+  fi
+
+  log "Stopping ${label} (${pid})"
+  kill "${pid}" 2>/dev/null || true
+  for attempt in 1 2 3 4 5; do
+    if ! kill -0 "${pid}" >/dev/null 2>&1; then
+      wait "${pid}" 2>/dev/null || true
+      return
+    fi
+    sleep 1
+  done
+
+  if ! kill -0 "${pid}" >/dev/null 2>&1; then
+    wait "${pid}" 2>/dev/null || true
+    return
+  fi
+
+  # A wedged inference child must not keep the container alive forever after
+  # the supervisor deliberately exits to obtain a clean GPU lifecycle.
+  log "${label} (${pid}) did not stop within 5s; sending SIGKILL"
+  kill -KILL "${pid}" 2>/dev/null || true
+  # Do not wait after KILL: an uninterruptible D-state child can remain visible
+  # even then. Returning lets PID 1 exit so the container runtime tears down the
+  # namespace and applies its normal restart policy.
+}
+
 shutdown() {
   local code=$?
   log "Received shutdown signal (code ${code})"
   if [[ -n "${SUPERVISOR_PID:-}" ]] && kill -0 "${SUPERVISOR_PID}" >/dev/null 2>&1; then
-    log "Stopping supervisor (${SUPERVISOR_PID})"
-    kill "${SUPERVISOR_PID}" 2>/dev/null || true
-    wait "${SUPERVISOR_PID}" 2>/dev/null || true
+    stop_child_bounded "${SUPERVISOR_PID}" "supervisor"
   fi
   if [[ -n "${COMFY_PID:-}" ]] && kill -0 "${COMFY_PID}" >/dev/null 2>&1; then
-    log "Stopping ComfyUI (${COMFY_PID})"
-    kill "${COMFY_PID}" 2>/dev/null || true
-    wait "${COMFY_PID}" 2>/dev/null || true
+    stop_child_bounded "${COMFY_PID}" "ComfyUI"
   fi
   exit "${code}"
 }
