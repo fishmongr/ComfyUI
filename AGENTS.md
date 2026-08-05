@@ -47,6 +47,14 @@ authorizes it, verify VRAM is released, and restore it with the installer's
 normal lifecycle command when finished. Do not race another test, build, or
 installer lifecycle lock.
 
+Before starting any Docker build on a worker host, take that host off
+production and stop its active Docker worker through the installer's normal
+lifecycle. Verify that no worker container or `main.py` process remains and
+that VRAM has been released before the build begins. Keep the worker offline
+for the entire build, validation, fingerprint-registration, and publication
+workflow; bring it back online only after all release work is fully complete.
+Never build a worker image alongside a live production worker on the same host.
+
 To update a worker host to a new image, stop and start the worker via the
 installer folder's normal lifecycle: the compose `pull_policy: always` pulls
 `latest` daemon-side on start. Never use direct `docker pull` for this (it
@@ -125,8 +133,9 @@ actually present rather than inferring that from source.
 
 Never publish an image or restart/deploy production without explicit permission
 for that operation. Before a release build, inspect existing build/compiler
-processes; before a rollout, verify the versioned image, release fingerprint,
-and normal installer start path.
+processes and confirm the build host's production worker is stopped; before a
+rollout, verify the versioned image, release fingerprint, and normal installer
+start path.
 
 ## Implementation and tests
 
