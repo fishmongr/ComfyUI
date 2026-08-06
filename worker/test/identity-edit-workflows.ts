@@ -8,7 +8,7 @@ function assert(condition: unknown, message: string): asserts condition {
 
 const supportedIdentityWorkflows: WorkflowId[] = [
   'krea2_identity_edit_v1_2',
-  'krea2_identity_edit_sogni_v0_2_alpha',
+  'krea2_identity_edit_sogni_v0_3_alpha',
   'dark_beast_krea2_identity_edit_v1_2',
 ];
 
@@ -20,6 +20,7 @@ for (const workflowId of supportedIdentityWorkflows) {
 
 const unsupportedIdentityWorkflows = [
   'krea2_identity_edit_sogni_v0_1_alpha',
+  'krea2_identity_edit_sogni_v0_2_alpha',
   'dark_beast_krea2_identity_edit_sogni_v0_2_alpha',
 ];
 

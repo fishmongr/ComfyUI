@@ -241,7 +241,7 @@ async function main() {
   logger.info(`ComfyUI root: ${config.comfyRoot}`);
 
   // Only the local primary worker owns the shared models volume. Remove the
-  // exact v0.1 Alpha LoRA retired by v0.2 before model inventory is reported.
+  // exact v0.1/v0.2 Alpha LoRAs retired by v0.3 before model inventory is reported.
   if (!config.isRemoteComfy && config.isPrimaryWorker) {
     configLoader.pruneRetiredModelFiles(config.comfyRoot);
   }

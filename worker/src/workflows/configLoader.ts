@@ -77,6 +77,7 @@ const NON_PRODUCTION_ONLY_WORKFLOWS: string[] = [];
  */
 const RETIRED_MODEL_FILES = [
   'models/loras/krea2_identity_edit_sogni_v0_1_alpha.safetensors',
+  'models/loras/krea2_identity_edit_sogni_v0_2_alpha.safetensors',
 ] as const;
 
 /**
@@ -105,7 +106,7 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   // Krea 2 Turbo FP8 (distilled): fits 16GB; requires ComfyUI core Krea 2 support (krea2 CLIP type)
   { pattern: /^krea2_turbo_fp8_scaled$/i, minVramGB: 16, label: 'Krea 2 Turbo FP8' },
   { pattern: /^krea2_identity_edit_v1_2$/i, minVramGB: 16, label: 'Krea 2 Identity Edit v1.2' },
-  { pattern: /^krea2_identity_edit_sogni_v0_2_alpha$/i, minVramGB: 16, label: 'Sogni Krea 2 Identity Edit v0.2 Alpha' },
+  { pattern: /^krea2_identity_edit_sogni_v0_3_alpha$/i, minVramGB: 16, label: 'Sogni Krea 2 Identity Edit v0.3 Alpha' },
   { pattern: /^dark_beast_krea2_identity_edit_v1_2$/i, minVramGB: 16, label: 'Dark Beast KREA 2 Identity Edit v1.2' },
   { pattern: /^dark_beast_z_image_turbo_v9_bf16$/i, minVramGB: 16, label: 'Dark Beast Z-Image Turbo v9 BF16' },
   { pattern: /^dark_beast_krea2_fp8$/i, minVramGB: 16, label: 'Dark Beast KREA 2 黑兽 FP8' },
@@ -616,7 +617,8 @@ export class WorkflowConfigLoader {
   /**
    * Remove exact, superseded model files from the local persistent volume.
    * Missing files are already retired and therefore succeed. Any other
-   * deletion failure aborts startup so a worker cannot silently retain v0.1.
+   * deletion failure aborts startup so a worker cannot silently retain a
+   * superseded Sogni Identity Edit alpha.
    */
   pruneRetiredModelFiles(comfyRoot: string): { deleted: number; freedBytes: number } {
     const modelsRoot = path.resolve(comfyRoot, 'models');
@@ -646,7 +648,7 @@ export class WorkflowConfigLoader {
       fs.unlinkSync(localPath);
       deleted++;
       freedBytes += stat.isFile() ? stat.size : 0;
-      logger.info(`Removed retired Sogni Identity Edit v0.1 Alpha model: ${localPath}`);
+      logger.info(`Removed retired Sogni Identity Edit model: ${localPath}`);
     }
 
     return { deleted, freedBytes };

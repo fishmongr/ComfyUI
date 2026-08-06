@@ -10,7 +10,7 @@
  * - z_image_turbo_bf16: Fast text-to-image (6B params, 16GB+ VRAM)
  * - dark_beast_z_image_turbo_v9_bf16: Dark Beast Z-Image Turbo v9 community fine-tune (16GB+ VRAM)
  * - krea2_identity_edit_v1_2: Krea 2 Turbo identity-preserving image editing LoRA (16GB+ VRAM)
- * - krea2_identity_edit_sogni_v0_2_alpha: Sogni-trained Krea 2 identity edit v0.2 Alpha (16GB+ VRAM)
+ * - krea2_identity_edit_sogni_v0_3_alpha: Sogni-trained Krea 2 identity edit v0.3 Alpha (16GB+ VRAM)
  * - dark_beast_krea2_fp8: Dark Beast KREA 2 黑兽 community fine-tune (16GB+ VRAM)
  * - dark_beast_krea2_identity_edit_v1_2: Dark Beast KREA 2 identity edit with Krea2 Identity LoRA (16GB+ VRAM)
  * - one_obsession_v22_fp16: One Obsession v22 Illustrious checkpoint (16GB+ VRAM)
@@ -71,7 +71,7 @@ export type WorkflowId =
   // Image: Krea 2 Identity Edit v1.2 (16GB+ VRAM, Krea2Edit nodes + LoRA)
   // Uses contextImage1 as the source/scene and contextImage2 as the optional person/reference.
   | 'krea2_identity_edit_v1_2'
-  | 'krea2_identity_edit_sogni_v0_2_alpha'
+  | 'krea2_identity_edit_sogni_v0_3_alpha'
   | 'dark_beast_krea2_identity_edit_v1_2'
   // Image: Dark Beast community fine-tunes + One Obsession checkpoint (16GB+ VRAM)
   // Use templateVariant='i2i' for image-to-image, default is t2i
@@ -291,7 +291,7 @@ export function isImageWorkflow(workflowId: WorkflowId): boolean {
     workflowId === 'z_image_turbo_bf16' ||
     workflowId === 'krea2_turbo_fp8_scaled' ||
     workflowId === 'krea2_identity_edit_v1_2' ||
-    workflowId === 'krea2_identity_edit_sogni_v0_2_alpha' ||
+    workflowId === 'krea2_identity_edit_sogni_v0_3_alpha' ||
     workflowId === 'dark_beast_krea2_identity_edit_v1_2' ||
     workflowId === 'dark_beast_z_image_turbo_v9_bf16' ||
     workflowId === 'dark_beast_krea2_fp8' ||
@@ -316,7 +316,7 @@ export function isImageWorkflow(workflowId: WorkflowId): boolean {
  */
 export function isKrea2IdentityEditWorkflow(workflowId: WorkflowId): boolean {
   return workflowId === 'krea2_identity_edit_v1_2' ||
-    workflowId === 'krea2_identity_edit_sogni_v0_2_alpha' ||
+    workflowId === 'krea2_identity_edit_sogni_v0_3_alpha' ||
     workflowId === 'dark_beast_krea2_identity_edit_v1_2';
 }
 

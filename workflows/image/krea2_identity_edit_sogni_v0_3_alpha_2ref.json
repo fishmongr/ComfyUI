@@ -137,7 +137,7 @@
   },
   "71": {
     "_meta": {
-      "title": "Sogni Krea 2 Identity Edit v0.2 Alpha LoRA"
+      "title": "Sogni Krea 2 Identity Edit v0.3 Alpha LoRA"
     },
     "class_type": "LoraLoaderModelOnly",
     "inputs": {
@@ -145,7 +145,7 @@
         "46",
         0
       ],
-      "lora_name": "krea2_identity_edit_sogni_v0_2_alpha.safetensors",
+      "lora_name": "krea2_identity_edit_sogni_v0_3_alpha.safetensors",
       "strength_model": 1
     }
   },

@@ -1,5 +1,5 @@
 {
-  "version": "2026-08-03",
+  "version": "2026-08-06",
   "defaultAssets": {
     "image": "../../worker/test-assets/placeholder.jpg"
   },
@@ -5629,11 +5629,11 @@
       }
     },
     {
-      "id": "sogni-krea2-identity-edit-v0-2-alpha",
-      "workflowId": "krea2_identity_edit_sogni_v0_2_alpha",
+      "id": "sogni-krea2-identity-edit-v0-3-alpha",
+      "workflowId": "krea2_identity_edit_sogni_v0_3_alpha",
       "variant": "edit",
       "isDefault": true,
-      "path": "krea2_identity_edit_sogni_v0_2_alpha.json",
+      "path": "krea2_identity_edit_sogni_v0_3_alpha.json",
       "version": "1.0.0",
       "parameters": {
         "positivePrompt": {
@@ -5787,11 +5787,11 @@
           "refBoost": 4,
           "refBoostA": 1
         },
-        "description": "Sogni Krea 2 Identity Edit v0.2 Alpha - instruction-based, identity-preserving image editing for Krea 2, trained by Sogni. Directional gaze control, calibrated reframing, and tiered photo restoration, while preserving what you didn't ask to change, including the person.",
+        "description": "Sogni Krea 2 Identity Edit v0.3 Alpha - instruction-based, identity-preserving image editing for Krea 2, trained by Sogni. Directional gaze control, calibrated reframing, subject edits, and tiered photo restoration with materially improved full-color recovery, while preserving what you didn't ask to change.",
         "tips": [
           "Provide contextImage1 as the source image to edit",
           "Use plain-language edit instructions; the source image is grounded through Qwen3-VL and VAE reference tokens",
-          "10 steps, CFG 1, LoRA strength 1.0, groundingPx 768, and refBoost 4 match the v0.2 Alpha recommended Turbo path",
+          "10 steps, CFG 1, LoRA strength 1.0, groundingPx 768, and refBoost 4 match the v0.3 Alpha recommended Turbo path",
           "Use contextImage2 for two-reference edits: contextImage1 is the scene/source, contextImage2 is the person/reference"
         ],
         "source": "Sogni",
@@ -5799,10 +5799,10 @@
       }
     },
     {
-      "id": "sogni-krea2-identity-edit-v0-2-alpha-2ref",
-      "workflowId": "krea2_identity_edit_sogni_v0_2_alpha",
+      "id": "sogni-krea2-identity-edit-v0-3-alpha-2ref",
+      "workflowId": "krea2_identity_edit_sogni_v0_3_alpha",
       "variant": "edit-2ref",
-      "path": "krea2_identity_edit_sogni_v0_2_alpha_2ref.json",
+      "path": "krea2_identity_edit_sogni_v0_3_alpha_2ref.json",
       "version": "1.0.0",
       "parameters": {
         "positivePrompt": {
@@ -5963,7 +5963,7 @@
           "refBoost": 4,
           "refBoostA": 1
         },
-        "description": "Sogni Krea 2 Identity Edit v0.2 Alpha - instruction-based, identity-preserving image editing for Krea 2, trained by Sogni. Directional gaze control, calibrated reframing, and tiered photo restoration, while preserving what you didn't ask to change, including the person. Two-reference mode uses contextImage1 as the scene/source and contextImage2 as the person/reference.",
+        "description": "Sogni Krea 2 Identity Edit v0.3 Alpha - instruction-based, identity-preserving image editing for Krea 2, trained by Sogni. Directional gaze control, calibrated reframing, subject edits, and tiered photo restoration with materially improved full-color recovery, while preserving what you didn't ask to change. Two-reference mode uses contextImage1 as the scene/source and contextImage2 as the person/reference.",
         "tips": [
           "Keep contextImage1 as the scene/source and contextImage2 as the person/reference",
           "refBoost applies to the last reference, so it pulls hardest toward contextImage2 in two-reference mode",

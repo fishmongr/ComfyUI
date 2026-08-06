@@ -436,18 +436,18 @@ MODELS = {
             "sha256": "6adf9a69cc9502d286db7b69964d37da7e9cfe4b05b4d004bc275f087d3fd3cf",
         },
     ],
-    # Sogni Krea 2 Identity Edit v0.2 Alpha LoRA.
+    # Sogni Krea 2 Identity Edit v0.3 Alpha LoRA.
     # Sogni-trained on top of the community krea2-identity-edit v1.2; uses the same
     # ComfyUI-Krea2Edit nodes and the krea2-turbo base. Hosted on our own R2.
-    "sogni-krea2-identity-edit-v0-2-alpha": [
+    "sogni-krea2-identity-edit-v0-3-alpha": [
         {
-            "name": "Sogni Krea 2 Identity Edit v0.2 Alpha LoRA",
-            "url": "https://cdn.sogni.ai/ComfyUI/models/loras/krea2_identity_edit_sogni_v0_2_alpha.safetensors",
-            "filename": "krea2_identity_edit_sogni_v0_2_alpha.safetensors",
-            "local_path": "models/loras/krea2_identity_edit_sogni_v0_2_alpha.safetensors",
+            "name": "Sogni Krea 2 Identity Edit v0.3 Alpha LoRA",
+            "url": "https://cdn.sogni.ai/ComfyUI/models/loras/krea2_identity_edit_sogni_v0_3_alpha.safetensors",
+            "filename": "krea2_identity_edit_sogni_v0_3_alpha.safetensors",
+            "local_path": "models/loras/krea2_identity_edit_sogni_v0_3_alpha.safetensors",
             "size": "436 MB",
-            "size_bytes": 457111464,
-            "sha256": "f6a2d0be52f1dd5e0dca93cf3166a0a7f66160bfad28e40151d8826ed298863d",
+            "size_bytes": 457111488,
+            "sha256": "e7202aca20ccce17c6302449a5981bc1dbaa3fa45e0ba6801e21641ee06e0135",
         },
     ],
     # Community fine-tune of Z-Image Turbo.
@@ -1292,9 +1292,9 @@ WORKFLOW_MODELS = {
         "krea2-turbo",
         "krea2-identity-edit",
     ],
-    "sogni-krea2-identity-edit-v0-2-alpha": [
+    "sogni-krea2-identity-edit-v0-3-alpha": [
         "krea2-turbo",
-        "sogni-krea2-identity-edit-v0-2-alpha",
+        "sogni-krea2-identity-edit-v0-3-alpha",
     ],
     # User-attachable slider LoRAs, shared by all four Krea 2 workflows. Kept as
     # its own target so a worker/dev box can seed just the LoRAs without
@@ -1380,7 +1380,7 @@ WORKFLOW_MODELS = {
         "flux2-dev",
         "krea2-turbo",
         "krea2-identity-edit",
-        "sogni-krea2-identity-edit-v0-2-alpha",
+        "sogni-krea2-identity-edit-v0-3-alpha",
         "krea2-shared",
         "krea2-loras",
         "dark-beast-z-image-turbo",
@@ -1420,7 +1420,7 @@ WORKFLOW_MODELS = {
         "flux2-dev",
         "krea2-turbo",
         "krea2-identity-edit",
-        "sogni-krea2-identity-edit-v0-2-alpha",
+        "sogni-krea2-identity-edit-v0-3-alpha",
         "krea2-shared",
         "krea2-loras",
         "dark-beast-z-image-turbo",

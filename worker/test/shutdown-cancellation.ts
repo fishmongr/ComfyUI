@@ -28,7 +28,7 @@ async function testCancellationReadinessBarrier(): Promise<void> {
     job: {
       jobID: 'job-cancel-race',
       imageId: 'image-cancel-race',
-      workflowId: 'krea2_identity_edit_sogni_v0_2_alpha',
+      workflowId: 'krea2_identity_edit_sogni_v0_3_alpha',
       clientParams: {},
       sentInitiatingModel: false,
     },
