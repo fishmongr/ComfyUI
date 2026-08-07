@@ -119,18 +119,19 @@ async function main() {
   assert((i2v['5'].inputs as any).image === 'first.png', 'first frame is injected');
   assert((i2v['20'].inputs as any).first_frame[0] === '5', 'first frame conditions H3');
 
-  let mismatchedAspectRejected = false;
-  try {
-    buildWorkflowPrompt(
-      job('minimax-h3-fl2va-fp8_i2v'),
-      await manager.getTemplate('minimax-h3-fl2va-fp8_i2v'),
-      { referenceImage: { path: 'square.png', width: 1024, height: 1024 } },
-    );
-  } catch (error) {
-    mismatchedAspectRejected =
-      error instanceof Error && error.message.includes('does not match the 1344x768 output aspect ratio');
-  }
-  assert(mismatchedAspectRejected, 'a materially mismatched H3 keyframe is rejected instead of stretched');
+  const squareJob = job('minimax-h3-fl2va-fp8_i2v');
+  squareJob.clientParams.width = 576;
+  squareJob.clientParams.height = 576;
+  const squareFromPortrait = buildWorkflowPrompt(
+    squareJob,
+    await manager.getTemplate('minimax-h3-fl2va-fp8_i2v'),
+    { referenceImage: { path: 'portrait.png', width: 731, height: 1280 } },
+  ).prompt;
+  assert(
+    (squareFromPortrait['20'].inputs as any).width === 576 &&
+      (squareFromPortrait['20'].inputs as any).height === 576,
+    'an uncropped 731x1280 first frame reaches the requested 576x576 H3 canvas',
+  );
 
   const portraitJob = job('minimax-h3-fl2va-fp8_i2v');
   portraitJob.clientParams.width = 768;

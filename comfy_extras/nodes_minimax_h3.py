@@ -28,7 +28,6 @@ MAX_PIXELS = 768 * 1344
 REF_IMAGE_SHORT_EDGE = 2048
 FPS = 24
 AUDIO_LATENT_FPS = 40
-KEYFRAME_ASPECT_TOLERANCE = 0.02
 
 
 def align_frame_count(n):
@@ -70,21 +69,14 @@ def _resize(image, width, height, crop):
     return samples.movedim(1, -1)
 
 
-def _prepare_keyframe(image, width, height, label):
-    """Validate keyframe geometry and resize without distorting the source."""
-    source_height, source_width = image.shape[1:3]
-    source_aspect = source_width / source_height
-    output_aspect = width / height
-    relative_error = abs(source_aspect - output_aspect) / output_aspect
-    if relative_error > KEYFRAME_ASPECT_TOLERANCE:
-        raise ValueError(
-            f"MiniMax H3 {label} is {source_width}x{source_height}, which does not "
-            f"match the {width}x{height} output aspect ratio. Crop the image to the "
-            "output aspect ratio or choose a matching output size; H3 keyframes are "
-            "never stretched or heavily cropped automatically."
-        )
-    # The small tolerance accommodates common nominal equivalents such as
-    # 1080x1920 and 768x1344. Cover-crop that sliver rather than stretching it.
+def _prepare_keyframe(image, width, height):
+    """Resize a keyframe to the requested canvas without distorting it.
+
+    H3 keyframes must exactly match the generated latent. Clients normally crop
+    interactively before upload, but API and older clients may send the original
+    image. Apply a centered cover-crop for those callers so every valid image
+    reaches the model automatically instead of failing after worker assignment.
+    """
     return _resize(image[:1], width, height, "center")
 
 
@@ -179,11 +171,11 @@ class MiniMaxH3ImageToVideo(io.ComfyNode):
         images = []
         keyframes = []
         if first_frame is not None:
-            img = _prepare_keyframe(first_frame, width, height, "first frame")
+            img = _prepare_keyframe(first_frame, width, height)
             images.append(img)
             keyframes.append({"resolved_frame_index": 0, "image": img})
         if last_frame is not None:
-            img = _prepare_keyframe(last_frame, width, height, "last frame")
+            img = _prepare_keyframe(last_frame, width, height)
             images.append(img)
             keyframes.append({"resolved_frame_index": frame_count - 1, "image": img})
 
