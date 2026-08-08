@@ -126,10 +126,7 @@ def _assigned_value(method: ast.FunctionDef, target_name: str) -> ast.AST:
         node.value
         for node in ast.walk(method)
         if isinstance(node, ast.Assign)
-        and any(
-            isinstance(target, ast.Name) and target.id == target_name
-            for target in node.targets
-        )
+        and any(isinstance(target, ast.Name) and target.id == target_name for target in node.targets)
     ]
     assert len(assignments) == 1, f"expected one assignment to {target_name}"
     return assignments[0]

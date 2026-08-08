@@ -23,12 +23,18 @@ class DownloadModelIntegrityTests(unittest.TestCase):
             model_path.write_bytes(payload)
 
             self.assertTrue(
-                download_models.verify_declared_sha256({"sha256": expected}, model_path)
+                download_models.verify_declared_sha256(
+                    {"sha256": expected}, model_path
+                )
             )
             self.assertFalse(
-                download_models.verify_declared_sha256({"sha256": "0" * 64}, model_path)
+                download_models.verify_declared_sha256(
+                    {"sha256": "0" * 64}, model_path
+                )
             )
-            self.assertTrue(download_models.verify_declared_sha256({}, model_path))
+            self.assertTrue(
+                download_models.verify_declared_sha256({}, model_path)
+            )
 
     def test_minimax_h3_turbo_lora_is_revision_and_hash_pinned(self) -> None:
         entries = [
@@ -39,7 +45,9 @@ class DownloadModelIntegrityTests(unittest.TestCase):
         ]
         self.assertEqual(len(entries), 1)
         model = entries[0]
-        self.assertEqual(model["revision"], "37ae5cbe1d6f2243484812fc511f9fa427b12a30")
+        self.assertEqual(
+            model["revision"], "37ae5cbe1d6f2243484812fc511f9fa427b12a30"
+        )
         self.assertEqual(
             model["sha256"],
             "fc9b6500f0331fe925b004738baaa31bd34104741c8bf9334816f9ac3005c8c1",
@@ -74,13 +82,12 @@ class DownloadModelIntegrityTests(unittest.TestCase):
             destination.parent.mkdir(parents=True)
             destination.write_bytes(b"stale bytes\n")
 
-            with (
-                patch.object(download_models, "HF_AVAILABLE", True),
-                patch.object(
-                    download_models, "hf_hub_download", side_effect=fake_download
-                ),
+            with patch.object(download_models, "HF_AVAILABLE", True), patch.object(
+                download_models, "hf_hub_download", side_effect=fake_download
             ):
-                self.assertTrue(download_models.download_model(model, root, force=True))
+                self.assertTrue(
+                    download_models.download_model(model, root, force=True)
+                )
 
             self.assertEqual(destination.read_bytes(), payload)
             self.assertEqual(len(calls), 1)
@@ -111,11 +118,8 @@ class DownloadModelIntegrityTests(unittest.TestCase):
             original = b"existing verified-or-recoverable bytes\n"
             destination.write_bytes(original)
 
-            with (
-                patch.object(download_models, "HF_AVAILABLE", True),
-                patch.object(
-                    download_models, "hf_hub_download", side_effect=fake_download
-                ),
+            with patch.object(download_models, "HF_AVAILABLE", True), patch.object(
+                download_models, "hf_hub_download", side_effect=fake_download
             ):
                 self.assertFalse(
                     download_models.download_model(model, root, force=True)

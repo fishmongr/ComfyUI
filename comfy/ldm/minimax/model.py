@@ -782,7 +782,9 @@ class MiniMaxH3Model(nn.Module):
             # d/d(sigma_v) of the carried variable
             out[1] = (1.0 - scale) * (audio_src * carry) + (
                 1.0 + (scale - 1.0) * sigma_a
-            ).to(out[1].dtype) * out[1]
+            ).to(
+                out[1].dtype
+            ) * out[1]
         return out
 
     def _forward(

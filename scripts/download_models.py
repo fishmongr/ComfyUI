@@ -1520,7 +1520,9 @@ def verify_declared_sha256(model: Dict, path: Path) -> bool:
             digest.update(chunk)
     actual = digest.hexdigest()
     if actual.lower() != str(expected).lower():
-        print(f"    SHA-256 mismatch for {path}: expected {expected}, got {actual}")
+        print(
+            f"    SHA-256 mismatch for {path}: expected {expected}, got {actual}"
+        )
         return False
     return True
 
