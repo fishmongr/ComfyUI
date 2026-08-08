@@ -811,7 +811,7 @@ MODELS = {
             "filename": "split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors",
             "local_path": "models/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors",
             "size": "20.5 GB",
-            "size_bytes": 22011121672,
+            "size_bytes": 20533762817,
             "sha256": "c9fdc158e46d3b61ef75f21ae866ca2fe808bf4a53643120d1c1e87c19280a4e",
         },
         {

@@ -54,6 +54,23 @@ class DownloadModelIntegrityTests(unittest.TestCase):
         )
         self.assertEqual(model["size_bytes"], 1956171984)
 
+    def test_qwen_image_edit_diffusion_metadata_matches_published_artifact(
+        self,
+    ) -> None:
+        entries = [
+            model
+            for model in download_models.MODELS["qwen-image-edit-2511"]
+            if model.get("filename")
+            == "split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors"
+        ]
+        self.assertEqual(len(entries), 1)
+        model = entries[0]
+        self.assertEqual(model["size_bytes"], 20533762817)
+        self.assertEqual(
+            model["sha256"],
+            "c9fdc158e46d3b61ef75f21ae866ca2fe808bf4a53643120d1c1e87c19280a4e",
+        )
+
     def test_force_redownload_is_verified_before_atomic_install(self) -> None:
         payload = b"fresh pinned model\n"
         expected = hashlib.sha256(payload).hexdigest()
