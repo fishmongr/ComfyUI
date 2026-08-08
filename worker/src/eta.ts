@@ -128,6 +128,9 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'minimax-h3-fl2va-fp8_t2v': 1,
   'minimax-h3-fl2va-fp8_i2v': 1,
   'minimax-h3-fl2va-fp8_flf2v': 1,
+  'minimax-h3-fl2va-fp8_t2v_turbo': 1,
+  'minimax-h3-fl2va-fp8_i2v_turbo': 1,
+  'minimax-h3-fl2va-fp8_flf2v_turbo': 1,
   'minimax-h3-ref2va-fp8_r2v': 1,
 
   // Image workflows: 1 phase (single diffusion pass)
@@ -215,6 +218,10 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'minimax-h3-fl2va-fp8_i2v': 20,
   'minimax-h3-fl2va-fp8_flf2v': 20,
   'minimax-h3-ref2va-fp8_r2v': 20,
+  // Turbo LoRA: 4-step design point on the same checkpoint.
+  'minimax-h3-fl2va-fp8_t2v_turbo': 4,
+  'minimax-h3-fl2va-fp8_i2v_turbo': 4,
+  'minimax-h3-fl2va-fp8_flf2v_turbo': 4,
 
   // Image workflows
   'z_image_turbo_bf16': 4,  // Turbo model uses fewer steps

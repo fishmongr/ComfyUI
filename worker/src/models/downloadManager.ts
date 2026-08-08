@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import axios from 'axios';
 import { logger, logErrorAndExit } from '../logger.js';
 import { ModelFileDescriptor } from '../workflows/configLoader.js';
@@ -23,6 +23,12 @@ import {
   getVramDownloadFileLimitBytes,
   getVramDownloadFileLimitGB,
 } from '../utils/vramDownloadLimit.js';
+import {
+  normalizeExpectedSha256,
+  verifyFileIntegrity,
+  verifyFileIntegrityMarkerSync,
+  writeIntegrityMarkerSync,
+} from '../utils/fileIntegrity.js';
 
 /**
  * Download result for a single file.
@@ -196,17 +202,17 @@ export class ModelDownloadManager {
    * creation. The owner heartbeats the lock so another worker can distinguish
    * a live large download from a lock orphaned by a crashed container.
    *
-   * Returns null when another process completed the destination while we
-   * waited. The caller must re-check the final file in that case.
+   * Existing destinations still take the lock: verification markers and
+   * checksum reads must be serialized with a concurrent writer.
    */
   private async acquireDownloadLock(
     destinationPath: string,
-  ): Promise<{ release: () => void } | null> {
+  ): Promise<{ release: () => void }> {
     const lockPath = ModelDownloadManager.downloadLockPathFor(destinationPath);
     const token = randomUUID();
     fs.mkdirSync(path.dirname(lockPath), { recursive: true });
 
-    while (!fs.existsSync(destinationPath)) {
+    while (true) {
       try {
         const fd = fs.openSync(lockPath, 'wx');
         try {
@@ -247,8 +253,6 @@ export class ModelDownloadManager {
         if (error?.code !== 'EEXIST') throw error;
       }
 
-      if (fs.existsSync(destinationPath)) return null;
-
       try {
         const lockAgeMs = Date.now() - fs.statSync(lockPath).mtimeMs;
         if (lockAgeMs > DOWNLOAD_LOCK_STALE_MS) {
@@ -282,8 +286,6 @@ export class ModelDownloadManager {
 
       await ModelDownloadManager.sleep(DOWNLOAD_LOCK_POLL_MS);
     }
-
-    return null;
   }
 
   /**
@@ -519,6 +521,9 @@ export class ModelDownloadManager {
         if (!fs.existsSync(destDir)) {
           fs.mkdirSync(destDir, { recursive: true });
         }
+        if (fs.existsSync(destinationPath)) {
+          throw new Error(`Refusing to overwrite existing model file: ${destinationPath}`);
+        }
 
         // Same-directory staging makes this a true atomic rename that needs no
         // extra space. Fall back to copy + verify + delete only when the two
@@ -574,68 +579,94 @@ export class ModelDownloadManager {
     options: {
       filename?: string;
       expectedSize?: number;
+      expectedSizeExact?: boolean;
+      expectedSha256?: string;
       required?: boolean;
       onProgress?: ProgressCallback;
+      /** Verify/reuse an existing file, but never issue a network request. */
+      allowNetwork?: boolean;
     } = {}
   ): Promise<DownloadResult> {
     const {
       filename = path.basename(destinationPath),
       expectedSize,
+      expectedSizeExact = false,
+      expectedSha256: declaredSha256,
       required = false,
       onProgress,
+      allowNetwork = true,
     } = options;
+
+    let expectedSha256: string | undefined;
+    try {
+      expectedSha256 = normalizeExpectedSha256(declaredSha256);
+    } catch (error: any) {
+      const message = `${filename} has an invalid configured SHA-256 digest: ${error?.message || String(error)}`;
+      logger.error(message);
+      return { success: false, error: message };
+    }
 
     const fileKey = destinationPath;
 
-    // Check if file already exists
-    if (fs.existsSync(destinationPath)) {
-      logger.info(`File already exists, skipping download: ${filename}`);
-      return { success: true, skipped: true, path: destinationPath };
-    }
-
-    const expectedSizeLimitError = this.getVramSizeLimitError(filename, expectedSize);
-    if (expectedSizeLimitError) {
-      logger.warn(`Skipping model download: ${expectedSizeLimitError}`);
-      return { success: false, skipped: true, error: expectedSizeLimitError };
-    }
-
-    // Every download funnels through here, so this is the one place that can
-    // cover runtime LoRA fetches too — they call downloadFile() directly and
-    // previously reached the network with no disk check at all.
-    const spaceCheck = this.recheckSpaceAfterLegacyCleanup(
-      destinationPath,
-      expectedSize ?? 0,
-      checkFreeSpaceFor(destinationPath, expectedSize ?? 0)
-    );
-    if (!spaceCheck.allowed) {
-      logger.warn(`Skipping download of ${filename}: ${spaceCheck.reason}`);
-      return {
-        success: false,
-        skipped: true,
-        error: spaceCheck.reason,
-        errorCode: spaceCheck.errorCode,
-      };
-    }
-
     // One shared-volume lock covers callers in this process as well as the
-    // independent processes used by multi-GPU workers.
+    // independent processes used by multi-GPU workers. Existing files take
+    // this same lock so a waiter cannot trust a first writer before its size,
+    // digest, and verification marker are complete.
     const downloadLock = await this.acquireDownloadLock(destinationPath);
-    if (!downloadLock) {
-      if (!fs.existsSync(destinationPath)) {
-        // The completed file vanished between the lock wait and this check.
-        // Start the normal acquisition path again rather than reporting a
-        // successful path that no longer exists.
-        return this.downloadFile(url, destinationPath, options);
-      }
-      return { success: true, skipped: true, path: destinationPath };
-    }
-    if (fs.existsSync(destinationPath)) {
-      downloadLock.release();
-      return { success: true, skipped: true, path: destinationPath };
-    }
     try {
-      // Disk state can change while another process owns the lock, so repeat
-      // the checks after acquiring it instead of trusting the preflight above.
+      if (fs.existsSync(destinationPath)) {
+        const markerIntegrity = verifyFileIntegrityMarkerSync(destinationPath, {
+          expectedSize,
+          expectedSizeExact,
+          expectedSha256,
+        });
+        if (markerIntegrity.valid) {
+          logger.info(`Verified model marker is current, skipping download: ${filename}`);
+          return { success: true, skipped: true, path: destinationPath };
+        }
+        const integrity = await verifyFileIntegrity(destinationPath, {
+          expectedSize,
+          expectedSizeExact,
+          expectedSha256,
+        });
+        if (!integrity.valid) {
+          const message =
+            `Existing model ${filename} failed integrity verification: ${integrity.reason}. ` +
+            'The worker will not overwrite persistent model data automatically.';
+          logger.error(message);
+          return { success: false, error: message };
+        }
+        if (expectedSha256) {
+          if (!integrity.verifiedFile) {
+            throw new Error(`Integrity verification did not identify the verified file: ${filename}`);
+          }
+          writeIntegrityMarkerSync(destinationPath, expectedSha256, integrity.verifiedFile);
+        }
+        logger.info(`Verified existing model, skipping download: ${filename}`);
+        return { success: true, skipped: true, path: destinationPath };
+      }
+
+      if (!allowNetwork) {
+        const message =
+          `Existing-only verification could not find ${filename}; network acquisition is disabled`;
+        logger.warn(message);
+        return { success: false, skipped: true, error: message };
+      }
+
+      // The VRAM-based file-size policy controls network acquisition only. A
+      // preinstalled file may be shared with a larger-GPU sibling or may use a
+      // runtime representation whose on-disk size does not describe peak VRAM;
+      // verify it above instead of hiding it solely because it already exists.
+      const expectedSizeLimitError = this.getVramSizeLimitError(filename, expectedSize);
+      if (expectedSizeLimitError) {
+        logger.warn(`Skipping model download: ${expectedSizeLimitError}`);
+        return { success: false, skipped: true, error: expectedSizeLimitError };
+      }
+
+      // Every actual download funnels through here, including runtime LoRAs.
+      // Check disk only after an existing file had the chance to verify.
+      // This runs under the shared-volume lock so concurrent worker processes
+      // cannot all make the same stale free-space decision for this file.
       const lockedSpaceCheck = this.recheckSpaceAfterLegacyCleanup(
         destinationPath,
         expectedSize ?? 0,
@@ -668,6 +699,8 @@ export class ModelDownloadManager {
       const downloadPromise = this.performDownload(url, destinationPath, {
         filename,
         expectedSize,
+        expectedSizeExact,
+        expectedSha256,
         required,
         onProgress,
         retryCount: 0,
@@ -695,14 +728,25 @@ export class ModelDownloadManager {
     options: {
       filename: string;
       expectedSize?: number;
+      expectedSizeExact: boolean;
+      expectedSha256?: string;
       required: boolean;
       onProgress?: ProgressCallback;
       retryCount: number;
     }
   ): Promise<DownloadResult> {
-    const { filename, expectedSize, required, onProgress, retryCount } = options;
+    const {
+      filename,
+      expectedSize,
+      expectedSizeExact,
+      expectedSha256,
+      required,
+      onProgress,
+      retryCount,
+    } = options;
 
     const tempPath = ModelDownloadManager.partPathFor(destinationPath);
+    let destinationInstalled = false;
     const sizeGB = (expectedSize || 0) / BYTES_PER_GIB;
     const attemptText = retryCount > 0 ? ` (attempt ${retryCount + 1}/${this.maxRetries + 1})` : '';
 
@@ -732,7 +776,17 @@ export class ModelDownloadManager {
         httpsAgent: getHttpsAgent(),
       });
 
-      const totalSize = parseInt(response.headers['content-length'], 10) || expectedSize || 0;
+      const parsedContentLength = Number.parseInt(response.headers['content-length'], 10);
+      const responseSize = Number.isSafeInteger(parsedContentLength) && parsedContentLength >= 0
+        ? parsedContentLength
+        : 0;
+      if (expectedSizeExact && responseSize > 0 && expectedSize && responseSize !== expectedSize) {
+        response.data.destroy();
+        throw new Error(
+          `Content-Length mismatch for ${filename}: expected ${expectedSize} bytes, server declared ${responseSize}`
+        );
+      }
+      const totalSize = responseSize || expectedSize || 0;
       const contentLengthLimitError = this.getVramSizeLimitError(filename, totalSize);
       if (contentLengthLimitError) {
         response.data.destroy();
@@ -777,12 +831,14 @@ export class ModelDownloadManager {
 
       let downloadedSize = 0;
       let lastLoggedPercent = 0;
+      const digest = expectedSha256 ? createHash('sha256') : null;
 
       const writeStream = fs.createWriteStream(tempPath);
 
       // Handle progress tracking
       response.data.on('data', (chunk: Buffer) => {
         downloadedSize += chunk.length;
+        digest?.update(chunk);
 
         if (onProgress) {
           onProgress(downloadedSize, totalSize);
@@ -807,12 +863,60 @@ export class ModelDownloadManager {
         response.data.on('error', reject);
       });
 
+      if (responseSize > 0 && downloadedSize !== responseSize) {
+        throw new Error(
+          `Downloaded size mismatch for ${filename}: server declared ${responseSize} bytes, received ${downloadedSize}`
+        );
+      }
+      if (expectedSizeExact && expectedSize && downloadedSize !== expectedSize) {
+        throw new Error(
+          `Downloaded size mismatch for ${filename}: expected ${expectedSize} bytes, received ${downloadedSize}`
+        );
+      }
+      if (expectedSha256) {
+        const actualSha256 = digest!.digest('hex');
+        if (actualSha256 !== expectedSha256) {
+          throw new Error(
+            `SHA-256 mismatch for ${filename}: expected ${expectedSha256}, received ${actualSha256}`
+          );
+        }
+      }
+
+      if (fs.existsSync(destinationPath)) {
+        throw new Error(
+          `Refusing to overwrite model that appeared during download: ${destinationPath}`
+        );
+      }
+
       // Move temp file to final destination
       await this.moveFileToDestination(tempPath, destinationPath);
+      destinationInstalled = true;
 
       // Verify final file exists
       if (!fs.existsSync(destinationPath)) {
         throw new Error(`File was not successfully moved to destination: ${destinationPath}`);
+      }
+      if (expectedSha256) {
+        // The network-stream digest verifies the received bytes, while this
+        // final-path pass binds the marker to the exact installed inode. A
+        // replacement between installation and marker creation therefore
+        // cannot inherit the trusted digest.
+        const installedIntegrity = await verifyFileIntegrity(destinationPath, {
+          expectedSize,
+          expectedSizeExact,
+          expectedSha256,
+        });
+        if (!installedIntegrity.valid || !installedIntegrity.verifiedFile) {
+          throw new Error(
+            `Installed file failed final integrity verification for ${filename}: ` +
+            (installedIntegrity.reason ?? 'verified file identity was unavailable'),
+          );
+        }
+        writeIntegrityMarkerSync(
+          destinationPath,
+          expectedSha256,
+          installedIntegrity.verifiedFile,
+        );
       }
 
       logger.info(`Successfully downloaded: ${filename}`);
@@ -822,6 +926,16 @@ export class ModelDownloadManager {
       ModelDownloadManager.cleanupTempFile(tempPath);
 
       logger.error(`Failed to download ${filename}${attemptText}: ${error?.message}`);
+
+      // The verified final file is durable once installed. A sidecar write
+      // failure can be retried on the next ensure pass without downloading or
+      // overwriting the model again.
+      if (destinationInstalled) {
+        return {
+          success: false,
+          error: `Downloaded ${filename}, but could not record its integrity verification: ${error?.message}`,
+        };
+      }
 
       // A full disk is not a transient fault. Retrying rewrote gigabytes into a
       // filesystem that had already refused them, three more times. Report it
@@ -873,9 +987,11 @@ export class ModelDownloadManager {
     options: {
       onProgress?: (completed: number, total: number) => void;
       onFileComplete?: (result: DownloadResult, filename: string) => void | Promise<void>;
+      /** Verify files already on disk without downloading any missing path. */
+      existingOnly?: boolean;
     } = {}
   ): Promise<DownloadResult[]> {
-    const { onProgress, onFileComplete } = options;
+    const { onProgress, onFileComplete, existingOnly = false } = options;
 
     const results: DownloadResult[] = [];
     let completed = 0;
@@ -885,7 +1001,7 @@ export class ModelDownloadManager {
     // fill the space it has instead of refusing a batch that only partly fits.
     // Infinity when no cap is configured, which skips the tree walk entirely.
     let capBudgetBytes = Infinity;
-    if (this.maxModelFolderSizeGB !== undefined && this.maxModelFolderSizeGB > 0) {
+    if (!existingOnly && this.maxModelFolderSizeGB !== undefined && this.maxModelFolderSizeGB > 0) {
       const modelsPath = path.join(comfyRoot, 'models');
       capBudgetBytes = Math.max(
         0,
@@ -915,8 +1031,18 @@ export class ModelDownloadManager {
         try {
           let result: DownloadResult;
           const fileBytes = file.bytes || 0;
+          const destinationExists = fs.existsSync(destinationPath);
 
-          if (fileBytes > capBudgetBytes) {
+          if (!destinationExists && existingOnly) {
+            result = await this.downloadFile(file.tensorDownload, destinationPath, {
+              filename: file.tensorFile,
+              expectedSize: file.bytes,
+              expectedSizeExact: file.bytesExact,
+              expectedSha256: file.sha256,
+              required: true,
+              allowNetwork: false,
+            });
+          } else if (!destinationExists && fileBytes > capBudgetBytes) {
             const reason =
               `${file.tensorFile} is ${bytesToGB(fileBytes).toFixed(2)}GB but only ` +
               `${bytesToGB(capBudgetBytes).toFixed(2)}GB of the ` +
@@ -933,14 +1059,19 @@ export class ModelDownloadManager {
             // concurrent downloads each see the full remaining budget and
             // collectively overshoot the cap; anything not written is refunded
             // below. (Production runs one at a time, but the class accepts more.)
-            capBudgetBytes -= fileBytes;
+            if (!destinationExists) {
+              capBudgetBytes -= fileBytes;
+            }
 
             try {
               // All files from the config are considered required
               result = await this.downloadFile(file.tensorDownload, destinationPath, {
                 filename: file.tensorFile,
                 expectedSize: file.bytes,
+                expectedSizeExact: file.bytesExact,
+                expectedSha256: file.sha256,
                 required: true,
+                allowNetwork: !existingOnly,
               });
             } catch (error: any) {
               // A required file that exhausts its retries rejects instead of
@@ -961,7 +1092,7 @@ export class ModelDownloadManager {
 
             // Refund anything that never landed: a failure, or a skip because
             // the file was already present or was refused on size.
-            if (!result.success || result.skipped) {
+            if (!destinationExists && (!result.success || result.skipped)) {
               capBudgetBytes += fileBytes;
             }
           }
@@ -999,6 +1130,43 @@ export class ModelDownloadManager {
   }
 
   /**
+   * Verify and mark model files already present on disk without ever fetching a
+   * missing path. Cached-only primaries use this during post-health startup;
+   * secondary workers only observe the markers written into the shared volume.
+   */
+  async verifyExistingModelsDetailed(
+    comfyRoot: string,
+    files: ModelFileDescriptor[],
+    options: {
+      onFileComplete?: (result: DownloadResult, filename: string) => void | Promise<void>;
+    } = {},
+  ): Promise<WorkflowDownloadResult> {
+    if (files.length === 0) {
+      logger.info('No existing model files require integrity verification');
+      return { success: true };
+    }
+
+    logger.info(`Verifying ${files.length} existing model file(s) without network acquisition`);
+    const results = await this.downloadModels(comfyRoot, files, {
+      existingOnly: true,
+      onFileComplete: options.onFileComplete,
+      onProgress: (completed, total) => {
+        logger.info(`Existing model verification progress: ${completed}/${total}`);
+      },
+    });
+    const failed = results.filter((result) => !result.success);
+    if (failed.length > 0) {
+      const representativeFailure = failed[0];
+      return {
+        success: false,
+        error: representativeFailure.error || 'One or more existing model files failed integrity verification',
+        errorCode: representativeFailure.errorCode,
+      };
+    }
+    return { success: true };
+  }
+
+  /**
    * Ensure all required models for a workflow are downloaded.
    * Returns details so job-time callers can distinguish a local capacity
    * refusal from a transient download failure.
@@ -1010,13 +1178,8 @@ export class ModelDownloadManager {
       onFileComplete?: (result: DownloadResult, filename: string) => void | Promise<void>;
     } = {}
   ): Promise<WorkflowDownloadResult> {
-    const missingFiles = requiredFiles.filter(file => {
-      const localPath = path.join(comfyRoot, normalizeDestinationFolder(file.destinationFolder), file.tensorFile);
-      return !fs.existsSync(localPath);
-    });
-
-    if (missingFiles.length === 0) {
-      logger.info('All required models are already downloaded');
+    if (requiredFiles.length === 0) {
+      logger.info('No model files require download or integrity verification');
       return { success: true };
     }
 
@@ -1025,12 +1188,21 @@ export class ModelDownloadManager {
     // Per-file sizing happens in downloadFile(), so a batch that is collectively
     // too large still fetches what fits instead of being refused wholesale.
     const modelsPath = path.join(comfyRoot, 'models');
-    const pendingBytes = missingFiles.reduce((sum, file) => sum + (file.bytes || 0), 0);
-    let downloadCheck = await checkDownloadAllowed(
-      modelsPath,
-      this.maxModelFolderSizeGB,
-      pendingBytes
-    );
+    const pendingBytes = requiredFiles.reduce((sum, file) => {
+      const localPath = path.join(
+        comfyRoot,
+        normalizeDestinationFolder(file.destinationFolder),
+        file.tensorFile,
+      );
+      return sum + (fs.existsSync(localPath) ? 0 : (file.bytes || 0));
+    }, 0);
+    let downloadCheck: DownloadSpaceCheck = pendingBytes === 0
+      ? { allowed: true, reason: 'All files already exist; integrity verification needs no additional disk space' }
+      : await checkDownloadAllowed(
+        modelsPath,
+        this.maxModelFolderSizeGB,
+        pendingBytes
+      );
 
     if (
       ModelDownloadManager.isFreeSpaceRefusal(downloadCheck) &&
@@ -1054,11 +1226,11 @@ export class ModelDownloadManager {
 
     logger.info(`Download check passed: ${downloadCheck.reason}`);
     logger.info(
-      `Downloading ${missingFiles.length} missing model(s), ` +
-      `${bytesToGB(pendingBytes).toFixed(2)}GB total...`
+      `Ensuring ${requiredFiles.length} model(s); ` +
+      `${bytesToGB(pendingBytes).toFixed(2)}GB is not present locally...`
     );
 
-    const results = await this.downloadModels(comfyRoot, missingFiles, {
+    const results = await this.downloadModels(comfyRoot, requiredFiles, {
       onProgress: (completed, total) => {
         logger.info(`Model download progress: ${completed}/${total}`);
       },
@@ -1079,7 +1251,7 @@ export class ModelDownloadManager {
       };
     }
 
-    logger.info('All required models downloaded successfully');
+    logger.info('All required models are present and integrity-verified');
     return { success: true };
   }
 

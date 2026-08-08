@@ -4,6 +4,7 @@
  * Run: npm run test:lora-download-policy
  */
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -11,6 +12,10 @@ import { loadConfig, type WorkerConfig } from '../src/config.js';
 import { LoraManager, type LoraConfig } from '../src/loras/loraManager.js';
 import type { ModelDownloadManager } from '../src/models/downloadManager.js';
 import { SogniClient } from '../src/sogni/client.js';
+import {
+  verifyFileIntegritySync,
+  writeIntegrityMarkerSync,
+} from '../src/utils/fileIntegrity.js';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`ASSERT FAILED: ${message}`);
@@ -72,23 +77,24 @@ const CATALOG: LoraConfig = {
 function loraManager(
   config: WorkerConfig,
   downloadFile: (...args: unknown[]) => Promise<{ success: boolean; path?: string }>,
+  catalog: LoraConfig = CATALOG,
 ): LoraManager {
   const manager = new LoraManager(
     config,
     { downloadFile } as unknown as ModelDownloadManager,
   );
   // Seed the catalog so this remains a deterministic offline test.
-  (manager as unknown as { loraConfig: LoraConfig }).loraConfig = CATALOG;
+  (manager as unknown as { loraConfig: LoraConfig }).loraConfig = catalog;
   (manager as unknown as { loraConfigFetchedAt: number }).loraConfigFetchedAt = Date.now();
   return manager;
 }
 
-function workerInfoFor(config: WorkerConfig): Record<string, unknown> {
+function workerInfoFor(config: WorkerConfig, loadedLoras: string[] = []): Record<string, unknown> {
   const payloads: Record<string, unknown>[] = [];
   const client = new SogniClient(config, 'test-worker');
   (client as unknown as { send: (type: string, payload: Record<string, unknown>) => void }).send =
     (_type, payload) => payloads.push(payload);
-  client.setAvailableLoras([]);
+  client.setAvailableLoras(loadedLoras);
   (client as unknown as { sendWorkerInfo: () => void }).sendWorkerInfo();
   return payloads.at(-1) as Record<string, unknown>;
 }
@@ -152,9 +158,9 @@ async function main(): Promise<void> {
 
     const cachedPath = path.join(root, 'models', 'loras', 'realism_engine_krea2_v3.1.safetensors');
     fs.writeFileSync(cachedPath, Buffer.alloc(16));
-    let downloadCalls = 0;
+    let verificationCalls = 0;
     const cachedOnlyManager = loraManager(selectiveOptOut, async () => {
-      downloadCalls += 1;
+      verificationCalls += 1;
       return { success: true };
     });
     const cached = await cachedOnlyManager.ensureLoraAvailable(
@@ -163,13 +169,103 @@ async function main(): Promise<void> {
     );
     assert(cached.success, `cached LoRA remains usable: ${cached.error}`);
     assert(cached.paths.length === 1 && cached.paths[0] === cachedPath, 'cached LoRA returns its resolved local path');
-    assert(downloadCalls === 0, 'cached-only mode never invokes the downloader for a present file');
+    assert(
+      verificationCalls === 1,
+      'cached-only mode verifies a present file through the shared downloader without fetching it',
+    );
     const filenames = await cachedOnlyManager.getLoraFilenames(
       'krea2_turbo_fp8_scaled',
       'krea2-realism-engine',
     );
     assert(filenames?.[0] === path.basename(cachedPath), 'cached-only mode still resolves logical IDs to filenames');
     console.log('✓ cached-only workers resolve and serve preinstalled LoRAs');
+
+    const verifiedPayload = Buffer.from('verified catalog LoRA bytes\n');
+    const corruptPayload = Buffer.from('corrupted catalog LoRA bytes');
+    assert(
+      verifiedPayload.length === corruptPayload.length,
+      'same-size corrupt LoRA fixture is valid',
+    );
+    const verifiedSha = createHash('sha256').update(verifiedPayload).digest('hex');
+    const integrityCatalog: LoraConfig = {
+      loras: {
+        integrity_model: [
+          {
+            loraId: 'integrity-lora',
+            name: 'Integrity LoRA',
+            description: 'inventory integrity fixture',
+            files: [
+              {
+                tensorFile: 'integrity-lora.safetensors',
+                destinationFolder: 'ComfyUI/models/loras',
+                tensorDownload: 'https://invalid.example/integrity-lora.safetensors',
+                bytes: verifiedPayload.length,
+                bytesExact: true,
+                sha256: verifiedSha,
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const integrityManager = new LoraManager(
+      selectiveOptOut,
+      { downloadFile: async () => ({ success: true }) } as unknown as ModelDownloadManager,
+    );
+    const catalogPath = path.join(root, 'models', 'loras', 'integrity-lora.safetensors');
+    const customDir = path.join(root, 'models', 'loras', 'operator');
+    const customPath = path.join(customDir, 'operator-custom.safetensors');
+    fs.mkdirSync(customDir, { recursive: true });
+    fs.writeFileSync(catalogPath, verifiedPayload);
+    fs.writeFileSync(customPath, Buffer.from('operator managed'));
+    assert(
+      integrityManager.listAdvertisableLocalLoraFilenames().length === 0,
+      'socket LoRA inventory fails closed until the first authoritative catalog loads',
+    );
+    (integrityManager as unknown as { loraConfig: LoraConfig }).loraConfig = integrityCatalog;
+    (integrityManager as unknown as { loraConfigFetchedAt: number }).loraConfigFetchedAt = Date.now();
+    const verifiedCatalogFile = verifyFileIntegritySync(catalogPath, {
+      expectedSize: verifiedPayload.length,
+      expectedSizeExact: true,
+      expectedSha256: verifiedSha,
+    });
+    assert(
+      verifiedCatalogFile.valid && verifiedCatalogFile.verifiedFile,
+      'catalog LoRA fixture is hash verified',
+    );
+    writeIntegrityMarkerSync(catalogPath, verifiedSha, verifiedCatalogFile.verifiedFile);
+    const healthyInventory = integrityManager.listAdvertisableLocalLoraFilenames();
+    assert(
+      healthyInventory.includes(path.basename(catalogPath)),
+      'integrity-valid cached catalog LoRA is advertised',
+    );
+    assert(
+      healthyInventory.includes(path.basename(customPath)),
+      'non-conflicting operator/custom LoRA is advertised after the catalog loads',
+    );
+
+    const corruptReplacement = `${catalogPath}.replacement`;
+    fs.writeFileSync(corruptReplacement, corruptPayload);
+    fs.renameSync(corruptReplacement, catalogPath);
+    const corruptInventory = integrityManager.listAdvertisableLocalLoraFilenames();
+    assert(
+      !corruptInventory.includes(path.basename(catalogPath)),
+      'same-size corrupt cached catalog LoRA is de-advertised despite its stale marker',
+    );
+    assert(
+      corruptInventory.includes(path.basename(customPath)),
+      'catalog corruption does not de-advertise operator/custom LoRAs',
+    );
+    const corruptWorkerInfo = workerInfoFor(selectiveOptOut, corruptInventory);
+    assert(
+      !(corruptWorkerInfo.loadedLoras as string[]).includes(path.basename(catalogPath)),
+      'socket workerInfo does not advertise the cached corrupt catalog LoRA',
+    );
+    assert(
+      (corruptWorkerInfo.loadedLoras as string[]).includes(path.basename(customPath)),
+      'socket workerInfo continues to advertise the operator/custom LoRA',
+    );
+    console.log('✓ cached corrupt catalog LoRAs de-advertise while custom LoRAs remain visible');
 
     fs.unlinkSync(cachedPath);
     const missing = await cachedOnlyManager.ensureLoraAvailable(
@@ -178,7 +274,10 @@ async function main(): Promise<void> {
     );
     assert(!missing.success, 'cached-only mode rejects a missing LoRA');
     assert(/downloads are disabled/.test(missing.error ?? ''), `missing-LoRA error explains policy: ${missing.error}`);
-    assert(downloadCalls === 0, 'cached-only mode never invokes the downloader for a missing file');
+    assert(
+      verificationCalls === 1,
+      'cached-only mode does not invoke the downloader again for a missing file',
+    );
     console.log('✓ missing LoRAs fail without any download attempt');
 
     const workerInfo = workerInfoFor(selectiveOptOut);

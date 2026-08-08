@@ -10,6 +10,7 @@ import {
   getVramDownloadFileLimitBytes,
   getVramDownloadFileLimitGB,
 } from '../utils/vramDownloadLimit.js';
+import { verifyFileIntegrityMarkerSync } from '../utils/fileIntegrity.js';
 
 /**
  * Model file descriptor from the Sogni API config.
@@ -19,6 +20,8 @@ export interface ModelFileDescriptor {
   destinationFolder: string;
   tensorDownload: string;
   bytes: number;
+  /** Declared byte count is authoritative rather than capacity-only metadata. */
+  bytesExact?: boolean;
   sha256?: string;
   description?: string;
 }
@@ -147,6 +150,8 @@ export class WorkflowConfigLoader {
   private hasLoggedVramFiltering = false;
   /** The validated default workflow ID for hot-loading at boot */
   private defaultWorkflowId: WorkflowId | null = null;
+  /** Most recent local integrity failure, keyed by the resolved model path. */
+  private localIntegrityFailures = new Map<string, string>();
 
   constructor(
     private readonly workerConfig: WorkerConfig,
@@ -486,12 +491,23 @@ export class WorkflowConfigLoader {
     }
 
     const status = new Map<string, boolean>();
+    this.localIntegrityFailures.clear();
 
     for (const [, group] of Object.entries(this.config.downloads)) {
       for (const file of group.files) {
         const localPath = this.getLocalPath(comfyRoot, file);
-        const exists = fs.existsSync(localPath);
-        status.set(file.tensorFile, exists);
+        const integrity = verifyFileIntegrityMarkerSync(localPath, {
+          expectedSize: file.bytes,
+          expectedSizeExact: file.bytesExact,
+          expectedSha256: file.sha256,
+        });
+        status.set(
+          file.tensorFile,
+          (status.get(file.tensorFile) ?? true) && integrity.valid,
+        );
+        if (!integrity.valid && integrity.reason && fs.existsSync(localPath)) {
+          this.localIntegrityFailures.set(localPath, integrity.reason);
+        }
       }
     }
 
@@ -859,7 +875,13 @@ export class WorkflowConfigLoader {
       } else if (logMissing) {
         // Only warn about missing models for workflows we care about
         for (const file of missingFiles) {
-          logger.warn(`Missing required model for ${workflowId}: ${file.tensorFile}`);
+          const localPath = this.getLocalPath(comfyRoot, file);
+          const integrityFailure = this.localIntegrityFailures.get(localPath);
+          logger.warn(
+            integrityFailure
+              ? `Required model is not verified for ${workflowId}: ${file.tensorFile} (${integrityFailure})`
+              : `Missing required model for ${workflowId}: ${file.tensorFile}`
+          );
         }
       }
     }
@@ -922,6 +944,40 @@ export class WorkflowConfigLoader {
     }
 
     return missingFiles;
+  }
+
+  /**
+   * Existing files that need their first checksum verification (or whose old
+   * marker no longer matches). This migration is intentionally separate from
+   * missing-file downloads so cached-only primaries can validate shared model
+   * bytes without gaining permission to fetch anything. Secondary workers do
+   * not write markers; they observe the primary's completed markers while
+   * polling the shared volume.
+   */
+  getUnverifiedExistingFiles(comfyRoot: string): ModelFileDescriptor[] {
+    if (!this.config) {
+      throw new Error('Configuration not loaded');
+    }
+
+    const files: ModelFileDescriptor[] = [];
+    const seenPaths = new Set<string>();
+    for (const workflowId of this.getTargetWorkflows()) {
+      for (const file of this.getRequiredFilesForWorkflow(workflowId)) {
+        const localPath = this.getLocalPath(comfyRoot, file);
+        if (seenPaths.has(localPath) || !fs.existsSync(localPath)) {
+          continue;
+        }
+        seenPaths.add(localPath);
+        if (!verifyFileIntegrityMarkerSync(localPath, {
+          expectedSize: file.bytes,
+          expectedSizeExact: file.bytesExact,
+          expectedSha256: file.sha256,
+        }).valid) {
+          files.push(file);
+        }
+      }
+    }
+    return files;
   }
 
   /**

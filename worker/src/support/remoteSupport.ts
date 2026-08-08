@@ -4,10 +4,15 @@ import os from 'node:os';
 import { promisify } from 'node:util';
 
 import type { HardwareInfo } from '../hardware.js';
+import type { WorkerActivitySnapshot } from './activityGate.js';
+import {
+  isManagedUpgradeTarget,
+  type ManagedUpgradeTarget,
+} from './managedUpgrade.js';
 
 const execFileAsync = promisify(execFile);
 
-export const REMOTE_SUPPORT_PROTOCOL_VERSION = 1;
+export const REMOTE_SUPPORT_PROTOCOL_VERSION = 2;
 export const REMOTE_SUPPORT_LOG_FILES = [
   '/data/support/runtime.log.1',
   '/data/support/runtime.log',
@@ -20,8 +25,10 @@ const MAX_LOG_LINE_CHARS = 8 * 1024;
 const MAX_LOG_RESPONSE_BYTES = 192 * 1024;
 const MAX_LOG_SCAN_BYTES = 2 * 1024 * 1024;
 const NVIDIA_SMI_TIMEOUT_MS = 5_000;
+const MAX_REPLAY_RESPONSES = 256;
+const REPLAY_RESPONSE_TTL_MS = 5 * 60_000;
 
-export type RemoteSupportOperation = 'snapshot' | 'logs.query';
+export type RemoteSupportOperation = 'snapshot' | 'logs.query' | 'upgrade';
 
 export interface RemoteSupportRequest {
   requestId: string;
@@ -36,9 +43,12 @@ export interface RemoteSupportContext {
   workerVersion: string;
   hardwareInfo: HardwareInfo | null;
   health: Record<string, boolean | string>;
-  activeJobId: string | null;
+  activeJobIds: readonly string[];
+  activeActivityCount: number;
+  backgroundDownloadCount: number;
   workflowCount: number;
   loraCount: number;
+  requestManagedUpgrade?: (target: ManagedUpgradeTarget) => boolean;
 }
 
 export interface RemoteSupportResponse {
@@ -51,16 +61,18 @@ export interface RemoteSupportResponse {
 }
 
 let activeRequest = false;
+const completedResponses = new Map<string, { completedAt: number; response: RemoteSupportResponse }>();
 
 export function getRemoteSupportCapabilities(): Record<string, unknown> {
   return {
     enabled: true,
     protocolVersion: REMOTE_SUPPORT_PROTOCOL_VERSION,
-    operations: ['snapshot', 'logs.query'],
+    operations: ['snapshot', 'logs.query', 'upgrade'],
     maxLogLines: MAX_LOG_LINES,
     maxLogResponseBytes: MAX_LOG_RESPONSE_BYTES,
     onDemandOnly: true,
-    redactedAtSource: true,
+    logResponsesRedacted: true,
+    managedUpgrade: true,
   };
 }
 
@@ -227,14 +239,16 @@ async function collectGpu(): Promise<Record<string, unknown>> {
 
 export async function collectRemoteSupportHealth(
   health: Record<string, boolean | string>,
-  activeJobId: string | null,
+  activity: WorkerActivitySnapshot,
+  managedUpgradeAvailable: boolean,
 ): Promise<Record<string, unknown>> {
   const memory = process.memoryUsage();
   return {
     protocolVersion: REMOTE_SUPPORT_PROTOCOL_VERSION,
     capturedAt: Date.now(),
     health,
-    activeJob: activeJobId !== null,
+    activeJob: activity.activeJobIds.length > 0,
+    managedUpgradeAvailable: managedUpgradeAvailable && !activity.draining,
     processUptimeSeconds: Math.floor(process.uptime()),
     processRssBytes: memory.rss,
     systemTotalMemoryBytes: os.totalmem(),
@@ -287,7 +301,9 @@ async function collectSnapshot(context: RemoteSupportContext): Promise<Record<st
         platform: context.hardwareInfo.useragent,
       } : null,
       health: context.health,
-      activeJobId: context.activeJobId,
+      activeJobIds: [...context.activeJobIds],
+      activeActivityCount: context.activeActivityCount,
+      backgroundDownloadCount: context.backgroundDownloadCount,
       workflowCount: context.workflowCount,
       loraCount: context.loraCount,
     },
@@ -316,53 +332,110 @@ async function collectSnapshot(context: RemoteSupportContext): Promise<Record<st
   };
 }
 
-function validateRequest(request: RemoteSupportRequest): string | null {
+type RequestValidationError = 'invalid' | 'unsupported' | 'unavailable';
+
+function validateRequest(request: RemoteSupportRequest): RequestValidationError | null {
   const now = Date.now();
-  if (!request || typeof request !== 'object') return 'Invalid support request';
-  if (!/^[A-Za-z0-9-]{16,80}$/.test(request.requestId || '')) return 'Invalid request ID';
-  if (!['snapshot', 'logs.query'].includes(request.operation)) return 'Unsupported support operation';
-  if (!Number.isFinite(request.issuedAt) || !Number.isFinite(request.expiresAt)) return 'Invalid request lifetime';
-  if (request.issuedAt > now + 5_000 || now - request.issuedAt > MAX_REQUEST_AGE_MS) return 'Stale support request';
-  if (request.expiresAt < now || request.expiresAt - request.issuedAt > MAX_REQUEST_AGE_MS) return 'Expired support request';
-  if (activeRequest) return 'Another support request is already running';
+  if (!request || typeof request !== 'object') return 'invalid';
+  if (!/^[A-Za-z0-9-]{16,80}$/.test(request.requestId || '')) return 'invalid';
+  if (!['snapshot', 'logs.query', 'upgrade'].includes(request.operation)) return 'unsupported';
+  if (!Number.isFinite(request.issuedAt) || !Number.isFinite(request.expiresAt)) return 'invalid';
+  if (request.issuedAt > now + 5_000 || now - request.issuedAt > MAX_REQUEST_AGE_MS) return 'invalid';
+  if (request.expiresAt < now || request.expiresAt - request.issuedAt > MAX_REQUEST_AGE_MS) return 'invalid';
+  if (activeRequest) return 'unavailable';
   return null;
+}
+
+function recognizedOperation(request: RemoteSupportRequest): RemoteSupportOperation {
+  return request?.operation === 'logs.query' || request?.operation === 'upgrade'
+    ? request.operation
+    : 'snapshot';
+}
+
+function publicError(error: RequestValidationError | 'failed'): string {
+  if (error === 'unsupported') return 'Unsupported support operation';
+  if (error === 'unavailable') return 'Support operation temporarily unavailable';
+  if (error === 'failed') return 'Support operation failed';
+  return 'Invalid support request';
+}
+
+function cachedResponse(requestId: string | undefined): RemoteSupportResponse | null {
+  const now = Date.now();
+  for (const [id, cached] of completedResponses) {
+    if (now - cached.completedAt > REPLAY_RESPONSE_TTL_MS) completedResponses.delete(id);
+  }
+  if (!requestId) return null;
+  return completedResponses.get(requestId)?.response || null;
+}
+
+function rememberResponse(response: RemoteSupportResponse): RemoteSupportResponse {
+  completedResponses.set(response.requestId, { completedAt: Date.now(), response });
+  while (completedResponses.size > MAX_REPLAY_RESPONSES) {
+    const oldest = completedResponses.keys().next().value as string | undefined;
+    if (!oldest) break;
+    completedResponses.delete(oldest);
+  }
+  return response;
 }
 
 export async function handleRemoteSupportRequest(
   request: RemoteSupportRequest,
   context: RemoteSupportContext,
 ): Promise<RemoteSupportResponse> {
+  const replay = cachedResponse(request?.requestId);
+  if (replay) return replay;
+
   const error = validateRequest(request);
   if (error) {
-    return {
+    const response = {
       requestId: typeof request?.requestId === 'string' ? request.requestId.slice(0, 80) : 'invalid',
-      operation: request?.operation === 'logs.query' ? 'logs.query' : 'snapshot',
+      operation: recognizedOperation(request),
       ok: false,
       timestamp: Date.now(),
-      error,
+      error: publicError(error),
     };
+    return error === 'unavailable' ? response : rememberResponse(response);
   }
 
   activeRequest = true;
   try {
-    const result = request.operation === 'snapshot'
-      ? await collectSnapshot(context)
-      : queryRuntimeLogs(request.params);
-    return {
+    let result: Record<string, unknown>;
+    if (request.operation === 'snapshot') {
+      result = await collectSnapshot(context);
+    } else if (request.operation === 'logs.query') {
+      result = queryRuntimeLogs(request.params);
+    } else {
+      const target = {
+        requestId: request.requestId,
+        targetVersion: request.params?.targetVersion,
+        targetDigest: request.params?.targetDigest,
+      };
+      if (!isManagedUpgradeTarget(target)) throw new Error('invalid-target');
+      if (!context.requestManagedUpgrade?.(target)) throw new Error('unavailable');
+      result = {
+        accepted: true,
+        state: 'requested',
+      };
+    }
+    return rememberResponse({
       requestId: request.requestId,
       operation: request.operation,
       ok: true,
       timestamp: Date.now(),
       result,
-    };
+    });
   } catch (caught) {
-    return {
+    return rememberResponse({
       requestId: request.requestId,
       operation: request.operation,
       ok: false,
       timestamp: Date.now(),
-      error: caught instanceof Error ? caught.message.slice(0, 300) : 'Remote support operation failed',
-    };
+      error: caught instanceof Error && caught.message === 'invalid-target'
+        ? publicError('invalid')
+        : caught instanceof Error && caught.message === 'unavailable'
+          ? publicError('unavailable')
+          : publicError('failed'),
+    });
   } finally {
     activeRequest = false;
   }

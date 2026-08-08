@@ -40,27 +40,25 @@ function log(level: LogLevel, message: string, meta?: Record<string, unknown>) {
  * Returns a promise that resolves when logs are flushed.
  */
 async function flushLogs(): Promise<void> {
-  // For stdout/stderr, we need to wait for the write stream to drain
-  return new Promise<void>((resolve) => {
-    // If stdout is already drained, resolve immediately
-    if (!process.stdout.writableNeedDrain) {
+  const waitForDrain = (
+    stream: NodeJS.WritableStream & { writableNeedDrain: boolean },
+  ): Promise<void> => new Promise((resolve) => {
+    if (!stream.writableNeedDrain) {
       resolve();
       return;
     }
-
-    // Wait for the drain event with a timeout
     const drainHandler = () => {
       clearTimeout(timeout);
       resolve();
     };
-
     const timeout = setTimeout(() => {
-      process.stdout.removeListener('drain', drainHandler);
+      stream.removeListener('drain', drainHandler);
       resolve();
-    }, 2000); // 2 second timeout for flush
-
-    process.stdout.once('drain', drainHandler);
+    }, 2000);
+    stream.once('drain', drainHandler);
   });
+
+  await waitForDrain(process.stdout);
 }
 
 /**
@@ -114,4 +112,3 @@ let additionalMeta: Record<string, unknown> = {};
 export function registerAdditionalEventMetadata(meta: Record<string, unknown>) {
   additionalMeta = { ...additionalMeta, ...meta };
 }
-

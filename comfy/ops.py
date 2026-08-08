@@ -1190,6 +1190,58 @@ def mixed_precision_ops(
                                 )
                             ),
                         )
+                    elif self.quant_format == "asym_w4a8_int8":
+                        # int4 weight (packed int8 [N,K/2]) + fp8 per-group
+                        # scale, fp32 per-channel scale, and optional Lloyd-Max
+                        # codebook used by the experimental H3 W4A8 checkpoint.
+                        scale = self._load_scale_param(
+                            state_dict,
+                            prefix,
+                            "weight_s_rel",
+                            device,
+                            manually_loaded_keys,
+                        )
+                        if scale is None:
+                            raise ValueError(
+                                f"Missing W4A8 group scale (weight_s_rel) for layer {layer_name}"
+                            )
+                        if scale.dtype == torch.uint8:
+                            scale = scale.view(torch.float8_e4m3fn)
+                        s_channel = self._load_scale_param(
+                            state_dict,
+                            prefix,
+                            "weight_s_channel",
+                            device,
+                            manually_loaded_keys,
+                        )
+                        codebook = self._load_scale_param(
+                            state_dict,
+                            prefix,
+                            "weight_codebook",
+                            device,
+                            manually_loaded_keys,
+                        )
+                        params_conf = layer_conf.get("params", {})
+                        if not isinstance(params_conf, dict):
+                            params_conf = {}
+                        params = layout_cls.Params(
+                            scale=scale,
+                            s_channel=s_channel,
+                            codebook=codebook,
+                            group_size=int(
+                                layer_conf.get(
+                                    "group_size", params_conf.get("group_size", 16)
+                                )
+                            ),
+                            convrot_groupsize=int(
+                                layer_conf.get(
+                                    "convrot_groupsize",
+                                    params_conf.get("convrot_groupsize", 256),
+                                )
+                            ),
+                            orig_dtype=MixedPrecisionOps._compute_dtype,
+                            orig_shape=(self.out_features, self.in_features),
+                        )
                     else:
                         raise ValueError(
                             f"Unsupported quantization format: {self.quant_format}"
@@ -1262,6 +1314,11 @@ def mixed_precision_ops(
                         params, "convrot", False
                     ):
                         quant_conf["convrot"] = True
+                        quant_conf["convrot_groupsize"] = getattr(
+                            params, "convrot_groupsize", 256
+                        )
+                    elif self.quant_format == "asym_w4a8_int8":
+                        quant_conf["group_size"] = getattr(params, "group_size", 16)
                         quant_conf["convrot_groupsize"] = getattr(
                             params, "convrot_groupsize", 256
                         )

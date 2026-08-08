@@ -1,6 +1,6 @@
 {
   "name": "comfy-worker",
-  "version": "1.0.160",
+  "version": "1.0.162",
   "description": "Sogni ComfyUI worker - supports LTX-2.3, Wan video, Flux, and other models",
   "private": true,
   "type": "module",
@@ -32,6 +32,8 @@
     "test:disk-space-enospc": "tsx test/disk-space-enospc.ts",
     "test:asset-validation": "tsx test/asset-validation.ts",
     "test:download-lifecycle": "tsx test/download-lifecycle.ts",
+    "test:model-integrity": "tsx test/model-integrity.ts",
+    "test:managed-upgrade": "tsx test/managed-upgrade.ts",
     "test:disconnect-readiness": "tsx test/socket-disconnect-readiness.ts",
     "test:lora-download-policy": "tsx test/lora-download-policy.ts",
     "test:lora-params": "tsx test/lora-params.ts",

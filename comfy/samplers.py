@@ -1335,6 +1335,8 @@ class CFGGuider:
         seed,
         latent_shapes=None,
     ):
+        self.inner_model.latent_shapes = latent_shapes
+
         if (
             latent_image is not None and torch.count_nonzero(latent_image) > 0
         ):  # Don't shift the empty latent image.

@@ -35,6 +35,11 @@ const WORKER_VERSION = packageJson.version;
 
 // Obfuscation configuration - aggressive settings for production
 const OBFUSCATION_OPTIONS = {
+  // Keep release fingerprints reproducible across clean builds. The
+  // javascript-obfuscator default (seed: 0) intentionally uses an unseeded
+  // random generator, so identical source otherwise produces different
+  // worker.js bytes and therefore different external integrity hashes.
+  seed: 0x534f474e,
   compact: true,
   simplify: true,
 

@@ -8,6 +8,7 @@ import {
   initializeETASystem,
   shutdownETASystem,
 } from '../src/eta.js';
+import { getWorkflowReferenceRenderSeconds } from '../src/etaBenchmark.js';
 import { WorkflowTemplateManager } from '../src/workflows/templateManager.js';
 import type { WorkflowId } from '../src/types.js';
 
@@ -59,16 +60,23 @@ await withGpu('NVIDIA GeForce RTX 5090', async () => {
   assert.equal(initialSeconds('minimax-h3-fl2va-fp8_flf2v'), 545, 'FLF2V uses the measured 5090 reference');
   assert.equal(initialSeconds('minimax-h3-ref2va-fp8_r2v'), 545, 'R2V is seeded from the FLF2V reference');
 
-  // Guard the whole family, not just the modes that exist today: the Wan prior
-  // lands near 60-70s at the H3 default, so anything in that range means the
-  // workflow fell through instead of using an H3 reference.
+  // Guard the whole family, not just the modes that exist today. Magnitude alone
+  // cannot do this any more - the 4-step turbo modes are legitimately faster than
+  // the old "3x the Wan prior" floor - so require the entry itself and require the
+  // emitted ETA to be that entry rather than anything the fallback could produce.
   const wanPrior = initialSeconds('wan_v2.2-14b-fp8_t2v');
   for (const workflowId of H3_WORKFLOWS) {
-    const eta = initialSeconds(workflowId);
+    const reference = getWorkflowReferenceRenderSeconds(workflowId);
     assert(
-      eta > wanPrior * 3,
-      `${workflowId} must use an H3 reference, not the generic Wan prior ` +
-      `(got ${eta}s, Wan prior is ${wanPrior}s -- add it to WORKFLOW_REFERENCE_RENDER_BENCHMARKS)`,
+      reference !== null,
+      `${workflowId} has no entry in WORKFLOW_REFERENCE_RENDER_BENCHMARKS, so it falls ` +
+      'through to the generic Wan-era per-step prior, which under-estimates H3 by more ' +
+      'than an order of magnitude -- add it',
+    );
+    assert.equal(
+      initialSeconds(workflowId),
+      Math.round(reference),
+      `${workflowId} emits its own measured reference at the default geometry`,
     );
   }
 

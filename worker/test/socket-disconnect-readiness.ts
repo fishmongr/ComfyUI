@@ -86,8 +86,110 @@ async function testDisconnectCancellationCoalescesAndUsesShortTimeout(): Promise
   assert(runner.disconnectCancellation === null, 'coalesced cancellation state clears after settlement');
 }
 
+async function testSocketCloseDispositionMatrix(): Promise<void> {
+  const runClose = async (code: number): Promise<string[]> => {
+    const actions: string[] = [];
+    const client = Object.create(SogniClient.prototype) as any;
+    client.pingTimer = null;
+    client.supportHealthTimer = null;
+    client.shutdownHandler = async (reason: string, exitCode: number) => {
+      actions.push(`shutdown:${exitCode}:${reason}`);
+    };
+    client.emit = (event: string) => {
+      actions.push(`emit:${event}`);
+      return true;
+    };
+    client.scheduleReconnect = () => actions.push('reconnect');
+
+    client.handleSocketClose(code, 'test close');
+    await nextTurn();
+    return actions;
+  };
+
+  assert(
+    (await runClose(4009)).join('|') === 'shutdown:0:socket requested version upgrade',
+    '4009 has one coordinated shutdown owner and preserves the clean upgrade exit code',
+  );
+  assert(
+    (await runClose(4021)).join('|') === 'shutdown:102:socket authentication failed',
+    '4021 has one coordinated shutdown owner and preserves the authentication exit code',
+  );
+  assert(
+    (await runClose(4059)).join('|') === 'shutdown:2:fatal socket close code 4059',
+    'other fatal application closes have one coordinated shutdown owner and preserve exit code 2',
+  );
+  assert(
+    (await runClose(1006)).join('|') === 'emit:close|reconnect',
+    'transport close 1006 uses generic disconnect cleanup followed by reconnect',
+  );
+  assert(
+    (await runClose(4019)).join('|') === 'emit:close|reconnect',
+    'application close 4019 remains explicitly recoverable',
+  );
+}
+
+async function testFatalCloseRunsExactlyOneRunnerCancellationPath(): Promise<void> {
+  let shutdownCancellations = 0;
+  let disconnectCancellations = 0;
+  const exits: number[] = [];
+  const runner = Object.create(JobRunner.prototype) as any;
+  runner.cancelAllForShutdown = async () => {
+    shutdownCancellations++;
+  };
+  runner.cancelAllDueToDisconnect = async () => {
+    disconnectCancellations++;
+  };
+  const client = Object.create(SogniClient.prototype) as any;
+  client.pingTimer = null;
+  client.supportHealthTimer = null;
+  client.scheduleReconnect = () => {
+    throw new Error('fatal close attempted to reconnect');
+  };
+  client.on('close', () => {
+    void runner.cancelAllDueToDisconnect();
+  });
+  client.setShutdownHandler(async (_reason: string, exitCode: number) => {
+    await runner.cancelAllForShutdown();
+    exits.push(exitCode);
+  });
+
+  client.handleSocketClose(4021, 'invalid credentials');
+  await nextTurn();
+
+  assert(shutdownCancellations === 1, 'fatal close invokes main-style runner shutdown cancellation once');
+  assert(disconnectCancellations === 0, 'fatal close never invokes generic disconnect cancellation');
+  assert(exits.length === 1 && exits[0] === 102, 'fatal close reaches exactly one intended process exit');
+}
+
+async function testAvailabilityTransitionReusesHeavyHealthSnapshot(): Promise<void> {
+  const sent: Array<{ type: string; payload: Record<string, unknown> }> = [];
+  const client = Object.create(SogniClient.prototype) as any;
+  client.lastSupportHealth = {
+    protocolVersion: 2,
+    managedUpgradeAvailable: false,
+    gpu: { sentinel: 'heavy-snapshot-preserved' },
+  };
+  client.send = (type: string, payload: Record<string, unknown>) => sent.push({ type, payload });
+
+  client.notifyManagedUpgradeAvailability(true);
+  assert(sent.length === 1, 'availability transition is sent immediately');
+  assert(sent[0].type === 'workerModelsChange', 'availability uses the backward-compatible model-change envelope');
+  const supportHealth = sent[0].payload.supportHealth as Record<string, unknown>;
+  assert(supportHealth.managedUpgradeAvailable === true, 'availability transition carries the new state');
+  assert(
+    (supportHealth.gpu as Record<string, unknown>).sentinel === 'heavy-snapshot-preserved',
+    'availability transition reuses rather than recollects the heavy health snapshot',
+  );
+
+  client.notifyManagedUpgradeAvailability(true);
+  assert(sent.length === 1, 'duplicate availability state is not re-sent');
+}
+
 await testReadinessHoldFencesAuthentication();
 await testConnectionGenerationInvalidatesPreRunWork();
 await testDisconnectCancellationCoalescesAndUsesShortTimeout();
+await testSocketCloseDispositionMatrix();
+await testFatalCloseRunsExactlyOneRunnerCancellationPath();
+await testAvailabilityTransitionReusesHeavyHealthSnapshot();
 
 console.log('=== socket disconnect readiness tests: ALL PASSED ===');

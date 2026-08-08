@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import WebSocket from 'ws';
 import { WorkerConfig } from '../config.js';
-import { logger, logErrorAndExit, gracefulExit } from '../logger.js';
+import { logger, logErrorAndExit } from '../logger.js';
 import { SogniJobPayload, WorkflowId, JobTimings, JobResultPayload } from '../types.js';
 import { HardwareInfo, getHardwareInfo, getNetworkGroup, isRunningInDocker } from '../hardware.js';
 import { httpClient } from '../utils/httpClient.js';
@@ -16,6 +16,8 @@ import {
   type RemoteSupportRequest,
 } from '../support/remoteSupport.js';
 import { getModelDownloadCapacity, type ModelDownloadCapacity } from '../utils/disk.js';
+import type { WorkerActivitySnapshot } from '../support/activityGate.js';
+import type { ManagedUpgradeTarget } from '../support/managedUpgrade.js';
 
 // Package version - injected at bundle time or read from package.json in dev
 const __filename = fileURLToPath(import.meta.url);
@@ -128,7 +130,12 @@ export class SogniClient extends EventEmitter {
   // Health status tracking
   private _isDownloadingModel: boolean | string = false;
   private _comfyConnected = false;
-  private _activeJobId: string | null = null;
+  private readonly reportedActiveJobIds = new Set<string>();
+  private activitySnapshotProvider: (() => WorkerActivitySnapshot) | null = null;
+  private managedUpgradeRequestHandler: ((target: ManagedUpgradeTarget) => boolean) | null = null;
+  private managedUpgradeAvailableProvider: (() => boolean) | null = null;
+  private shutdownHandler: ((reason: string, exitCode: number) => Promise<void>) | null = null;
+  private lastSupportHealth: Record<string, unknown> | null = null;
 
   // Cooldown settings
   private readonly cooldownEveryXJobsCount: number;
@@ -237,7 +244,7 @@ export class SogniClient extends EventEmitter {
    * Notify that a job has started processing.
    */
   jobStarted(jobId: string, imageId?: string) {
-    this._activeJobId = jobId;
+    this.reportedActiveJobIds.add(jobId);
     this.send('jobState', { type: 'jobStarted', jobID: jobId, imgID: imageId });
   }
 
@@ -246,6 +253,7 @@ export class SogniClient extends EventEmitter {
    * Called when switching to a new model.
    */
   initiatingModel(jobId: string, imageId?: string, preparation?: JobPreparation) {
+    this.reportedActiveJobIds.add(jobId);
     this.send('jobState', {
       type: 'initiatingModel',
       jobID: jobId,
@@ -297,7 +305,7 @@ export class SogniClient extends EventEmitter {
    * Notify that a job has completed successfully.
    */
   jobCompleted(jobId: string) {
-    this._activeJobId = null;
+    this.reportedActiveJobIds.delete(jobId);
     this.send('jobState', { type: 'jobCompleted', jobID: jobId });
   }
 
@@ -330,7 +338,7 @@ export class SogniClient extends EventEmitter {
     modelDownloadBlocked?: boolean;
     modelDownloadErrorCode?: string;
   }) {
-    this._activeJobId = null;
+    this.reportedActiveJobIds.delete(payload.jobID);
     this.send('jobError', {
       ...payload,
       imgID: payload.imgID || null,
@@ -566,14 +574,61 @@ export class SogniClient extends EventEmitter {
   }
 
   /**
+   * Main owns the full admission-through-cleanup lifecycle. Socket status
+   * messages are not authoritative because cancellation and setup can happen
+   * before JobRunner registers a prompt.
+   */
+  setActivitySnapshotProvider(provider: () => WorkerActivitySnapshot): void {
+    this.activitySnapshotProvider = provider;
+  }
+
+  setManagedUpgradeRequestHandler(
+    handler: (target: ManagedUpgradeTarget) => boolean,
+    available: () => boolean,
+  ): void {
+    this.managedUpgradeRequestHandler = handler;
+    this.managedUpgradeAvailableProvider = available;
+  }
+
+  setShutdownHandler(handler: (reason: string, exitCode: number) => Promise<void>): void {
+    this.shutdownHandler = handler;
+  }
+
+  /**
+   * Publish lifecycle availability immediately without rerunning expensive GPU,
+   * disk, and process health collection. The last heavy snapshot remains on its
+   * normal cadence and only its managed-upgrade bit is replaced.
+   */
+  notifyManagedUpgradeAvailability(available: boolean): void {
+    if (!this.lastSupportHealth
+      || this.lastSupportHealth.managedUpgradeAvailable === available) return;
+    this.lastSupportHealth = {
+      ...this.lastSupportHealth,
+      managedUpgradeAvailable: available,
+    };
+    this.send('workerModelsChange', { supportHealth: this.lastSupportHealth });
+  }
+
+  private getActivitySnapshot(): WorkerActivitySnapshot {
+    if (this.activitySnapshotProvider) return this.activitySnapshotProvider();
+    return {
+      draining: false,
+      activeActivityCount: this.reportedActiveJobIds.size,
+      activeJobIds: [...this.reportedActiveJobIds],
+      backgroundDownloadCount: 0,
+    };
+  }
+
+  /**
    * Get current health status for monitoring.
    */
   getHealthStatus(): HealthStatus {
+    const activity = this.getActivitySnapshot();
     return {
       sogniSocketConnected: this.ws?.readyState === WebSocket.OPEN,
       isDownloadingModel: this._isDownloadingModel,
       comfyConnected: this._comfyConnected,
-      activeJob: this._activeJobId !== null,
+      activeJob: activity.activeJobIds.length > 0,
     };
   }
 
@@ -581,14 +636,14 @@ export class SogniClient extends EventEmitter {
    * Check if there's an active job.
    */
   hasActiveJob(): boolean {
-    return this._activeJobId !== null;
+    return this.getActivitySnapshot().activeJobIds.length > 0;
   }
 
   /**
    * Get the current active job ID.
    */
   getActiveJobId(): string | null {
-    return this._activeJobId;
+    return this.getActivitySnapshot().activeJobIds[0] || null;
   }
 
   // ============================================================
@@ -657,38 +712,55 @@ export class SogniClient extends EventEmitter {
 
     this.ws.on('close', (code, reason) => {
       const reasonStr = reason ? Buffer.from(reason).toString('utf-8') : '';
-      logger.warn(`Sogni socket closed with code ${code}: "${reasonStr}"`);
-      this.emit('close');
-
-      if (this.pingTimer) {
-        clearInterval(this.pingTimer);
-        this.pingTimer = null;
-      }
-      if (this.supportHealthTimer) {
-        clearInterval(this.supportHealthTimer);
-        this.supportHealthTimer = null;
-      }
-
-      // Handle specific close codes
-      if (code === 4009) {
-        // Version upgrade required - exit cleanly so Docker restarts and pulls the new image
-        logger.info(`Worker version no longer supported. Shutting down for upgrade... (${reasonStr})`);
-        gracefulExit(0).catch(() => process.exit(0));
-      } else if (code === 4021) {
-        // Authentication error - exit with specific code
-        logErrorAndExit('Authentication failed (code 4021), exiting...', 102).catch(() => process.exit(102));
-      } else if (code >= 4000 && code !== 4019) {
-        // Fatal error codes (except 4019) - don't reconnect
-        logErrorAndExit(`Fatal socket close code ${code}, not reconnecting`, 2).catch(() => process.exit(2));
-      } else {
-        // Normal close or recoverable error - reconnect
-        this.scheduleReconnect();
-      }
+      this.handleSocketClose(code, reasonStr);
     });
 
     this.ws.on('pong', () => {
       // Connection is alive
     });
+  }
+
+  /**
+   * Keep fatal Socket closes on exactly one coordinated shutdown path. A
+   * generic close starts reconnect cleanup in main; emitting it before a fatal
+   * shutdown would race two independent cancellation owners.
+   */
+  private handleSocketClose(code: number, reasonStr: string): void {
+    logger.warn(`Sogni socket closed with code ${code}: "${reasonStr}"`);
+
+    if (this.pingTimer) {
+      clearInterval(this.pingTimer);
+      this.pingTimer = null;
+    }
+    if (this.supportHealthTimer) {
+      clearInterval(this.supportHealthTimer);
+      this.supportHealthTimer = null;
+    }
+
+    const fatal = code === 4009
+      ? { reason: 'socket requested version upgrade', exitCode: 0 }
+      : code === 4021
+        ? { reason: 'socket authentication failed', exitCode: 102 }
+        : code >= 4000 && code !== 4019
+          ? { reason: `fatal socket close code ${code}`, exitCode: 2 }
+          : null;
+
+    if (fatal) {
+      logger.info(`Socket requested coordinated shutdown: ${fatal.reason} (${reasonStr})`);
+      if (this.shutdownHandler) {
+        void this.shutdownHandler(fatal.reason, fatal.exitCode).catch((error: unknown) => {
+          void logErrorAndExit('Coordinated socket shutdown failed', 1, {
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
+      } else {
+        void logErrorAndExit('No coordinated shutdown handler is registered', 1);
+      }
+      return;
+    }
+
+    this.emit('close');
+    this.scheduleReconnect();
   }
 
   private scheduleReconnect() {
@@ -725,7 +797,7 @@ export class SogniClient extends EventEmitter {
         const jobId = cancelPayload?.jobID || 'unknown';
         const reason = cancelPayload?.reason || 'no reason provided';
         logger.info(`Received jobCancel event for job ${jobId}: ${reason}`);
-        this._activeJobId = null;
+        this.reportedActiveJobIds.delete(jobId);
         this.emit('cancel', { jobID: jobId, reason, source: 'jobCancel' });
         break;
       }
@@ -739,12 +811,12 @@ export class SogniClient extends EventEmitter {
 
         if (errorType === 'artistCanceled') {
           logger.info(`Job ${jobId} cancelled by artist`);
-          this._activeJobId = null;
+          this.reportedActiveJobIds.delete(jobId);
           this.emit('cancel', { jobID: jobId, reason: 'artist cancelled', source: 'artistCanceled' });
         } else {
           // Log other jobError types that trigger cancellation
           logger.info(`Received jobError event for job ${jobId}: ${errorType}${errorMessage ? ` - ${errorMessage}` : ''}`);
-          this._activeJobId = null;
+          this.reportedActiveJobIds.delete(jobId);
           this.emit('cancel', { jobID: jobId, reason: `${errorType}: ${errorMessage}`, source: 'jobError' });
         }
         break;
@@ -790,14 +862,18 @@ export class SogniClient extends EventEmitter {
 
       case 'supportRequest': {
         const request = payload as unknown as RemoteSupportRequest;
+        const activity = this.getActivitySnapshot();
         handleRemoteSupportRequest(request, {
           workerId: this.workerId,
           workerVersion: WORKER_VERSION,
           hardwareInfo: this.hardwareInfo,
           health: { ...this.getHealthStatus() },
-          activeJobId: this._activeJobId,
+          activeJobIds: activity.activeJobIds,
+          activeActivityCount: activity.activeActivityCount,
+          backgroundDownloadCount: activity.backgroundDownloadCount,
           workflowCount: this.availableWorkflows.length,
           loraCount: this.availableLoras.length,
+          requestManagedUpgrade: this.managedUpgradeRequestHandler || undefined,
         }).then((response) => {
           logger.info('Remote support request completed', {
             requestId: response.requestId,
@@ -846,12 +922,16 @@ export class SogniClient extends EventEmitter {
       try {
         const supportHealth = await collectRemoteSupportHealth(
           { ...this.getHealthStatus() },
-          this._activeJobId,
+          this.getActivitySnapshot(),
+          this.managedUpgradeAvailableProvider?.() === true,
         );
+        const managedUpgradeAvailable = this.managedUpgradeAvailableProvider?.() === true;
+        supportHealth.managedUpgradeAvailable = managedUpgradeAvailable;
+        this.lastSupportHealth = supportHealth;
         // Existing message type is deliberate: Socket versions predating remote
         // support safely ignore additive workerModelsChange fields, while an
         // unknown message type can cause old servers to return jobError.
-        this.send('workerModelsChange', { supportHealth });
+        this.send('workerModelsChange', { supportHealth: this.lastSupportHealth });
       } catch (error) {
         logger.debug('Unable to collect remote support health', {
           error: error instanceof Error ? error.message : String(error),

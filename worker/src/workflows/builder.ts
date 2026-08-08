@@ -121,6 +121,19 @@ function isMiniMaxH3Workflow(workflowId: string): boolean {
 }
 
 /**
+ * H3 task of a workflow id, read from the id's task segment rather than its tail
+ * so speed variants (`..._i2v_turbo`) stay on the same code paths as the plain
+ * checkpoint they wrap.
+ */
+function miniMaxH3Task(workflowId: string): 't2v' | 'i2v' | 'flf2v' | 'r2v' | null {
+  if (!isMiniMaxH3Workflow(workflowId)) return null;
+  for (const task of ['flf2v', 'i2v', 't2v', 'r2v'] as const) {
+    if (workflowId.includes(`_${task}`)) return task;
+  }
+  return null;
+}
+
+/**
  * MiniMax H3 ref2va (reference-to-video): MiniMaxH3ReferenceToVideo conditions on
  * a whole reference SET, delivered through four Autogrow inputs that serialise
  * into the API graph as dotted, ZERO-indexed keys:
@@ -142,7 +155,7 @@ function isMiniMaxH3Workflow(workflowId: string): boolean {
  * that before the graph is built (normalizeMiniMaxH3ReferenceVideo).
  */
 export function isMiniMaxH3ReferenceWorkflow(workflowId: string): boolean {
-  return isMiniMaxH3Workflow(workflowId) && workflowId.endsWith('_r2v');
+  return miniMaxH3Task(workflowId) === 'r2v';
 }
 
 const MINIMAX_H3_MAX_REFERENCE_IMAGES = 9;

@@ -221,6 +221,28 @@ init_volumes() {
 }
 
 # ==============================================================================
+# Retired Model Cleanup
+# ==============================================================================
+retire_replaced_models() {
+  local models_root="${1:-/data-models}"
+  local retired_path="${models_root}/loras/minimax_h3_turbo_4step_ckpt500.safetensors"
+  local size_bytes
+
+  if [[ ! -e "${retired_path}" && ! -L "${retired_path}" ]]; then
+    return
+  fi
+  if [[ -d "${retired_path}" && ! -L "${retired_path}" ]]; then
+    die "Refusing to remove retired model path because it is a directory: ${retired_path}"
+  fi
+
+  size_bytes=$(stat -c '%s' -- "${retired_path}")
+  log "Removing replaced MiniMax H3 Turbo checkpoint: ${retired_path} (${size_bytes} bytes)"
+  rm -- "${retired_path}"
+  [[ ! -e "${retired_path}" && ! -L "${retired_path}" ]] || \
+    die "Retired model removal did not complete: ${retired_path}"
+}
+
+# ==============================================================================
 # Bounded On-Node Support Log
 # ==============================================================================
 setup_support_logging() {
@@ -741,6 +763,7 @@ shutdown() {
 # Main Execution
 # ==============================================================================
 init_volumes
+retire_replaced_models
 setup_support_logging
 ensure_gpu
 ensure_attention_backend

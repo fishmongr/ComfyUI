@@ -22,9 +22,9 @@ alembic
 SQLAlchemy
 filelock
 av>=14.2.0
-comfy-kitchen==0.2.26
+comfy-kitchen==0.2.28
 blake3
-comfy-aimdo>=0.2.7
+comfy-aimdo==0.4.13
 requests
 simpleeval>=1.0.0
 

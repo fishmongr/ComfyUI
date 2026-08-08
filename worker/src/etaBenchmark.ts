@@ -91,6 +91,10 @@ const REFERENCE_FRAMES = 81;
  * are used only until this worker has a matching local history sample; live
  * progress still takes over as soon as ComfyUI starts reporting steps.
  */
+export function getWorkflowReferenceRenderSeconds(workflowId: string): number | null {
+  return WORKFLOW_REFERENCE_RENDER_BENCHMARKS[workflowId]?.renderSeconds ?? null;
+}
+
 const WORKFLOW_REFERENCE_RENDER_BENCHMARKS: Record<string, {
   renderSeconds: number;
   width: number;
@@ -129,6 +133,32 @@ const WORKFLOW_REFERENCE_RENDER_BENCHMARKS: Record<string, {
   // 362-frame job that takes ~26m -- a 15x under-estimate.
   'minimax-h3-ref2va-fp8_r2v': {
     renderSeconds: 544.567,
+    width: 1344,
+    height: 768,
+    frames: 124,
+  },
+  // DERIVED, not measured on the 5090. The 4-step turbo speedup was measured on an
+  // RTX 4090 back to back against the same 20-step graph, warm, at the shipping
+  // config (ckpt500 at strength 1.0, 4-step Euler, merged, native AV scheduling):
+  // t2v 501.7s -> 137.2s = 3.66x, i2v 425.1s -> 121.6s = 3.50x.
+  // flf2v exceeds 24 GB so it could not be measured there and carries the smaller
+  // of the two ratios. These mirror sogni-socket's MINIMAX_H3_VIDEO_BENCHMARKS
+  // *_turbo entries and modelTiers.json; re-measure all three on a 32GB worker and
+  // update the three files together.
+  'minimax-h3-fl2va-fp8_t2v_turbo': {
+    renderSeconds: 100.002,
+    width: 1344,
+    height: 768,
+    frames: 124,
+  },
+  'minimax-h3-fl2va-fp8_i2v_turbo': {
+    renderSeconds: 117.521,
+    width: 1344,
+    height: 768,
+    frames: 124,
+  },
+  'minimax-h3-fl2va-fp8_flf2v_turbo': {
+    renderSeconds: 155.774,
     width: 1344,
     height: 768,
     frames: 124,

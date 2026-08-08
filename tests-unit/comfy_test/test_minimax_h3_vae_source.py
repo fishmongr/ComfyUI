@@ -7,6 +7,18 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 CAST_CASES = (
     (
         "comfy/ldm/minimax/audio_vae.py",
+        "UpSample1d",
+        "x",
+        ("filter",),
+    ),
+    (
+        "comfy/ldm/minimax/audio_vae.py",
+        "LowPassFilter1d",
+        "x",
+        ("filter",),
+    ),
+    (
+        "comfy/ldm/minimax/audio_vae.py",
         "Snake1d",
         "x",
         ("alpha",),
@@ -107,3 +119,55 @@ def test_minimax_h3_vae_raw_parameters_are_cast_to_the_active_input() -> None:
                     f"{class_name}.forward uses self.{parameter_name} without "
                     f"comfy.ops.cast_to_input(..., {input_name})"
                 )
+
+
+def _assigned_value(method: ast.FunctionDef, target_name: str) -> ast.AST:
+    assignments = [
+        node.value
+        for node in ast.walk(method)
+        if isinstance(node, ast.Assign)
+        and any(
+            isinstance(target, ast.Name) and target.id == target_name
+            for target in node.targets
+        )
+    ]
+    assert len(assignments) == 1, f"expected one assignment to {target_name}"
+    return assignments[0]
+
+
+def _loaded_names(node: ast.AST) -> set[str]:
+    return {
+        child.id
+        for child in ast.walk(node)
+        if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load)
+    }
+
+
+def test_minimax_h3_audio_carry_keeps_the_unscaled_source_across_wrappers() -> None:
+    method = _forward_method("comfy/ldm/minimax/model.py", "MiniMaxH3Model")
+
+    audio_src = _assigned_value(method, "audio_src")
+    assert isinstance(audio_src, ast.Subscript)
+    assert isinstance(audio_src.value, ast.Name) and audio_src.value.id == "x"
+
+    carry = _assigned_value(method, "carry")
+    assert {"sigma_a", "sigma_v", "audio_src"}.issubset(_loaded_names(carry))
+
+    packed_x = _assigned_value(method, "x")
+    assert {"audio_src", "carry"}.issubset(_loaded_names(packed_x))
+
+    output_assignments = [
+        node.value
+        for node in ast.walk(method)
+        if isinstance(node, ast.Assign)
+        and any(
+            isinstance(target, ast.Subscript)
+            and isinstance(target.value, ast.Name)
+            and target.value.id == "out"
+            for target in node.targets
+        )
+    ]
+    assert len(output_assignments) == 1
+    output_names = _loaded_names(output_assignments[0])
+    assert {"audio_src", "carry", "sigma_a", "out"}.issubset(output_names)
+    assert "audio_x" not in output_names

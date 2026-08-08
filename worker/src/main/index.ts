@@ -1,5 +1,4 @@
 import path from 'node:path';
-import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
@@ -24,6 +23,8 @@ import { initializeNSFWModel, initializeNSFWTextTerms } from '../services/safety
 import { getHardwareInfo } from '../hardware.js';
 import { initializeETASystem, shutdownETASystem, getLastCompletedWorkflow } from '../eta.js';
 import { JobAssetManager } from '../assets/manager.js';
+import { WorkerActivityGate } from '../support/activityGate.js';
+import { ManagedUpgradeCoordinator } from '../support/managedUpgrade.js';
 
 // Get version - injected at bundle time or read from package.json in dev
 const __filename = fileURLToPath(import.meta.url);
@@ -62,33 +63,6 @@ function modelDownloadBlockedError(message: string): JobSetupError {
   });
 }
 
-/**
- * List LoRA filenames (basenames) currently present under the local models/loras
- * folder. Used to broadcast locally-available LoRAs to the Supernet for future job
- * matching. Resilient: a missing/unreadable folder yields an empty list.
- */
-function listLocalLoraFilenames(comfyRoot: string): string[] {
-  const root = path.join(comfyRoot, 'models', 'loras');
-  const found = new Set<string>();
-  const walk = (dir: string): void => {
-    let entries: fs.Dirent[];
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return; // missing or unreadable directory -> nothing to add
-    }
-    for (const entry of entries) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(full);
-      } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.safetensors')) {
-        found.add(entry.name);
-      }
-    }
-  };
-  walk(root);
-  return [...found].sort();
-}
 // Run a test job before connecting to Sogni to prime ComfyUI
 // DISABLED by default - warmup can cause OOM on Blackwell GPUs during warmup→first job transition
 // Set ENABLE_WARMUP=1 to enable if needed
@@ -101,6 +75,13 @@ let runner: JobRunner;
 let sogniSocket: SogniClient;
 // Guards gracefulShutdown() against re-entry if SIGINT/SIGTERM fires more than once
 let isShuttingDown = false;
+let shutdownExitCode = 0;
+
+function exitCodePriority(exitCode: number): number {
+  if (exitCode === 102) return 3;
+  if (exitCode !== 0) return 2;
+  return 1;
+}
 
 /**
  * Derive the base model ID from a workflow ID by stripping LoRA-related suffixes.
@@ -275,10 +256,13 @@ async function main() {
   const loraManager = new LoraManager(config, downloadManager);
   if (!config.isRemoteComfy) {
     // Cached-only workers still need the catalog to resolve logical LoRA IDs
-    // to the filenames they already host.
-    loraManager.fetchLoraConfig().catch(err => {
-      logger.warn(`Failed to pre-fetch LoRA config: ${err?.message}`);
-    });
+    // to the filenames they already host. Await the initial catalog so the
+    // first socket inventory cannot advertise a corrupt catalog-backed file as
+    // though it were an unrelated operator LoRA.
+    const loraConfig = await loraManager.fetchLoraConfig();
+    if (!loraConfig) {
+      logger.warn('LoRA catalog unavailable during initial local inventory classification');
+    }
   }
 
   // Load local workflow templates
@@ -341,7 +325,7 @@ async function main() {
   // LoRA files currently present locally, broadcast to the Supernet for future job
   // matching. Empty in remote-ComfyUI mode (the worker does not own local files there).
   const getLoadedLoras = (): string[] => {
-    return config.isRemoteComfy ? [] : listLocalLoraFilenames(config.comfyRoot);
+    return config.isRemoteComfy ? [] : loraManager.listAdvertisableLocalLoraFilenames();
   };
 
   // Initialize Sogni clients (but don't connect yet)
@@ -350,6 +334,22 @@ async function main() {
   runner = new JobRunner(config, templates, sogniSocket, sogniAssets);
   const queue = new JobQueue(config.maxConcurrentJobs);
   const connectionWorkFence = new ConnectionWorkFence();
+  const activityGate = new WorkerActivityGate();
+  const startupActivity = activityGate.tryAcquireStartup('pre-admission-setup');
+  if (!startupActivity) {
+    throw new Error('Worker lifecycle drain began before startup setup could be admitted');
+  }
+  sogniSocket.setActivitySnapshotProvider(() => activityGate.snapshot());
+  const managedUpgrade = new ManagedUpgradeCoordinator({
+    activityGate,
+    holdReadiness: () => sogniSocket.holdJobReadiness('managed lifecycle change in progress'),
+    onAvailabilityChange: (available) => sogniSocket.notifyManagedUpgradeAvailability(available),
+  });
+  sogniSocket.setManagedUpgradeRequestHandler(
+    (target) => managedUpgrade.request(target),
+    () => managedUpgrade.isAvailable(),
+  );
+  sogniSocket.setShutdownHandler((reason, exitCode) => gracefulShutdown(reason, exitCode));
 
   // Start health check server with both Sogni and ComfyUI status
   const getHealthStatus = (): HealthStatus => {
@@ -521,6 +521,16 @@ async function main() {
     // Handle incoming job requests
     sogniSocket.on('job', (job: SogniJobPayload) => {
       const workflowId = job.workflowId;
+      const jobActivity = activityGate.tryAcquireJob(job.jobID);
+      if (!jobActivity) {
+        logger.info(`Rejecting job ${job.jobID}: worker lifecycle drain is in progress`);
+        sogniSocket.sendJobError(job.jobID, job.imageId, {
+          error: 'workerUnavailable',
+          error_message: 'Worker is temporarily unavailable',
+          isFromWorker: true,
+        });
+        return;
+      }
 
       // Validate template exists first
       if (!templates.hasWorkflow(workflowId)) {
@@ -530,6 +540,7 @@ async function main() {
           error_message: `No template configured for workflow ${workflowId}`,
           isFromWorker: true,
         });
+        jobActivity.settle();
         return;
       }
 
@@ -543,6 +554,7 @@ async function main() {
           error_message: `Workflow ${workflowId} requires more VRAM than this GPU has available`,
           isFromWorker: true,
         });
+        jobActivity.settle();
         return;
       }
 
@@ -617,7 +629,7 @@ async function main() {
         try {
           // A queued task accepted by a closed Socket generation must never
           // enter setup or GPU execution after the replacement authenticates.
-          if (!connectionWork.isCurrent()) return;
+          if (!connectionWork.isCurrent() || jobActivity.signal.aborted) return;
 
           // Check if workflow models are available
           if (!configLoader.isWorkflowAvailable(workflowId)) {
@@ -707,7 +719,7 @@ async function main() {
             let completedDownloads = 0;
             let latestPreparation: JobPreparation | undefined;
             const reportPreparation = (preparation: JobPreparation) => {
-              if (!connectionWork.isCurrent()) return;
+              if (!connectionWork.isCurrent() || jobActivity.signal.aborted) return;
               latestPreparation = preparation;
               sogniSocket.initiatingModel(job.jobID, job.imageId, preparation);
             };
@@ -718,7 +730,7 @@ async function main() {
             // inside the 120s initiatingModel budget.
             const keepAlive = missingLoraIds.length > 0
               ? setInterval(() => {
-                  if (!connectionWork.isCurrent()) return;
+                  if (!connectionWork.isCurrent() || jobActivity.signal.aborted) return;
                   logger.info(`Job ${job.jobID}: still downloading LoRA(s), holding the job open`);
                   sogniSocket.initiatingModel(job.jobID, job.imageId, latestPreparation);
                 }, LORA_DOWNLOAD_KEEPALIVE_MS)
@@ -835,11 +847,11 @@ async function main() {
           // run() registers the active job synchronously before its first await,
           // so a close either invalidates this task here or finds it in the
           // runner's cancellation map. There is no unowned middle state.
-          if (!connectionWork.isCurrent()) return;
+          if (!connectionWork.isCurrent() || jobActivity.signal.aborted) return;
           await runner.run(job);
         } catch (error) {
-          if (!connectionWork.isCurrent()) {
-            logger.info(`Discarded stale setup pipeline for job ${job.jobID} after Socket reconnect`);
+          if (!connectionWork.isCurrent() || jobActivity.signal.aborted) {
+            logger.info(`Discarded inactive setup pipeline for job ${job.jobID}`);
             return;
           }
           // This catch handles errors from model availability/download checks above
@@ -863,6 +875,7 @@ async function main() {
           });
         } finally {
           connectionWork.settle();
+          jobActivity.settle();
         }
       });
     });
@@ -872,8 +885,14 @@ async function main() {
     sogniSocket.on('cancel', async ({ jobID, reason, source }: { jobID: string; reason: string; source: string }) => {
       const isArtistCancelled = source === 'artistCanceled';
       logger.info(`Received cancel for job ${jobID} (source: ${source}, reason: ${reason})`);
-      await runner.cancel(jobID, isArtistCancelled, false, reason);
-      logger.info(`Cancel completed for job ${jobID}`);
+      const cancellationActivity = activityGate.extendJobCleanup(jobID);
+      activityGate.cancelJob(jobID);
+      try {
+        await runner.cancel(jobID, isArtistCancelled, false, reason);
+        logger.info(`Cancel completed for job ${jobID}`);
+      } finally {
+        cancellationActivity?.settle();
+      }
     });
 
     // Handle socket disconnect - cancel any active jobs in ComfyUI. Acquire the
@@ -928,6 +947,7 @@ async function main() {
     await sogniSocket.start();
     connectedToSogni = true;
     startLocalInventoryScanner();
+    startupActivity.settle();
 
     // Mark as connected to Sogni (startup was already marked complete earlier)
     // This allows differentiation between "starting up" and "connected" states
@@ -947,6 +967,10 @@ async function main() {
       // Skip periodic checks for remote mode - models are managed externally
       return;
     }
+
+    // Refreshes only after the catalog TTL, while returning the cached last-good
+    // catalog between polls and across transient API failures.
+    await loraManager.fetchLoraConfig();
 
     configLoader.scanAvailableWorkflows(config.comfyRoot);
     configLoader.updateAvailableWorkflows(config.comfyRoot, false);
@@ -1054,8 +1078,18 @@ async function main() {
         const totalCount = configLoader.getTargetWorkflows().length;
         logger.info(`Connecting with ${readyCount}/${totalCount} workflows ready. Will download remaining in background.`);
 
+        const backgroundActivity = activityGate.tryAcquireBackgroundDownload('startup-model-downloads');
+        if (!backgroundActivity) {
+          throw new Error('Worker lifecycle drain began before startup model downloads could be admitted');
+        }
+
         configLoader.updateAvailableWorkflows(config.comfyRoot, false);
-        await connectAndSetupSogni();
+        try {
+          await connectAndSetupSogni();
+        } catch (error) {
+          backgroundActivity.settle();
+          throw error;
+        }
 
         // Start background download of remaining models
         logger.info('Starting background download of remaining models...');
@@ -1088,6 +1122,8 @@ async function main() {
               logger.warn('Failed to reconcile inventory after background model download', {
                 error: (error as Error).message,
               });
+            } finally {
+              backgroundActivity.settle();
             }
           }
         })();
@@ -1113,7 +1149,13 @@ async function main() {
           }
         };
 
-        // Start downloads with periodic availability checks and incremental workflow registration
+        // Start downloads with periodic availability checks and incremental workflow registration.
+        // Acquire before the first await that can connect the socket, so remote
+        // lifecycle requests always observe this background work.
+        const backgroundActivity = activityGate.tryAcquireBackgroundDownload('startup-model-downloads');
+        if (!backgroundActivity) {
+          throw new Error('Worker lifecycle drain began before startup model downloads could be admitted');
+        }
         const downloadPromise = downloadManager.ensureModelsForWorkflow(config.comfyRoot, missingFiles, {
           onFileComplete: async (result, filename) => {
             if (result.success) {
@@ -1129,22 +1171,27 @@ async function main() {
           },
         });
 
-        await downloadPromise;
-        sogniSocket.setDownloadingModel(false);
+        try {
+          await downloadPromise;
+          sogniSocket.setDownloadingModel(false);
 
-        // Final check after all downloads complete
-        if (!hasConnected) {
-          configLoader.updateAvailableWorkflows(config.comfyRoot);
-          const finalAvailable = getReadyWorkflows();
+          // Final check after all downloads complete
+          if (!hasConnected) {
+            configLoader.updateAvailableWorkflows(config.comfyRoot);
+            const finalAvailable = getReadyWorkflows();
 
-          if (finalAvailable.length === 0) {
-            await logErrorAndExit('No workflows available after download. Exiting...', 3);
+            if (finalAvailable.length === 0) {
+              await logErrorAndExit('No workflows available after download. Exiting...', 3);
+            }
+
+            await connectAndSetupSogni();
+          } else {
+            // Already connected - check for newly available workflows after downloads complete
+            await checkAndReportNewWorkflows();
           }
-
-          await connectAndSetupSogni();
-        } else {
-          // Already connected - check for newly available workflows after downloads complete
-          await checkAndReportNewWorkflows();
+        } finally {
+          sogniSocket.setDownloadingModel(false);
+          backgroundActivity.settle();
         }
       }
     } else {
@@ -1201,20 +1248,127 @@ async function main() {
   }
   // DISABLED DOWNLOADS (primary but no auto-download)
   else {
-    configLoader.updateAvailableWorkflows(config.comfyRoot);
-    const readyWorkflows = getReadyWorkflows();
+    const unverifiedExistingFiles = configLoader.getUnverifiedExistingFiles(config.comfyRoot);
+    if (unverifiedExistingFiles.length > 0) {
+      const verificationActivity = activityGate.tryAcquireBackgroundDownload(
+        'startup-model-integrity-verification',
+      );
+      if (!verificationActivity) {
+        throw new Error('Worker lifecycle drain began before cached model verification could be admitted');
+      }
 
-    if (readyWorkflows.length === 0) {
-      await logErrorAndExit('No workflows available and automatic downloads disabled. Exiting...', 3);
+      logger.info(
+        `Verifying ${unverifiedExistingFiles.length} cached model file(s) after health startup; ` +
+        'network acquisition remains disabled',
+      );
+      sogniSocket.setDownloadingModel('verifying-cached-models');
+      let hasConnected = false;
+
+      const reconcileVerifiedInventory = async (): Promise<void> => {
+        configLoader.updateAvailableWorkflows(config.comfyRoot, false);
+        const readyNow = getReadyWorkflows();
+        if (!hasConnected && readyNow.length > 0) {
+          logger.info(
+            `Cached verification made ${readyNow.length} workflow(s) available; connecting to Sogni`,
+          );
+          await connectAndSetupSogni();
+          hasConnected = true;
+        } else if (hasConnected && connectedToSogni) {
+          await checkAndReportNewWorkflows();
+        }
+      };
+
+      const verifyCachedFiles = async () => {
+        const verification = await downloadManager.verifyExistingModelsDetailed(
+          config.comfyRoot,
+          unverifiedExistingFiles,
+          {
+            onFileComplete: async (result) => {
+              if (result.success) {
+                await reconcileVerifiedInventory();
+              }
+            },
+          },
+        );
+        logger[verification.success ? 'info' : 'warn'](
+          verification.success
+            ? 'Cached model integrity verification completed'
+            : 'One or more cached model files failed integrity verification and remain unavailable',
+          verification.success ? undefined : { error: verification.error },
+        );
+      };
+
+      if (availableWorkflows.length > 0) {
+        // Advertise only workflows that were already verified, then verify the
+        // remaining cached files incrementally without blocking health/startup.
+        configLoader.updateAvailableWorkflows(config.comfyRoot, false);
+        try {
+          await connectAndSetupSogni();
+          hasConnected = true;
+        } catch (error) {
+          verificationActivity.settle();
+          throw error;
+        }
+
+        void (async () => {
+          try {
+            await verifyCachedFiles();
+          } catch (error) {
+            logger.error('Cached model integrity verification failed unexpectedly', {
+              error: (error as Error).message,
+            });
+          } finally {
+            sogniSocket.setDownloadingModel(false);
+            try {
+              await checkAndReportNewWorkflows();
+            } catch (error) {
+              logger.warn('Failed to reconcile inventory after cached model verification', {
+                error: (error as Error).message,
+              });
+            } finally {
+              verificationActivity.settle();
+            }
+          }
+        })();
+      } else {
+        // No verified workflow exists yet. Stay health-visible while the local
+        // bytes are checked, connect as soon as one workflow becomes valid, and
+        // never turn a disappearing/missing file into a network download.
+        try {
+          await verifyCachedFiles();
+          sogniSocket.setDownloadingModel(false);
+          await reconcileVerifiedInventory();
+
+          if (!hasConnected) {
+            await logErrorAndExit(
+              'No verified workflows available and automatic downloads disabled. Exiting...',
+              3,
+            );
+          }
+        } finally {
+          sogniSocket.setDownloadingModel(false);
+          verificationActivity.settle();
+        }
+      }
+    } else {
+      configLoader.updateAvailableWorkflows(config.comfyRoot);
+      const readyWorkflows = getReadyWorkflows();
+
+      if (readyWorkflows.length === 0) {
+        await logErrorAndExit('No workflows available and automatic downloads disabled. Exiting...', 3);
+      }
+
+      logger.info(`Ready workflows (${readyWorkflows.length}):\n  - ${readyWorkflows.join('\n  - ')}`);
+      await connectAndSetupSogni();
     }
-
-    logger.info(`Ready workflows (${readyWorkflows.length}):\n  - ${readyWorkflows.join('\n  - ')}`);
-    await connectAndSetupSogni();
   }
 }
 
 // Graceful shutdown handler
-async function gracefulShutdown(reason: string) {
+async function gracefulShutdown(reason: string, exitCode = 0) {
+  if (exitCodePriority(exitCode) > exitCodePriority(shutdownExitCode)) {
+    shutdownExitCode = exitCode;
+  }
   if (isShuttingDown) {
     logger.info(`Graceful shutdown already in progress, ignoring duplicate signal: ${reason}`);
     return;
@@ -1269,7 +1423,7 @@ async function gracefulShutdown(reason: string) {
   await shutdownETASystem();
 
   // Flush logs, cleanup, and exit
-  await gracefulExit(0);
+  await gracefulExit(shutdownExitCode);
 }
 
 process.on('SIGINT', () => gracefulShutdown('SIGINT'));

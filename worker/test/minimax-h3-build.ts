@@ -58,8 +58,14 @@ const refAudioKeys = (graph: Record<string, any>) => refKeys(graph, 'ref_audios.
 async function main() {
   const manager = await WorkflowTemplateManager.create(MANIFEST);
   const ids = manager.listWorkflowIds();
-  assert(ids.length === 4, 'all three FL2VA workflows plus REF2VA r2v are registered');
+  assert(ids.length === 7, 'three FL2VA workflows, their turbo variants, and REF2VA r2v are registered');
   assert(ids.includes('minimax-h3-ref2va-fp8_r2v'), 'the ref2va reference-to-video workflow is registered');
+  for (const task of ['t2v', 'i2v', 'flf2v'] as const) {
+    assert(
+      ids.includes(`minimax-h3-fl2va-fp8_${task}_turbo` as WorkflowId),
+      `the ${task} turbo variant is registered`,
+    );
+  }
 
   const t2v = await build(manager, 'minimax-h3-fl2va-fp8_t2v');
   assert((t2v['20'].inputs as any).length === 141, 'frames snap upward to the 17k+5 grid');
@@ -69,6 +75,90 @@ async function main() {
   assert((t2v['31'].inputs as any).sampler_name === 'res_multistep', 'official sampler is retained');
   assert(!Object.values(t2v).some((node: any) => node.class_type === 'FILM VFI'), 'no frame interpolation is injected');
   assert((t2v['50'].inputs as any).audio[0] === '41', 'stereo audio is muxed into the video');
+
+  // The LightX2V LoRA and its 4-step ER-SDE settings are Turbo-only. Keep an
+  // explicit negative guard over every standard H3 graph so a shared manifest
+  // or builder change cannot accidentally alter another mode.
+  const standardAssets: Record<string, AssetMap> = {
+    t2v: {},
+    i2v: { referenceImage: { path: 'first.png' } },
+    flf2v: { referenceImage: { path: 'first.png' }, referenceImageEnd: { path: 'last.png' } },
+    r2v: { referenceImage1: { path: 'identity.png' } },
+  };
+  for (const [workflowId, task] of [
+    ['minimax-h3-fl2va-fp8_t2v', 't2v'],
+    ['minimax-h3-fl2va-fp8_i2v', 'i2v'],
+    ['minimax-h3-fl2va-fp8_flf2v', 'flf2v'],
+    ['minimax-h3-ref2va-fp8_r2v', 'r2v'],
+  ] as const) {
+    const standard = await build(manager, workflowId, standardAssets[task]);
+    assert(
+      !Object.values(standard).some((node: any) => node.class_type === 'LoraLoaderModelOnly'),
+      `${workflowId} contains no Turbo LoRA loader`,
+    );
+    assert(
+      !JSON.stringify(standard).includes(
+        'minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors',
+      ),
+      `${workflowId} contains no LightX2V Turbo asset`,
+    );
+    assert((standard['30'].inputs as any).steps === 20, `${workflowId} keeps 20 standard steps`);
+    assert(
+      (standard['31'].inputs as any).sampler_name === 'res_multistep',
+      `${workflowId} keeps the standard res_multistep sampler`,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Turbo: the same FL2VA checkpoint plus LightX2V's v0.1 4-step distillation
+  // LoRA, converted to native ComfyUI keys by Kijai. The conversion contains only
+  // FL2VA transformer targets, so the stock model-only LoRA loader is the one path.
+  // ---------------------------------------------------------------------------
+  const turboAssets: Record<string, AssetMap> = {
+    t2v: {},
+    i2v: { referenceImage: { path: 'first.png' } },
+    flf2v: { referenceImage: { path: 'first.png' }, referenceImageEnd: { path: 'last.png' } },
+  };
+  for (const task of ['t2v', 'i2v', 'flf2v'] as const) {
+    const workflowId = `minimax-h3-fl2va-fp8_${task}_turbo` as WorkflowId;
+    const turbo = await build(manager, workflowId, turboAssets[task]);
+    assert(
+      (turbo['15'] as any).class_type === 'LoraLoaderModelOnly',
+      `${workflowId} loads the LightX2V LoRA through ComfyUI's model-only loader`,
+    );
+    assert(
+      (turbo['15'].inputs as any).lora_name ===
+        'minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors',
+      `${workflowId} uses the pinned full-rank Kijai conversion of LightX2V v0.1`,
+    );
+    assert(
+      (turbo['15'].inputs as any).strength_model === 0.75,
+      `${workflowId} uses Kijai's published 0.75 strength`,
+    );
+    assert(
+      (turbo['30'].inputs as any).model[0] === '15' && (turbo['33'].inputs as any).model[0] === '15',
+      `${workflowId} samples and schedules through the LoRA-patched model`,
+    );
+    assert(
+      (turbo['31'] as any).class_type === 'KSamplerSelect' &&
+        (turbo['31'].inputs as any).sampler_name === 'er_sde',
+      `${workflowId} uses Kijai's 4-step ER-SDE example with core AV scheduling`,
+    );
+    // job() asks for 20 steps: the manifest pins turbo to its 4-step design point,
+    // which is also what the tier is priced and the ETA is measured at.
+    assert((turbo['30'].inputs as any).steps === 4, `${workflowId} pins the 4-step turbo schedule`);
+    assert((turbo['50'].inputs as any).fps === 24, `${workflowId} keeps native 24fps`);
+    assert((turbo['50'].inputs as any).audio[0] === '41', `${workflowId} muxes the generated stereo audio`);
+  }
+
+  // API and older clients may submit the uncropped source. The node applies an
+  // aspect-preserving center cover-crop, and the builder must not reject before
+  // ComfyUI can perform it. Turbo variants use the same path.
+  buildWorkflowPrompt(
+    job('minimax-h3-fl2va-fp8_i2v_turbo'),
+    await manager.getTemplate('minimax-h3-fl2va-fp8_i2v_turbo'),
+    { referenceImage: { path: 'square.png', width: 1024, height: 1024 } },
+  );
 
   const oversizedJob = job('minimax-h3-fl2va-fp8_t2v');
   oversizedJob.clientParams.height = 1344;
@@ -522,53 +612,107 @@ async function main() {
   }
   assert(oversizedR2vRejected, 'the H3 pixel cap still applies to ref2va');
 
-  // H3 is prompted in natural language: cinematic prose, a timed shot list with bracketed
-  // timecodes, inline audio direction and exclusions as plain sentences. The bracketed
-  // timecodes, the straight quotes around dialogue and the blank lines between beats all
-  // have to reach the node untouched, so this is the shape most artists will submit.
-  const naturalPrompt = [
-    'A rooftop observatory at dusk, shot on 35mm with a wide anamorphic lens.',
+  // H3's official ordered-field prompt, dialogue tags, speaker ids, exact
+  // whitespace, and shot markers must reach the model node byte-for-byte.
+  const structuredPrompt = [
+    'integrated_multimodal_description: [Shot 1] A rooftop observatory at dusk. The astronomer (S1) turns toward the camera and says: <d>[English] It\'s moving. That\'s not a satellite.</d> [Shot 2] At 00:03.000, the camera cuts to a close-up of her notebook.',
     '',
-    '[0-2 seconds] Slow push in on an astronomer as she leans into the eyepiece of a brass telescope.',
+    'overall_soundscape: Low city hum, a dry focus-knob click, and wool shifting as she turns.',
     '',
-    '[2-4 seconds] She pulls back, turns toward camera, and says: "It\'s moving. That\'s not a satellite."',
-    '',
-    'Audio: low city hum, the dry click of the focus knob, her voice close and unamplified.',
-    'Music: one sustained cello note enters at 2 seconds. No percussion.',
-    '',
-    'Keep the frame free of on-screen text and lens flares.',
+    'non_diegetic_music: One sustained cello note enters at 00:03.000. No percussion.',
   ].join('\n');
-  const naturalJob = job('minimax-h3-fl2va-fp8_t2v');
-  naturalJob.clientParams.positivePrompt = naturalPrompt;
-  const naturalGraph = buildWorkflowPrompt(
-    naturalJob,
+  const structuredJob = job('minimax-h3-fl2va-fp8_t2v');
+  structuredJob.clientParams.positivePrompt = structuredPrompt;
+  const structuredGraph = buildWorkflowPrompt(
+    structuredJob,
     await manager.getTemplate('minimax-h3-fl2va-fp8_t2v'),
     {},
   ).prompt;
   assert(
-    (naturalGraph['20'].inputs as any).prompt === naturalPrompt,
-    'natural-language timed shot list reaches the node verbatim (timecodes, quotes, blank lines)',
+    (structuredGraph['20'].inputs as any).prompt === structuredPrompt,
+    'official H3 ordered fields and markup reach the node verbatim',
   );
 
-  // Every workflow default prompt is a copy-ready natural-language template, so none of them
-  // may drift back to the IR field names or the tagged dialogue form.
+  const assertOrderedFields = (prompt: string, fields: string[], label: string) => {
+    let previous = -1;
+    for (const field of fields) {
+      const index = prompt.indexOf(field);
+      assert(index > previous, `${label} includes ${field} in the required order`);
+      previous = index;
+    }
+  };
+
+  const baseFields = [
+    'integrated_multimodal_description:',
+    'overall_soundscape:',
+    'non_diegetic_music:',
+  ];
+
+  // Standard and Turbo T2V/I2V/FLF2V defaults use the same official three-field
+  // contract, with the mode-specific image-alignment preamble where required.
   for (const workflowId of [
     'minimax-h3-fl2va-fp8_t2v',
+    'minimax-h3-fl2va-fp8_t2v_turbo',
     'minimax-h3-fl2va-fp8_i2v',
+    'minimax-h3-fl2va-fp8_i2v_turbo',
     'minimax-h3-fl2va-fp8_flf2v',
-    'minimax-h3-ref2va-fp8_r2v',
+    'minimax-h3-fl2va-fp8_flf2v_turbo',
   ] as const) {
     const template = await manager.getTemplate(workflowId);
     const defaultPrompt = String((template.graph['20'] as any).inputs.prompt);
-    assert(/\[\d+-\d+ seconds\]/.test(defaultPrompt), `${workflowId} default prompt uses a timed shot list`);
-    assert(/\nAudio: /.test(defaultPrompt), `${workflowId} default prompt directs the audio explicitly`);
-    assert(!defaultPrompt.includes('integrated_multimodal_description'), `${workflowId} default prompt is natural language, not IR`);
-    assert(!defaultPrompt.includes('<d>'), `${workflowId} default prompt has no tagged dialogue`);
+    assertOrderedFields(defaultPrompt, baseFields, workflowId);
+    assert(defaultPrompt.includes('[Shot 1]'), `${workflowId} default prompt uses official shot notation`);
+    assert(/\(S1\)/.test(defaultPrompt), `${workflowId} default prompt identifies a human speaker`);
+    assert(
+      /<d>\[English\][\s\S]+<\/d>/.test(defaultPrompt),
+      `${workflowId} default prompt includes spoken English dialogue`,
+    );
+    if (workflowId.includes('_t2v')) {
+      assert(
+        defaultPrompt.startsWith('integrated_multimodal_description:'),
+        `${workflowId} T2V prompt has no image-alignment preamble`,
+      );
+    } else if (workflowId.includes('_i2v')) {
+      assert(
+        defaultPrompt.startsWith(
+          'For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.',
+        ),
+        `${workflowId} uses the exact I2V alignment preamble`,
+      );
+    } else {
+      assert(
+        defaultPrompt.startsWith('How the reference pictures align with the target video — Picture 1'),
+        `${workflowId} uses the exact FLF2V alignment preamble`,
+      );
+      assert(defaultPrompt.includes('5.17-second mark'), `${workflowId} pins the 124-frame endpoint`);
+    }
     assert(
       (template.graph['60'] as any).inputs.crf === 18,
       `${workflowId} pins SaveVideo to high-quality CRF 18`,
     );
   }
+
+  // Ref2VA has a separate six-field contract and must not be rewritten into the
+  // Base/Turbo three-field shape.
+  const r2vTemplateForPrompt = await manager.getTemplate('minimax-h3-ref2va-fp8_r2v');
+  const r2vContractPrompt = String((r2vTemplateForPrompt.graph['20'] as any).inputs.prompt);
+  assertOrderedFields(
+    r2vContractPrompt,
+    [
+      'subject_definitions:',
+      'summary:',
+      'retention_analysis:',
+      'detailed_description:',
+      'overall_soundscape:',
+      'non_diegetic_music:',
+    ],
+    'minimax-h3-ref2va-fp8_r2v',
+  );
+  assert(/\(S1\)/.test(r2vContractPrompt), 'r2v default prompt identifies a human speaker');
+  assert(
+    /<d>\[English\][\s\S]+<\/d>/.test(r2vContractPrompt),
+    'r2v default prompt includes spoken English dialogue',
+  );
 
   // ref2va's own prompt discipline: every reference has to be given an explicit job,
   // because that is the only thing separating identity from style and motion.
@@ -582,12 +726,12 @@ async function main() {
     ((await manager.getTemplate('minimax-h3-ref2va-fp8_r2v')).graph['20'] as any).inputs.prompt,
   );
   assert(
-    /Use <Picture 1>/.test(r2vDefaultPrompt),
-    'r2v default prompt assigns <Picture 1> an explicit job using the tokenizer’s own tag',
+    /<Subject 1> is the woman in <Picture 1>/.test(r2vDefaultPrompt),
+    'r2v subject_definitions assigns <Picture 1> the identity role using the tokenizer’s own tag',
   );
   assert(
-    /Use <Picture 2>/.test(r2vDefaultPrompt),
-    'r2v default prompt assigns <Picture 2> an explicit job using the tokenizer’s own tag',
+    !r2vDefaultPrompt.includes('<Picture 2>') && !r2vDefaultPrompt.includes('<Subject 2>'),
+    'the one-reference r2v default never names a second reference that was not supplied',
   );
   assert(
     !/\bImage [123]\b/.test(r2vDefaultPrompt),
@@ -608,8 +752,8 @@ async function main() {
     'no tip teaches the prose "Image N" form',
   );
 
-  // MiniMax's tagged markup is OPTIONAL for artists, but when they do write it, it must survive
-  // the builder byte-for-byte. Angle-bracket tags (<d>, </d>, <Picture 1>, <scenetrans>,
+  // MiniMax's required tagged markup must survive the builder byte-for-byte.
+  // Angle-bracket tags (<d>, </d>, <Picture 1>, <scenetrans>,
   // <cutoff>), speaker spans (S1,S2), the U+2014 alignment em dash, straight quotes and the
   // blank lines between the three IR fields are all load-bearing, so any escaping or
   // quote/whitespace normalisation is a defect.

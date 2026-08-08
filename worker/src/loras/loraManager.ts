@@ -6,6 +6,7 @@ import { ModelDownloadManager, DownloadResult } from '../models/downloadManager.
 import { ModelDownloadCapacityErrorCode } from '../utils/disk.js';
 import { getHttpsAgent } from '../utils/httpClient.js';
 import { WorkerConfig } from '../config.js';
+import { verifyFileIntegrityMarkerSync } from '../utils/fileIntegrity.js';
 
 /**
  * LoRA file descriptor from the API.
@@ -15,6 +16,7 @@ export interface LoraFile {
   destinationFolder: string;
   tensorDownload: string;
   bytes: number;
+  bytesExact?: boolean;
   sha256?: string;
 }
 
@@ -174,6 +176,80 @@ export class LoraManager {
   }
 
   /**
+   * Return the socket-advertisable LoRA basenames currently present under the
+   * local LoRA root.
+   *
+   * Operator-managed files that are not in the Sogni catalog remain visible.
+   * Once a basename is catalog-owned, however, it is advertised only when all
+   * of its catalog declarations resolve to integrity-valid local files. The
+   * socket inventory carries basenames rather than paths, so a custom file with
+   * the same basename cannot safely override a failed catalog declaration.
+   */
+  listAdvertisableLocalLoraFilenames(): string[] {
+    // Until the first authoritative catalog has loaded, there is no safe way to
+    // distinguish an operator-managed LoRA from a catalog-owned file whose
+    // integrity marker is missing or stale. Fail closed for socket routing. A
+    // later successful fetch populates loraConfig, after which verified catalog
+    // files and non-conflicting custom files are reported normally.
+    if (!this.loraConfig) {
+      return [];
+    }
+
+    const lorasRoot = path.resolve(this.config.comfyRoot, 'models', 'loras');
+    const found = new Set<string>();
+    const walk = (directory: string): void => {
+      let entries: fs.Dirent[];
+      try {
+        entries = fs.readdirSync(directory, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        const fullPath = path.join(directory, entry.name);
+        if (entry.isDirectory()) {
+          walk(fullPath);
+        } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.safetensors')) {
+          found.add(entry.name);
+        }
+      }
+    };
+    walk(lorasRoot);
+
+    const catalogFiles = new Map<string, Array<{ path: string; file: LoraFile }>>();
+    for (const descriptors of Object.values(this.loraConfig.loras)) {
+      for (const descriptor of descriptors) {
+        for (const file of descriptor.files) {
+          const destinationFolder = file.destinationFolder.replace(/^ComfyUI[\\/]/, '');
+          const filePath = path.resolve(this.config.comfyRoot, destinationFolder, file.tensorFile);
+          const relative = path.relative(lorasRoot, filePath);
+          if (relative.startsWith(`..${path.sep}`) || relative === '..' || path.isAbsolute(relative)) {
+            continue;
+          }
+          const records = catalogFiles.get(file.tensorFile) ?? [];
+          records.push({ path: filePath, file });
+          catalogFiles.set(file.tensorFile, records);
+        }
+      }
+    }
+
+    return [...found]
+      .filter((filename) => {
+        const records = catalogFiles.get(filename);
+        if (!records) {
+          return true;
+        }
+        return records.every(({ path: filePath, file }) =>
+          verifyFileIntegrityMarkerSync(filePath, {
+            expectedSize: file.bytes,
+            expectedSizeExact: file.bytesExact,
+            expectedSha256: file.sha256,
+          }).valid,
+        );
+      })
+      .sort();
+  }
+
+  /**
    * Check if a LoRA is already downloaded.
    */
   isLoraDownloaded(baseModelId: string, loraId: string): boolean {
@@ -191,11 +267,16 @@ export class LoraManager {
       return false;
     }
 
-    // Check if all files exist
+    // Digest-bearing files are available only after the downloader has
+    // verified them and recorded a marker tied to the current file stat.
     return lora.files.every(file => {
       const destFolder = file.destinationFolder.replace(/^ComfyUI[\\/]/, '');
       const filePath = path.join(this.config.comfyRoot, destFolder, file.tensorFile);
-      return fs.existsSync(filePath);
+      return verifyFileIntegrityMarkerSync(filePath, {
+        expectedSize: file.bytes,
+        expectedSizeExact: file.bytesExact,
+        expectedSha256: file.sha256,
+      }).valid;
     });
   }
 
@@ -231,7 +312,25 @@ export class LoraManager {
       const filePath = path.join(this.config.comfyRoot, destFolder, file.tensorFile);
 
       if (fs.existsSync(filePath)) {
-        logger.info(`LoRA file already exists: ${file.tensorFile}`);
+        const result = await this.downloadManager.downloadFile(
+          file.tensorDownload,
+          filePath,
+          {
+            filename: file.tensorFile,
+            expectedSize: file.bytes,
+            expectedSizeExact: file.bytesExact,
+            expectedSha256: file.sha256,
+            required: true,
+          },
+        );
+        if (!result.success) {
+          return {
+            success: false,
+            paths: downloadedPaths,
+            error: `Existing LoRA file failed integrity verification: ${file.tensorFile} - ${result.error}`,
+            errorCode: result.errorCode,
+          };
+        }
         downloadedPaths.push(filePath);
       } else {
         filesToDownload.push(file);
@@ -273,6 +372,8 @@ export class LoraManager {
           {
             filename: file.tensorFile,
             expectedSize: file.bytes,
+            expectedSizeExact: file.bytesExact,
+            expectedSha256: file.sha256,
             required: true,
             onProgress: (downloaded, fileTotal) => {
               const effectiveTotal = totalBytes || fileTotal;

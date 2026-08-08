@@ -54,9 +54,11 @@ Usage:
 """
 
 import argparse
+import hashlib
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import List, Dict, Optional, Tuple
 from urllib.error import HTTPError, URLError
@@ -68,6 +70,7 @@ try:
 
     HF_AVAILABLE = True
 except ImportError:
+    hf_hub_download = None
     HF_AVAILABLE = False
 
 
@@ -898,6 +901,18 @@ MODELS = {
             "size_bytes": 605254808,
             "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
         },
+        {
+            # Full-rank ComfyUI conversion of LightX2V's v0.1 FL2V 4-step
+            # distillation LoRA. Kijai's published examples use strength 0.75.
+            "name": "MiniMax H3 LightX2V FL2V Turbo 4-Step LoRA v0.1",
+            "repo": "Kijai/MiniMax-H3_comfy",
+            "revision": "37ae5cbe1d6f2243484812fc511f9fa427b12a30",
+            "filename": "loras/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors",
+            "local_path": "models/loras/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors",
+            "size": "1.82 GiB",
+            "size_bytes": 1956171984,
+            "sha256": "fc9b6500f0331fe925b004738baaa31bd34104741c8bf9334816f9ac3005c8c1",
+        },
     ],
     # LTX-2 shared models (VAE, text encoder, and embeddings connectors)
     # NOTE: The original ltx-video-2b-v0.9.1.safetensors VAE was INCORRECT for LTX-2.
@@ -1493,6 +1508,23 @@ def _url_with_civitai_token(url: str) -> Tuple[str, Optional[str]]:
     return urlunparse(parsed._replace(query=urlencode(query))), token
 
 
+def verify_declared_sha256(model: Dict, path: Path) -> bool:
+    """Verify a downloaded or existing file whenever its model entry declares a SHA-256."""
+    expected = model.get("sha256")
+    if not expected:
+        return True
+
+    digest = hashlib.sha256()
+    with path.open("rb") as model_file:
+        for chunk in iter(lambda: model_file.read(8 * 1024 * 1024), b""):
+            digest.update(chunk)
+    actual = digest.hexdigest()
+    if actual.lower() != str(expected).lower():
+        print(f"    SHA-256 mismatch for {path}: expected {expected}, got {actual}")
+        return False
+    return True
+
+
 def download_http_model(model: Dict, local_path: Path) -> bool:
     """Download a model from an HTTP URL, supporting authenticated Civitai URLs."""
     url, token = _url_with_civitai_token(model["url"])
@@ -1527,16 +1559,17 @@ def download_http_model(model: Dict, local_path: Path) -> bool:
                             print(f"    ... {downloaded / (1024**3):.1f} GiB")
                         next_progress += 1024 * 1024 * 1024
 
-        if local_path.exists():
-            local_path.unlink()
-        temp_path.rename(local_path)
+        if not verify_declared_sha256(model, temp_path):
+            raise ValueError("downloaded file failed SHA-256 verification")
+
+        os.replace(temp_path, local_path)
         return True
     except HTTPError as e:
         if e.code == 401 and "civitai." in model["url"] and not token:
             print("    Civitai returned 401. Set CIVITAI_API_TOKEN and retry.")
         else:
             print(f"    HTTP error {e.code}: {e.reason}")
-    except (URLError, TimeoutError, OSError) as e:
+    except (URLError, TimeoutError, OSError, ValueError) as e:
         print(f"    Download error: {e}")
 
     if temp_path.exists():
@@ -1561,8 +1594,11 @@ def download_model(model: Dict, base_dir: Path, force: bool = False) -> bool:
 
     # Check if already exists
     if local_path.exists() and not force:
-        print(f"  ✓ {model['name']} already exists, skipping")
-        return True
+        if verify_declared_sha256(model, local_path):
+            print(f"  ✓ {model['name']} already exists and is verified, skipping")
+            return True
+        print(f"  ✗ Existing {model['name']} failed verification; rerun with --force")
+        return False
 
     # Create parent directory
     local_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1588,19 +1624,25 @@ def download_model(model: Dict, base_dir: Path, force: bool = False) -> bool:
     print(f"    From: {model['repo']}/{model['filename']}")
 
     try:
-        downloaded_path = hf_hub_download(
-            repo_id=model["repo"],
-            filename=model["filename"],
-            local_dir=local_path.parent,
-            local_dir_use_symlinks=False,
-        )
-
-        # Move to correct location if needed
-        downloaded = Path(downloaded_path)
-        if downloaded != local_path:
-            if local_path.exists():
-                local_path.unlink()
-            downloaded.rename(local_path)
+        # Download into a same-filesystem temporary directory, verify there, then
+        # atomically replace the requested destination. A hash mismatch therefore
+        # cannot poison the final path or be silently reused on the next attempt.
+        with tempfile.TemporaryDirectory(
+            prefix=f".{local_path.name}.", dir=local_path.parent
+        ) as download_dir:
+            downloaded_path = hf_hub_download(
+                repo_id=model["repo"],
+                filename=model["filename"],
+                revision=model.get("revision"),
+                local_dir=download_dir,
+                local_dir_use_symlinks=False,
+                force_download=force,
+            )
+            downloaded = Path(downloaded_path)
+            if not verify_declared_sha256(model, downloaded):
+                print(f"  ✗ Downloaded {model['name']} failed verification")
+                return False
+            os.replace(downloaded, local_path)
 
         print(f"  ✓ {model['name']} downloaded successfully")
         return True
