@@ -391,6 +391,9 @@ ensure_gpu() {
       # Node worker, and ffmpeg encodes that share the unified pool.
       # Pinned host memory is meaningless on unified memory; disable it.
       COMFY_EXTRA_ARGS="--normalvram --reserve-vram 16 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
+      # cuDNN SDPA measured ~6% faster than the built-in flash kernel on GB10
+      # at MiniMax H3 sequence lengths; both are exact attention.
+      export COMFY_PREFER_CUDNN_SDPA=1
       ;;
     hopper)
       # H100/H200 - use --normalvram to allow CPU offloading during memory spikes
