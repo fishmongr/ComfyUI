@@ -45,16 +45,16 @@ env_spark_block="$({
   awk '/^[[:space:]]*gb10\|spark\)/,/^[[:space:]]*;;/' "${env_script}"
 })"
 
-expected_spark_boot='COMFY_EXTRA_ARGS="--normalvram --reserve-vram 16 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"'
-expected_spark_env='COMFY_EXTRA_ARGS=--normalvram --reserve-vram 16 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none'
+expected_spark_boot='COMFY_EXTRA_ARGS="--normalvram --reserve-vram 16 --cuda-malloc --disable-pinned-memory --use-sage-attention --preview-method none"'
+expected_spark_env='COMFY_EXTRA_ARGS=--normalvram --reserve-vram 16 --cuda-malloc --disable-pinned-memory --use-sage-attention --preview-method none'
 
 if [[ "${boot_spark_block}" != *"${expected_spark_boot}"* ]]; then
-  echo "DGX Spark runtime launch policy drifted from the documented SDPA/unified-memory route" >&2
+  echo "DGX Spark runtime launch policy drifted from the documented Sage-SM121/unified-memory route" >&2
   exit 1
 fi
 
-if [[ "${boot_spark_block}" == *"--use-sage-attention"* || "${boot_spark_block}" == *"--use-flash-attention"* ]]; then
-  echo "DGX Spark runtime policy requests a compiled attention backend that the Spark image does not ship" >&2
+if [[ "${boot_spark_block}" == *"--use-flash-attention"* ]]; then
+  echo "DGX Spark runtime policy requests FlashAttention, which the Spark image does not ship" >&2
   exit 1
 fi
 

@@ -31,8 +31,9 @@ All Sogni workers automatically detect your GPU at startup and configure optimal
 
 > **NVIDIA DGX Spark (GB10, 128GB unified memory):** supported via the
 > dedicated Linux ARM64 image `Dockerfile.wan-worker.spark` (CUDA 13.0,
-> PyTorch 2.11 cu130, PyTorch SDPA attention). The universal x86-64 image does
-> not run on Spark. Build natively on the Spark and start it with
+> PyTorch 2.11 cu130, SageAttention 2++ built for SM121 with the standard
+> startup kernel/cosine check and SDPA fallback). The universal x86-64 image
+> does not run on Spark. Build natively on the Spark and start it with
 > `docker-compose.spark-worker.yml`; the compose file advertises the
 > MiniMax H3 video workflows by default. See
 > [docs/DOCKER_GPU_GUIDE.md](docs/DOCKER_GPU_GUIDE.md#dgx-spark-gb10).

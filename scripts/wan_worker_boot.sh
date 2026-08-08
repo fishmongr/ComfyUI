@@ -383,19 +383,18 @@ ensure_gpu() {
       ;;
     spark_unified)
       # DGX Spark (GB10, SM121) - PyTorch sees the whole ~120GB unified pool as
-      # device memory, but that pool is also the system's only RAM. SDPA is the
-      # first-baseline backend for SM121 (matching the B100/B200 policy): the
-      # pinned SageAttention wheel targets SM120, not SM121, and FlashAttention
-      # targets Hopper. The Spark image ships neither compiled backend.
+      # device memory, but that pool is also the system's only RAM.
+      # The Spark image ships a real SM121 SageAttention build (SM120 SASS does
+      # not load on SM121). Measured on GB10 vs the SDPA flash kernel at
+      # MiniMax H3 sequence lengths: 1.46-1.89x per attention op at cosine
+      # 0.99923. ensure_attention_backend() still runs the kernel + cosine
+      # startup check and falls back to SDPA on failure.
+      # COMFY_PREFER_CUDNN_SDPA stays OFF: cuDNN won a synthetic microbench by
+      # ~6% but measured ~45% SLOWER end-to-end on H3 (79.7 vs ~55 s/it).
       # --normalvram keeps offload headroom; --reserve-vram 16 protects the OS,
       # Node worker, and ffmpeg encodes that share the unified pool.
       # Pinned host memory is meaningless on unified memory; disable it.
-      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 16 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
-      # COMFY_PREFER_CUDNN_SDPA stays OFF by default: cuDNN won a synthetic
-      # self-attention microbench by ~6% but measured ~45% SLOWER than the
-      # built-in flash kernel end-to-end on MiniMax H3 (79.7 vs ~55 s/it,
-      # warm 4-step turbo, 2026-08-08). The env hook remains available for
-      # operator experiments.
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 16 --cuda-malloc --disable-pinned-memory --use-sage-attention --preview-method none"
       ;;
     hopper)
       # H100/H200 - use --normalvram to allow CPU offloading during memory spikes

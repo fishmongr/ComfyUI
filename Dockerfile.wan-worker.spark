@@ -6,9 +6,10 @@
 # This is a separate deploy image from Dockerfile.wan-worker: the universal
 # x86-64 image cannot run on DGX Spark (aarch64 + SM121 + CUDA 13 driver), and
 # its pinned SageAttention (SM80/86/89/120) and FlashAttention (SM90) artifacts
-# do not cover SM121. The Spark image uses PyTorch SDPA as its attention route,
-# consistent with the "first Blackwell baseline" policy for unqualified
-# Blackwell parts (see docs/CUDA13_WORKER_QUANTIZATION_AND_ATTENTION_AUGUST_2026.md).
+# do not cover SM121 (SM120 SASS does not load on SM121). The Spark image
+# builds its own SM121 SageAttention wheel (stage 1) and routes attention
+# through it with the standard startup kernel/cosine check and SDPA fallback
+# (see docs/CUDA13_WORKER_QUANTIZATION_AND_ATTENTION_AUGUST_2026.md).
 #
 # Build ON a DGX Spark (native aarch64 build, never cross-build from macOS):
 #   docker build -f Dockerfile.wan-worker.spark -t sogni/comfy-worker:spark-dev .
@@ -22,7 +23,7 @@
 # (same Python/Ubuntu/torch family), moved to CUDA 13.0 for GB10.
 #
 # Deliberate exclusions on this platform:
-#   - SageAttention / FlashAttention: no SM121 artifacts; SDPA route instead.
+#   - FlashAttention: Hopper-only; not shipped.
 #   - comfyui_controlnet_aux: onnxruntime-gpu publishes no Linux aarch64 wheels,
 #     so DWPose/ControlNet preprocessing cannot run on the GPU. The node is not
 #     installed; Wan Animate (move/replace) workflows are unsupported on Spark.
@@ -30,6 +31,35 @@
 #     file defaults to the MiniMax H3 set).
 # ==============================================================================
 
+# =============================================================================
+# STAGE 1: Build SageAttention SM121 wheel (GB10)
+# The pinned commit natively supports compute capability 12.1 (SUPPORTED_ARCHS
+# includes "12.1"); plain SM120 SASS does NOT load on SM121 (verified on GB10:
+# cudaErrorNoKernelImageForDevice), so this must be a real 12.1 build.
+# Same pinned commit and MAX_JOBS cap as the x86 image's sage stage.
+# =============================================================================
+FROM nvidia/cuda:13.0.1-cudnn-devel-ubuntu24.04 AS sage-build
+
+ARG DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        git python3 python3-venv python3-dev python3-pip ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+RUN python3 -m venv /venv && \
+    /venv/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cu130 torch==2.11.0+cu130 && \
+    /venv/bin/pip install --no-cache-dir packaging ninja wheel setuptools
+
+ENV PATH="/venv/bin:${PATH}" \
+    TORCH_CUDA_ARCH_LIST="12.1"
+
+RUN git clone --depth 100 https://github.com/thu-ml/SageAttention.git /opt/SageAttention && \
+    cd /opt/SageAttention && \
+    git checkout d1a57a5 && \
+    sed -i '/# If not provided, try to detect from local GPUs/,/compute_capabilities.add.*major.*minor/d' setup.py && \
+    MAX_JOBS=4 pip wheel . --no-build-isolation --no-deps -w /tmp/wheels
+
+# =============================================================================
+# STAGE 2: Runtime image
+# =============================================================================
 FROM nvidia/cuda:13.0.1-cudnn-runtime-ubuntu24.04
 
 ARG DEBIAN_FRONTEND=noninteractive
@@ -94,6 +124,14 @@ RUN sed 's/\r$//' requirements_interpolation.txt | grep -vE '^torch|^torchvision
     rm /tmp/requirements_interp_no_torch.txt
 
 RUN pip install --no-cache-dir accelerate huggingface_hub diffusers matplotlib hydra-core antlr4-python3-runtime omegaconf
+
+# Install the SM121 SageAttention wheel from the builder stage. Measured on
+# GB10 vs the SDPA flash kernel at MiniMax H3 sequence lengths: 1.46x (8k),
+# 1.80x (32k), 1.89x (64k) per attention op, cosine 0.99923 vs SDPA. The boot
+# script's ensure_attention_backend() still runs the real-kernel + cosine
+# startup check and falls back to SDPA on failure.
+COPY --from=sage-build /tmp/wheels/sageattention-*.whl /tmp/
+RUN pip install --no-cache-dir --no-deps /tmp/sageattention-*.whl && rm -f /tmp/sageattention-*.whl
 
 # Early torch-stack assertion (the final invariant check after custom-node
 # installs is the authoritative one; this catches drift cheaply and fails fast)

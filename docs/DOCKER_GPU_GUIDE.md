@@ -21,7 +21,7 @@ For image build, release, and PyTorch 2.11/cu128 upgrade requirements, use
 | RTX PRO 6000 Blackwell | Blackwell SM120 | SageAttention 2++ | normal VRAM, 4 GB reserve, CUDA async allocator, pinned memory off | on |
 | H100/H200 | Hopper SM90 | FlashAttention 2 | normal VRAM, 4 GB reserve, CUDA async allocator | on |
 | B100/B200 | Blackwell SM100 | PyTorch SDPA | GPU-only, 1 GB reserve, CUDA async allocator, pinned memory off | on |
-| DGX Spark (GB10) | Blackwell SM121, ARM64 | PyTorch SDPA | normal VRAM, 16 GB reserve, CUDA async allocator, pinned memory off, unified memory | off |
+| DGX Spark (GB10) | Blackwell SM121, ARM64 | SageAttention 2++ (SM121 build) | normal VRAM, 16 GB reserve, CUDA async allocator, pinned memory off, unified memory | off |
 | Unknown/future GPU | unknown | PyTorch SDPA | conservative generic policy | off |
 
 RTX 5090 and RTX PRO 6000 are SM120, not SM100. B100/B200 are the distinct
@@ -75,7 +75,7 @@ B100/B200:
 DGX Spark (GB10):
 
 ```text
---normalvram --reserve-vram 16 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none
+--normalvram --reserve-vram 16 --cuda-malloc --disable-pinned-memory --use-sage-attention --preview-method none
 ```
 
 Do not infer a GPU's behavior from VRAM size alone. The boot script uses model
@@ -100,9 +100,14 @@ Spark-specific behavior:
   aarch64 with matching torchvision/torchaudio, `comfy-kitchen 0.2.28`
   (aarch64 wheels; the CUDA-13 optimized quantization backend is eligible on
   this image, unlike the cu128 fleet image).
-- **Attention**: PyTorch SDPA only. The pinned SageAttention wheel targets
-  SM80/86/89/120 (not SM121) and FlashAttention targets Hopper; neither is
-  installed. This matches the B100/B200 "first Blackwell baseline" policy.
+- **Attention**: SageAttention 2++ built for SM121 in the image (SM120 SASS
+  does not load on SM121 — verified `cudaErrorNoKernelImageForDevice` on
+  GB10). Measured per-op vs the SDPA flash kernel at MiniMax H3 sequence
+  lengths: 1.46x (8k) to 1.89x (64k) at cosine 0.99923. The standard startup
+  kernel + cosine check applies, with automatic SDPA fallback. cuDNN SDPA is
+  available behind `COMFY_PREFER_CUDNN_SDPA=1` but measured ~45% slower
+  end-to-end on H3 despite winning synthetic microbenchmarks — do not enable
+  it without an end-to-end measurement.
 - **Unified memory**: `nvidia-smi` reports `memory.total` as `[N/A]`; PyTorch
   sees the full ~120 GB pool as device memory. The worker reports total system
   RAM as effective VRAM (see `worker/src/hardware.ts`), which satisfies the

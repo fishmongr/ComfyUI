@@ -427,10 +427,11 @@ CUDA_MODULE_LOADING=LAZY
 # --normalvram + --reserve-vram 16: the GPU pool is also the system's only
 # RAM; the reserve protects the OS, Node worker, and ffmpeg encodes.
 # --disable-pinned-memory: pinned host memory is meaningless on unified memory
-# SDPA route: no SM121 SageAttention/FlashAttention artifacts exist
-COMFY_EXTRA_ARGS=--normalvram --reserve-vram 16 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none
+# SageAttention: real SM121 build (1.46-1.89x vs SDPA at H3 sequence lengths,
+# cosine 0.99923); boot falls back to SDPA if the kernel check fails
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 16 --cuda-malloc --disable-pinned-memory --use-sage-attention --preview-method none
 
-COMFY_ATTENTION=pytorch
+COMFY_ATTENTION=sage
 COMFY_FP8_COMPUTE=0
 EOF
     ;;
