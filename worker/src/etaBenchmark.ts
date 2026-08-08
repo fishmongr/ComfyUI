@@ -173,7 +173,27 @@ const REFERENCE_RENDER_GPU_BASELINE = GPU_BASELINES['RTX 5090'].msPerStepBase;
  * Other GPUs retain the existing relative GPU baseline as a conservative prior.
  */
 const WORKFLOW_REFERENCE_GPU_SCALE_OVERRIDES: Record<string, number> = {
+  // Production Docker 1.0.164, MiniMax H3 Turbo T2V, ER-SDE/simple,
+  // 1344x768/124f/4 steps: 104.313s from job start versus the 100.002s
+  // RTX 5090 reference. Without this override RTX PRO 5000 falls through to
+  // the generic unknown-GPU scale (3x) and reports ~300s for a ~104s job.
+  'RTX PRO 5000': 1.043109138,
   'RTX PRO 6000': 0.858900301,
+};
+
+const isSamplerSensitiveWorkflow = (workflowId: string): boolean =>
+  workflowId.startsWith('minimax-h3-') && workflowId.endsWith('_turbo');
+
+const normalizeBenchmarkSampler = (sampler?: string): string | undefined => {
+  if (typeof sampler !== 'string' || !sampler.trim()) return undefined;
+  return sampler.trim().toLowerCase().replace(/[\s-]+/g, '_');
+};
+
+const getWorkflowAdjustmentKey = (workflowId: string, sampler?: string): string => {
+  const normalizedSampler = normalizeBenchmarkSampler(sampler);
+  return isSamplerSensitiveWorkflow(workflowId) && normalizedSampler
+    ? `${workflowId}:sampler-${normalizedSampler}`
+    : workflowId;
 };
 
 /**
@@ -194,6 +214,8 @@ export interface JobPerformanceRecord {
   stepsPerPhase: number;
   /** Number of render phases */
   phases: number;
+  /** Sampler used, when runtime selection can change performance */
+  sampler?: string;
   /** Actual milliseconds per step (measured) */
   actualMsPerStep: number;
   /** Total inference time in seconds */
@@ -546,7 +568,7 @@ export class ETABenchmarkStorage {
    */
   getBaselineMsPerStep(
     workflowId: WorkflowId,
-    params: { width: number; height: number; frames: number }
+    params: { width: number; height: number; frames: number; sampler?: string }
   ): number {
     // Find matching GPU baseline
     const baseline = this.findGpuBaseline();
@@ -564,8 +586,9 @@ export class ETABenchmarkStorage {
     let estimate = baseline.msPerStepBase * resolutionFactor * Math.sqrt(frameFactor);
 
     // Apply learned workflow adjustment if available
-    if (this.data?.workflowAdjustments[workflowId]) {
-      const adj = this.data.workflowAdjustments[workflowId];
+    const adjustmentKey = getWorkflowAdjustmentKey(workflowId, params.sampler);
+    if (this.data?.workflowAdjustments[adjustmentKey]) {
+      const adj = this.data.workflowAdjustments[adjustmentKey];
       if (adj.sampleCount >= 2) {
         estimate *= adj.multiplier;
       }
@@ -597,7 +620,7 @@ export class ETABenchmarkStorage {
    */
   getWorkflowReferenceRenderEstimateMs(
     workflowId: WorkflowId,
-    params: { width: number; height: number; frames: number },
+    params: { width: number; height: number; frames: number; sampler?: string },
     isColdStart: boolean,
   ): number | null {
     const reference = WORKFLOW_REFERENCE_RENDER_BENCHMARKS[workflowId];
@@ -939,7 +962,7 @@ export class ETABenchmarkStorage {
    */
   private getHistoricalEstimate(
     workflowId: WorkflowId,
-    params: { width: number; height: number; frames: number }
+    params: { width: number; height: number; frames: number; sampler?: string }
   ): { estimate: number; confidence: number } | null {
     if (!this.data || this.data.jobs.length === 0) {
       return null;
@@ -947,8 +970,13 @@ export class ETABenchmarkStorage {
 
     // Find jobs with matching workflow and similar parameters
     const targetResolution = params.width * params.height;
+    const samplerSensitive = isSamplerSensitiveWorkflow(workflowId);
+    const requestedSampler = normalizeBenchmarkSampler(params.sampler);
     const similarJobs = this.data.jobs.filter(job => {
       if (job.workflowId !== workflowId) return false;
+      if (samplerSensitive && requestedSampler && normalizeBenchmarkSampler(job.sampler) !== requestedSampler) {
+        return false;
+      }
 
       const jobResolution = job.resolution.width * job.resolution.height;
       const resolutionDiff = Math.abs(jobResolution - targetResolution) / targetResolution;
@@ -1044,14 +1072,23 @@ export class ETABenchmarkStorage {
    */
   private getHistoricalTotalEstimateMs(
     workflowId: WorkflowId,
-    params: { width: number; height: number; frames: number },
+    params: { width: number; height: number; frames: number; sampler?: string },
     isColdStart: boolean,
   ): number | null {
     if (!this.data?.jobs.length) return null;
 
     const requestedPixels = Math.max(1, params.width * params.height);
+    const samplerSensitive = isSamplerSensitiveWorkflow(workflowId);
+    const requestedSampler = normalizeBenchmarkSampler(params.sampler);
     const workflowJobs = this.data.jobs.filter((job) => {
       if (job.workflowId !== workflowId || !(job.totalInferenceSeconds > 0)) return false;
+      if (samplerSensitive && requestedSampler) {
+        const jobSampler = normalizeBenchmarkSampler(job.sampler);
+        // Pre-1.0.165 records did not persist sampler. Exclude them from Turbo
+        // sampler-specific history instead of allowing an unknown Euler/SA
+        // Solver completion to alter the ER-SDE default estimate.
+        if (jobSampler !== requestedSampler) return false;
+      }
       const jobPixels = job.resolution.width * job.resolution.height;
       const resolutionDiff = Math.abs(jobPixels - requestedPixels) / requestedPixels;
       return resolutionDiff < 0.3;
@@ -1118,11 +1155,13 @@ export class ETABenchmarkStorage {
       width: record.resolution.width,
       height: record.resolution.height,
       frames: record.frames,
+      sampler: record.sampler,
     });
 
     const observedMultiplier = record.actualMsPerStep / baseline;
 
-    const existing = this.data.workflowAdjustments[record.workflowId];
+    const adjustmentKey = getWorkflowAdjustmentKey(record.workflowId, record.sampler);
+    const existing = this.data.workflowAdjustments[adjustmentKey];
     if (existing) {
       // Exponential moving average of the multiplier
       const alpha = 0.3;
@@ -1130,7 +1169,7 @@ export class ETABenchmarkStorage {
       existing.sampleCount++;
       existing.lastUpdated = Date.now();
     } else {
-      this.data.workflowAdjustments[record.workflowId] = {
+      this.data.workflowAdjustments[adjustmentKey] = {
         multiplier: observedMultiplier,
         sampleCount: 1,
         lastUpdated: Date.now(),

@@ -392,6 +392,7 @@ export interface ETAState {
     height: number;
     frames: number;
     steps: number;
+    sampler?: string;
     interpolation?: 'film' | 'rife' | 'none';
   };
   /** Initial baseline estimate (from GPU + historical data) */
@@ -492,6 +493,11 @@ export function createETAState(
   const frames = params.frames || (isImageWorkflow(workflowId) ? 1 : 81);
   // Use workflow-specific step defaults (4 for LightX2V, 20 for standard, etc.)
   const steps = params.steps || getWorkflowDefaultSteps(workflowId);
+  const sampler = typeof params.sampler === 'string' && params.sampler.trim()
+    ? params.sampler.trim().toLowerCase().replace(/[\s-]+/g, '_')
+    : workflowId.startsWith('minimax-h3-') && workflowId.endsWith('_turbo')
+      ? 'er_sde'
+      : undefined;
   // Interpolation only applies to video workflows
   const interpolation = isImageWorkflow(workflowId)
     ? undefined
@@ -500,7 +506,7 @@ export function createETAState(
   // Get baseline from benchmark storage if available
   let baselineMsPerStep = DEFAULT_MS_PER_STEP;
   if (benchmarkStorage) {
-    baselineMsPerStep = benchmarkStorage.getBaselineMsPerStep(workflowId, { width, height, frames });
+    baselineMsPerStep = benchmarkStorage.getBaselineMsPerStep(workflowId, { width, height, frames, sampler });
   }
 
   const totalPhases = calculateWorkflowPhases(workflowId, params);
@@ -548,7 +554,7 @@ export function createETAState(
   // a second time.
   const workflowReferenceRenderMs = benchmarkStorage?.getWorkflowReferenceRenderEstimateMs(
     workflowId,
-    { width, height, frames },
+    { width, height, frames, sampler },
     isColdStart,
   ) ?? null;
   const initialETASeconds = Math.round(
@@ -570,7 +576,7 @@ export function createETAState(
     // Benchmark tracking
     jobId,
     workflowId,
-    jobParams: { width, height, frames, steps, interpolation },
+    jobParams: { width, height, frames, steps, sampler, interpolation },
     baselineMsPerStep,
     predictions: {},
     lastLoggedEtaSeconds: -1,
@@ -699,6 +705,7 @@ export function getInitialETAEstimate(state: ETAState): {
       width: state.jobParams.width,
       height: state.jobParams.height,
       frames: state.jobParams.frames,
+      sampler: state.jobParams.sampler,
     },
     state.wasColdStart,
   ) ?? null;
@@ -1754,6 +1761,7 @@ export async function recordJobCompletion(
     frames: state.jobParams.frames,
     stepsPerPhase: state.maxStepsInPhase || state.jobParams.steps,
     phases: state.currentPhase, // Actual phases completed
+    sampler: state.jobParams.sampler,
     actualMsPerStep, // Now inference-only (excludes VAE decode, upload, etc.)
     totalInferenceSeconds,
     timestamp: now,

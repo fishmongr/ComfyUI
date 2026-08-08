@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   createETAState,
+  getBenchmarkStorage,
   getInitialETAEstimate,
   initializeETASystem,
   shutdownETASystem,
@@ -30,11 +31,11 @@ async function withGpu<T>(gpu: string, run: () => Promise<T>): Promise<T> {
   }
 }
 
-function initialSeconds(workflowId: WorkflowId, frames = H3_DEFAULTS.frames): number {
+function initialSeconds(workflowId: WorkflowId, frames = H3_DEFAULTS.frames, sampler?: string): number {
   const state = createETAState(
     workflowId,
-    `eta-${workflowId}-${frames}`,
-    { ...H3_DEFAULTS, frames },
+    `eta-${workflowId}-${frames}-${sampler ?? 'default'}`,
+    { ...H3_DEFAULTS, frames, sampler },
     true,
   );
   const estimate = getInitialETAEstimate(state);
@@ -92,6 +93,45 @@ await withGpu('NVIDIA GeForce RTX 5090', async () => {
   }
 
   assert(wanPrior > 0 && wanPrior < 100, 'the H3 prior does not alter existing WAN estimates');
+
+  const benchmarkStorage = getBenchmarkStorage();
+  assert(benchmarkStorage, 'ETA benchmark storage is initialized');
+  await benchmarkStorage.recordJobPerformance({
+    jobId: 'turbo-euler-history',
+    workflowId: 'minimax-h3-fl2va-fp8_t2v_turbo',
+    gpuModel: 'RTX 5090',
+    resolution: { width: 1344, height: 768 },
+    frames: 124,
+    stepsPerPhase: 4,
+    phases: 1,
+    sampler: 'euler',
+    actualMsPerStep: 10_000,
+    totalInferenceSeconds: 40,
+    timestamp: Date.now(),
+    wasColdStart: true,
+  });
+  const eulerStepPrior = benchmarkStorage.getBaselineMsPerStep(
+    'minimax-h3-fl2va-fp8_t2v_turbo',
+    { width: 1344, height: 768, frames: 124, sampler: 'euler' },
+  );
+  const erSdeStepPrior = benchmarkStorage.getBaselineMsPerStep(
+    'minimax-h3-fl2va-fp8_t2v_turbo',
+    { width: 1344, height: 768, frames: 124, sampler: 'er_sde' },
+  );
+  assert(
+    eulerStepPrior > erSdeStepPrior,
+    'sampler-specific step history does not leak from Euler into ER-SDE progress estimates',
+  );
+  assert.equal(
+    initialSeconds('minimax-h3-fl2va-fp8_t2v_turbo', 124, 'euler'),
+    40,
+    'Euler reuses only measured Euler history',
+  );
+  assert.equal(
+    initialSeconds('minimax-h3-fl2va-fp8_t2v_turbo', 124, 'ER SDE'),
+    100,
+    'ER-SDE ignores Euler history and retains its own reference until measured',
+  );
 });
 
 await withGpu('NVIDIA RTX PRO 6000 Blackwell Workstation Edition', async () => {
@@ -99,6 +139,14 @@ await withGpu('NVIDIA RTX PRO 6000 Blackwell Workstation Edition', async () => {
     initialSeconds('minimax-h3-fl2va-fp8_i2v', 362),
     1030,
     '15-second I2V matches the measured production RTX PRO 6000 render',
+  );
+});
+
+await withGpu('NVIDIA RTX PRO 5000 Blackwell', async () => {
+  assert.equal(
+    initialSeconds('minimax-h3-fl2va-fp8_t2v_turbo'),
+    104,
+    'Turbo T2V matches the measured production 1.0.164 RTX PRO 5000 render instead of the 3x unknown-GPU fallback',
   );
 });
 
