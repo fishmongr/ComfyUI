@@ -246,9 +246,17 @@ function Get-ContainerForService([string]$Service) {
         return $null
     }
     $fullId = @(Invoke-DockerLines -Arguments @('inspect', '-f', '{{.Id}}', $ids[0]) -AllowFailure)
-    $composeService = @(Invoke-DockerLines -Arguments @('inspect', '-f', '{{index .Config.Labels "com.docker.compose.service"}}', $ids[0]) -AllowFailure)
-    if ($fullId.Count -ne 1 -or $fullId[0] -notmatch '^[a-f0-9]{64}$' -or
-        $composeService.Count -ne 1 -or $composeService[0] -cne $Service) {
+    $labelsJson = @(Invoke-DockerLines -Arguments @('inspect', '-f', '{{json .Config.Labels}}', $ids[0]) -AllowFailure)
+    if ($fullId.Count -ne 1 -or $fullId[0] -notmatch '^[a-f0-9]{64}$' -or $labelsJson.Count -ne 1) {
+        return $null
+    }
+    try {
+        $labels = $labelsJson[0] | ConvertFrom-Json
+    } catch {
+        return $null
+    }
+    $composeService = $labels.PSObject.Properties['com.docker.compose.service']
+    if ($null -eq $composeService -or [string]$composeService.Value -cne $Service) {
         return $null
     }
     return $fullId[0]

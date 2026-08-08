@@ -93,7 +93,13 @@ public static class FakeDocker {
             string id = Last(args);
             if (joined.Contains("{{.Id}}|")) { Console.WriteLine(id + "|0|running|2026-08-03T10:51:57Z"); return 0; }
             if (joined.Contains("{{.Id}}")) { Console.WriteLine(id); return 0; }
-            if (joined.Contains("com.docker.compose.service")) { Console.WriteLine(id == Container1 ? "worker1" : "worker0"); return 0; }
+            if (joined.Contains("{{json .Config.Labels}}")) {
+                string service = id == Container1 ? "worker1" : "worker0";
+                Console.WriteLine("{\"com.docker.compose.service\":\"" + service + "\"}"); return 0;
+            }
+            if (joined.Contains("com.docker.compose.service")) {
+                Console.Error.WriteLine("template parsing error: template: :1: function \"com\" not defined"); return 64;
+            }
             if (joined.Contains("{{.Config.Image}}")) { Console.WriteLine("sogni/comfy-worker:latest"); return 0; }
             if (joined.Contains("{{.Image}}")) { Console.WriteLine(id == Container1 || id == Recreated ? ImageAfter : ImageBefore); return 0; }
             return 1;
@@ -167,6 +173,8 @@ public static class FakeDocker {
     Assert-Contains (Join-Path $ControlDir "host-$container0.json") '"service":"worker0"'
     Assert-Contains (Join-Path $ControlDir "host-$container1.json") '"service":"worker1"'
     Assert-Contains $DockerLog "-f $CaseDir\docker-compose-generated.yml config"
+    Assert-Contains $DockerLog 'inspect -f {{json .Config.Labels}}'
+    Assert-NotContains $DockerLog '{{index .Config.Labels'
     Assert-Contains $DockerLog 'up -d --pull never --force-recreate --no-deps worker0'
     Assert-NotContains $DockerLog 'up -d --pull never --force-recreate --no-deps worker1'
     $worker1Heartbeats = @((Get-Content -LiteralPath $HeartbeatLog) | Where-Object { $_ -ceq $container1 }).Count
