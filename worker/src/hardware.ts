@@ -151,6 +151,18 @@ export async function getHardwareInfo(): Promise<HardwareInfo> {
       vramGB = nvidiaSmiInfo.vramGB;
       nvidiaDriverVersion = nvidiaSmiInfo.driverVersion;
       nvidiaCudaVersion = nvidiaSmiInfo.cudaVersion;
+      if (vramGB === null) {
+        // Unified-memory platforms (DGX Spark GB10, Grace) report memory.total
+        // as "[N/A]": the GPU shares the system's single memory pool, and CUDA
+        // exposes that whole pool as device memory. Report system RAM as the
+        // effective VRAM so workflow VRAM gates and Supernet routing see the
+        // real capacity instead of an unknown.
+        vramGB = ram;
+        logger.info(
+          `GPU '${gpuBrand}' reports no dedicated VRAM (unified memory); ` +
+          `using system RAM ${ram}GB as effective VRAM`
+        );
+      }
     } else if (gpuInfo.controllers[0]?.vram) {
       vramGB = Math.round(gpuInfo.controllers[0].vram / 1024);
     }
@@ -225,4 +237,3 @@ export function getNetworkGroup(): {
   }
   return null;
 }
-

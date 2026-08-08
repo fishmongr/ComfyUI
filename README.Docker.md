@@ -29,6 +29,14 @@ All Sogni workers automatically detect your GPU at startup and configure optimal
 > check at startup, and fall back to SDPA on failure. B100/B200 datacenter
 > Blackwell (SM100) remain on PyTorch SDPA.
 
+> **NVIDIA DGX Spark (GB10, 128GB unified memory):** supported via the
+> dedicated Linux ARM64 image `Dockerfile.wan-worker.spark` (CUDA 13.0,
+> PyTorch 2.11 cu130, PyTorch SDPA attention). The universal x86-64 image does
+> not run on Spark. Build natively on the Spark and start it with
+> `docker-compose.spark-worker.yml`; the compose file advertises the
+> MiniMax H3 video workflows by default. See
+> [docs/DOCKER_GPU_GUIDE.md](docs/DOCKER_GPU_GUIDE.md#dgx-spark-gb10).
+
 All optimization settings are automatic and cannot be overridden by users.
 
 ---

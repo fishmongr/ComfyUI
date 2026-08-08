@@ -303,6 +303,12 @@ ensure_gpu() {
     *b100*|*b200*)
       gpu_class="blackwell_datacenter"
       ;;
+    *gb10*|*"dgx spark"*)
+      # NVIDIA DGX Spark (GB10 Grace Blackwell, SM121, Linux ARM64).
+      # 128GB LPDDR5x unified memory shared by CPU and GPU; nvidia-smi reports
+      # memory.total as N/A on this platform.
+      gpu_class="spark_unified"
+      ;;
     *h100*|*h200*)
       gpu_class="hopper"
       ;;
@@ -372,6 +378,17 @@ ensure_gpu() {
       # B100/B200 are not SM120. Keep the conservative SDPA backend until a
       # separate SM100 SageAttention3/FlashAttention4 path is validated.
       COMFY_EXTRA_ARGS="--gpu-only --reserve-vram 1 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention"
+      ;;
+    spark_unified)
+      # DGX Spark (GB10, SM121) - PyTorch sees the whole ~120GB unified pool as
+      # device memory, but that pool is also the system's only RAM. SDPA is the
+      # first-baseline backend for SM121 (matching the B100/B200 policy): the
+      # pinned SageAttention wheel targets SM120, not SM121, and FlashAttention
+      # targets Hopper. The Spark image ships neither compiled backend.
+      # --normalvram keeps offload headroom; --reserve-vram 16 protects the OS,
+      # Node worker, and ffmpeg encodes that share the unified pool.
+      # Pinned host memory is meaningless on unified memory; disable it.
+      COMFY_EXTRA_ARGS="--normalvram --reserve-vram 16 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
       ;;
     hopper)
       # H100/H200 - use --normalvram to allow CPU offloading during memory spikes
@@ -447,6 +464,12 @@ ensure_gpu() {
       # H100/H200 - Hopper architecture doesn't have the Blackwell expandable_segments issue
       export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:2048,expandable_segments:True"
       ;;
+    spark_unified)
+      # cudaMallocAsync is active (--cuda-malloc), so these values are inert;
+      # kept as the documented fallback should the allocator route change.
+      # No expandable_segments: Blackwell allocator issues after OOM.
+      export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:512,expandable_segments:False"
+      ;;
     ada_workstation)
       # RTX 6000 Ada - 48GB, but use smaller splits to reduce fragmentation (same as 4090)
       export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:256,expandable_segments:True"
@@ -481,6 +504,11 @@ ensure_gpu() {
     blackwell_consumer)
       export OMP_NUM_THREADS=8
       ;;
+    spark_unified)
+      # GB10: 20 ARM cores (10x Cortex-X925 + 10x Cortex-A725); CPU threads
+      # also compete with the GPU for unified-memory bandwidth, so stay modest.
+      export OMP_NUM_THREADS=8
+      ;;
     *)
       export OMP_NUM_THREADS=8
       ;;
@@ -506,7 +534,7 @@ ensure_gpu() {
   # select the wrong generated-code path and masks missing SM120 extensions.
   # Remove only the value previously injected by this launcher; preserve an
   # explicit operator override with a different value.
-  if [[ "${gpu_class}" == blackwell_consumer || "${gpu_class}" == blackwell_workstation || "${gpu_class}" == blackwell_datacenter ]]; then
+  if [[ "${gpu_class}" == blackwell_consumer || "${gpu_class}" == blackwell_workstation || "${gpu_class}" == blackwell_datacenter || "${gpu_class}" == spark_unified ]]; then
     if [[ "${PYTORCH_NVRTC_FLAGS:-}" == "--gpu-architecture=compute_90" ]]; then
       unset PYTORCH_NVRTC_FLAGS
       log "Removed legacy compute_90 NVRTC override on Blackwell"

@@ -21,11 +21,14 @@ For image build, release, and PyTorch 2.11/cu128 upgrade requirements, use
 | RTX PRO 6000 Blackwell | Blackwell SM120 | SageAttention 2++ | normal VRAM, 4 GB reserve, CUDA async allocator, pinned memory off | on |
 | H100/H200 | Hopper SM90 | FlashAttention 2 | normal VRAM, 4 GB reserve, CUDA async allocator | on |
 | B100/B200 | Blackwell SM100 | PyTorch SDPA | GPU-only, 1 GB reserve, CUDA async allocator, pinned memory off | on |
+| DGX Spark (GB10) | Blackwell SM121, ARM64 | PyTorch SDPA | normal VRAM, 16 GB reserve, CUDA async allocator, pinned memory off, unified memory | off |
 | Unknown/future GPU | unknown | PyTorch SDPA | conservative generic policy | off |
 
 RTX 5090 and RTX PRO 6000 are SM120, not SM100. B100/B200 are the distinct
-SM100 datacenter route. DGX Spark/GB10 is SM121 Linux ARM64 and is not supported
-by the current x86-64 CUDA 12.8 image.
+SM100 datacenter route. DGX Spark/GB10 is SM121 Linux ARM64: it is not
+supported by the universal x86-64 CUDA 12.8 image and instead uses the
+dedicated `Dockerfile.wan-worker.spark` image (CUDA 13.0, PyTorch 2.11 cu130
+aarch64). See [DGX Spark (GB10)](#dgx-spark-gb10) below.
 
 ## Backend Safety Checks
 
@@ -69,9 +72,47 @@ B100/B200:
 --gpu-only --reserve-vram 1 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention
 ```
 
+DGX Spark (GB10):
+
+```text
+--normalvram --reserve-vram 16 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none
+```
+
 Do not infer a GPU's behavior from VRAM size alone. The boot script uses model
 and architecture classification because RTX PRO 6000, H100/H200, and B100/B200
 need different policies despite all having large memory.
+
+## DGX Spark (GB10)
+
+DGX Spark cannot run the universal image: it is Linux ARM64 (aarch64) with a
+Blackwell SM121 GPU behind a CUDA 13/R580 driver, and it exposes one 128 GB
+LPDDR5x unified pool instead of dedicated VRAM. It has its own deploy image:
+
+```bash
+# Build natively on the Spark (never cross-build from macOS or x86):
+docker build -f Dockerfile.wan-worker.spark -t sogni/comfy-worker:spark-dev .
+docker compose -f docker-compose.spark-worker.yml up -d
+```
+
+Spark-specific behavior:
+
+- **Runtime stack**: CUDA 13.0 base, Python 3.12, `torch 2.11.0+cu130`
+  aarch64 with matching torchvision/torchaudio, `comfy-kitchen 0.2.28`
+  (aarch64 wheels; the CUDA-13 optimized quantization backend is eligible on
+  this image, unlike the cu128 fleet image).
+- **Attention**: PyTorch SDPA only. The pinned SageAttention wheel targets
+  SM80/86/89/120 (not SM121) and FlashAttention targets Hopper; neither is
+  installed. This matches the B100/B200 "first Blackwell baseline" policy.
+- **Unified memory**: `nvidia-smi` reports `memory.total` as `[N/A]`; PyTorch
+  sees the full ~120 GB pool as device memory. The worker reports total system
+  RAM as effective VRAM (see `worker/src/hardware.ts`), which satisfies the
+  32 GB MiniMax H3 gate. The boot script reserves 16 GB for the OS, Node
+  worker, and encodes sharing the pool.
+- **Workflow scope**: `comfyui_controlnet_aux` is not installed because
+  `onnxruntime-gpu` publishes no Linux aarch64 wheels, so Wan Animate
+  (move/replace) is unsupported. `docker-compose.spark-worker.yml` pins
+  `PREFERRED_WORKFLOW_IDS` to the MiniMax H3 family (t2v/i2v/flf2v/r2v plus
+  Turbo variants); widen it only with workflows validated on GB10.
 
 ## Running
 

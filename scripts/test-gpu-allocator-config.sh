@@ -37,3 +37,30 @@ if [[ "${env_ada_block}" == *"--disable-cuda-malloc"* ]]; then
 fi
 
 echo "RTX 4090 allocator configuration is consistent"
+
+boot_spark_block="$({
+  awk '/^[[:space:]]*spark_unified\)/,/^[[:space:]]*;;/' "${boot_script}" | head -20
+})"
+env_spark_block="$({
+  awk '/^[[:space:]]*gb10\|spark\)/,/^[[:space:]]*;;/' "${env_script}"
+})"
+
+expected_spark_boot='COMFY_EXTRA_ARGS="--normalvram --reserve-vram 16 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"'
+expected_spark_env='COMFY_EXTRA_ARGS=--normalvram --reserve-vram 16 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none'
+
+if [[ "${boot_spark_block}" != *"${expected_spark_boot}"* ]]; then
+  echo "DGX Spark runtime launch policy drifted from the documented SDPA/unified-memory route" >&2
+  exit 1
+fi
+
+if [[ "${boot_spark_block}" == *"--use-sage-attention"* || "${boot_spark_block}" == *"--use-flash-attention"* ]]; then
+  echo "DGX Spark runtime policy requests a compiled attention backend that the Spark image does not ship" >&2
+  exit 1
+fi
+
+if [[ "${env_spark_block}" != *"${expected_spark_env}"* ]]; then
+  echo "DGX Spark generated environment launch policy drifted from the runtime policy" >&2
+  exit 1
+fi
+
+echo "DGX Spark (GB10) allocator configuration is consistent"

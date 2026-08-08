@@ -1,0 +1,62 @@
+# ==============================================================================
+# Sogni Comfy Worker - Docker Compose for NVIDIA DGX Spark (GB10)
+# ==============================================================================
+# Build (on the Spark itself):
+#   docker build -f Dockerfile.wan-worker.spark -t sogni/comfy-worker:spark-dev .
+# Start: docker compose -f docker-compose.spark-worker.yml up -d
+# Stop:  docker compose -f docker-compose.spark-worker.yml down
+# Logs:  docker compose -f docker-compose.spark-worker.yml logs -f
+#
+# Before running, create a .env file with:
+#   API_KEY=your_api_key
+#   NFT_TOKEN_ID=your_nft_token
+#
+# PREFERRED_WORKFLOW_IDS defaults to the MiniMax H3 family: the Spark image
+# does not ship comfyui_controlnet_aux (no aarch64 GPU ONNX Runtime), so Wan
+# Animate workflows must not be advertised. Widen the list only with workflows
+# validated on GB10.
+# ==============================================================================
+
+services:
+  comfy-worker:
+    image: sogni/comfy-worker:spark-dev
+    shm_size: 8g
+    runtime: nvidia
+    env_file:
+      - .env
+    restart: unless-stopped
+    environment:
+      - PREFERRED_WORKFLOW_IDS=${PREFERRED_WORKFLOW_IDS:-minimax-h3-fl2va-fp8_t2v,minimax-h3-fl2va-fp8_i2v,minimax-h3-fl2va-fp8_flf2v,minimax-h3-ref2va-fp8_r2v,minimax-h3-fl2va-fp8_t2v_turbo,minimax-h3-fl2va-fp8_i2v_turbo,minimax-h3-fl2va-fp8_flf2v_turbo}
+    ports:
+      - "8188:8188"
+      - "8000:8000"
+    volumes:
+      - ./comfy-data:/data
+      - ./models:/data-models
+    # ========================================================================
+    # Security Hardening (same posture as docker-compose.wan-worker.yml)
+    # ========================================================================
+    read_only: true
+    tmpfs:
+      - /tmp:size=10G,mode=1777
+      - /var/tmp:size=512M,mode=1777
+      - /var/run:size=64M,mode=755
+      # Torch JIT/inductor caches (no SageAttention on this image, but torch
+      # may still JIT small kernels at runtime)
+      - /root/.triton:size=2G,mode=755
+      - /root/.config:size=64M,mode=755
+    security_opt:
+      - no-new-privileges:true
+    stop_signal: SIGTERM
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

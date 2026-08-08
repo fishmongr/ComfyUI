@@ -1,0 +1,405 @@
+# ==============================================================================
+# ComfyUI Sogni Worker Dockerfile — NVIDIA DGX Spark (GB10)
+# ==============================================================================
+# Linux ARM64 (aarch64) / Blackwell SM121 / CUDA 13.0 / 128GB unified memory.
+#
+# This is a separate deploy image from Dockerfile.wan-worker: the universal
+# x86-64 image cannot run on DGX Spark (aarch64 + SM121 + CUDA 13 driver), and
+# its pinned SageAttention (SM80/86/89/120) and FlashAttention (SM90) artifacts
+# do not cover SM121. The Spark image uses PyTorch SDPA as its attention route,
+# consistent with the "first Blackwell baseline" policy for unqualified
+# Blackwell parts (see docs/CUDA13_WORKER_QUANTIZATION_AND_ATTENTION_AUGUST_2026.md).
+#
+# Build ON a DGX Spark (native aarch64 build, never cross-build from macOS):
+#   docker build -f Dockerfile.wan-worker.spark -t sogni/comfy-worker:spark-dev .
+# Run:
+#   docker compose -f docker-compose.spark-worker.yml up -d
+#
+# Runtime stack (aarch64 wheels, all verified to exist for this tuple):
+#   Python 3.12 (Ubuntu 24.04) | torch 2.11.0+cu130 | torchvision 0.26.0+cu130
+#   torchaudio 2.11.0+cu130 | cuDNN 9 from base image | comfy-kitchen 0.2.28
+# This mirrors the PyTorch 2.11 tuple already analysed for the x86 fleet bridge
+# (same Python/Ubuntu/torch family), moved to CUDA 13.0 for GB10.
+#
+# Deliberate exclusions on this platform:
+#   - SageAttention / FlashAttention: no SM121 artifacts; SDPA route instead.
+#   - comfyui_controlnet_aux: onnxruntime-gpu publishes no Linux aarch64 wheels,
+#     so DWPose/ControlNet preprocessing cannot run on the GPU. The node is not
+#     installed; Wan Animate (move/replace) workflows are unsupported on Spark.
+#     Gate workflow advertisement with PREFERRED_WORKFLOW_IDS (the Spark compose
+#     file defaults to the MiniMax H3 set).
+# ==============================================================================
+
+FROM nvidia/cuda:13.0.1-cudnn-runtime-ubuntu24.04
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+ENV PYTHONUNBUFFERED=1 \
+    PATH="/opt/venv/bin:/usr/local/bin:${PATH}" \
+    CUDA_MODULE_LOADING=LAZY \
+    OMP_NUM_THREADS=8 \
+    MKL_NUM_THREADS=8 \
+    COMFY_ROOT=/opt/comfy \
+    HF_HOME=/data/.cache/huggingface \
+    TORCH_HOME=/data/.cache/torch \
+    XDG_CACHE_HOME=/data/.cache
+
+WORKDIR /opt/comfy
+
+# Install system dependencies (adds the Python 3.12 stack the pytorch/pytorch
+# base provided on x86; Ubuntu 24.04 ships Python 3.12 as python3)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential git curl ca-certificates ffmpeg \
+    libgl1 libglib2.0-0 wget jq rsync \
+    libgoogle-perftools-dev \
+    python3 python3-venv python3-dev python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV LD_PRELOAD=libtcmalloc.so
+
+# Install Node.js 20 LTS (arm64)
+RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
+    apt-get install -y --no-install-recommends nodejs && \
+    npm install -g corepack@latest && \
+    corepack enable && \
+    rm -rf /var/lib/apt/lists/*
+
+# Ubuntu 24.04 enforces PEP 668; use a dedicated venv as the image's Python.
+RUN python3 -m venv /opt/venv && \
+    pip install --upgrade pip==24.0 packaging==24.2 setuptools wheel
+
+# --- Pinned PyTorch CUDA 13.0 aarch64 stack ---
+# Exact-version install from the official cu130 index. Every later pip call in
+# this file runs under PIP_CONSTRAINT so no transitive dependency can move the
+# torch family or comfy-kitchen off these pins.
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cu130 \
+        torch==2.11.0+cu130 torchvision==0.26.0+cu130 torchaudio==2.11.0+cu130 && \
+    printf 'torch==2.11.0+cu130\ntorchvision==0.26.0+cu130\ntorchaudio==2.11.0+cu130\ncomfy-kitchen==0.2.28\n' \
+        > /opt/torch-constraints.txt
+ENV PIP_CONSTRAINT=/opt/torch-constraints.txt \
+    PIP_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cu130
+
+COPY requirements.txt requirements_interpolation.txt pyproject.toml README.md ./
+
+# Install Python dependencies with the torch family filtered out (already
+# installed and pinned above). NOTE: xformers is NOT installed - the Spark
+# image uses PyTorch SDPA exclusively.
+RUN sed 's/\r$//' requirements.txt | grep -vE '^(torch|torchvision|torchaudio)([<>=~! ].*)?$' > /tmp/requirements_no_torch.txt && \
+    pip install --no-cache-dir -r /tmp/requirements_no_torch.txt && \
+    rm /tmp/requirements_no_torch.txt
+
+RUN sed 's/\r$//' requirements_interpolation.txt | grep -vE '^torch|^torchvision' > /tmp/requirements_interp_no_torch.txt && \
+    pip install --no-cache-dir -r /tmp/requirements_interp_no_torch.txt && \
+    rm /tmp/requirements_interp_no_torch.txt
+
+RUN pip install --no-cache-dir accelerate huggingface_hub diffusers matplotlib hydra-core antlr4-python3-runtime omegaconf
+
+# Early torch-stack assertion (the final invariant check after custom-node
+# installs is the authoritative one; this catches drift cheaply and fails fast)
+RUN python - <<'PY'
+import importlib.metadata as md
+
+expected = {
+    "torch": "2.11.0+cu130",
+    "torchvision": "0.26.0+cu130",
+    "torchaudio": "2.11.0+cu130",
+}
+for package, version in expected.items():
+    actual = md.version(package)
+    if actual != version:
+        raise SystemExit(f"{package} version drifted: expected {version}, got {actual}")
+PY
+
+# =============================================================================
+# LAYER OPTIMIZATION + ROOTLESS DOCKER COMPATIBILITY: same conventions as
+# Dockerfile.wan-worker (least-frequently-changed layers first, node_modules
+# normalized to root:root).
+# =============================================================================
+
+# --- LAYER: Node.js dependencies (changes rarely) ---
+COPY worker/package.json worker/package-lock.json ./worker/
+RUN cd worker && npm ci --include=optional --os=linux --cpu=arm64 && \
+    npm rebuild sharp --platform=linux --arch=arm64 && \
+    chown -R root:root /opt/comfy/worker/node_modules
+
+# =============================================================================
+# CUSTOM NODES LAYERS
+# Same pins as Dockerfile.wan-worker, minus comfyui_controlnet_aux (its GPU
+# onnxruntime dependency has no Linux aarch64 wheel; see header).
+# =============================================================================
+RUN mkdir -p custom_nodes
+
+# --- LAYER: Frame-Interpolation ---
+ARG FRAME_INTERP_COMMIT=a969c01
+RUN git clone --depth 100 https://github.com/Fannovel16/ComfyUI-Frame-Interpolation.git custom_nodes/ComfyUI-Frame-Interpolation && \
+    cd custom_nodes/ComfyUI-Frame-Interpolation && git checkout $FRAME_INTERP_COMMIT && \
+    rm -rf .git && \
+    if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt; fi && \
+    rm -rf /root/.cache/pip
+
+# --- LAYER: segment-anything-2 (no pip deps, small) ---
+ARG SAM2_COMMIT=0c35fff
+RUN git clone --depth 100 https://github.com/kijai/ComfyUI-segment-anything-2.git custom_nodes/ComfyUI-segment-anything-2 && \
+    cd custom_nodes/ComfyUI-segment-anything-2 && git checkout $SAM2_COMMIT && \
+    rm -rf .git
+
+# --- LAYER: KJNodes ---
+ARG KJNODES_COMMIT=1fb3017
+RUN git clone --depth 300 https://github.com/kijai/ComfyUI-KJNodes.git custom_nodes/ComfyUI-KJNodes && \
+    cd custom_nodes/ComfyUI-KJNodes && git checkout $KJNODES_COMMIT && \
+    rm -rf .git && \
+    pip install --no-cache-dir -r requirements.txt && \
+    rm -rf /root/.cache/pip
+
+# --- LAYER: TeaCache (no pip deps, small) ---
+ARG TEACACHE_COMMIT=91dff8e
+RUN git clone --depth 100 https://github.com/welltop-cn/ComfyUI-TeaCache.git custom_nodes/ComfyUI-TeaCache && \
+    cd custom_nodes/ComfyUI-TeaCache && git checkout $TEACACHE_COMMIT && \
+    rm -rf .git
+
+# --- LAYER: Krea 2 Identity Edit nodes (no pip deps, small) ---
+ARG KREA2EDIT_COMMIT=207c52d52b25f5ed23cd9bc5c2d88c6cf3026686
+RUN git clone --depth 20 https://github.com/lbouaraba/comfyui-krea2edit.git custom_nodes/comfyui-krea2edit && \
+    cd custom_nodes/comfyui-krea2edit && git checkout $KREA2EDIT_COMMIT && \
+    rm -rf .git
+
+# --- LAYER: TTP Toolset (for LTXVFirstLastFrameControl_TTP node) ---
+ARG TTP_TOOLSET_COMMIT=981ae40
+RUN git clone --depth 100 https://github.com/TTPlanetPig/Comfyui_TTP_Toolset.git custom_nodes/Comfyui_TTP_Toolset && \
+    cd custom_nodes/Comfyui_TTP_Toolset && git checkout $TTP_TOOLSET_COMMIT && \
+    rm -rf .git && \
+    if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt; fi && \
+    rm -rf /root/.cache/pip
+
+# --- LAYER: ComfyUI-LTXVideo (same pin + Kornia pad patch as the x86 image) ---
+ARG LTXVIDEO_COMMIT=4f45fd6c
+RUN git clone --depth 100 https://github.com/Lightricks/ComfyUI-LTXVideo.git custom_nodes/ComfyUI-LTXVideo && \
+    cd custom_nodes/ComfyUI-LTXVideo && git checkout $LTXVIDEO_COMMIT && \
+    python -c 'from pathlib import Path; p = Path("pyramid_blending.py"); t = p.read_text(); t = t.replace("    pad,\n", ""); t = t.replace("        image = pad(image,", "        image = F.pad(image,"); t = t.replace("        images = pad(images,", "        images = F.pad(images,"); p.write_text(t)' && \
+    rm -rf .git && \
+    if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt; fi && \
+    rm -rf /root/.cache/pip
+
+# --- LAYER: ComfyUI core Python code ---
+COPY comfy/ ./comfy/
+COPY comfy_api/ ./comfy_api/
+COPY comfy_execution/ ./comfy_execution/
+COPY comfy_extras/ ./comfy_extras/
+COPY comfy_api_nodes/ ./comfy_api_nodes/
+COPY comfy_config/ ./comfy_config/
+COPY app/ ./app/
+COPY api_server/ ./api_server/
+COPY utils/ ./utils/
+COPY middleware/ ./middleware/
+
+COPY *.py ./
+
+COPY custom_nodes/*.py ./custom_nodes/
+
+# Guard the LTX in/outpaint worker path (same probe as the x86 image).
+RUN python - <<'PY'
+import importlib.util
+import sys
+
+sys.argv = ["ltxvideo_build_probe", "--cpu"]
+sys.path.insert(0, "/opt/comfy")
+import comfy.options
+comfy.options.enable_args_parsing()
+
+spec = importlib.util.spec_from_file_location(
+    "ltxvideo_custom_build_probe",
+    "/opt/comfy/custom_nodes/ComfyUI-LTXVideo/__init__.py",
+    submodule_search_locations=["/opt/comfy/custom_nodes/ComfyUI-LTXVideo"],
+)
+module = importlib.util.module_from_spec(spec)
+sys.modules["ltxvideo_custom_build_probe"] = module
+assert spec.loader is not None
+spec.loader.exec_module(module)
+
+required_nodes = {
+    "LTXVAddGuideAdvanced",
+    "LTXVImgToVideoConditionOnly",
+    "LTXVLaplacianPyramidBlend",
+    "LTXVTiledVAEDecode",
+}
+missing = sorted(required_nodes.difference(module.NODE_CLASS_MAPPINGS))
+if missing:
+    raise SystemExit(f"ComfyUI-LTXVideo missing required nodes: {missing}")
+PY
+
+# Guard Krea 2 Identity Edit node registration (same probe as the x86 image).
+RUN python - <<'PY'
+import importlib.util
+import sys
+
+sys.argv = ["krea2edit_build_probe", "--cpu"]
+sys.path.insert(0, "/opt/comfy")
+import comfy.options
+comfy.options.enable_args_parsing()
+
+spec = importlib.util.spec_from_file_location(
+    "krea2edit_custom_build_probe",
+    "/opt/comfy/custom_nodes/comfyui-krea2edit/__init__.py",
+    submodule_search_locations=["/opt/comfy/custom_nodes/comfyui-krea2edit"],
+)
+module = importlib.util.module_from_spec(spec)
+sys.modules["krea2edit_custom_build_probe"] = module
+assert spec.loader is not None
+spec.loader.exec_module(module)
+
+required_nodes = {
+    "Krea2EditModelPatch",
+    "Krea2EditGroundedEncode",
+}
+missing = sorted(required_nodes.difference(module.NODE_CLASS_MAPPINGS))
+if missing:
+    raise SystemExit(f"comfyui-krea2edit missing required nodes: {missing}")
+PY
+
+# Guard the MiniMax H3 nodes: they are the Spark image's headline workload and
+# live in ComfyUI core (no custom node), so probe registration explicitly.
+RUN python - <<'PY'
+import importlib
+import sys
+
+sys.argv = ["minimax_h3_build_probe", "--cpu"]
+sys.path.insert(0, "/opt/comfy")
+import comfy.options
+comfy.options.enable_args_parsing()
+
+module = importlib.import_module("comfy_extras.nodes_minimax_h3")
+required_nodes = {
+    "MiniMaxH3ImageToVideo",
+    "MiniMaxH3ReferenceToVideo",
+}
+missing = sorted(required_nodes.difference(module.NODE_CLASS_MAPPINGS))
+if missing:
+    raise SystemExit(f"nodes_minimax_h3 missing required nodes: {missing}")
+PY
+
+# FINAL runtime-stack invariant check, deliberately AFTER every pip-installing
+# layer: asserts no custom-node dependency replaced the pinned CUDA 13 stack.
+RUN python - <<'PY'
+import importlib.metadata as md
+import torch
+import torchaudio  # noqa: F401  (H3 audio path uses torchaudio.functional)
+
+expected = {
+    "torch": "2.11.0+cu130",
+    "torchvision": "0.26.0+cu130",
+    "torchaudio": "2.11.0+cu130",
+    "comfy-kitchen": "0.2.28",
+}
+for package, version in expected.items():
+    actual = md.version(package)
+    if actual != version:
+        raise SystemExit(f"{package} version drifted: expected {version}, got {actual}")
+
+if torch.version.cuda != "13.0":
+    raise SystemExit(f"torch CUDA version drifted: expected 13.0, got {torch.version.cuda}")
+
+import comfy_kitchen  # noqa: F401  (CUDA backend eligibility is a runtime/GPU concern)
+print("Spark runtime stack invariants OK")
+PY
+
+# --- LAYER: Scripts and config ---
+COPY scripts/ ./scripts/
+COPY data/config/ ./data/config/
+
+# --- LAYER: Database migrations ---
+COPY alembic.ini ./
+COPY alembic_db/ ./alembic_db/
+
+# --- LAYER: Workflow templates ---
+COPY workflows/ ./workflows/
+
+# --- LAYER: Worker TypeScript source ---
+COPY worker/src/ ./worker/src/
+COPY worker/tsconfig.json ./worker/
+COPY worker/scripts/ ./worker/scripts/
+COPY worker/test-assets/ ./worker/test-assets/
+COPY worker/test/fixtures/ ./worker/test/fixtures/
+
+COPY worker/package.json ./worker/package.json
+
+RUN cd worker && npm run build
+
+# --- LAYER: Generate external verification fingerprints ---
+RUN VERSION=$(node -e "console.log(require('/opt/comfy/worker/package.json').version)") && \
+    python scripts/generate_remote_integrity_hash.py > /etc/comfy-combined-hash && \
+    python scripts/generate_remote_integrity_hash.py --custom-nodes > /etc/comfy-custom-nodes-hash && \
+    python scripts/generate_remote_integrity_hash.py --registration-command --version "${VERSION}-spark" > /etc/comfy-redis-cmd && \
+    rm -f scripts/generate_remote_integrity_hash.py
+
+RUN cd worker && \
+    rm -rf src/ scripts/ tsconfig.json tsconfig.dev.json && \
+    npm prune --omit=dev
+
+# Setup
+RUN chmod +x scripts/wan_worker_boot.sh && \
+    mkdir -p /baked-data/config && \
+    git config --global --add safe.directory '*'
+
+RUN cp -a data/config/. /baked-data/config/ 2>/dev/null || true
+
+# =============================================================================
+# READ-ONLY FILESYSTEM PREPARATION (same layout as Dockerfile.wan-worker,
+# minus the comfyui_controlnet_aux ckpts symlink — that node is not installed)
+# =============================================================================
+RUN mkdir -p /baked-data/custom_nodes \
+             /opt/comfy/alembic_db && \
+    for node_dir in ComfyUI-Frame-Interpolation ComfyUI-segment-anything-2; do \
+        ckpts_dir="/opt/comfy/custom_nodes/${node_dir}/ckpts"; \
+        if [ -d "$ckpts_dir" ] && [ ! -L "$ckpts_dir" ]; then \
+            mkdir -p "/baked-data/custom_nodes/${node_dir}"; \
+            mv "$ckpts_dir" "/baked-data/custom_nodes/${node_dir}/ckpts" 2>/dev/null || mkdir -p "/baked-data/custom_nodes/${node_dir}/ckpts"; \
+        fi; \
+        mkdir -p "$(dirname $ckpts_dir)"; \
+        ln -sfT "/data-models/custom_nodes/${node_dir}/ckpts" "$ckpts_dir"; \
+    done && \
+    rm -rf /opt/comfy/models && ln -sfT /data-models /opt/comfy/models && \
+    rm -rf /opt/comfy/user && ln -sfT /data/user /opt/comfy/user && \
+    rm -rf /root/.cache && ln -sfT /data/.cache /root/.cache && \
+    rm -rf /opt/comfy/output && ln -sfT /data/output /opt/comfy/output && \
+    rm -rf /opt/comfy/input && ln -sfT /data/input /opt/comfy/input && \
+    rm -rf /opt/comfy/temp && ln -sfT /tmp/comfy-temp /opt/comfy/temp && \
+    mkdir -p /opt/comfy/downloads && ln -sfT /tmp/downloads /opt/comfy/downloads/comfy-assets && \
+    ln -sfT /data/.tmp-downloads /opt/comfy/.tmp-downloads
+
+# Cleanup to reduce image size
+# NOTE: Keep gcc installed - Triton/torch runtime JIT may need a C compiler
+RUN rm -rf /root/.cache/pip /root/.cache/torch /root/.cache/huggingface && \
+    rm -rf /tmp/* && \
+    rm -rf /var/lib/apt/lists/* && \
+    find /opt/venv -name "*.pyc" -delete && \
+    find /opt/venv -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
+
+VOLUME /data
+VOLUME /data-models
+
+ENV WAN_WORKFLOW_GROUP=all \
+    COMFY_PORT=8188 \
+    COMFY_HOST=0.0.0.0 \
+    WAN_CLIENT_ID=comfy-worker \
+    WAN_SUPERVISOR_ENTRY=worker/dist/worker.js \
+    NODE_ENV=production \
+    WAN_SKIP_DOWNLOAD=1
+
+EXPOSE 8188
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=30s --start-period=300s --retries=10 \
+    CMD curl --fail http://localhost:8000/startup || exit 1
+
+# --- Generate Redis command for integrity registration ---
+# Run after build: docker run --rm <image> cat /etc/comfy-redis-cmd
+RUN echo "" && \
+    echo "========================================" && \
+    echo "  REDIS COMMAND FOR INTEGRITY SETUP" && \
+    echo "========================================" && \
+    echo "" && \
+    cat /etc/comfy-redis-cmd && \
+    echo "" && \
+    echo "========================================"
+
+ENTRYPOINT ["./scripts/wan_worker_boot.sh"]
