@@ -21,7 +21,9 @@ services:
   comfy-worker:
     image: sogni/comfy-worker:spark-dev
     shm_size: 8g
-    runtime: nvidia
+    # No `runtime: nvidia` here: DGX OS / current Docker exposes the GPU via
+    # the NVIDIA Container Toolkit CDI path, driven by the device reservation
+    # in deploy.resources below. The legacy runtime name is not registered.
     env_file:
       - .env
     restart: unless-stopped

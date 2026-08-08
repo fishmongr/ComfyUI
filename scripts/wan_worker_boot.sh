@@ -337,11 +337,13 @@ ensure_gpu() {
 
   log "Detected GPU class: ${gpu_class}"
 
-  # Check if FlashAttention is available (for H100/Hopper)
+  # Check if FlashAttention is available (for H100/Hopper).
+  # The assignment must stay inside the `if` condition: under `set -e`, a bare
+  # `var=$(cmd)` line exits the script when cmd fails, which killed boot on
+  # images that legitimately ship without flash_attn (e.g. DGX Spark).
   local has_flash_attn=false
-  local flash_error
-  flash_error=$(python -c "import flash_attn" 2>&1)
-  if [ $? -eq 0 ]; then
+  local flash_error=""
+  if flash_error=$(python -c "import flash_attn" 2>&1); then
     has_flash_attn=true
     log "FlashAttention available"
   else
