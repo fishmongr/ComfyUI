@@ -86,6 +86,15 @@ reusing conclusions.
     RTX 5090's measured 9.9 s/it on the same fp8_scaled DiT, consistent with
     GB10's memory bandwidth (273 GB/s vs 1.79 TB/s).
   - i2v Turbo (4-step LightX2V LoRA @0.75), warm: **260 s** end to end.
+  - With the SM121 SageAttention route (now the image default; same-day
+    follow-up): 20-step t2v warm **620 s** end to end at **27.3 s/it**
+    (1.49x sampling over SDPA), 4-step turbo warm **190 s** (~30 s/it).
+    Boot kernel + cosine gate passed (cosine 0.99923 vs SDPA at H3 shapes).
+  - Negative results recorded for future tuners: cuDNN SDPA wins a synthetic
+    self-attention microbench by ~6% but measures ~45% SLOWER end-to-end on
+    H3 (79.7 s/it) — microbenchmarks do not transfer; and plain SM120 SASS
+    does not load on SM121 (cudaErrorNoKernelImageForDevice), so Sage must be
+    compiled for compute capability 12.1 explicitly.
   - GPU utilization ~96% at ~93 W during sampling; ~56 GB of the unified pool
     in use with fl2va resident.
   - Outputs are 24fps H.264 with jointly generated 2-channel AAC audio, spoken
@@ -96,8 +105,14 @@ reusing conclusions.
 
 - Wan Animate (move/replace) unsupported (no aarch64 GPU ONNX Runtime).
   Revisit if onnxruntime publishes aarch64 CUDA wheels.
-- SageAttention3 (SM100/SM120/SM121) is a future candidate backend for GB10;
-  it requires its own qualification pass per the CUDA 13 investigation doc.
+- SageAttention3 (FP4 attention, SM100/SM120/SM121) is a further candidate
+  beyond the shipped Sage2++ SM121 route; it requires its own qualification
+  pass per the CUDA 13 investigation doc.
+- torch.compile is unblocked (TRITON_CACHE_DIR now on /data; the tmpfs at
+  /root/.triton is noexec) but not wired: nothing consumes TORCH_COMPILE, and
+  compiling the 33B DiT per shape needs its own latency/quality evaluation.
+  The x86 fleet compose uses the same noexec tmpfs for /root/.triton — audit
+  whether any production Triton JIT path silently fails there.
 - `comfy-kitchen` 0.2.28 CUDA backend is eligible on this CUDA 13 image
   (unlike the cu128 fleet image); quantized-format enablement beyond
   fp8_scaled still depends on the Release C quantization backport.
