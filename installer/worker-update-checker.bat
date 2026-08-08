@@ -43,51 +43,24 @@ set "PID_FILE=%SCRIPT_DIR%.worker-update-checker.pid"
 if not defined PULL_RETRIES set "PULL_RETRIES=2"
 if not defined PULL_RETRY_SLEEP set "PULL_RETRY_SLEEP=10"
 if not defined MAX_CHECKS set "MAX_CHECKS=0"
-set "CHECK_COUNT=0"
+if not defined MANAGED_UPGRADE_HOST_TTL set "MANAGED_UPGRADE_HOST_TTL=15"
+if not defined MANAGED_UPGRADE_MESSAGE_TTL set "MANAGED_UPGRADE_MESSAGE_TTL=3600"
+if not defined MANAGED_UPGRADE_DRAIN_TIMEOUT set "MANAGED_UPGRADE_DRAIN_TIMEOUT=3540"
+if not defined MANAGED_UPGRADE_POLL_INTERVAL set "MANAGED_UPGRADE_POLL_INTERVAL=2"
 
 call :single_instance
 if errorlevel 1 exit /b 0
 
-if not exist "%SCRIPT_DIR%worker-update-wait.ps1" (
-  echo [%date% %time%] [ERROR] Missing worker-update-wait.ps1
+if not exist "%SCRIPT_DIR%worker-update-controller.ps1" (
+  echo [%date% %time%] [ERROR] Missing worker-update-controller.ps1
   call :cleanup
   exit /b 1
 )
 
-echo [%date% %time%] === Sogni Worker Update Checker started; interval %INTERVAL%s; lifecycle poll %EVENT_POLL_INTERVAL%s ===
-
-:LOOP
-call :pull_with_retries
-if errorlevel 1 (
-  echo [%date% %time%] [WARN] Pull failed after retries. Will try again next interval.
-  goto :SLEEP
-)
-
-call :workers_need_recreate
-if errorlevel 1 (
-  echo [%date% %time%] Worker containers already use the desired images
-  goto :SLEEP
-)
-
-echo [%date% %time%] Worker containers do not match the desired images
-echo [%date% %time%] Recreating containers through Docker Compose...
-docker compose up -d --pull never --force-recreate >nul 2>&1
-if errorlevel 1 (
-  echo [%date% %time%] [ERROR] Failed to recreate containers
-) else (
-  echo [%date% %time%] Containers recreated with the desired images
-)
-
-:SLEEP
-set /a CHECK_COUNT+=1
-if %MAX_CHECKS% GTR 0 if !CHECK_COUNT! GEQ %MAX_CHECKS% (
-  echo [%date% %time%] Completed !CHECK_COUNT! configured update check; exiting.
-  call :cleanup
-  exit /b 0
-)
-"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%worker-update-wait.ps1" -IntervalSeconds %INTERVAL% -PollIntervalSeconds %EVENT_POLL_INTERVAL%
-if not errorlevel 1 echo [%date% %time%] Worker container lifecycle changed; checking for updates immediately
-goto :LOOP
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%SCRIPT_DIR%worker-update-controller.ps1" -InstallerDir "%SCRIPT_DIR%." -CheckerPid !THISPID! -IntervalSeconds %INTERVAL% -PollIntervalSeconds %EVENT_POLL_INTERVAL% -PullRetries %PULL_RETRIES% -PullRetrySleepSeconds %PULL_RETRY_SLEEP% -MaxChecks %MAX_CHECKS% -HostTtlSeconds %MANAGED_UPGRADE_HOST_TTL% -MessageTtlSeconds %MANAGED_UPGRADE_MESSAGE_TTL% -DrainTimeoutSeconds %MANAGED_UPGRADE_DRAIN_TIMEOUT% -DrainPollSeconds %MANAGED_UPGRADE_POLL_INTERVAL%
+set "CONTROLLER_RESULT=%ERRORLEVEL%"
+call :cleanup
+exit /b %CONTROLLER_RESULT%
 
 
 REM ------------------------------------------------------------------------------
@@ -144,60 +117,10 @@ exit /b %ERRORLEVEL%
 
 
 :cleanup
-del "%LOCK_FILE%" >nul 2>&1
-del "%PID_FILE%" >nul 2>&1
+set "RECORDED_PID="
+if exist "%LOCK_FILE%" set /p RECORDED_PID=<"%LOCK_FILE%"
+if "!RECORDED_PID!"=="!THISPID!" del "%LOCK_FILE%" >nul 2>&1
+set "RECORDED_PID="
+if exist "%PID_FILE%" set /p RECORDED_PID=<"%PID_FILE%"
+if "!RECORDED_PID!"=="!THISPID!" del "%PID_FILE%" >nul 2>&1
 exit /b 0
-
-
-REM ------------------------------------------------------------------------------
-REM Determine whether containers are missing, stopped, or pinned to an image ID
-REM that differs from the current local ID behind their configured image tag.
-REM This catches latest being pulled before this checker runs.
-REM ------------------------------------------------------------------------------
-:workers_need_recreate
-set "CONTAINER_COUNT=0"
-set "RUNNING_COUNT=0"
-set "NEEDS_RECREATE=0"
-
-for /f "usebackq delims=" %%C in (`docker compose ps --all -q 2^>nul`) do (
-  set /a CONTAINER_COUNT+=1
-  set "IMAGE_REF="
-  set "CONTAINER_IMAGE_ID="
-  set "DESIRED_IMAGE_ID="
-  for /f "usebackq delims=" %%R in (`docker inspect -f "{{.Config.Image}}" "%%C" 2^>nul`) do set "IMAGE_REF=%%R"
-  for /f "usebackq delims=" %%I in (`docker inspect -f "{{.Image}}" "%%C" 2^>nul`) do set "CONTAINER_IMAGE_ID=%%I"
-  if defined IMAGE_REF (
-    for /f "usebackq delims=" %%D in (`docker image inspect "!IMAGE_REF!" -f "{{.Id}}" 2^>nul`) do set "DESIRED_IMAGE_ID=%%D"
-  )
-  if not defined IMAGE_REF set "NEEDS_RECREATE=1"
-  if not defined CONTAINER_IMAGE_ID set "NEEDS_RECREATE=1"
-  if not defined DESIRED_IMAGE_ID set "NEEDS_RECREATE=1"
-  if not "!CONTAINER_IMAGE_ID!"=="!DESIRED_IMAGE_ID!" set "NEEDS_RECREATE=1"
-)
-
-for /f "usebackq delims=" %%C in (`docker compose ps --status running -q 2^>nul`) do set /a RUNNING_COUNT+=1
-
-if !CONTAINER_COUNT! EQU 0 set "NEEDS_RECREATE=1"
-if !RUNNING_COUNT! LSS !CONTAINER_COUNT! set "NEEDS_RECREATE=1"
-if "!NEEDS_RECREATE!"=="1" exit /b 0
-exit /b 1
-
-
-REM ------------------------------------------------------------------------------
-REM Pull with retries
-REM ------------------------------------------------------------------------------
-:pull_with_retries
-set /a TRY=0
-
-:PULL_TRY
-set /a TRY+=1
-docker compose pull >nul 2>&1
-if not errorlevel 1 exit /b 0
-
-if !TRY! GTR %PULL_RETRIES% exit /b 1
-
-echo [%date% %time%] [WARN] Pull failed; attempt !TRY! of %PULL_RETRIES%. Retrying in %PULL_RETRY_SLEEP%s.
-REM timeout.exe returns immediately when this checker is detached with stdin
-REM redirected. PowerShell's timer works without an interactive console.
-"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "Start-Sleep -Seconds %PULL_RETRY_SLEEP%"
-goto :PULL_TRY

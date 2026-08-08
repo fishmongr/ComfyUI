@@ -3,7 +3,16 @@ set -Eeuo pipefail
 
 printf '%s\n' "$*" >> "${MOCK_DOCKER_LOG:?}"
 
-if [ "${1:-}" = "compose" ]; then
+MOCK_CONTAINER_ID="cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+MOCK_CONTAINER_ID_1="eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+MOCK_CONTAINER_ID_RECREATED="abababababababababababababababababababababababababababababababab"
+MOCK_IMAGE_BEFORE="sha256:57ae4ab96b1d941f787e3a63a6d6adbf6d8ca08cc829621ee4406b5b77b0e607"
+MOCK_IMAGE_AFTER="sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+MOCK_REPO_DIGEST="sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+
+if [ "${1:-}" = "run" ] && [[ " $* " == *" managed-target-version "* ]]; then
+  printf '%s' "${MOCK_TARGET_WORKER_VERSION:-1.0.162}"
+elif [ "${1:-}" = "compose" ]; then
   case " $* " in
     *" config --services "*)
       if [ "${MOCK_CONFIG_FAIL:-0}" = "1" ]; then
@@ -53,14 +62,24 @@ CONFIG
       fi
       ;;
     *" ps "*)
-      if [ "${MOCK_STOP_FLOW:-0}" = "1" ] && [ "$(cat "${MOCK_DOCKER_STATE:?}" 2>/dev/null || true)" = "stopped" ]; then
+      if [ "${MOCK_MULTI_UPGRADE_FLOW:-0}" = "1" ]; then
+        if [[ " $* " == *" worker0 "* ]]; then
+          if [ "$(cat "${MOCK_DOCKER_STATE:?}" 2>/dev/null || true)" = "recreated" ]; then printf '%s\n' "$MOCK_CONTAINER_ID_RECREATED";
+          else printf '%s\n' "$MOCK_CONTAINER_ID"; fi
+        elif [[ " $* " == *" worker1 "* ]]; then
+          printf '%s\n' "$MOCK_CONTAINER_ID_1"
+        else
+          printf '%s\n%s\n' "$MOCK_CONTAINER_ID" "$MOCK_CONTAINER_ID_1"
+        fi
+      elif [ "${MOCK_STOP_FLOW:-0}" = "1" ] && [ "$(cat "${MOCK_DOCKER_STATE:?}" 2>/dev/null || true)" = "stopped" ]; then
         :
       elif [ "${MOCK_INSTALL_FLOW:-0}" = "1" ] && [ "${MOCK_WORKERS_STOPPED:-0}" != "1" ]; then
         printf 'worker0\nworker1\n'
       elif [ "${MOCK_UPDATE_FLOW:-}" = "missing" ]; then
         :
       elif [ -n "${MOCK_UPDATE_FLOW:-}" ]; then
-        printf 'container-server\n'
+        if [ "$(cat "${MOCK_DOCKER_STATE:?}" 2>/dev/null || true)" = "recreated" ]; then printf '%s\n' "$MOCK_CONTAINER_ID_RECREATED";
+        else printf '%s\n' "$MOCK_CONTAINER_ID"; fi
       fi
       ;;
     *" down "*)
@@ -72,6 +91,12 @@ CONFIG
       fi
       ;;
     *" pull "*)
+      if [ "${MOCK_PULL_DELAY:-0}" != "0" ]; then
+        sleep "$MOCK_PULL_DELAY"
+      fi
+      if [ "${MOCK_PULL_FAIL:-0}" = "1" ]; then
+        exit 1
+      fi
       if [ "${MOCK_UPDATE_FLOW:-}" = "changed" ]; then
         printf 'pulled\n' > "${MOCK_DOCKER_STATE:?}"
       fi
@@ -89,39 +114,91 @@ CONFIG
       if [ "${MOCK_COMPOSE_UP_FAIL:-0}" = "1" ]; then
         exit 1
       fi
+      if [ -n "${MOCK_UPDATE_FLOW:-}" ] || [ "${MOCK_MULTI_UPGRADE_FLOW:-0}" = "1" ]; then
+        printf 'recreated\n' > "${MOCK_DOCKER_STATE:?}"
+      fi
       ;;
   esac
-elif [ "${1:-}" = "inspect" ] && [ -n "${MOCK_UPDATE_FLOW:-}" ]; then
+elif [ "${1:-}" = "exec" ] && { [ -n "${MOCK_UPDATE_FLOW:-}" ] || [ "${MOCK_MULTI_UPGRADE_FLOW:-0}" = "1" ]; }; then
+  if [[ " $* " == *" managed-worker-version "* ]]; then
+    printf '%s' "${MOCK_WORKER_VERSION:-1.0.162}"
+  elif [[ " $* " == *" managed-write "* ]]; then
+    payload="$(cat)"
+    if [ -n "${MOCK_CONTROL_DIR:-}" ]; then
+      mkdir -p "$MOCK_CONTROL_DIR"
+      if [[ " $* " == *"command.json"* ]]; then
+        printf '%s' "$payload" > "$MOCK_CONTROL_DIR/command-${3}.json"
+      else
+        printf '%s' "$payload" > "$MOCK_CONTROL_DIR/host-${3}.json"
+        if [ -n "${MOCK_HEARTBEAT_LOG:-}" ]; then
+          printf '%s\n' "${3}" >> "$MOCK_HEARTBEAT_LOG"
+        fi
+      fi
+    fi
+  elif [[ " $* " == *" managed-read-request "* ]] && [ -n "${MOCK_REMOTE_REQUEST:-}" ]; then
+    printf '%s' "$MOCK_REMOTE_REQUEST"
+  elif [[ " $* " == *" managed-read-ack "* ]] && [ "${MOCK_REMOTE_UPGRADE_ACK:-0}" = "1" ]; then
+    if [ -n "${MOCK_ACK_COUNTER_FILE:-}" ]; then
+      ack_count="$(cat "$MOCK_ACK_COUNTER_FILE" 2>/dev/null || printf '0')"
+      ack_count=$((ack_count + 1))
+      printf '%s\n' "$ack_count" > "$MOCK_ACK_COUNTER_FILE"
+      [ "$ack_count" -ge "${MOCK_ACK_AFTER:-1}" ] || exit 1
+    fi
+    printf 'drained'
+  else
+    exit 1
+  fi
+elif [ "${1:-}" = "inspect" ] && { [ -n "${MOCK_UPDATE_FLOW:-}" ] || [ "${MOCK_MULTI_UPGRADE_FLOW:-0}" = "1" ]; }; then
   if [[ " $* " == *" {{.Id}}|{{.RestartCount}}|{{.State.Status}}|{{.State.StartedAt}} "* ]]; then
     if [ "$(cat "${MOCK_DOCKER_STATE:?}" 2>/dev/null || true)" = "booted" ]; then
-      printf 'container-server|0|running|2026-08-03T10:57:39Z\n'
+      printf '%s|0|running|2026-08-03T10:57:39Z\n' "$MOCK_CONTAINER_ID"
     else
-      printf 'container-server|0|running|2026-08-03T10:51:57Z\n'
+      printf '%s|0|running|2026-08-03T10:51:57Z\n' "$MOCK_CONTAINER_ID"
     fi
+  elif [[ " $* " == *" {{.Id}} "* ]]; then
+    printf '%s\n' "${*: -1}"
+  elif [[ " $* " == *"com.docker.compose.service"* ]]; then
+    if [ "${*: -1}" = "$MOCK_CONTAINER_ID_1" ]; then printf 'worker1\n';
+    elif [ "${MOCK_MULTI_UPGRADE_FLOW:-0}" = "1" ]; then printf 'worker0\n';
+    else printf 'server\n'; fi
   elif [[ " $* " == *" {{.Config.Image}} "* ]]; then
     printf 'sogni/comfy-worker:latest\n'
   elif [[ " $* " == *" {{.Image}} "* ]]; then
-    case "${MOCK_UPDATE_FLOW:-}" in
-      current) printf 'sha256:after\n' ;;
-      *) printf 'sha256:before\n' ;;
-    esac
+    if [ "${*: -1}" = "$MOCK_CONTAINER_ID_RECREATED" ]; then
+      printf '%s\n' "$MOCK_IMAGE_AFTER"
+    elif [ "${MOCK_MULTI_UPGRADE_FLOW:-0}" = "1" ] && [ "${*: -1}" = "$MOCK_CONTAINER_ID_1" ]; then
+      printf '%s\n' "$MOCK_IMAGE_AFTER"
+    else
+      case "${MOCK_UPDATE_FLOW:-}" in
+        current) printf '%s\n' "$MOCK_IMAGE_AFTER" ;;
+        *) printf '%s\n' "$MOCK_IMAGE_BEFORE" ;;
+      esac
+    fi
   fi
-elif [ "${1:-}" = "image" ] && [ "${2:-}" = "inspect" ] && [ -n "${MOCK_UPDATE_FLOW:-}" ]; then
+elif [ "${1:-}" = "image" ] && [ "${2:-}" = "inspect" ] && { [ -n "${MOCK_UPDATE_FLOW:-}" ] || [ "${MOCK_MULTI_UPGRADE_FLOW:-0}" = "1" ]; }; then
+  if [[ " $* " == *"RepoDigests"* ]]; then
+    if [ "${3:-}" = "$MOCK_IMAGE_BEFORE" ] && [ -n "${MOCK_LIVE_REPO_DIGEST:-}" ]; then
+      printf 'sogni/comfy-worker@%s\n' "$MOCK_LIVE_REPO_DIGEST"
+    else
+      printf 'sogni/comfy-worker@%s\n' "$MOCK_REPO_DIGEST"
+    fi
+    exit 0
+  fi
   case "${MOCK_UPDATE_FLOW:-}" in
     changed)
       if [ "$(cat "${MOCK_DOCKER_STATE:?}" 2>/dev/null || true)" != "pulled" ]; then
-        printf 'sha256:before\n'
+        printf '%s\n' "$MOCK_IMAGE_BEFORE"
       else
-        printf 'sha256:after\n'
+        printf '%s\n' "$MOCK_IMAGE_AFTER"
       fi
       ;;
     event-changed)
       if [ "$(cat "${MOCK_DOCKER_STATE:?}" 2>/dev/null || true)" = "booted" ]; then
-        printf 'sha256:after\n'
+        printf '%s\n' "$MOCK_IMAGE_AFTER"
       else
-        printf 'sha256:before\n'
+        printf '%s\n' "$MOCK_IMAGE_BEFORE"
       fi
       ;;
-    *) printf 'sha256:after\n' ;;
+    *) printf '%s\n' "$MOCK_IMAGE_AFTER" ;;
   esac
 fi

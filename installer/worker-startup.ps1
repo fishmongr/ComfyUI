@@ -1,7 +1,10 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Run', 'Register', 'Unregister', 'Status', 'StartUpdater', 'StopUpdater')]
+    [ValidateSet('Run', 'Register', 'Unregister', 'Status', 'StartUpdater', 'StopUpdater', 'RunLocked')]
     [string]$Action = 'Run',
+
+    [ValidateSet('Start', 'Stop', 'Uninstall')]
+    [string]$LifecycleOperation = 'Start',
 
     [ValidateNotNullOrEmpty()]
     [string]$TaskName = 'Sogni Fast Worker Startup',
@@ -15,6 +18,16 @@ param(
     [int]$PollIntervalSeconds = 5,
 
     [switch]$DoNotLaunchDockerDesktop,
+
+    [switch]$NoUpdate,
+
+    [switch]$StartupMode,
+
+    [ValidateRange(1, 3600)]
+    [int]$UpdaterStopTimeoutSeconds = 300,
+
+    [ValidateRange(1, 3600)]
+    [int]$LifecycleLockTimeoutSeconds = 300,
 
     [switch]$ConsoleOnly
 )
@@ -30,12 +43,14 @@ $CheckerPidFile = Join-Path $InstallerDir '.worker-update-checker.pid'
 $CheckerLockFile = Join-Path $InstallerDir '.update-checker.lock'
 $CheckerScript = Join-Path $InstallerDir 'worker-update-checker.bat'
 $CheckerLogPath = Join-Path $InstallerDir 'update-checker.log'
+$CheckerStopRequest = Join-Path $InstallerDir '.worker-update-checker.stop.json'
+$script:StoppedUpdaterWasRunning = $false
 
 function Write-StartupLog {
     param([string]$Message)
 
     $line = '[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message
-    Write-Output $line
+    Write-Host $line
     if ($ConsoleOnly) {
         return
     }
@@ -52,6 +67,93 @@ function Resolve-TaskUser {
     }
 
     return [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+}
+
+function New-SecureHex([int]$ByteCount = 32) {
+    $bytes = New-Object byte[] $ByteCount
+    $generator = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $generator.GetBytes($bytes) } finally { $generator.Dispose() }
+    return -join ($bytes | ForEach-Object { $_.ToString('x2') })
+}
+
+function Get-MutexName([string]$Purpose, [string]$Path) {
+    $normalized = [System.IO.Path]::GetFullPath($Path).TrimEnd('\').ToLowerInvariant()
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try { $hash = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($normalized)) }
+    finally { $sha.Dispose() }
+    $hex = -join ($hash | ForEach-Object { $_.ToString('x2') })
+    return "Global\SogniFastWorker-$Purpose-$hex"
+}
+
+function New-InstallerMutex([string]$Purpose, [string]$Path) {
+    $name = Get-MutexName $Purpose $Path
+    $security = [System.Security.AccessControl.MutexSecurity]::new()
+    $security.SetAccessRuleProtection($true, $false)
+    $fullControl = [System.Security.AccessControl.MutexRights]::FullControl
+    $coordinate = [System.Security.AccessControl.MutexRights]::Synchronize -bor [System.Security.AccessControl.MutexRights]::Modify
+    $allow = [System.Security.AccessControl.AccessControlType]::Allow
+    $currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+    $localSystem = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-18')
+    $authenticatedUsers = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-11')
+    $security.AddAccessRule([System.Security.AccessControl.MutexAccessRule]::new($currentUser, $fullControl, $allow))
+    $security.AddAccessRule([System.Security.AccessControl.MutexAccessRule]::new($localSystem, $fullControl, $allow))
+    $security.AddAccessRule([System.Security.AccessControl.MutexAccessRule]::new($authenticatedUsers, $coordinate, $allow))
+
+    $createdNew = $false
+    try {
+        return [System.Threading.Mutex]::new($false, $name, [ref]$createdNew, $security)
+    } catch [System.UnauthorizedAccessException] {
+        return [System.Threading.Mutex]::OpenExisting($name, $coordinate)
+    }
+}
+
+function Wait-Mutex([System.Threading.Mutex]$Mutex, [int]$Milliseconds) {
+    try { return $Mutex.WaitOne($Milliseconds) }
+    catch [System.Threading.AbandonedMutexException] { return $true }
+}
+
+function Remove-OwnedFile([string]$Path, [string]$Expected) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
+    try {
+        $actual = (Get-Content -LiteralPath $Path -Raw).Trim()
+        if ($actual -ceq $Expected) { Remove-Item -LiteralPath $Path -Force }
+    } catch {}
+}
+
+function Write-StopRequest([int]$ProcessId) {
+    $requestId = New-SecureHex
+    $value = @{
+        protocol = 1
+        checkerPid = $ProcessId
+        requestId = $requestId
+        requestedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    } | ConvertTo-Json -Compress
+    $temporary = "$CheckerStopRequest.tmp.$PID.$requestId"
+    [System.IO.File]::WriteAllText($temporary, $value, (New-Object System.Text.UTF8Encoding($false)))
+    try {
+        if (Test-Path -LiteralPath $CheckerStopRequest) {
+            $item = Get-Item -LiteralPath $CheckerStopRequest -Force
+            if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+                throw 'Updater stop-request path is a reparse point'
+            }
+            [System.IO.File]::Replace($temporary, $CheckerStopRequest, $null)
+        } else {
+            [System.IO.File]::Move($temporary, $CheckerStopRequest)
+        }
+    } finally {
+        Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
+    }
+    return $requestId
+}
+
+function Remove-StopRequestIfOwned([int]$ProcessId, [string]$RequestId) {
+    if (-not (Test-Path -LiteralPath $CheckerStopRequest -PathType Leaf)) { return }
+    try {
+        $value = Get-Content -LiteralPath $CheckerStopRequest -Raw | ConvertFrom-Json
+        if ([int64]$value.checkerPid -eq $ProcessId -and [string]$value.requestId -ceq $RequestId) {
+            Remove-Item -LiteralPath $CheckerStopRequest -Force
+        }
+    } catch {}
 }
 
 function Register-StartupTask {
@@ -200,25 +302,116 @@ function Get-UpdateCheckerProcesses {
         Where-Object { Test-UpdateCheckerProcess -Process $_ })
 }
 
-function Stop-UpdateChecker {
+function Stop-UpdateChecker([int]$TimeoutSeconds = $UpdaterStopTimeoutSeconds) {
     $checkerProcesses = @(Get-UpdateCheckerProcesses)
-    foreach ($checkerProcess in $checkerProcesses) {
-        Write-StartupLog "Stopping verified background updater pid $($checkerProcess.ProcessId)"
-        & taskkill.exe /PID $checkerProcess.ProcessId /T /F *> $null
+    if ($checkerProcesses.Count -gt 1) {
+        throw "Multiple verified background updaters exist; refusing lifecycle mutation: $($checkerProcesses.ProcessId -join ', ')"
+    }
+    if ($checkerProcesses.Count -eq 0) {
+        Remove-Item -LiteralPath $CheckerPidFile, $CheckerLockFile -Force -ErrorAction SilentlyContinue
+        Write-StartupLog 'Background updater is quiesced'
+        return
     }
 
-    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    $script:StoppedUpdaterWasRunning = $true
+    $checkerProcess = $checkerProcesses[0]
+    $checkerPid = [int]$checkerProcess.ProcessId
+    $requestId = Write-StopRequest $checkerPid
+    Write-StartupLog "Requesting cooperative stop from verified background updater pid $checkerPid"
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
     do {
         $remaining = @(Get-UpdateCheckerProcesses)
         if ($remaining.Count -eq 0) {
-            Remove-Item -LiteralPath $CheckerPidFile, $CheckerLockFile -Force -ErrorAction SilentlyContinue
+            Remove-OwnedFile $CheckerPidFile ([string]$checkerPid)
+            Remove-OwnedFile $CheckerLockFile ([string]$checkerPid)
+            Remove-StopRequestIfOwned $checkerPid $requestId
             Write-StartupLog 'Background updater is quiesced'
             return
         }
         Start-Sleep -Milliseconds 250
     } while ([DateTime]::UtcNow -lt $deadline)
 
-    throw "Could not stop verified background updater process(es): $($remaining.ProcessId -join ', ')"
+    Remove-StopRequestIfOwned $checkerPid $requestId
+    throw "Background updater did not cooperatively stop within $TimeoutSeconds seconds; worker containers were left unchanged"
+}
+
+function Invoke-LockedLifecycle {
+    param(
+        [ValidateSet('Start', 'Stop', 'Uninstall')][string]$Operation,
+        [switch]$RequestedNoUpdate,
+        [switch]$RequestedStartupMode
+    )
+
+    $deadline = [DateTime]::UtcNow.AddSeconds($LifecycleLockTimeoutSeconds)
+    $mutex = New-InstallerMutex 'Lifecycle' $InstallerDir
+    $mutexHeld = $false
+    $exitCode = 1
+    try {
+        while (-not $mutexHeld) {
+            $remainingSeconds = [Math]::Max(1, [int][Math]::Ceiling(($deadline - [DateTime]::UtcNow).TotalSeconds))
+            Stop-UpdateChecker ([Math]::Min($UpdaterStopTimeoutSeconds, $remainingSeconds))
+            if (Wait-Mutex $mutex 250) {
+                $mutexHeld = $true
+                if (@(Get-UpdateCheckerProcesses).Count -gt 0) {
+                    $mutex.ReleaseMutex()
+                    $mutexHeld = $false
+                    continue
+                }
+                break
+            }
+            if ([DateTime]::UtcNow -ge $deadline) {
+                throw "Could not acquire exclusive worker lifecycle ownership within $LifecycleLockTimeoutSeconds seconds; worker containers were left unchanged"
+            }
+        }
+
+        # A scheduled startup can pass its first marker check and then wait
+        # behind a manual Stop or Uninstall. Recheck only after acquiring the
+        # machine-wide lifecycle lock so that queued startup cannot undo the
+        # completed operator action.
+        if ($Operation -eq 'Start' -and $RequestedStartupMode -and
+            (Test-Path -LiteralPath $ManualStopMarker -PathType Leaf)) {
+            Write-StartupLog 'Worker was explicitly stopped while automatic startup waited; startup remains suppressed'
+            return 0
+        }
+
+        $scriptName = switch ($Operation) {
+            'Start' { 'worker-start.bat' }
+            'Stop' { 'worker-stop.bat' }
+            'Uninstall' { 'worker-uninstall.bat' }
+        }
+        $scriptFile = Join-Path $InstallerDir $scriptName
+        if (-not (Test-Path -LiteralPath $scriptFile -PathType Leaf)) { throw "Missing lifecycle script: $scriptFile" }
+        $arguments = @('--lifecycle-owned', '--skip-update-check')
+        if ($Operation -eq 'Start' -and $RequestedNoUpdate) { $arguments += '--no-update' }
+        if ($Operation -eq 'Start' -and $RequestedStartupMode) { $arguments += '--startup' }
+        if ($Operation -ne 'Start') { $arguments += '--no-pause' }
+        if ($Operation -eq 'Uninstall') { $arguments += '--confirmed' }
+
+        $previousToken = $env:SOGNI_LIFECYCLE_LOCK_TOKEN
+        $env:SOGNI_LIFECYCLE_LOCK_TOKEN = New-SecureHex
+        $previousErrorActionPreference = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = 'Continue'
+            $command = '"{0}" {1}' -f $scriptFile, ($arguments -join ' ')
+            & $env:ComSpec /d /c $command 2>&1 | ForEach-Object { Write-Host ([string]$_) }
+            $exitCode = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $previousErrorActionPreference
+            $env:SOGNI_LIFECYCLE_LOCK_TOKEN = $previousToken
+        }
+    } finally {
+        if ($mutexHeld) { try { $mutex.ReleaseMutex() } catch {} }
+        $mutex.Dispose()
+    }
+
+    $restoreUpdater = $exitCode -ne 0 -and $script:StoppedUpdaterWasRunning -and
+        -not (Test-UpdateCheckerRunning) -and
+        ($Operation -in @('Start', 'Stop') -or ($Operation -eq 'Uninstall' -and $exitCode -eq 2))
+    if ($restoreUpdater) {
+        Write-StartupLog "Worker $($Operation.ToLowerInvariant()) failed before completing lifecycle state; restoring background updates"
+        Start-UpdateChecker
+    }
+    return $exitCode
 }
 
 function Start-UpdateChecker {
@@ -259,7 +452,12 @@ function Start-UpdateChecker {
     }
 
     if (-not $spawned.HasExited) {
-        & taskkill.exe /PID $spawned.Id /T /F *> $null
+        $spawnedProcess = Get-CimInstance Win32_Process -Filter "ProcessId = $($spawned.Id)" -ErrorAction SilentlyContinue
+        if (Test-UpdateCheckerProcess -Process $spawnedProcess) {
+            Stop-UpdateChecker
+        } else {
+            throw 'Background updater launch could not be verified; refusing to force-terminate an unowned process'
+        }
     }
     if (Test-Path -LiteralPath $CheckerPidFile -PathType Leaf) {
         $recordedPid = (Get-Content -LiteralPath $CheckerPidFile -Raw).Trim()
@@ -289,21 +487,8 @@ function Invoke-Startup {
         }
 
         Wait-ForDocker
-        Write-StartupLog 'Running pull-aware worker startup'
-        $startExitCode = 1
-        $previousErrorActionPreference = $ErrorActionPreference
-        try {
-            # Docker Compose emits ordinary pull progress on stderr. Windows
-            # PowerShell wraps native stderr as ErrorRecord objects; strict
-            # error mode must not convert those progress records into a failed
-            # scheduled task. The native process exit code remains authoritative.
-            $ErrorActionPreference = 'Continue'
-            & $env:ComSpec /d /c "`"$StartScript`" --startup --skip-update-check" 2>&1 |
-                ForEach-Object { Write-StartupLog ([string]$_) }
-            $startExitCode = $LASTEXITCODE
-        } finally {
-            $ErrorActionPreference = $previousErrorActionPreference
-        }
+        Write-StartupLog 'Running pull-aware worker startup with exclusive lifecycle ownership'
+        $startExitCode = Invoke-LockedLifecycle -Operation Start -RequestedStartupMode
         if ($startExitCode -ne 0) {
             throw "worker-start.bat failed with exit code $startExitCode"
         }
@@ -326,6 +511,10 @@ try {
         'Status' { Show-StartupTaskStatus }
         'StartUpdater' { Start-UpdateChecker }
         'StopUpdater' { Stop-UpdateChecker }
+        'RunLocked' {
+            $lifecycleExitCode = Invoke-LockedLifecycle -Operation $LifecycleOperation -RequestedNoUpdate:$NoUpdate -RequestedStartupMode:$StartupMode
+            if ($lifecycleExitCode -ne 0) { exit $lifecycleExitCode }
+        }
         'Run' { Invoke-Startup }
     }
 } catch {

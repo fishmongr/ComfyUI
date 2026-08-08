@@ -821,8 +821,9 @@ pass "duplicate multi-GPU NFT credentials fail before startup"
 # a container pinned to its old image and is never an acceptable update path.
 assert_not_contains "$INSTALLER_DIR/worker-generator.sh" "docker restart"
 assert_not_contains "$INSTALLER_DIR/worker-update-checker.sh" "docker restart"
-assert_contains "$INSTALLER_DIR/worker-update-checker.sh" "worker_compose_up true"
-pass "automatic updates use Compose recreation instead of docker restart"
+assert_contains "$INSTALLER_DIR/worker-update-checker.sh" "--force-recreate --no-deps \"\$service\""
+assert_not_contains "$INSTALLER_DIR/worker-update-checker.sh" "worker_compose_up true"
+pass "automatic updates recreate only the acknowledged Compose service"
 
 # Exercise one complete update-checker cycle: pull a changed image and compare
 # the desired local image ID to the immutable image ID of the live container.
@@ -839,13 +840,16 @@ touch "$UPDATE_DIR/docker-compose.yaml"
     MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
     MOCK_DOCKER_STATE="$TEST_ROOT/docker.state" \
     MOCK_UPDATE_FLOW=changed \
+    MOCK_REMOTE_UPGRADE_ACK=1 \
+    MOCK_CONTROL_DIR="$TEST_ROOT/update-control" \
     INTERVAL=0 \
     MAX_CHECKS=1 \
     PULL_RETRIES=0 \
     bash ./worker-update-checker.sh --skip-update-check
 )
 assert_contains "$TEST_ROOT/docker.log" "pull server"
-assert_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate"
+assert_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate --no-deps server"
+assert_contains "$TEST_ROOT/update-control/command-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.json" '"action":"drain"'
 assert_not_contains "$TEST_ROOT/docker.log" "image prune"
 assert_not_contains "$TEST_ROOT/docker.log" "builder prune"
 pass "background update checker adopts a changed image without global Docker cleanup"
@@ -861,12 +865,14 @@ pass "background update checker adopts a changed image without global Docker cle
     MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
     MOCK_DOCKER_STATE="$TEST_ROOT/docker.state" \
     MOCK_UPDATE_FLOW=prepulled \
+    MOCK_REMOTE_UPGRADE_ACK=1 \
+    MOCK_CONTROL_DIR="$TEST_ROOT/update-control" \
     INTERVAL=0 \
     MAX_CHECKS=1 \
     PULL_RETRIES=0 \
     bash ./worker-update-checker.sh --skip-update-check
 )
-assert_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate"
+assert_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate --no-deps server"
 pass "background update checker adopts an image that was pulled before its check"
 
 # A missing or crash-removed worker container is repaired instead of causing
@@ -884,7 +890,7 @@ pass "background update checker adopts an image that was pulled before its check
     PULL_RETRIES=0 \
     bash ./worker-update-checker.sh --skip-update-check
 )
-assert_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate"
+assert_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate --no-deps server"
 pass "background update checker recreates a missing worker container"
 
 # Do not churn a healthy container when its immutable image ID already matches
@@ -905,6 +911,180 @@ pass "background update checker recreates a missing worker container"
 assert_not_contains "$TEST_ROOT/docker.log" "up -d"
 pass "background update checker leaves a current healthy worker untouched"
 
+# The published 1.0.161 image predates the v2 handshake. Its exact immutable
+# digest is the sole one-time forced migration allowlist; unknown rebuilds or
+# older images must never inherit that exception.
+: > "$TEST_ROOT/docker.log"
+: > "$TEST_ROOT/docker.state"
+LEGACY_161_DIGEST="sha256:1575fd19b412a6ebdb6899aa295705e77cb51dd489949199fd8d72d16b74ef1f"
+(
+  cd "$UPDATE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/docker.state" \
+    MOCK_UPDATE_FLOW=changed \
+    MOCK_WORKER_VERSION=1.0.161 \
+    MOCK_LIVE_REPO_DIGEST="$LEGACY_161_DIGEST" \
+    MOCK_CONTROL_DIR="$TEST_ROOT/update-control" \
+    INTERVAL=0 \
+    MAX_CHECKS=1 \
+    PULL_RETRIES=0 \
+    bash ./worker-update-checker.sh --skip-update-check
+)
+assert_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate --no-deps server"
+assert_not_contains "$TEST_ROOT/docker.log" "managed-read-ack"
+pass "published worker 1.0.161 performs the explicit one-time migration to v2"
+
+: > "$TEST_ROOT/docker.log"
+: > "$TEST_ROOT/docker.state"
+(
+  cd "$UPDATE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/docker.state" \
+    MOCK_UPDATE_FLOW=changed \
+    MOCK_WORKER_VERSION=1.0.161 \
+    MOCK_LIVE_REPO_DIGEST="sha256:9999999999999999999999999999999999999999999999999999999999999999" \
+    MOCK_CONTROL_DIR="$TEST_ROOT/update-control" \
+    INTERVAL=0 \
+    MAX_CHECKS=1 \
+    PULL_RETRIES=0 \
+    bash ./worker-update-checker.sh --skip-update-check
+)
+assert_not_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate --no-deps server"
+assert_not_contains "$TEST_ROOT/docker.log" "managed-read-ack"
+pass "legacy migration refuses an unallowlisted 1.0.161 image digest"
+
+: > "$TEST_ROOT/docker.log"
+: > "$TEST_ROOT/docker.state"
+(
+  cd "$UPDATE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/docker.state" \
+    MOCK_UPDATE_FLOW=changed \
+    MOCK_WORKER_VERSION=1.0.161 \
+    MOCK_LIVE_REPO_DIGEST="$LEGACY_161_DIGEST" \
+    MOCK_TARGET_WORKER_VERSION=1.0.161 \
+    MOCK_CONTROL_DIR="$TEST_ROOT/update-control" \
+    INTERVAL=0 \
+    MAX_CHECKS=1 \
+    PULL_RETRIES=0 \
+    bash ./worker-update-checker.sh --skip-update-check
+)
+assert_not_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate --no-deps server"
+pass "legacy migration refuses a pulled target that does not advertise v2 support"
+
+# A remotely requested digest must match the RepoDigest pulled for this exact
+# service. A stale or forged target is cancelled without draining or recreating.
+: > "$TEST_ROOT/docker.log"
+rm -rf "$TEST_ROOT/update-control"
+mkdir -p "$TEST_ROOT/update-control"
+REMOTE_NONCE="ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+REMOTE_WRONG_DIGEST="sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+REMOTE_REQUEST="$REMOTE_NONCE"$'\t'"1.0.163"$'\t'"$REMOTE_WRONG_DIGEST"
+(
+  cd "$UPDATE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/docker.state" \
+    MOCK_UPDATE_FLOW=prepulled \
+    MOCK_REMOTE_REQUEST="$REMOTE_REQUEST" \
+    MOCK_CONTROL_DIR="$TEST_ROOT/update-control" \
+    INTERVAL=0 \
+    MAX_CHECKS=1 \
+    PULL_RETRIES=0 \
+    bash ./worker-update-checker.sh --skip-update-check
+)
+MISMATCH_COMMAND="$TEST_ROOT/update-control/command-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.json"
+assert_contains "$MISMATCH_COMMAND" '"action":"cancel"'
+assert_contains "$MISMATCH_COMMAND" '"reason":"digest-mismatch"'
+assert_not_contains "$TEST_ROOT/docker.log" "up -d"
+pass "managed upgrade rejects a requested digest that does not match the pulled service image"
+
+# Failure to receive the exact nonce-bound drained acknowledgement leaves the
+# current container running and explicitly cancels the worker's readiness hold.
+: > "$TEST_ROOT/docker.log"
+rm -rf "$TEST_ROOT/update-control"
+mkdir -p "$TEST_ROOT/update-control"
+: > "$TEST_ROOT/heartbeat.log"
+: > "$TEST_ROOT/ack.count"
+(
+  cd "$UPDATE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/docker.state" \
+    MOCK_UPDATE_FLOW=prepulled \
+    MOCK_CONTROL_DIR="$TEST_ROOT/update-control" \
+    MANAGED_UPGRADE_DRAIN_TIMEOUT=1 \
+    MANAGED_UPGRADE_POLL_INTERVAL=1 \
+    INTERVAL=0 \
+    MAX_CHECKS=1 \
+    PULL_RETRIES=0 \
+    bash ./worker-update-checker.sh --skip-update-check
+)
+TIMEOUT_COMMAND="$TEST_ROOT/update-control/command-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.json"
+assert_contains "$TIMEOUT_COMMAND" '"action":"cancel"'
+assert_contains "$TIMEOUT_COMMAND" '"reason":"drain-timeout"'
+assert_not_contains "$TEST_ROOT/docker.log" "up -d"
+pass "managed upgrade cancels a timed-out drain without recreating the worker"
+
+# Generated multi-GPU projects publish liveness independently in each running
+# container and only recreate the service whose exact container acknowledged.
+MULTI_UPDATE_DIR="$TEST_ROOT/multi-update"
+make_installer_case "$MULTI_UPDATE_DIR"
+cp "$INSTALLER_DIR/worker-update-checker.sh" "$MULTI_UPDATE_DIR/"
+chmod +x "$MULTI_UPDATE_DIR/worker-update-checker.sh"
+touch "$MULTI_UPDATE_DIR/docker-compose-generated.yml"
+: > "$TEST_ROOT/docker.log"
+rm -rf "$TEST_ROOT/update-control"
+mkdir -p "$TEST_ROOT/update-control"
+(
+  cd "$MULTI_UPDATE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/docker.state" \
+    MOCK_UPDATE_FLOW=prepulled \
+    MOCK_MULTI_UPGRADE_FLOW=1 \
+    MOCK_REMOTE_UPGRADE_ACK=1 \
+    MOCK_ACK_COUNTER_FILE="$TEST_ROOT/ack.count" \
+    MOCK_ACK_AFTER=3 \
+    MOCK_HEARTBEAT_LOG="$TEST_ROOT/heartbeat.log" \
+    MOCK_CONTROL_DIR="$TEST_ROOT/update-control" \
+    INTERVAL=0 \
+    MAX_CHECKS=1 \
+    PULL_RETRIES=0 \
+    bash ./worker-update-checker.sh --skip-update-check
+)
+assert_contains "$TEST_ROOT/update-control/host-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.json" '"service":"worker0"'
+assert_contains "$TEST_ROOT/update-control/host-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.json" '"service":"worker1"'
+assert_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate --no-deps worker0"
+assert_not_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate --no-deps worker1"
+[ "$(grep -Fxc 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee' "$TEST_ROOT/heartbeat.log")" -ge 3 ] || fail "non-draining service liveness was not refreshed during every drain poll"
+pass "multi-GPU updater refreshes every service heartbeat during drain and recreates only one acknowledged worker"
+
+# Poll cadences cannot reach the host TTL, and drain deadlines must retain a
+# full poll plus clock-skew margin inside the signed command lifetime.
+if (
+  cd "$UPDATE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" MOCK_DOCKER_STATE="$TEST_ROOT/docker.state" \
+    MOCK_UPDATE_FLOW=current INTERVAL=0 MAX_CHECKS=1 PULL_RETRIES=0 \
+    MANAGED_UPGRADE_HOST_TTL=2 MANAGED_UPGRADE_POLL_INTERVAL=2 \
+    bash ./worker-update-checker.sh --skip-update-check
+) >/dev/null 2>&1; then
+  fail "updater accepted a poll cadence equal to its host TTL"
+fi
+if (
+  cd "$UPDATE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" MOCK_DOCKER_STATE="$TEST_ROOT/docker.state" \
+    MOCK_UPDATE_FLOW=current INTERVAL=0 MAX_CHECKS=1 PULL_RETRIES=0 \
+    MANAGED_UPGRADE_MESSAGE_TTL=10 MANAGED_UPGRADE_DRAIN_TIMEOUT=4 MANAGED_UPGRADE_POLL_INTERVAL=1 \
+    bash ./worker-update-checker.sh --skip-update-check
+) >/dev/null 2>&1; then
+  fail "updater accepted a drain deadline without poll and clock-skew margin"
+fi
+pass "managed-upgrade timing boundaries preserve liveness and command validity"
+
 # A Docker restart caused by the admin Boot signal keeps the same container ID
 # and RestartCount. The checker must observe the persistent StartedAt change
 # even if its polling misses the transient stopped state.
@@ -916,6 +1096,8 @@ pass "background update checker leaves a current healthy worker untouched"
     MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
     MOCK_DOCKER_STATE="$TEST_ROOT/docker.state" \
     MOCK_UPDATE_FLOW=event-changed \
+    MOCK_REMOTE_UPGRADE_ACK=1 \
+    MOCK_CONTROL_DIR="$TEST_ROOT/update-control" \
     INTERVAL=20 \
     EVENT_POLL_INTERVAL=1 \
     MAX_CHECKS=2 \
@@ -924,10 +1106,10 @@ pass "background update checker leaves a current healthy worker untouched"
 ) > "$TEST_ROOT/update-event.out" &
 EVENT_CHECKER_PID=$!
 for _ in {1..100}; do
-  [ "$(grep -c ' pull server' "$TEST_ROOT/docker.log" 2>/dev/null || true)" -ge 1 ] && break
+  grep -Fq "Watching worker lifecycle and managed-upgrade requests" "$TEST_ROOT/update-event.out" 2>/dev/null && break
   sleep 0.05
 done
-[ "$(grep -c ' pull server' "$TEST_ROOT/docker.log" 2>/dev/null || true)" -ge 1 ] || fail "event checker did not complete its initial pull"
+grep -Fq "Watching worker lifecycle and managed-upgrade requests" "$TEST_ROOT/update-event.out" 2>/dev/null || fail "event checker did not establish its lifecycle watch"
 printf 'booted\n' > "$TEST_ROOT/docker.state"
 for _ in {1..100}; do
   if ! kill -0 "$EVENT_CHECKER_PID" 2>/dev/null; then
@@ -942,7 +1124,7 @@ if kill -0 "$EVENT_CHECKER_PID" 2>/dev/null; then
 fi
 wait "$EVENT_CHECKER_PID"
 [ "$(grep -c ' pull server' "$TEST_ROOT/docker.log" 2>/dev/null || true)" -eq 2 ] || fail "Boot lifecycle change did not trigger exactly one immediate pull"
-assert_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate"
+assert_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate --no-deps server"
 assert_contains "$TEST_ROOT/update-event.out" "Worker container lifecycle changed; checking for updates immediately"
 pass "admin Boot lifecycle change wakes the updater and adopts the new image"
 

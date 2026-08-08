@@ -68,6 +68,7 @@ const COMMON_FILES = [
   'worker-uninstall.bat',
   'worker-update-checker.sh',
   'worker-update-checker.bat',
+  'worker-update-controller.ps1',
   'worker-update-wait.ps1',
   'worker-startup.ps1',
   'worker-generator.sh',

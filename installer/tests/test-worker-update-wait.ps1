@@ -5,9 +5,12 @@ $FixtureDir = Join-Path $PSScriptRoot 'fixtures'
 $Helper = Join-Path $InstallerDir 'worker-update-wait.ps1'
 $TestRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("sogni-worker-update-wait-" + [guid]::NewGuid().ToString('N'))
 $StateFile = Join-Path $TestRoot 'docker.state'
+$FixtureBin = Join-Path $TestRoot 'bin'
 
-New-Item -ItemType Directory -Path $TestRoot | Out-Null
+New-Item -ItemType Directory -Path $TestRoot, $FixtureBin | Out-Null
 try {
+    Copy-Item -LiteralPath (Join-Path $FixtureDir 'docker.ps1') -Destination $FixtureBin
+    Set-Content -LiteralPath (Join-Path $FixtureBin 'docker.cmd') -Encoding ASCII -Value '@powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0docker.ps1" %*'
     Set-Content -LiteralPath $StateFile -Value 'initial' -NoNewline
     $Job = Start-Job -ScriptBlock {
         param($HelperPath, $FakeDockerDir, $DockerStateFile)
@@ -15,7 +18,7 @@ try {
         $env:MOCK_DOCKER_STATE = $DockerStateFile
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $HelperPath -IntervalSeconds 20 -PollIntervalSeconds 1
         return $LASTEXITCODE
-    } -ArgumentList $Helper, $FixtureDir, $StateFile
+    } -ArgumentList $Helper, $FixtureBin, $StateFile
 
     Start-Sleep -Seconds 2
     Set-Content -LiteralPath $StateFile -Value 'booted' -NoNewline
@@ -25,8 +28,7 @@ try {
         throw "Lifecycle change did not wake helper; exit code $ExitCode"
     }
     Write-Host 'PASS: Windows lifecycle helper wakes when StartedAt changes'
-
-    $env:PATH = "$FixtureDir;$env:PATH"
+    $env:PATH = "$FixtureBin;$env:PATH"
     $env:MOCK_DOCKER_STATE = $StateFile
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Helper -IntervalSeconds 1 -PollIntervalSeconds 1
     if ($LASTEXITCODE -ne 1) {

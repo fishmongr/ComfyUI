@@ -207,9 +207,12 @@ worker_update_checker_pid_owns_guard() {
 worker_update_checker_atomic_write_pid() {
   local destination="$1"
   local pid="$2"
-  local temporary="${destination}.tmp.${pid}"
+  local file_umask="${3:-077}"
+  local temporary="${destination}.tmp.${pid}.${RANDOM}.${RANDOM}"
 
-  (umask 077; printf '%s\n' "$pid" > "$temporary") || return 1
+  # noclobber prevents a pre-created symlink from redirecting this host write;
+  # mv then replaces the destination entry itself rather than following it.
+  (set -o noclobber; umask "$file_umask"; printf '%s\n' "$pid" > "$temporary") || return 1
   mv -f "$temporary" "$destination"
 }
 

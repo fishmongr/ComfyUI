@@ -14,10 +14,12 @@ REM ----------------------------------------------------------------------------
 set "SKIP_UPDATE_CHECK=0"
 set "NO_UPDATE=0"
 set "STARTUP_MODE=0"
+set "LIFECYCLE_OWNED=0"
 for %%A in (%*) do (
   if /i "%%~A"=="--skip-update-check" set "SKIP_UPDATE_CHECK=1"
   if /i "%%~A"=="--no-update" set "NO_UPDATE=1"
   if /i "%%~A"=="--startup" set "STARTUP_MODE=1"
+  if /i "%%~A"=="--lifecycle-owned" set "LIFECYCLE_OWNED=1"
 )
 
 if "%STARTUP_MODE%"=="1" set "SKIP_UPDATE_CHECK=1"
@@ -32,6 +34,18 @@ REM Check if update was applied (marker file exists)
 if exist "%~dp0.update-applied" (
   del "%~dp0.update-applied" >nul 2>&1
   exit /b 0
+)
+
+if "%LIFECYCLE_OWNED%"=="0" (
+  set "LOCKED_ARGS="
+  if "%NO_UPDATE%"=="1" set "LOCKED_ARGS=!LOCKED_ARGS! -NoUpdate"
+  if "%STARTUP_MODE%"=="1" set "LOCKED_ARGS=!LOCKED_ARGS! -StartupMode"
+  powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%SCRIPT_DIR%worker-startup.ps1" -Action RunLocked -LifecycleOperation Start !LOCKED_ARGS! -ConsoleOnly
+  exit /b !ERRORLEVEL!
+)
+if not defined SOGNI_LIFECYCLE_LOCK_TOKEN (
+  echo [ERROR] Internal lifecycle ownership token is missing. Worker containers were left unchanged.
+  exit /b 1
 )
 
 set "UPDATE_CHECKER=worker-update-checker.bat"
