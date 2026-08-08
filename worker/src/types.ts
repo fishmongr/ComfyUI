@@ -58,7 +58,7 @@ export type WorkflowId =
   | 'minimax-h3-fl2va-fp8_i2v'
   | 'minimax-h3-fl2va-fp8_flf2v'
   // Video: MiniMax H3 Turbo - same FL2VA checkpoint plus the 4-step turbo LoRA,
-  // sampled with ER-SDE while ModelSamplingAV carries audio on its native schedule.
+  // defaulting to deterministic Euler while ModelSamplingAV carries audio on its native schedule.
   | 'minimax-h3-fl2va-fp8_t2v_turbo'
   | 'minimax-h3-fl2va-fp8_i2v_turbo'
   | 'minimax-h3-fl2va-fp8_flf2v_turbo'

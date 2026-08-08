@@ -27,7 +27,6 @@ function job(workflowId: WorkflowId, frames = 124): SogniJobPayload {
       fps: 24,
       seed: 42,
       steps: 20,
-      sampler: 'res_multistep',
       scheduler: 'simple',
       generateAudio: true,
     },
@@ -76,7 +75,7 @@ async function main() {
   assert(!Object.values(t2v).some((node: any) => node.class_type === 'FILM VFI'), 'no frame interpolation is injected');
   assert((t2v['50'].inputs as any).audio[0] === '41', 'stereo audio is muxed into the video');
 
-  // The LightX2V LoRA and its 4-step ER-SDE settings are Turbo-only. Keep an
+  // The LightX2V LoRA and its 4-step sampler settings are Turbo-only. Keep an
   // explicit negative guard over every standard H3 graph so a shared manifest
   // or builder change cannot accidentally alter another mode.
   const standardAssets: Record<string, AssetMap> = {
@@ -91,7 +90,12 @@ async function main() {
     ['minimax-h3-fl2va-fp8_flf2v', 'flf2v'],
     ['minimax-h3-ref2va-fp8_r2v', 'r2v'],
   ] as const) {
-    const standard = await build(manager, workflowId, standardAssets[task]);
+    const template = await manager.getTemplate(workflowId);
+    const standard = buildWorkflowPrompt(
+      job(workflowId, 125),
+      template,
+      standardAssets[task],
+    ).prompt;
     assert(
       !Object.values(standard).some((node: any) => node.class_type === 'LoraLoaderModelOnly'),
       `${workflowId} contains no Turbo LoRA loader`,
@@ -107,6 +111,16 @@ async function main() {
       (standard['31'].inputs as any).sampler_name === 'res_multistep',
       `${workflowId} keeps the standard res_multistep sampler`,
     );
+    const descriptorDefaults = template.descriptor.metadata?.defaults as Record<string, unknown>;
+    assert(
+      descriptorDefaults.sampler === 'res_multistep',
+      `${workflowId} keeps res_multistep as its published sampler default`,
+    );
+    assert(
+      JSON.stringify(template.descriptor.allowedValues?.sampler) ===
+        JSON.stringify(['res_multistep']),
+      `${workflowId} keeps res_multistep as its only supported sampler`,
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -119,9 +133,15 @@ async function main() {
     i2v: { referenceImage: { path: 'first.png' } },
     flf2v: { referenceImage: { path: 'first.png' }, referenceImageEnd: { path: 'last.png' } },
   };
+  const turboSamplers = ['euler', 'er_sde', 'sa_solver'] as const;
   for (const task of ['t2v', 'i2v', 'flf2v'] as const) {
     const workflowId = `minimax-h3-fl2va-fp8_${task}_turbo` as WorkflowId;
-    const turbo = await build(manager, workflowId, turboAssets[task]);
+    const template = await manager.getTemplate(workflowId);
+    const turbo = buildWorkflowPrompt(
+      job(workflowId, 125),
+      template,
+      turboAssets[task],
+    ).prompt;
     assert(
       (turbo['15'] as any).class_type === 'LoraLoaderModelOnly',
       `${workflowId} loads the LightX2V LoRA through ComfyUI's model-only loader`,
@@ -141,9 +161,39 @@ async function main() {
     );
     assert(
       (turbo['31'] as any).class_type === 'KSamplerSelect' &&
-        (turbo['31'].inputs as any).sampler_name === 'er_sde',
-      `${workflowId} uses Kijai's 4-step ER-SDE example with core AV scheduling`,
+        (turbo['31'].inputs as any).sampler_name === 'euler',
+      `${workflowId} defaults to deterministic Euler with core AV scheduling`,
     );
+    const descriptorDefaults = template.descriptor.metadata?.defaults as Record<
+      string,
+      unknown
+    >;
+    assert(descriptorDefaults.sampler === 'euler', `${workflowId} publishes Euler as its sampler default`);
+    assert(
+      JSON.stringify(template.descriptor.allowedValues?.sampler) === JSON.stringify(turboSamplers),
+      `${workflowId} publishes exactly the supported Turbo samplers`,
+    );
+    for (const sampler of turboSamplers) {
+      const overrideJob = job(workflowId, 125);
+      overrideJob.clientParams.sampler = sampler;
+      const overridden = buildWorkflowPrompt(overrideJob, template, turboAssets[task]).prompt;
+      assert(
+        (overridden['31'].inputs as any).sampler_name === sampler,
+        `${workflowId} accepts the explicit ${sampler} sampler override`,
+      );
+    }
+    const unsupportedJob = job(workflowId, 125);
+    unsupportedJob.clientParams.sampler = 'res_multistep';
+    let unsupportedRejected = false;
+    try {
+      buildWorkflowPrompt(unsupportedJob, template, turboAssets[task]);
+    } catch (error) {
+      unsupportedRejected =
+        error instanceof Error &&
+        error.message.includes('Invalid value for sampler: res_multistep') &&
+        turboSamplers.every((sampler) => error.message.includes(sampler));
+    }
+    assert(unsupportedRejected, `${workflowId} rejects an unsupported sampler override`);
     // job() asks for 20 steps: the manifest pins turbo to its 4-step design point,
     // which is also what the tier is priced and the ETA is measured at.
     assert((turbo['30'].inputs as any).steps === 4, `${workflowId} pins the 4-step turbo schedule`);

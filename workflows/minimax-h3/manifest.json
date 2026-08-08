@@ -720,6 +720,10 @@
           "node": "30",
           "path": "inputs.steps"
         },
+        "sampler": {
+          "node": "31",
+          "path": "inputs.sampler_name"
+        },
         "scheduler": {
           "node": "30",
           "path": "inputs.scheduler"
@@ -760,6 +764,11 @@
         }
       },
       "allowedValues": {
+        "sampler": [
+          "euler",
+          "er_sde",
+          "sa_solver"
+        ],
         "scheduler": [
           "simple"
         ],
@@ -779,6 +788,7 @@
           "frames": 124,
           "fps": 24,
           "steps": 4,
+          "sampler": "euler",
           "scheduler": "simple",
           "generateAudio": true
         },
@@ -844,6 +854,10 @@
           "node": "30",
           "path": "inputs.steps"
         },
+        "sampler": {
+          "node": "31",
+          "path": "inputs.sampler_name"
+        },
         "scheduler": {
           "node": "30",
           "path": "inputs.scheduler"
@@ -893,6 +907,11 @@
         }
       },
       "allowedValues": {
+        "sampler": [
+          "euler",
+          "er_sde",
+          "sa_solver"
+        ],
         "scheduler": [
           "simple"
         ],
@@ -912,6 +931,7 @@
           "frames": 124,
           "fps": 24,
           "steps": 4,
+          "sampler": "euler",
           "scheduler": "simple",
           "generateAudio": true
         },
@@ -978,6 +998,10 @@
           "node": "30",
           "path": "inputs.steps"
         },
+        "sampler": {
+          "node": "31",
+          "path": "inputs.sampler_name"
+        },
         "scheduler": {
           "node": "30",
           "path": "inputs.scheduler"
@@ -1034,6 +1058,11 @@
         }
       },
       "allowedValues": {
+        "sampler": [
+          "euler",
+          "er_sde",
+          "sa_solver"
+        ],
         "scheduler": [
           "simple"
         ],
@@ -1053,6 +1082,7 @@
           "frames": 124,
           "fps": 24,
           "steps": 4,
+          "sampler": "euler",
           "scheduler": "simple",
           "generateAudio": true
         },

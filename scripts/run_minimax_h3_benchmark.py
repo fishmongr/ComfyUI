@@ -55,7 +55,7 @@ parser.add_argument(
     "--turbo",
     action="store_true",
     default=None,
-    help="use the LightX2V v0.1 Turbo LoRA graph (4-step ER-SDE with native AV scheduling)",
+    help="use the LightX2V v0.1 Turbo LoRA graph (4-step sampling with native AV scheduling)",
 )
 parser.add_argument(
     "--graph",
@@ -64,6 +64,9 @@ parser.add_argument(
     "--variant and --turbo when those selectors are also supplied",
 )
 parser.add_argument("--steps", type=int, help="override the scheduler step count")
+parser.add_argument(
+    "--sampler", help="override node 31 sampler for diagnostic comparison"
+)
 parser.add_argument("--lora", help="override the turbo LoRA filename")
 parser.add_argument("--lora-strength", type=float, help="override the LoRA strength")
 parser.add_argument("--label", required=True)
@@ -114,6 +117,8 @@ workflow["32"]["inputs"]["noise_seed"] = args.seed
 workflow["60"]["inputs"]["filename_prefix"] = f"video/{args.label}"
 if args.steps is not None:
     workflow["30"]["inputs"]["steps"] = args.steps
+if args.sampler is not None:
+    workflow["31"]["inputs"]["sampler_name"] = args.sampler
 if args.lora is not None:
     workflow["15"]["inputs"]["lora_name"] = args.lora
 if args.lora_strength is not None:
@@ -162,6 +167,7 @@ while time.perf_counter() - started < args.timeout:
         "workflow_sha256": hashlib.sha256(workflow_bytes).hexdigest(),
         "effective_workflow": {
             "steps": workflow["30"]["inputs"]["steps"],
+            "sampler": workflow["31"]["inputs"]["sampler_name"],
             "scheduler": workflow["30"]["inputs"]["scheduler"],
             "fps": workflow["50"]["inputs"]["fps"],
             "lora": workflow.get("15", {}).get("inputs", {}).get("lora_name"),
