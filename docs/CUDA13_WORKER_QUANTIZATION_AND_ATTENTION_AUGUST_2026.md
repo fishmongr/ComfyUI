@@ -632,6 +632,35 @@ That audit also confirmed int8_convrot/mxfp8/gguf files are unloadable on
 master (missing QUANT_ALGOS entries) — publishing them requires the Release C
 quantization backport described above.
 
+## Addendum 2026-08-08: SageAttention3 H3 canary on RTX 5090 and SM121 results
+
+A diagnostic canary on the `nvidia-5090` host (production `latest` image,
+production launch flags/env, models via the installer mounts, direct
+`python main.py` — labeled non-parity) using the exact Comfy-Org
+`sageattn3-1.0.0+cu128torch2.7-cp311` wheel, with the global sage route
+patched to `attention3_sage`:
+
+- MiniMax H3 t2v 960x544/124f/20 steps, seed-matched: SageAttention2++
+  **4.19 s/it** vs SageAttention3 **4.16 s/it** (≈0.7%, within noise), zero
+  adapter fallbacks. On the 5090, H3 step time is dominated by the fp8
+  `_scaled_mm` GEMMs, not attention, so FP4 attention buys ~nothing at this
+  scale. This matches the July finding that attention-only wins do not
+  translate end-to-end on 5090. The remaining 5090 H3 levers are the
+  quantization-kernel path (CUDA 13 + comfy-kitchen; Releases A/C) and
+  torch.compile — not attention backends.
+- Contrast: on DGX Spark (GB10, bandwidth-limited), the SM121 SageAttention2++
+  route measured 1.49x end-to-end on the same workload — attention backend
+  choice matters far more there (see DGX_SPARK_GB10_WORKER.md).
+- Open anomaly on the `nvidia-5090` host in this diagnostic shape: at the
+  production 1344x768/124f resolution, sampling collapsed to ~830-900 s/it
+  with VRAM pinned at 32.1/32.6 GB (Windows WDDM sysmem spill; no throttling;
+  512x288 runs at 1.07 s/it and 960x544 at 4.19 s/it in the same container).
+  The 2026-08-03 addendum measured 9.9 s/it at full res in a comparable
+  diagnostic. Production 5090 fleet jobs were verified healthy via Datadog at
+  the time of this test (regular ~9-min job completions), so this is local to
+  the current diagnostic/driver/image combination on that host and should be
+  re-checked before the next full-res 5090 measurement is trusted.
+
 ## Future Revalidation Checklist
 
 Before implementation or resuming this investigation:
