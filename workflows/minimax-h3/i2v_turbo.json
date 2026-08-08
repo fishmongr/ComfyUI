@@ -102,7 +102,7 @@
   },
   "31": {
     "inputs": {
-      "sampler_name": "euler"
+      "sampler_name": "er_sde"
     },
     "class_type": "KSamplerSelect",
     "_meta": {

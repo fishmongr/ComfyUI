@@ -161,14 +161,14 @@ async function main() {
     );
     assert(
       (turbo['31'] as any).class_type === 'KSamplerSelect' &&
-        (turbo['31'].inputs as any).sampler_name === 'euler',
-      `${workflowId} defaults to deterministic Euler with core AV scheduling`,
+        (turbo['31'].inputs as any).sampler_name === 'er_sde',
+      `${workflowId} defaults to ER-SDE with core AV scheduling`,
     );
     const descriptorDefaults = template.descriptor.metadata?.defaults as Record<
       string,
       unknown
     >;
-    assert(descriptorDefaults.sampler === 'euler', `${workflowId} publishes Euler as its sampler default`);
+    assert(descriptorDefaults.sampler === 'er_sde', `${workflowId} publishes ER-SDE as its sampler default`);
     assert(
       JSON.stringify(template.descriptor.allowedValues?.sampler) === JSON.stringify(turboSamplers),
       `${workflowId} publishes exactly the supported Turbo samplers`,
