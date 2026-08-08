@@ -391,9 +391,11 @@ ensure_gpu() {
       # Node worker, and ffmpeg encodes that share the unified pool.
       # Pinned host memory is meaningless on unified memory; disable it.
       COMFY_EXTRA_ARGS="--normalvram --reserve-vram 16 --cuda-malloc --disable-pinned-memory --use-pytorch-cross-attention --preview-method none"
-      # cuDNN SDPA measured ~6% faster than the built-in flash kernel on GB10
-      # at MiniMax H3 sequence lengths; both are exact attention.
-      export COMFY_PREFER_CUDNN_SDPA=1
+      # COMFY_PREFER_CUDNN_SDPA stays OFF by default: cuDNN won a synthetic
+      # self-attention microbench by ~6% but measured ~45% SLOWER than the
+      # built-in flash kernel end-to-end on MiniMax H3 (79.7 vs ~55 s/it,
+      # warm 4-step turbo, 2026-08-08). The env hook remains available for
+      # operator experiments.
       ;;
     hopper)
       # H100/H200 - use --normalvram to allow CPU offloading during memory spikes
