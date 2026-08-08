@@ -108,6 +108,84 @@ async function testCancellationDuringPromptSubmissionStopsLatePrompt(): Promise<
   assert(watchCalls === 0, 'an already-cancelled prompt does not install terminal-event listeners');
 }
 
+async function testUnexpectedExecutionInterruptIsNotSuccessfulCompletion(): Promise<void> {
+  let promptHandlers: Record<string, () => void> | undefined;
+  const runner = Object.create(JobRunner.prototype) as {
+    awaitCompletion: (activeJob: Record<string, unknown>) => Promise<void>;
+  };
+  const activeJob = {
+    session: {
+      watchPrompt: (_promptId: string, handlers: Record<string, () => void>) => {
+        promptHandlers = handlers;
+      },
+    },
+    promptId: 'prompt-interrupted',
+    job: {
+      jobID: 'job-interrupted',
+      imageId: 'image-interrupted',
+      workflowId: 'minimax-h3-fl2va-fp8_flf2v_turbo',
+    },
+    previewsEnabled: false,
+    lastStep: 1,
+    steps: 4,
+    etaState: null,
+    completionAbort: new AbortController(),
+    cancelled: false,
+  };
+
+  const completion = runner.awaitCompletion(activeJob);
+  await nextTurn();
+  assert(promptHandlers !== undefined, 'prompt listeners were registered for the interrupted job');
+
+  promptHandlers.onInterrupted();
+
+  let rejection: Error | undefined;
+  try {
+    await completion;
+  } catch (error) {
+    rejection = error as Error;
+  }
+
+  assert(rejection !== undefined, 'an unexpected execution_interrupted event rejects completion');
+  assert(
+    rejection.message === 'ComfyUI execution interrupted for job job-interrupted',
+    'the interrupt rejection identifies the affected job',
+  );
+}
+
+async function testCoordinatedCancellationInterruptStillUnwindsCleanly(): Promise<void> {
+  let promptHandlers: Record<string, () => void> | undefined;
+  const runner = Object.create(JobRunner.prototype) as {
+    awaitCompletion: (activeJob: Record<string, unknown>) => Promise<void>;
+  };
+  const activeJob = {
+    session: {
+      watchPrompt: (_promptId: string, handlers: Record<string, () => void>) => {
+        promptHandlers = handlers;
+      },
+    },
+    promptId: 'prompt-cancelled',
+    job: {
+      jobID: 'job-cancelled',
+      imageId: 'image-cancelled',
+      workflowId: 'minimax-h3-fl2va-fp8_flf2v_turbo',
+    },
+    previewsEnabled: false,
+    lastStep: 1,
+    steps: 4,
+    etaState: null,
+    completionAbort: new AbortController(),
+    cancelled: true,
+  };
+
+  const completion = runner.awaitCompletion(activeJob);
+  await nextTurn();
+  assert(promptHandlers !== undefined, 'prompt listeners were registered for the cancelled job');
+
+  promptHandlers.onInterrupted();
+  await withTimeout(completion, 'coordinated cancellation did not release awaitCompletion');
+}
+
 async function testCancelReleasesOnlyAfterComfyStops(): Promise<void> {
   let finishInterrupt: ((value: boolean) => void) | undefined;
   const interruptFinished = new Promise<boolean>((resolve) => {
@@ -157,6 +235,8 @@ async function testCancelReleasesOnlyAfterComfyStops(): Promise<void> {
 
 await testAwaitCompletionHasDeterministicCancellationSignal();
 await testCancellationDuringPromptSubmissionStopsLatePrompt();
+await testUnexpectedExecutionInterruptIsNotSuccessfulCompletion();
+await testCoordinatedCancellationInterruptStillUnwindsCleanly();
 await testCancelReleasesOnlyAfterComfyStops();
 
 console.log('=== job cancellation queue tests: ALL PASSED ===');

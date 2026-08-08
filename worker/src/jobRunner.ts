@@ -2620,8 +2620,19 @@ export class JobRunner {
         // blocking the job queue and preventing new jobs from running
         onInterrupted: () => {
           logger.info(`Job ${job.jobID}: execution_interrupted received in awaitCompletion`);
-          // Always resolve on interrupt - the cancel() method handles cleanup
-          settle();
+          if (activeJob.cancelled) {
+            // JobRunner.cancel() owns the result/error notifications for a
+            // coordinated cancellation. Resolve so run() can unwind through
+            // its cancelled guard without emitting a conflicting result.
+            settle();
+            return;
+          }
+
+          // An interrupt that did not come through JobRunner.cancel() is still
+          // terminal, but it is never a successful prompt completion. Reject so
+          // run() follows its failure path instead of publishing partial
+          // artifacts or recording the interrupted duration as ETA history.
+          settle(new Error(`ComfyUI execution interrupted for job ${job.jobID}`));
         },
       }, { enablePreviews });
     });
