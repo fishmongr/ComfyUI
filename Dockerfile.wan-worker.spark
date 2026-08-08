@@ -258,7 +258,10 @@ PY
 
 # Guard the MiniMax H3 nodes: they are the Spark image's headline workload and
 # live in ComfyUI core (no custom node), so probe registration explicitly.
+# nodes_minimax_h3 uses the v3 extension API (ComfyExtension/comfy_entrypoint),
+# so enumerate the extension's node list instead of NODE_CLASS_MAPPINGS.
 RUN python - <<'PY'
+import asyncio
 import importlib
 import sys
 
@@ -268,11 +271,14 @@ import comfy.options
 comfy.options.enable_args_parsing()
 
 module = importlib.import_module("comfy_extras.nodes_minimax_h3")
+extension = asyncio.run(module.comfy_entrypoint())
+node_classes = asyncio.run(extension.get_node_list())
+registered = {cls.define_schema().node_id for cls in node_classes}
 required_nodes = {
     "MiniMaxH3ImageToVideo",
     "MiniMaxH3ReferenceToVideo",
 }
-missing = sorted(required_nodes.difference(module.NODE_CLASS_MAPPINGS))
+missing = sorted(required_nodes.difference(registered))
 if missing:
     raise SystemExit(f"nodes_minimax_h3 missing required nodes: {missing}")
 PY
