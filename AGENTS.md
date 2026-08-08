@@ -33,6 +33,16 @@ production workers only as a secondary/backup source: reboot them whenever
 needed without asking (e.g., to clear a Docker Desktop session binding); the
 installer's Windows startup path restores the worker after reboot.
 
+Never run builds, imports, tests, benchmarks, model workloads, or renders bare
+metal on the local `nvidia-5090` unless the user explicitly requests bare-metal
+use for that specific task. Use the production-shaped Docker Desktop Linux/WSL2
+path because Windows Fast Workers run only through WSL2 containers.
+
+MiniMax H3 I2V and FLF validation inputs must be original stills produced by an
+image model, never screenshots or frames extracted from source/generated video.
+Release-quality test scenes must include people, meaningful motion, fine detail,
+and spoken dialogue, and their visual quality remains a manual user-review gate.
+
 Never run two ComfyUI instances on one GPU host. Before starting a test and
 periodically during it, confirm with `docker ps`, `ps aux | grep main.py`
 inside the container, and `nvidia-smi` that exactly one instance is running. If
@@ -40,6 +50,26 @@ a production or auto-restarted worker appears mid-test, stop it and restart the
 test: a live worker issues global ComfyUI interrupts to serve incoming jobs,
 which silently kills in-flight test renders and voids any timing, VRAM, or
 release conclusion.
+
+On native Windows GPU hosts, a complete VRAM-owner audit must cover both the
+Windows host and Docker Desktop. Run host `nvidia-smi`, enumerate native
+`python.exe`, `pythonw.exe`, `main.py`, and ComfyUI command lines with
+`Get-CimInstance Win32_Process`, list every running and stopped container with
+`docker ps -a`, and inspect the candidate with `docker top` plus an in-container
+process listing. Do not infer that a process is absent merely because Windows
+`nvidia-smi` omits it: under WDDM, Linux container CUDA PIDs and per-process
+VRAM commonly appear as `N/A`. Before attributing VRAM or timing to one process,
+stop that exact container through the installer lifecycle and confirm GPU memory
+returns to the desktop baseline; then restart only the intended candidate.
+An empty Comfy queue or a `Prompt executed` log line is not sufficient proof
+that a Windows/WSL CUDA workload has drained: after an interrupt, `main.py` can
+return the prompt while host `nvidia-smi` still shows full VRAM and 100% GPU
+utilization. Require both queue completion and physical GPU utilization/VRAM to
+return to the known desktop baseline before starting another run or accepting
+cleanup as complete. Also treat missing sampler progress lines cautiously:
+Docker-buffered `tqdm` carriage-return output may appear only when sampling
+finishes or is interrupted, so absence of intermediate `1/N` lines is not by
+itself evidence that no steps are executing.
 
 Before using a shared GPU, inspect active containers/processes and current GPU
 usage. Stop a production worker only when the requested test or deployment
