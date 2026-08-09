@@ -685,6 +685,11 @@ flags/env, installer mounts, direct main.py — non-parity), MiniMax H3 t2v
   normally. The anomaly appears specific to the cu128 image + current-driver
   combination in diagnostic shape; production remained healthy throughout.
 
+Cross-model check on the same canary (same rig/seeds, cold, diagnostic):
+Wan 2.2 t2v lightx2v 1.97 -> 1.755 s/it (~1.12x); LTX-2.3 t2v distilled
+8.05 -> 8.03 s/it (parity). The H3 1.7x is workload-specific; both families
+render correctly on torch 2.11.0+cu130 + rebuilt SM120 Sage.
+
 Canary caveats stand: R580+ driver floor, SM120-only Sage, no FlashAttention,
 diagnostic entrypoint. Release-grade numbers require the versioned-image
 qualification path in this document.
