@@ -661,6 +661,34 @@ patched to `attention3_sage`:
   the current diagnostic/driver/image combination on that host and should be
   re-checked before the next full-res 5090 measurement is trusted.
 
+## Addendum 2026-08-09: CUDA 13 x86 Blackwell canary results on RTX 5090
+
+`Dockerfile.wan-worker.cu13` (CUDA 13.0 / torch 2.11.0+cu130 / Python 3.12 /
+SM120 SageAttention rebuilt / comfy-kitchen 0.2.28 active) was built on allen
+and run as a diagnostic canary on the `nvidia-5090` host (production launch
+flags/env, installer mounts, direct main.py — non-parity), MiniMax H3 t2v
+1344x768/124f/20 steps, seed 777:
+
+- fp8_scaled: **5.84 s/it**, 330 s end-to-end cold — vs the 2026-08-03
+  cu128 measurement of 9.9 s/it on the same rig: a **~1.7x platform-level
+  speedup** from the torch 2.11/cuDNN/rebuilt-Sage stack. This materially
+  strengthens the Release A (CUDA 13) case beyond quantization enablement.
+- NVFP4 (community conversion, kitchen CUDA kernels): **5.81 s/it**, 180 s
+  end-to-end cold. Step-time parity with fp8 on the 5090 (unlike GB10's ~8%
+  win) — the 5090 is not weight-bandwidth-bound at this size — but the 39%
+  smaller resident model loads much faster and frees ~7.6 GB of VRAM
+  headroom on 32 GB cards.
+- Same-seed fp8-vs-NVFP4: PSNR 15.4 dB — diverged trajectory as on GB10;
+  quality gate is visual, matched frames show no degradation.
+- The 2026-08-08 full-resolution WDDM-spill anomaly **did not reproduce on
+  the cu13 stack** (same rig, same mounts, same flags): 1344x768 sampled
+  normally. The anomaly appears specific to the cu128 image + current-driver
+  combination in diagnostic shape; production remained healthy throughout.
+
+Canary caveats stand: R580+ driver floor, SM120-only Sage, no FlashAttention,
+diagnostic entrypoint. Release-grade numbers require the versioned-image
+qualification path in this document.
+
 ## Future Revalidation Checklist
 
 Before implementation or resuming this investigation:
