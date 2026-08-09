@@ -694,6 +694,22 @@ Canary caveats stand: R580+ driver floor, SM120-only Sage, no FlashAttention,
 diagnostic entrypoint. Release-grade numbers require the versioned-image
 qualification path in this document.
 
+## Addendum 2026-08-09 (night): cu13 image published and multi-GPU validated
+
+`sogni/comfy-worker:1.0.165-cu13` published (fleet Sage arches SM80/86/89/120,
+R580 boot gate via SOGNI_CUDA13_IMAGE=1, -cu13 fingerprint suffix; `latest`
+untouched). Diagnostic A/B vs cu128 on the same hosts/seeds:
+
+- RTX 5090: MiniMax H3 9.9 -> 5.84 s/it (1.70x); Wan 1.12x; LTX parity.
+- RTX 4090 (allen): Wan 4.0 -> 2.42 s/it (1.65x); LTX 13.5 -> 10.2 (1.32x).
+- RTX 4090 (winton, R590): Sage SM89 kernel + cosine 0.99965 from the
+  freshly pulled published image - PASS.
+
+Ada gains on both video families materially strengthen the Release A case.
+Driver floors verified on the test hosts (R580.119 / R590.48); the fleet
+driver audit remains mandatory before any broader rollout - R570 hosts must
+never receive this image.
+
 ## Future Revalidation Checklist
 
 Before implementation or resuming this investigation:
