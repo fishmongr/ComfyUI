@@ -428,7 +428,8 @@ ENV WAN_WORKFLOW_GROUP=all \
     WAN_CLIENT_ID=comfy-worker \
     WAN_SUPERVISOR_ENTRY=worker/dist/worker.js \
     NODE_ENV=production \
-    WAN_SKIP_DOWNLOAD=1
+    WAN_SKIP_DOWNLOAD=1 \
+    SOGNI_CUDA13_IMAGE=1
 
 EXPOSE 8188
 EXPOSE 8000

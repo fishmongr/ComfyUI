@@ -37,8 +37,10 @@ RUN python3 -m venv /venv && \
     /venv/bin/pip install --no-cache-dir packaging ninja wheel setuptools
 
 ENV PATH="/venv/bin:${PATH}" \
-    TORCH_CUDA_ARCH_LIST="12.0"
+    TORCH_CUDA_ARCH_LIST="8.0;8.6;8.9;12.0"
 
+# Full fleet arch coverage (Ampere/Ada/SM120) matching the production image;
+# Hopper stays FlashAttention-only and is out of scope for this build.
 # MAX_JOBS=4: the int8/fp8 kernels OOM-killed a 128 GB host at 8 jobs (see
 # Dockerfile.wan-worker).
 RUN git clone --depth 100 https://github.com/thu-ml/SageAttention.git /opt/SageAttention && \
@@ -332,7 +334,7 @@ RUN cd worker && npm run build
 RUN VERSION=$(node -e "console.log(require('/opt/comfy/worker/package.json').version)") && \
     python scripts/generate_remote_integrity_hash.py > /etc/comfy-combined-hash && \
     python scripts/generate_remote_integrity_hash.py --custom-nodes > /etc/comfy-custom-nodes-hash && \
-    python scripts/generate_remote_integrity_hash.py --registration-command --version "${VERSION}-cu13canary" > /etc/comfy-redis-cmd && \
+    python scripts/generate_remote_integrity_hash.py --registration-command --version "${VERSION}-cu13" > /etc/comfy-redis-cmd && \
     rm -f scripts/generate_remote_integrity_hash.py
 
 RUN cd worker && \
@@ -380,7 +382,8 @@ ENV WAN_WORKFLOW_GROUP=all \
     WAN_CLIENT_ID=comfy-worker \
     WAN_SUPERVISOR_ENTRY=worker/dist/worker.js \
     NODE_ENV=production \
-    WAN_SKIP_DOWNLOAD=1
+    WAN_SKIP_DOWNLOAD=1 \
+    SOGNI_CUDA13_IMAGE=1
 
 EXPOSE 8188
 EXPOSE 8000

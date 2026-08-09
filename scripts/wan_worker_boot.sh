@@ -269,6 +269,18 @@ ensure_gpu() {
   log "Validating GPU availability"
   nvidia-smi || die "GPU check failed"
 
+  # CUDA 13 images require the R580+ driver branch. Fail fast with a clear
+  # message instead of crash-looping on cryptic CUDA init errors — compose
+  # uses restart:unless-stopped, so an unusable driver would loop forever.
+  if [ "${SOGNI_CUDA13_IMAGE:-0}" = "1" ]; then
+    local drv_major
+    drv_major=$(nvidia-smi --id=0 --query-gpu=driver_version --format=csv,noheader 2>/dev/null | cut -d. -f1)
+    if [ -n "${drv_major}" ] && [ "${drv_major}" -lt 580 ] 2>/dev/null; then
+      die "This CUDA 13 worker image requires NVIDIA driver 580 or newer (found ${drv_major}.x). Upgrade the host driver or use the standard CUDA 12.8 image."
+    fi
+    log "CUDA 13 image driver gate passed (driver major ${drv_major})"
+  fi
+
   # Detect GPU details
   # Use --id=0 to query only the first visible GPU, avoiding SIGPIPE with head
   # when multiple GPUs are visible (SIGPIPE + pipefail causes exit code 141)
