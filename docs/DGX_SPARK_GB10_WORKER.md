@@ -90,6 +90,15 @@ reusing conclusions.
     follow-up): 20-step t2v warm **620 s** end to end at **27.3 s/it**
     (1.49x sampling over SDPA), 4-step turbo warm **190 s** (~30 s/it).
     Boot kernel + cosine gate passed (cosine 0.99923 vs SDPA at H3 shapes).
+  - Like-for-like warm Sage matrix (2026-08-08, all 124f/5.17s output):
+    t2v 20-step 620 s, i2v 20-step 660 s, flf2v 20-step 720 s, t2v Turbo
+    180 s, i2v Turbo 190 s. Long form: 362f (15.08s) t2v Turbo 800 s.
+    Soak: 3x consecutive Turbo 200/180/180 s, no leaks or OOM.
+  - NVFP4 DiT probe (community conversion, diagnostic): loads via the nvfp4
+    QUANT_ALGOS layout with the comfy-kitchen CUDA backend active (CUDA 13
+    only): **25.05 s/it vs fp8's 27.3** (~8% faster) with a 39% smaller
+    resident model (11.9 vs 19.5 GB). Worth an official conversion +
+    quality-gated evaluation as a Spark-preferred format; irrelevant for Ada.
   - Negative results recorded for future tuners: cuDNN SDPA wins a synthetic
     self-attention microbench by ~6% but measures ~45% SLOWER end-to-end on
     H3 (79.7 s/it) — microbenchmarks do not transfer; and plain SM120 SASS
