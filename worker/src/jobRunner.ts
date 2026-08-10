@@ -999,6 +999,16 @@ export class JobRunner {
       return 'keyframes';
     }
 
+    // MiniMax H3 i2v (standard and turbo): MiniMaxH3ImageToVideo takes first_frame and
+    // last_frame as independently optional inputs, so an end frame is honored via a
+    // dedicated variant instead of being dropped by the default first-frame-only graph.
+    const isMiniMaxH3I2v = workflowId.startsWith('minimax-h3-') && workflowId.includes('_i2v');
+    if (isMiniMaxH3I2v && presentAssets.has('referenceImageEnd')) {
+      const variant = presentAssets.has('referenceImage') ? 'keyframes' : 'lastframe';
+      logger.info(`Auto-selecting ${variant} variant for job ${job.jobID} (MiniMax H3 i2v with referenceImageEnd)`);
+      return variant;
+    }
+
     // Check for LTX-2.3 v2v ControlNet variants (canny, pose, depth, detailer, outpaint)
     // When controlNetType is specified, use the corresponding control workflow
     const isLtx2V2v = workflowId.startsWith('ltx23-') && workflowId.includes('_v2v');
@@ -1534,7 +1544,7 @@ export class JobRunner {
       // preventing premature timeout detection. The initial estimate includes model load time
       // if this is a cold start (sentInitiatingModel=true).
       const initialEstimate = getInitialETAEstimate(activeJob.etaState);
-      this.sogniSocket.jobETA(initialEstimate.etaSeconds);
+      this.sogniSocket.jobETA(initialEstimate.etaSeconds, job.jobID);
       logger.info(
         `Initial ETA estimate (pre-queue): ${formatETA(initialEstimate.etaSeconds)} ` +
         `(${formatETA(initialEstimate.confidenceInterval.min)}-${formatETA(initialEstimate.confidenceInterval.max)}) | ` +
@@ -1550,7 +1560,7 @@ export class JobRunner {
       // (race condition: interval may fire one more time after stopETALogging is called)
       startETALogging(activeJob.etaState, (etaSeconds) => {
         if (!activeJob.cancelled) {
-          this.sogniSocket.jobETA(etaSeconds);
+          this.sogniSocket.jobETA(etaSeconds, activeJob.job.jobID);
         }
       });
 

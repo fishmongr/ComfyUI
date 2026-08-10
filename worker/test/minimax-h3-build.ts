@@ -890,6 +890,34 @@ async function main() {
   }
   assert(unknownDurationRejected, 'an unreadable duration fails instead of being guessed at');
 
+  // End-frame i2v variants (standard + turbo). MiniMaxH3ImageToVideo takes
+  // first_frame and last_frame as independently optional inputs, so an i2v job
+  // that arrives with referenceImageEnd routes to a variant that wires it
+  // instead of silently dropping the asset.
+  for (const workflowId of ['minimax-h3-fl2va-fp8_i2v', 'minimax-h3-fl2va-fp8_i2v_turbo'] as const) {
+    const lastframeTemplate = await manager.getTemplate(workflowId, 'lastframe');
+    const lastframe = buildWorkflowPrompt(job(workflowId, 125), lastframeTemplate, {
+      referenceImageEnd: { path: 'last.png' },
+    }).prompt;
+    assert((lastframe['20'].inputs as any).last_frame?.[0] === '5', `${workflowId} lastframe wires last_frame from the loader`);
+    assert((lastframe['20'].inputs as any).first_frame === undefined, `${workflowId} lastframe leaves first_frame unset`);
+    assert((lastframe['5'].inputs as any).image === 'last.png', `${workflowId} lastframe loads referenceImageEnd`);
+
+    const keyframesTemplate = await manager.getTemplate(workflowId, 'keyframes');
+    const keyframes = buildWorkflowPrompt(job(workflowId, 125), keyframesTemplate, {
+      referenceImage: { path: 'first.png' },
+      referenceImageEnd: { path: 'last.png' },
+    }).prompt;
+    assert((keyframes['20'].inputs as any).first_frame?.[0] === '5', `${workflowId} keyframes wires first_frame`);
+    assert((keyframes['20'].inputs as any).last_frame?.[0] === '6', `${workflowId} keyframes wires last_frame`);
+    assert((keyframes['5'].inputs as any).image === 'first.png', `${workflowId} keyframes loads referenceImage`);
+    assert((keyframes['6'].inputs as any).image === 'last.png', `${workflowId} keyframes loads referenceImageEnd`);
+
+    const isTurbo = workflowId.endsWith('_turbo');
+    const loraNodes = Object.values(lastframe).filter((node: any) => node.class_type === 'LoraLoaderModelOnly');
+    assert(loraNodes.length === (isTurbo ? 1 : 0), `${workflowId} lastframe keeps the turbo LoRA split correct`);
+  }
+
   console.log('MiniMax H3 workflow build tests passed.');
 }
 
