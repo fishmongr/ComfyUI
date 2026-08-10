@@ -296,9 +296,12 @@ export class SogniClient extends EventEmitter {
    * Send job ETA update (every 1 second during inference).
    * Client caches jobID/imgID from previous events.
    * @param etaSeconds - Estimated seconds remaining until job completion
+   * @param jobId - Wire jobID of the job this ETA belongs to. Lets the socket
+   *   drop a late frame that arrives after this worker was assigned its next
+   *   job, instead of stamping the new job with the old job's ETA.
    */
-  jobETA(etaSeconds: number) {
-    this.send('jobETA', { etaSeconds });
+  jobETA(etaSeconds: number, jobId?: string) {
+    this.send('jobETA', jobId ? { jobID: jobId, etaSeconds } : { etaSeconds });
   }
 
   /**
