@@ -5,44 +5,110 @@ import type { WorkerConfig } from '../src/config.js';
 import { WorkflowConfigLoader } from '../src/workflows/configLoader.js';
 
 function assert(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new Error(`ASSERT FAILED: ${message}`);
+  if (!condition) throw new Error('ASSERT FAILED: ' + message);
+}
+
+type Fixture = readonly [relativePath: string, contents: string];
+
+function writeFixture(comfyRoot: string, [relativePath, contents]: Fixture): string {
+  const localPath = path.join(comfyRoot, relativePath);
+  fs.mkdirSync(path.dirname(localPath), { recursive: true });
+  fs.writeFileSync(localPath, contents);
+  return localPath;
 }
 
 function main() {
-  const comfyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sogni-retired-model-cleanup-'));
-  const lorasRoot = path.join(comfyRoot, 'models', 'loras');
-  fs.mkdirSync(lorasRoot, { recursive: true });
+  const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sogni-retired-model-cleanup-'));
+  const comfyRoot = path.join(fixtureRoot, 'opt', 'comfy');
+  const modelsVolumeRoot = path.join(fixtureRoot, 'data-models');
+  fs.mkdirSync(comfyRoot, { recursive: true });
+  fs.mkdirSync(modelsVolumeRoot, { recursive: true });
+  fs.symlinkSync(
+    modelsVolumeRoot,
+    path.join(comfyRoot, 'models'),
+    process.platform === 'win32' ? 'junction' : 'dir',
+  );
 
-  const retiredV01 = path.join(lorasRoot, 'krea2_identity_edit_sogni_v0_1_alpha.safetensors');
-  const retiredV02 = path.join(lorasRoot, 'krea2_identity_edit_sogni_v0_2_alpha.safetensors');
-  const replacement = path.join(lorasRoot, 'krea2_identity_edit_sogni_v0_3_alpha.safetensors');
-  const official = path.join(lorasRoot, 'krea2_identity_edit_v1_2.safetensors');
-  const darkBeast = path.join(lorasRoot, 'dark_beast_krea2_identity_edit_v1_2.safetensors');
-  fs.writeFileSync(retiredV01, 'retired-v0.1');
-  fs.writeFileSync(retiredV02, 'retired-v0.2');
-  fs.writeFileSync(replacement, 'replacement');
-  fs.writeFileSync(official, 'official');
-  fs.writeFileSync(darkBeast, 'dark-beast');
+  const retiredFixtures: Fixture[] = [
+    ['models/loras/krea2_identity_edit_sogni_v0_1_alpha.safetensors', 'retired-v0.1'],
+    ['models/loras/krea2_identity_edit_sogni_v0_2_alpha.safetensors', 'retired-v0.2'],
+    ['models/diffusion_models/wan_animate_2_int8_convrot.safetensors', 'retired-wan-animate-2'],
+    [
+      'models/diffusion_models/wan_animate_2_distill_int8_convrot.safetensors',
+      'retired-wan-animate-2-distill',
+    ],
+    ['models/vae/Wan2_1_VAE_bf16.safetensors', 'retired-wan-animate-2-vae'],
+  ];
+
+  // Enumerate every model-volume asset used by the existing Wan 2.2 T2V,
+  // I2V, S2V, and Wan Animate v1 dependency groups. Cleanup is exact and must
+  // never infer targets from a Wan prefix, catalog drift, or nearby filenames.
+  const preservedRelativePaths = [
+    'models/vae/wan_2.1_vae.safetensors',
+    'models/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors',
+    'models/diffusion_models/wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors',
+    'models/diffusion_models/wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors',
+    'models/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors',
+    'models/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors',
+    'models/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors',
+    'models/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors',
+    'models/clip_vision/clip_vision_h.safetensors',
+    'models/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors',
+    'models/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors',
+    'models/diffusion_models/wan2.2_s2v_14B_fp8_scaled.safetensors',
+    'models/audio_encoders/wav2vec2_large_english_fp16.safetensors',
+    'models/diffusion_models/Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors',
+    'models/loras/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors',
+    'models/loras/WanAnimate_relight_lora_fp16.safetensors',
+    'models/sam2/sam2_hiera_base_plus.safetensors',
+    'custom_nodes/comfyui_controlnet_aux/ckpts/yzd-v/DWPose/yolox_l.onnx',
+    'custom_nodes/comfyui_controlnet_aux/ckpts/yzd-v/DWPose/dw-ll_ucoco_384_bs5.torchscript.pt',
+    'models/loras/krea2_identity_edit_sogni_v0_3_alpha.safetensors',
+    'models/loras/krea2_identity_edit_v1_2.safetensors',
+    'models/loras/dark_beast_krea2_identity_edit_v1_2.safetensors',
+    'models/diffusion_models/wan_animate_2_int8_convrot.keep.safetensors',
+    'models/diffusion_models/wan_animate_2_distill_int8_convrot_v2.safetensors',
+    'models/vae/Wan2_1_VAE_bf16_copy.safetensors',
+  ] as const;
+
+  const retiredPaths = retiredFixtures.map((fixture) => writeFixture(comfyRoot, fixture));
+  const preservedPaths = preservedRelativePaths.map((relativePath) =>
+    writeFixture(comfyRoot, [relativePath, 'must-be-preserved']),
+  );
 
   try {
     const loader = new WorkflowConfigLoader({ defaultWorkflowId: undefined } as unknown as WorkerConfig);
     const first = loader.pruneRetiredModelFiles(comfyRoot);
+    const expectedFreedBytes = retiredFixtures.reduce(
+      (total, [, contents]) => total + Buffer.byteLength(contents),
+      0,
+    );
 
-    assert(first.deleted === 2, `deletes exactly two retired files (got ${first.deleted})`);
-    assert(first.freedBytes === 24, `reports both retired file sizes (got ${first.freedBytes})`);
-    assert(!fs.existsSync(retiredV01), 'removes the Sogni v0.1 Alpha LoRA');
-    assert(!fs.existsSync(retiredV02), 'removes the Sogni v0.2 Alpha LoRA');
-    assert(fs.existsSync(replacement), 'preserves the Sogni v0.3 Alpha LoRA');
-    assert(fs.existsSync(official), 'preserves the official Krea 2 Identity Edit v1.2 LoRA');
-    assert(fs.existsSync(darkBeast), 'preserves the Dark Beast Krea 2 Identity Edit v1.2 LoRA');
+    assert(
+      first.deleted === retiredFixtures.length,
+      'deletes exactly ' + retiredFixtures.length + ' retired files (got ' + first.deleted + ')',
+    );
+    assert(
+      first.freedBytes === expectedFreedBytes,
+      'reports all retired file sizes (got ' + first.freedBytes + ')',
+    );
+    for (const retiredPath of retiredPaths) {
+      assert(!fs.existsSync(retiredPath), 'removes exact retired file ' + retiredPath);
+    }
+    for (const preservedPath of preservedPaths) {
+      assert(fs.existsSync(preservedPath), 'preserves non-retired file ' + preservedPath);
+    }
 
     const second = loader.pruneRetiredModelFiles(comfyRoot);
-    assert(second.deleted === 0, 'is idempotent when the retired file is already absent');
+    assert(second.deleted === 0, 'is idempotent when every retired file is already absent');
     assert(second.freedBytes === 0, 'reports no reclaimed bytes on an idempotent pass');
+    for (const preservedPath of preservedPaths) {
+      assert(fs.existsSync(preservedPath), 'idempotent pass preserves non-retired file ' + preservedPath);
+    }
 
     console.log('=== retired model cleanup test: PASSED ===');
   } finally {
-    fs.rmSync(comfyRoot, { recursive: true, force: true });
+    fs.rmSync(fixtureRoot, { recursive: true, force: true });
   }
 }
 

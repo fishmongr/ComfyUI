@@ -81,6 +81,12 @@ const NON_PRODUCTION_ONLY_WORKFLOWS: string[] = [];
 const RETIRED_MODEL_FILES = [
   'models/loras/krea2_identity_edit_sogni_v0_1_alpha.safetensors',
   'models/loras/krea2_identity_edit_sogni_v0_2_alpha.safetensors',
+  // Wan Animate 2 dependency packs withdrawn from the default model catalog.
+  // These are the packs' only exclusive files; all pre-existing Wan 2.2 and
+  // Wan Animate assets remain supported and must be preserved.
+  'models/diffusion_models/wan_animate_2_int8_convrot.safetensors',
+  'models/diffusion_models/wan_animate_2_distill_int8_convrot.safetensors',
+  'models/vae/Wan2_1_VAE_bf16.safetensors',
 ] as const;
 
 /**
@@ -634,7 +640,7 @@ export class WorkflowConfigLoader {
    * Remove exact, superseded model files from the local persistent volume.
    * Missing files are already retired and therefore succeed. Any other
    * deletion failure aborts startup so a worker cannot silently retain a
-   * superseded Sogni Identity Edit alpha.
+   * model that Sogni has explicitly retired.
    */
   pruneRetiredModelFiles(comfyRoot: string): { deleted: number; freedBytes: number } {
     const modelsRoot = path.resolve(comfyRoot, 'models');
@@ -664,7 +670,7 @@ export class WorkflowConfigLoader {
       fs.unlinkSync(localPath);
       deleted++;
       freedBytes += stat.isFile() ? stat.size : 0;
-      logger.info(`Removed retired Sogni Identity Edit model: ${localPath}`);
+      logger.info(`Removed retired model file: ${localPath}`);
     }
 
     return { deleted, freedBytes };
