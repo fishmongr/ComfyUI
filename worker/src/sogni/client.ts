@@ -129,7 +129,7 @@ export class SogniClient extends EventEmitter {
 
   // Health status tracking
   private _isDownloadingModel: boolean | string = false;
-  private _comfyConnected = false;
+  private comfyConnectedProvider: (() => boolean) | null = null;
   private readonly reportedActiveJobIds = new Set<string>();
   private activitySnapshotProvider: (() => WorkerActivitySnapshot) | null = null;
   private managedUpgradeRequestHandler: ((target: ManagedUpgradeTarget) => boolean) | null = null;
@@ -572,8 +572,13 @@ export class SogniClient extends EventEmitter {
     this._isDownloadingModel = downloading;
   }
 
-  setComfyConnected(connected: boolean) {
-    this._comfyConnected = connected;
+  /**
+   * Use the shared ComfySession as the sole source of connection truth.
+   * Keeping a second event-driven boolean here can drift when connection
+   * failures occur outside the normal close/reconnect event sequence.
+   */
+  setComfyConnectedProvider(provider: () => boolean): void {
+    this.comfyConnectedProvider = provider;
   }
 
   /**
@@ -630,7 +635,7 @@ export class SogniClient extends EventEmitter {
     return {
       sogniSocketConnected: this.ws?.readyState === WebSocket.OPEN,
       isDownloadingModel: this._isDownloadingModel,
-      comfyConnected: this._comfyConnected,
+      comfyConnected: this.comfyConnectedProvider?.() === true,
       activeJob: activity.activeJobIds.length > 0,
     };
   }

@@ -332,6 +332,9 @@ async function main() {
   sogniSocket = new SogniClient(config, workerId);
   const sogniAssets = new SogniAssetClient(config);
   runner = new JobRunner(config, templates, sogniSocket, sogniAssets);
+  sogniSocket.setComfyConnectedProvider(
+    () => runner.getComfyHealthStatus().connected,
+  );
   const queue = new JobQueue(config.maxConcurrentJobs);
   const connectionWorkFence = new ConnectionWorkFence();
   const activityGate = new WorkerActivityGate();

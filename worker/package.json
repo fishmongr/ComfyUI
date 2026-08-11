@@ -17,6 +17,7 @@
     "test:ltx-vae-fallback": "tsx test/ltx-vae-fallback.ts",
     "test:watchdog": "tsx test/watchdog-test.ts",
     "test:remote-support": "tsx test/remote-support.ts",
+    "test:health-status": "tsx test/health-status.ts",
     "test:worker-identity": "tsx test/worker-identity.ts",
     "test:hardware-vram": "tsx test/hardware-vram.ts",
     "lint": "eslint . --ext .ts",
