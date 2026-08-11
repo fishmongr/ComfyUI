@@ -38,6 +38,12 @@ if errorlevel 1 (
     exit /b 1
 )
 
+if exist "%~dp0worker-image-selector.ps1" (
+    for /f "usebackq delims=" %%I in (`powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0worker-image-selector.ps1" -Action Recommend -InstallerDir "%~dp0."`) do set "WORKER_IMAGE=%%I"
+) else (
+    echo [WARN] worker-image-selector.ps1 is missing; using the standard Comfy worker image.
+)
+
 REM Count GPUs
 setlocal EnableExtensions EnableDelayedExpansion
 set GPU_COUNT=0

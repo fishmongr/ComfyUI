@@ -29,6 +29,7 @@ function Assert-NotContains([string]$Path, [string]$Unexpected) {
 
 New-Item -ItemType Directory -Path $CaseDir -Force | Out-Null
 New-Item -ItemType Directory -Path $BinDir -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $InstallerDir 'worker-image-selector.ps1') -Destination $CaseDir -Force
 try {
     $fakeDockerSource = @'
 using System;
@@ -63,6 +64,11 @@ public static class FakeDocker {
         }
         if (args[0] == "compose") {
             if (joined.EndsWith("config --services")) { Console.WriteLine("worker0"); Console.WriteLine("worker1"); return 0; }
+            if (joined.EndsWith("config --format json")) {
+                string image = Environment.GetEnvironmentVariable("MOCK_CONFIG_IMAGE") ?? "sogni/comfy-worker:latest";
+                Console.WriteLine("{\"services\":{\"worker0\":{\"image\":\"" + image + "\"},\"worker1\":{\"image\":\"" + image + "\"}}}");
+                return 0;
+            }
             if (joined.EndsWith("config")) return 0;
             if (joined.Contains(" ps ") && Last(args) == "worker0") { Console.WriteLine(IsRecreated() ? Recreated : Container0); return 0; }
             if (joined.Contains(" ps ") && Last(args) == "worker1") { Console.WriteLine(Container1); return 0; }
@@ -162,6 +168,7 @@ public static class FakeDocker {
     $env:MOCK_ACK_AFTER = '3'
     Remove-Item Env:COMPOSE_FILE -ErrorAction SilentlyContinue
     Remove-Item Env:SOGNI_WORKER_COMPOSE_FILE -ErrorAction SilentlyContinue
+    $env:MOCK_CONFIG_IMAGE = 'sogni/comfy-worker-cu13:latest'
 
     $controllerOutput = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Controller -InstallerDir $CaseDir -IntervalSeconds 0 -MaxChecks 1 -PullRetries 0 -DrainTimeoutSeconds 2 -DrainPollSeconds 1)
     $controllerOutput | ForEach-Object { Write-Host $_ }
@@ -175,11 +182,14 @@ public static class FakeDocker {
     Assert-Contains $DockerLog "-f $CaseDir\docker-compose-generated.yml config"
     Assert-Contains $DockerLog 'inspect -f {{json .Config.Labels}}'
     Assert-NotContains $DockerLog '{{index .Config.Labels'
+    Assert-Contains $DockerLog 'image inspect sogni/comfy-worker-cu13:latest'
+    Assert-NotContains $DockerLog '{{.Config.Image}}'
     Assert-Contains $DockerLog 'up -d --pull never --force-recreate --no-deps worker0'
     Assert-NotContains $DockerLog 'up -d --pull never --force-recreate --no-deps worker1'
     $worker1Heartbeats = @((Get-Content -LiteralPath $HeartbeatLog) | Where-Object { $_ -ceq $container1 }).Count
     if ($worker1Heartbeats -lt 3) { throw 'Windows updater did not refresh non-draining service liveness during every drain poll' }
     Write-Host 'PASS: Windows updater refreshes all service liveness and recreates only the acknowledged service'
+    Remove-Item Env:MOCK_CONFIG_IMAGE -ErrorAction SilentlyContinue
 
     Remove-Item -LiteralPath $DockerLog -Force
     Remove-Item -LiteralPath $ControlDir -Recurse -Force
@@ -241,7 +251,7 @@ public static class FakeDocker {
     if ($LASTEXITCODE -eq 0) { throw 'Controller accepted a drain deadline without poll and clock-skew margin' }
     Write-Host 'PASS: Windows managed-upgrade timing bounds preserve descriptor validity'
 
-    foreach ($file in @('worker-update-checker.bat', 'worker-update-controller.ps1', 'worker-update-wait.ps1', 'worker-startup.ps1', 'worker-stop.bat', 'worker-uninstall.bat')) {
+    foreach ($file in @('worker-update-checker.bat', 'worker-update-controller.ps1', 'worker-image-selector.ps1', 'worker-update-wait.ps1', 'worker-startup.ps1', 'worker-stop.bat', 'worker-uninstall.bat')) {
         Copy-Item -LiteralPath (Join-Path $InstallerDir $file) -Destination $CaseDir -Force
     }
     $stagedStartup = Join-Path $CaseDir 'worker-startup.ps1'

@@ -15,6 +15,8 @@ cd "$SCRIPT_DIR"
 
 # shellcheck source=worker-compose.sh
 source "$SCRIPT_DIR/worker-compose.sh"
+# shellcheck source=worker-image-selector.sh
+source "$SCRIPT_DIR/worker-image-selector.sh"
 
 INTERVAL="${INTERVAL:-900}"          # 15 minutes default
 EVENT_POLL_INTERVAL="${EVENT_POLL_INTERVAL:-2}"
@@ -187,6 +189,15 @@ wait_for_update_trigger() {
 if ! worker_compose_init ""; then
   log "No worker Compose file found. Exiting."
   exit 1
+fi
+
+if [ -n "${SOGNI_WORKER_COMPOSE_FILE:-}" ]; then
+  if ! sogni_worker_reconcile_compose_image "$SOGNI_WORKER_COMPOSE_FILE"; then
+    log "Automatic Comfy worker image selection failed. Existing worker containers were left unchanged."
+    exit 1
+  fi
+else
+  log "COMPOSE_FILE manages a custom/multi-file configuration; automatic Comfy worker image selection was skipped."
 fi
 
 if ! worker_compose config >/dev/null 2>&1; then
@@ -482,7 +493,7 @@ managed_upgrade_recreate_allowlisted_legacy() {
   local service="$1" container_id="$2" desired_image_id="$3" target_digest="$4"
   local image_ref live_version live_image_id live_digest target_version current_id current_image_id current_digest
 
-  image_ref="$(docker inspect -f '{{.Config.Image}}' "$container_id" 2>/dev/null || true)"
+  image_ref="$(worker_compose_service_image "$service" 2>/dev/null || true)"
   live_version="$(managed_upgrade_worker_version "$container_id" 2>/dev/null || true)"
   live_image_id="$(docker inspect -f '{{.Image}}' "$container_id" 2>/dev/null || true)"
   live_digest="$(managed_upgrade_repo_digest "$live_image_id" 2>/dev/null || true)"
@@ -551,7 +562,7 @@ managed_upgrade_recreate_service() {
     managed_upgrade_write_command "$service" "$container_id" "$nonce" "$target_version" "$target_digest" cancel container-changed 2>/dev/null || true
     return 1
   fi
-  image_ref="$(docker inspect -f '{{.Config.Image}}' "$container_id" 2>/dev/null || true)"
+  image_ref="$(worker_compose_service_image "$service" 2>/dev/null || true)"
   current_desired_id="$(docker image inspect "$image_ref" -f '{{.Id}}' 2>/dev/null || true)"
   current_desired_digest="$(managed_upgrade_repo_digest "$image_ref" 2>/dev/null || true)"
   if [ "$current_desired_id" != "$desired_image_id" ] || [ "$current_desired_digest" != "$target_digest" ]; then
@@ -603,7 +614,7 @@ managed_upgrade_process_service() {
     return 1
   }
   request="$(managed_upgrade_read_request "$service" "$container_id" 2>/dev/null || true)"
-  image_ref="$(docker inspect -f '{{.Config.Image}}' "$container_id" 2>/dev/null || true)"
+  image_ref="$(worker_compose_service_image "$service" 2>/dev/null || true)"
   container_image_id="$(docker inspect -f '{{.Image}}' "$container_id" 2>/dev/null || true)"
   desired_image_id="$(docker image inspect "$image_ref" -f '{{.Id}}' 2>/dev/null || true)"
   desired_digest="$(managed_upgrade_repo_digest "$image_ref" 2>/dev/null || true)"

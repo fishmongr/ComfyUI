@@ -436,6 +436,36 @@ worker_compose_services() {
   done
 }
 
+# Resolve the image configured for one service from Docker Compose's normalized
+# configuration. The updater must follow this value rather than the image name
+# stored on the old container, especially when migrating between repositories.
+worker_compose_service_image() {
+  local expected_service="${1:-}"
+
+  [ -n "$expected_service" ] || return 1
+  worker_compose config | awk -v expected="$expected_service" '
+    /^services:[[:space:]]*$/ { in_services=1; next }
+    in_services && /^[^[:space:]]/ { in_services=0 }
+    in_services && /^  [^[:space:]][^:]*:[[:space:]]*$/ {
+      current=$0
+      sub(/^  /, "", current)
+      sub(/:[[:space:]]*$/, "", current)
+      next
+    }
+    in_services && current == expected && /^    image:[[:space:]]*/ {
+      image=$0
+      sub(/^    image:[[:space:]]*/, "", image)
+      sub(/[[:space:]]+$/, "", image)
+      if ((substr(image, 1, 1) == "\"" && substr(image, length(image), 1) == "\"") ||
+          (substr(image, 1, 1) == sprintf("%c", 39) && substr(image, length(image), 1) == sprintf("%c", 39))) {
+        image=substr(image, 2, length(image) - 2)
+      }
+      if (image != "" && !found++) print image
+    }
+    END { exit found == 1 ? 0 : 1 }
+  '
+}
+
 worker_compose_has_service() {
   local expected="$1"
   worker_compose config --services | grep -Fxq "$expected"

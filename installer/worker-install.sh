@@ -12,6 +12,8 @@ cd "$SCRIPT_DIR"
 
 # shellcheck source=worker-compose.sh
 source "$SCRIPT_DIR/worker-compose.sh"
+# shellcheck source=worker-image-selector.sh
+source "$SCRIPT_DIR/worker-image-selector.sh"
 
 SKIP_UPDATE_CHECK=false
 ASSUME_YES=false
@@ -460,7 +462,7 @@ select_worker_type() {
 
     case "$WORKER_CHOICE" in
         1)
-            WORKER_IMAGE="sogni/comfy-worker:latest"
+            WORKER_IMAGE="$(sogni_worker_recommended_image)"
             WORKER_NAME="Comfy Worker"
             ;;
         2)
@@ -892,7 +894,7 @@ validate_existing_multi_gpu_install() {
     WORKER_IMAGE="${worker_images[0]}"
 
     case "$WORKER_IMAGE" in
-        sogni/comfy-worker:*)
+        sogni/comfy-worker:*|sogni/comfy-worker-cu13:*)
             WORKER_CHOICE="1"
             WORKER_NAME="Comfy Worker"
             ;;

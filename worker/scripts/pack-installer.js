@@ -62,6 +62,8 @@ const COMMON_FILES = [
   'worker-stop.bat',
   'worker-restart.sh',
   'worker-compose.sh',
+  'worker-image-selector.sh',
+  'worker-image-selector.ps1',
   'worker-debug.sh',
   'worker-debug.bat',
   'worker-uninstall.sh',

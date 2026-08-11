@@ -287,6 +287,11 @@ set /p "WORKER_CHOICE=Enter your choice (1, 2, 3, or 4): "
 
 if "%WORKER_CHOICE%"=="1" (
   set "WORKER_IMAGE=sogni/comfy-worker:latest"
+  if exist "%SCRIPT_DIR%worker-image-selector.ps1" (
+    for /f "usebackq delims=" %%I in (`powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%SCRIPT_DIR%worker-image-selector.ps1" -Action Recommend -InstallerDir "%SCRIPT_DIR%."`) do set "WORKER_IMAGE=%%I"
+  ) else (
+    echo [WARN] worker-image-selector.ps1 is missing; using the standard Comfy worker image.
+  )
   set "WORKER_NAME=Comfy Worker"
 ) else if "%WORKER_CHOICE%"=="2" (
   set "WORKER_IMAGE=sogni/sogni-flux-worker:latest"

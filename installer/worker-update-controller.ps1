@@ -240,6 +240,21 @@ function Invoke-ComposeLines([string[]]$Arguments, [switch]$AllowFailure) {
     return Invoke-DockerLines -Arguments @($script:ComposePrefix + $Arguments) -AllowFailure:$AllowFailure
 }
 
+function Get-ComposeServiceImage([string]$Service) {
+    $jsonLines = @(Invoke-ComposeLines -Arguments @('config', '--format', 'json') -AllowFailure)
+    if ($jsonLines.Count -eq 0) { return $null }
+    try {
+        $configuration = ($jsonLines -join "`n") | ConvertFrom-Json
+        $serviceProperty = @($configuration.services.PSObject.Properties | Where-Object { $_.Name -ceq $Service })
+        if ($serviceProperty.Count -ne 1) { return $null }
+        $image = [string]$serviceProperty[0].Value.image
+        if ([string]::IsNullOrWhiteSpace($image)) { return $null }
+        return $image.Trim()
+    } catch {
+        return $null
+    }
+}
+
 function Get-ContainerForService([string]$Service) {
     $ids = @(Invoke-ComposeLines -Arguments @('ps', '--status', 'running', '-q', $Service) -AllowFailure)
     if ($ids.Count -ne 1) {
@@ -457,7 +472,7 @@ function Invoke-AllowlistedLegacyRecreate(
     [string]$DesiredImageId,
     [string]$TargetDigest
 ) {
-    $imageRef = @(Invoke-DockerLines -Arguments @('inspect', '-f', '{{.Config.Image}}', $ContainerId) -AllowFailure)
+    $imageRef = @(Get-ComposeServiceImage $Service)
     $liveImageId = @(Invoke-DockerLines -Arguments @('inspect', '-f', '{{.Image}}', $ContainerId) -AllowFailure)
     $liveVersion = Get-WorkerVersion $ContainerId
     $liveDigest = if ($liveImageId.Count -eq 1) { Get-UniqueRepoDigest $liveImageId[0] } else { $null }
@@ -546,7 +561,7 @@ function Process-Service([string]$Service) {
     try { Publish-Host $Service $containerId }
     catch { Write-UpdaterLog "Managed upgrade liveness failed for $Service; leaving it unchanged"; return }
     $request = Read-Request $Service $containerId
-    $imageRef = @(Invoke-DockerLines -Arguments @('inspect', '-f', '{{.Config.Image}}', $containerId) -AllowFailure)
+    $imageRef = @(Get-ComposeServiceImage $Service)
     $containerImage = @(Invoke-DockerLines -Arguments @('inspect', '-f', '{{.Image}}', $containerId) -AllowFailure)
     if ($imageRef.Count -ne 1 -or $containerImage.Count -ne 1) {
         if ($null -ne $request) { try { Write-Command $Service $containerId $request cancel target-unavailable } catch {} }
@@ -718,6 +733,14 @@ try {
         throw 'DrainTimeoutSeconds must leave poll and clock-skew margin below MessageTtlSeconds'
     }
     if (-not (Enter-ControllerLocks $resolvedInstaller)) { return }
+    $selector = Join-Path $resolvedInstaller 'worker-image-selector.ps1'
+    if (-not (Test-Path -LiteralPath $selector -PathType Leaf)) {
+        throw "Worker image selector is missing: $selector"
+    }
+    & $selector -Action Reconcile -InstallerDir $resolvedInstaller
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Automatic Comfy worker image selection failed; existing containers were left unchanged'
+    }
     Resolve-ComposeContext
     $null = Invoke-ComposeLines -Arguments @('config')
     $script:WorkerServices = @(Invoke-ComposeLines -Arguments @('config', '--services') |

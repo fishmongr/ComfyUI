@@ -30,6 +30,7 @@ mkdir -p "$CASE_DIR" "$BIN_DIR"
 
 cp "$INSTALLER_DIR/worker-install.sh" "$CASE_DIR/"
 cp "$INSTALLER_DIR/worker-compose.sh" "$CASE_DIR/"
+cp "$INSTALLER_DIR/worker-image-selector.sh" "$CASE_DIR/"
 cp "$INSTALLER_DIR/tests/fixtures/docker" "$BIN_DIR/"
 cp "$INSTALLER_DIR/tests/fixtures/nvidia-smi" "$BIN_DIR/"
 chmod +x "$CASE_DIR"/*.sh "$BIN_DIR"/*

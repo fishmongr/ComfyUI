@@ -9,6 +9,8 @@ cd "$SCRIPT_DIR"
 
 # shellcheck source=worker-compose.sh
 source "$SCRIPT_DIR/worker-compose.sh"
+# shellcheck source=worker-image-selector.sh
+source "$SCRIPT_DIR/worker-image-selector.sh"
 
 NO_UPDATE=false
 FORCE_RECREATE=false
@@ -79,6 +81,19 @@ log_error() { echo -e "${RED}[ERROR]${NC} $*" >&2; }
 # Compose project and credential preconditions
 # ------------------------------------------------------------------------------
 worker_compose_init "$COMPOSE_OVERRIDE"
+
+if [ "$NO_UPDATE" = false ]; then
+  if [ -n "${SOGNI_WORKER_COMPOSE_FILE:-}" ]; then
+    if ! sogni_worker_reconcile_compose_image "$SOGNI_WORKER_COMPOSE_FILE"; then
+      log_error "Automatic Comfy worker image selection failed. The existing configuration was preserved."
+      exit 1
+    fi
+  else
+    log_warn "COMPOSE_FILE manages a custom/multi-file configuration; automatic Comfy worker image selection was skipped."
+  fi
+else
+  log_warn "Skipping automatic Comfy worker image selection because --no-update was supplied."
+fi
 
 # Basic compose sanity check (catches missing compose file, YAML errors, etc.)
 if ! worker_compose config >/dev/null 2>&1; then

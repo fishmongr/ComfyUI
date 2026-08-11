@@ -36,7 +36,7 @@ elif [ "${1:-}" = "compose" ]; then
       ;;
     *" config "*)
       if [ "${MOCK_CONFIG_FAIL:-0}" = "1" ] || \
-         { [ "${MOCK_STAGED_CONFIG_FAIL:-0}" = "1" ] && [[ " $* " == *".worker-generator."* ]]; }; then
+         { [ "${MOCK_STAGED_CONFIG_FAIL:-0}" = "1" ] && { [[ " $* " == *".worker-generator."* ]] || [[ " $* " == *".sogni-compose-image."* ]]; }; }; then
         exit 1
       fi
       if [ "${MOCK_INSTALL_FLOW:-0}" = "1" ]; then
@@ -58,6 +58,22 @@ services:
       NFT_TOKEN_ID: token-1
   update_checker:
     image: alpine:latest
+CONFIG
+      elif [[ " $* " == *"docker-compose-generated"* ]]; then
+        cat <<CONFIG
+services:
+  worker0:
+    image: ${MOCK_CONFIG_IMAGE:-sogni/comfy-worker:latest}
+  worker1:
+    image: ${MOCK_CONFIG_IMAGE:-sogni/comfy-worker:latest}
+  update_checker:
+    image: alpine:latest
+CONFIG
+      else
+        cat <<CONFIG
+services:
+  server:
+    image: ${MOCK_CONFIG_IMAGE:-sogni/comfy-worker:latest}
 CONFIG
       fi
       ;;

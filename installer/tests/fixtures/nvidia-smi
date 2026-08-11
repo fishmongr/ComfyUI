@@ -1,5 +1,8 @@
 #!/bin/bash
 case " $* " in
+  *"--query-gpu=name,driver_version"*)
+    printf '%s\n' "${MOCK_NVIDIA_INVENTORY:-NVIDIA GeForce RTX 4090, 580.95}" | sed '/^$/d'
+    ;;
   *"--query-gpu=gpu_name"*)
     printf 'NVIDIA GeForce RTX 4090\nNVIDIA GeForce RTX 4090\n'
     ;;

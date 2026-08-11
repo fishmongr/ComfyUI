@@ -11,6 +11,9 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
+# shellcheck source=worker-image-selector.sh
+source "$SCRIPT_DIR/worker-image-selector.sh"
+
 SKIP_UPDATE_CHECK=false
 REQUESTED_GPU_COUNT=""
 for arg in "$@"; do
@@ -118,6 +121,9 @@ if [ "$HAS_EXISTING_GENERATED_COMPOSE" = true ]; then
             exit 1
         fi
         WORKER_IMAGE="${EXISTING_WORKER_IMAGES[0]}"
+        if sogni_worker_image_is_auto_managed "$WORKER_IMAGE"; then
+            WORKER_IMAGE="$(sogni_worker_recommended_image)"
+        fi
     else
         WORKER_IMAGE="$REQUESTED_WORKER_IMAGE"
     fi
@@ -156,7 +162,11 @@ if [ "$HAS_EXISTING_GENERATED_COMPOSE" = true ]; then
         MODELS_HOST_DIR="$REQUESTED_MODELS_HOST_DIR"
     fi
 else
-    WORKER_IMAGE="${REQUESTED_WORKER_IMAGE:-sogni/comfy-worker:latest}"
+    if [ -n "$REQUESTED_WORKER_IMAGE" ]; then
+        WORKER_IMAGE="$REQUESTED_WORKER_IMAGE"
+    else
+        WORKER_IMAGE="$(sogni_worker_recommended_image)"
+    fi
     MODELS_HOST_DIR="${REQUESTED_MODELS_HOST_DIR:-./comfy-data-models}"
 fi
 
@@ -525,7 +535,7 @@ for (( i=0; i<$NUM_GPUS; i++ )); do
 done
 echo ""
 log_info "To use a different Docker image, set WORKER_IMAGE environment variable:"
-log_info "  WORKER_IMAGE=sogni/comfy-worker:blackwell ./worker-generator.sh"
+log_info "  WORKER_IMAGE=sogni/comfy-worker-cu13:latest ./worker-generator.sh"
 echo ""
 if [ -t 0 ]; then
     read -n 1 -s -r -p "Press any key to exit..."

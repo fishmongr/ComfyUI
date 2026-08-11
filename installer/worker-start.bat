@@ -67,6 +67,13 @@ if errorlevel 1 exit /b 1
 call :check_gpu_passthrough
 if errorlevel 1 exit /b 1
 
+if "%NO_UPDATE%"=="0" (
+  call :select_comfy_worker_image
+  if errorlevel 1 exit /b 1
+) else (
+  echo [WARN] Skipping automatic Comfy worker image selection because --no-update was supplied.
+)
+
 call :compose_sanity_check
 if errorlevel 1 exit /b 1
 
@@ -266,6 +273,21 @@ if not errorlevel 1 (
 REM Both failed - real error
 echo [ERROR] Docker GPU passthrough test failed with both CUDA 12.8 and 12.6.
 exit /b 1
+
+REM ------------------------------------------------------------------------------
+REM Select the managed Comfy image for the installed GPU/driver combination.
+REM ------------------------------------------------------------------------------
+:select_comfy_worker_image
+if not exist "%SCRIPT_DIR%worker-image-selector.ps1" (
+  echo [ERROR] worker-image-selector.ps1 is missing. The Compose configuration was not changed.
+  exit /b 1
+)
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%SCRIPT_DIR%worker-image-selector.ps1" -Action Reconcile -InstallerDir "%SCRIPT_DIR%."
+if errorlevel 1 (
+  echo [ERROR] Automatic Comfy worker image selection failed. The existing configuration was preserved.
+  exit /b 1
+)
+exit /b 0
 
 REM ------------------------------------------------------------------------------
 REM docker compose sanity check

@@ -20,6 +20,7 @@ make_case() {
   local case_dir="$1"
   mkdir -p "$case_dir/bin"
   cp "$INSTALLER_DIR/worker-generator.sh" "$case_dir/"
+  cp "$INSTALLER_DIR/worker-image-selector.sh" "$case_dir/"
   cp "$INSTALLER_DIR/tests/fixtures/docker" "$case_dir/bin/docker"
   cp "$INSTALLER_DIR/tests/fixtures/nvidia-smi" "$case_dir/bin/nvidia-smi"
   chmod +x "$case_dir/worker-generator.sh" "$case_dir/bin/"*

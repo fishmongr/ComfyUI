@@ -20,7 +20,7 @@ PACKAGE_ROOT="$TEST_ROOT/package/sogni-fast-worker"
 TARGET_DIR="$TEST_ROOT/existing-install"
 mkdir -p "$PACKAGE_ROOT" "$TARGET_DIR"
 
-for file in VERSION docker-compose.yaml worker-compose.sh worker-install.sh worker-start.sh worker-stop.sh \
+for file in VERSION docker-compose.yaml worker-compose.sh worker-image-selector.sh worker-install.sh worker-start.sh worker-stop.sh \
   worker-restart.sh worker-debug.sh worker-generator.sh worker-uninstall.sh worker-update-checker.sh \
   check-installer-update.sh README.md; do
   cp "$INSTALLER_DIR/$file" "$PACKAGE_ROOT/$file"

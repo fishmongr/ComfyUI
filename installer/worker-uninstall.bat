@@ -88,7 +88,7 @@ if exist "%~dp0worker-startup.ps1" (
 
 echo Removing Docker images...
 set "IMAGE_REMOVE_FAILED=0"
-for /f "tokens=3" %%A in ('docker images ^| findstr /r "sogni/comfy-worker sogni/sogni-flux-worker sogni/sogni-stable-diffusion-worker sogni/sogni-llm-worker"') do (
+for /f "tokens=3" %%A in ('docker images ^| findstr /r "sogni/comfy-worker sogni/comfy-worker-cu13 sogni/sogni-flux-worker sogni/sogni-stable-diffusion-worker sogni/sogni-llm-worker"') do (
     docker rmi -f %%A 2>nul
     if errorlevel 1 set "IMAGE_REMOVE_FAILED=1"
 )

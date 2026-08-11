@@ -77,6 +77,7 @@ make_installer_case() {
   local case_dir="$1"
   mkdir -p "$case_dir"
   cp "$INSTALLER_DIR/worker-compose.sh" "$case_dir/"
+  cp "$INSTALLER_DIR/worker-image-selector.sh" "$case_dir/"
   cp "$INSTALLER_DIR/worker-start.sh" "$case_dir/"
   cp "$INSTALLER_DIR/worker-stop.sh" "$case_dir/"
   cp "$INSTALLER_DIR/worker-restart.sh" "$case_dir/"
@@ -150,6 +151,7 @@ exec /usr/bin/env "$@"
 DELAYED_ENV
 chmod +x "$DELAYED_BIN/env"
 cp "$INSTALLER_DIR/worker-update-checker.sh" "$BACKGROUND_DIR/"
+cp "$INSTALLER_DIR/worker-image-selector.sh" "$BACKGROUND_DIR/"
 chmod +x "$BACKGROUND_DIR/worker-update-checker.sh"
 touch "$BACKGROUND_DIR/docker-compose-generated.yml"
 printf 'API_KEY=key-0\nNFT_TOKEN_ID=token-0\n' > "$BACKGROUND_DIR/.env0"
@@ -202,6 +204,7 @@ pass "background update checker launch is verified and worker-stop shuts it down
 ATOMIC_DIR="$TEST_ROOT/atomic-checker"
 make_installer_case "$ATOMIC_DIR"
 cp "$INSTALLER_DIR/worker-update-checker.sh" "$ATOMIC_DIR/"
+cp "$INSTALLER_DIR/worker-image-selector.sh" "$ATOMIC_DIR/"
 chmod +x "$ATOMIC_DIR/worker-update-checker.sh"
 touch "$ATOMIC_DIR/docker-compose.yaml"
 printf 'API_KEY=key-single\nNFT_TOKEN_ID=token-single\n' > "$ATOMIC_DIR/.env"
@@ -725,6 +728,7 @@ pass "interrupted lifecycle cleanup resumes every frozen checker"
 DOWN_FAIL_DIR="$TEST_ROOT/stop-down-failure"
 make_installer_case "$DOWN_FAIL_DIR"
 cp "$INSTALLER_DIR/worker-update-checker.sh" "$DOWN_FAIL_DIR/"
+cp "$INSTALLER_DIR/worker-image-selector.sh" "$DOWN_FAIL_DIR/"
 chmod +x "$DOWN_FAIL_DIR/worker-update-checker.sh"
 touch "$DOWN_FAIL_DIR/docker-compose.yaml"
 printf 'API_KEY=key-single\nNFT_TOKEN_ID=token-single\n' > "$DOWN_FAIL_DIR/.env"
@@ -830,6 +834,7 @@ pass "automatic updates recreate only the acknowledged Compose service"
 UPDATE_DIR="$TEST_ROOT/update"
 make_installer_case "$UPDATE_DIR"
 cp "$INSTALLER_DIR/worker-update-checker.sh" "$UPDATE_DIR/"
+cp "$INSTALLER_DIR/worker-image-selector.sh" "$UPDATE_DIR/"
 chmod +x "$UPDATE_DIR/worker-update-checker.sh"
 touch "$UPDATE_DIR/docker-compose.yaml"
 : > "$TEST_ROOT/docker.log"
@@ -874,6 +879,29 @@ pass "background update checker adopts a changed image without global Docker cle
 )
 assert_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate --no-deps server"
 pass "background update checker adopts an image that was pulled before its check"
+
+# A Compose migration to a different image repository must not keep following
+# the old running container's Config.Image value.
+: > "$TEST_ROOT/docker.log"
+: > "$TEST_ROOT/docker.state"
+(
+  cd "$UPDATE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/docker.state" \
+    MOCK_CONFIG_IMAGE=sogni/comfy-worker-cu13:latest \
+    MOCK_UPDATE_FLOW=prepulled \
+    MOCK_REMOTE_UPGRADE_ACK=1 \
+    MOCK_CONTROL_DIR="$TEST_ROOT/update-control" \
+    INTERVAL=0 \
+    MAX_CHECKS=1 \
+    PULL_RETRIES=0 \
+    bash ./worker-update-checker.sh --skip-update-check
+)
+assert_contains "$TEST_ROOT/docker.log" "image inspect sogni/comfy-worker-cu13:latest"
+assert_not_contains "$TEST_ROOT/docker.log" "{{.Config.Image}}"
+assert_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate --no-deps server"
+pass "background update checker follows the Compose image across repository migrations"
 
 # A missing or crash-removed worker container is repaired instead of causing
 # the checker to exit permanently.
@@ -1034,6 +1062,7 @@ pass "managed upgrade cancels a timed-out drain without recreating the worker"
 MULTI_UPDATE_DIR="$TEST_ROOT/multi-update"
 make_installer_case "$MULTI_UPDATE_DIR"
 cp "$INSTALLER_DIR/worker-update-checker.sh" "$MULTI_UPDATE_DIR/"
+cp "$INSTALLER_DIR/worker-image-selector.sh" "$MULTI_UPDATE_DIR/"
 chmod +x "$MULTI_UPDATE_DIR/worker-update-checker.sh"
 touch "$MULTI_UPDATE_DIR/docker-compose-generated.yml"
 : > "$TEST_ROOT/docker.log"
