@@ -632,6 +632,84 @@ That audit also confirmed int8_convrot/mxfp8/gguf files are unloadable on
 master (missing QUANT_ALGOS entries) — publishing them requires the Release C
 quantization backport described above.
 
+## Addendum 2026-08-08: SageAttention3 H3 canary on RTX 5090 and SM121 results
+
+A diagnostic canary on the `nvidia-5090` host (production `latest` image,
+production launch flags/env, models via the installer mounts, direct
+`python main.py` — labeled non-parity) using the exact Comfy-Org
+`sageattn3-1.0.0+cu128torch2.7-cp311` wheel, with the global sage route
+patched to `attention3_sage`:
+
+- MiniMax H3 t2v 960x544/124f/20 steps, seed-matched: SageAttention2++
+  **4.19 s/it** vs SageAttention3 **4.16 s/it** (≈0.7%, within noise), zero
+  adapter fallbacks. On the 5090, H3 step time is dominated by the fp8
+  `_scaled_mm` GEMMs, not attention, so FP4 attention buys ~nothing at this
+  scale. This matches the July finding that attention-only wins do not
+  translate end-to-end on 5090. The remaining 5090 H3 levers are the
+  quantization-kernel path (CUDA 13 + comfy-kitchen; Releases A/C) and
+  torch.compile — not attention backends.
+- Contrast: on DGX Spark (GB10, bandwidth-limited), the SM121 SageAttention2++
+  route measured 1.49x end-to-end on the same workload — attention backend
+  choice matters far more there (see DGX_SPARK_GB10_WORKER.md).
+- Open anomaly on the `nvidia-5090` host in this diagnostic shape: at the
+  production 1344x768/124f resolution, sampling collapsed to ~830-900 s/it
+  with VRAM pinned at 32.1/32.6 GB (Windows WDDM sysmem spill; no throttling;
+  512x288 runs at 1.07 s/it and 960x544 at 4.19 s/it in the same container).
+  The 2026-08-03 addendum measured 9.9 s/it at full res in a comparable
+  diagnostic. Production 5090 fleet jobs were verified healthy via Datadog at
+  the time of this test (regular ~9-min job completions), so this is local to
+  the current diagnostic/driver/image combination on that host and should be
+  re-checked before the next full-res 5090 measurement is trusted.
+
+## Addendum 2026-08-09: CUDA 13 x86 Blackwell canary results on RTX 5090
+
+`Dockerfile.wan-worker.cu13` (CUDA 13.0 / torch 2.11.0+cu130 / Python 3.12 /
+SM120 SageAttention rebuilt / comfy-kitchen 0.2.28 active) was built on allen
+and run as a diagnostic canary on the `nvidia-5090` host (production launch
+flags/env, installer mounts, direct main.py — non-parity), MiniMax H3 t2v
+1344x768/124f/20 steps, seed 777:
+
+- fp8_scaled: **5.84 s/it**, 330 s end-to-end cold — vs the 2026-08-03
+  cu128 measurement of 9.9 s/it on the same rig: a **~1.7x platform-level
+  speedup** from the torch 2.11/cuDNN/rebuilt-Sage stack. This materially
+  strengthens the Release A (CUDA 13) case beyond quantization enablement.
+- NVFP4 (community conversion, kitchen CUDA kernels): **5.81 s/it**, 180 s
+  end-to-end cold. Step-time parity with fp8 on the 5090 (unlike GB10's ~8%
+  win) — the 5090 is not weight-bandwidth-bound at this size — but the 39%
+  smaller resident model loads much faster and frees ~7.6 GB of VRAM
+  headroom on 32 GB cards.
+- Same-seed fp8-vs-NVFP4: PSNR 15.4 dB — diverged trajectory as on GB10;
+  quality gate is visual, matched frames show no degradation.
+- The 2026-08-08 full-resolution WDDM-spill anomaly **did not reproduce on
+  the cu13 stack** (same rig, same mounts, same flags): 1344x768 sampled
+  normally. The anomaly appears specific to the cu128 image + current-driver
+  combination in diagnostic shape; production remained healthy throughout.
+
+Cross-model check on the same canary (same rig/seeds, cold, diagnostic):
+Wan 2.2 t2v lightx2v 1.97 -> 1.755 s/it (~1.12x); LTX-2.3 t2v distilled
+8.05 -> 8.03 s/it (parity). The H3 1.7x is workload-specific; both families
+render correctly on torch 2.11.0+cu130 + rebuilt SM120 Sage.
+
+Canary caveats stand: R580+ driver floor, SM120-only Sage, no FlashAttention,
+diagnostic entrypoint. Release-grade numbers require the versioned-image
+qualification path in this document.
+
+## Addendum 2026-08-09 (night): cu13 image published and multi-GPU validated
+
+`sogni/comfy-worker:1.0.165-cu13` published (fleet Sage arches SM80/86/89/120,
+R580 boot gate via SOGNI_CUDA13_IMAGE=1, -cu13 fingerprint suffix; `latest`
+untouched). Diagnostic A/B vs cu128 on the same hosts/seeds:
+
+- RTX 5090: MiniMax H3 9.9 -> 5.84 s/it (1.70x); Wan 1.12x; LTX parity.
+- RTX 4090 (allen): Wan 4.0 -> 2.42 s/it (1.65x); LTX 13.5 -> 10.2 (1.32x).
+- RTX 4090 (winton, R590): Sage SM89 kernel + cosine 0.99965 from the
+  freshly pulled published image - PASS.
+
+Ada gains on both video families materially strengthen the Release A case.
+Driver floors verified on the test hosts (R580.119 / R590.48); the fleet
+driver audit remains mandatory before any broader rollout - R570 hosts must
+never receive this image.
+
 ## Future Revalidation Checklist
 
 Before implementation or resuming this investigation:

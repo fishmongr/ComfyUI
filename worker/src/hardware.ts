@@ -61,6 +61,27 @@ interface NvidiaSmiInfo {
 }
 
 /**
+ * Resolve NVIDIA VRAM without treating every unparseable nvidia-smi value as
+ * unified memory. DGX Spark/GB10 is the only supported NVIDIA platform whose
+ * memory.total is expected to be [N/A]; other GPUs must remain unknown so the
+ * worker cannot over-advertise capacity and accept oversized jobs.
+ */
+export function resolveEffectiveNvidiaVramGB(
+  gpuBrand: string,
+  reportedVramGB: number | null,
+  systemRamGB: number,
+): number | null {
+  if (reportedVramGB !== null) {
+    return reportedVramGB;
+  }
+
+  const normalizedBrand = gpuBrand.trim().toLowerCase();
+  const isDgxSpark = /(?:^|[^a-z0-9])gb10(?:[^a-z0-9]|$)/.test(normalizedBrand)
+    || normalizedBrand.includes('dgx spark');
+  return isDgxSpark ? systemRamGB : null;
+}
+
+/**
  * Get GPU info from nvidia-smi if available.
  */
 async function getGpuInfoFromNvidiaSmi(): Promise<NvidiaSmiInfo> {
@@ -148,9 +169,20 @@ export async function getHardwareInfo(): Promise<HardwareInfo> {
     const nvidiaSmiInfo = await getGpuInfoFromNvidiaSmi();
     if (nvidiaSmiInfo.gpuBrand) {
       gpuBrand = nvidiaSmiInfo.gpuBrand;
-      vramGB = nvidiaSmiInfo.vramGB;
+      vramGB = resolveEffectiveNvidiaVramGB(gpuBrand, nvidiaSmiInfo.vramGB, ram);
       nvidiaDriverVersion = nvidiaSmiInfo.driverVersion;
       nvidiaCudaVersion = nvidiaSmiInfo.cudaVersion;
+      if (nvidiaSmiInfo.vramGB === null && vramGB !== null) {
+        logger.info(
+          `DGX Spark GPU '${gpuBrand}' reports no dedicated VRAM (unified memory); ` +
+          `using system RAM ${ram}GB as effective VRAM`
+        );
+      } else if (nvidiaSmiInfo.vramGB === null) {
+        logger.warn(
+          `GPU '${gpuBrand}' returned an unparseable memory.total value; ` +
+          'leaving VRAM unknown rather than assuming unified memory'
+        );
+      }
     } else if (gpuInfo.controllers[0]?.vram) {
       vramGB = Math.round(gpuInfo.controllers[0].vram / 1024);
     }
@@ -225,4 +257,3 @@ export function getNetworkGroup(): {
   }
   return null;
 }
-

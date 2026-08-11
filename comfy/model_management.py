@@ -488,6 +488,17 @@ if ENABLE_PYTORCH_ATTENTION:
     torch.backends.cuda.enable_math_sdp(True)
     torch.backends.cuda.enable_flash_sdp(True)
     torch.backends.cuda.enable_mem_efficient_sdp(True)
+    if os.environ.get("COMFY_PREFER_CUDNN_SDPA") == "1":
+        # Opt-in for platforms where the cuDNN SDPA kernel measures faster than
+        # the built-in flash kernel (DGX Spark GB10: ~6% at MiniMax H3 video
+        # sequence lengths). Disabling flash makes the dispatcher pick cuDNN;
+        # mem_efficient and math stay enabled as fallbacks for unsupported
+        # shapes. Both backends compute exact attention.
+        torch.backends.cuda.enable_cudnn_sdp(True)
+        torch.backends.cuda.enable_flash_sdp(False)
+        logging.info(
+            "COMFY_PREFER_CUDNN_SDPA=1: preferring cuDNN SDPA over flash kernel"
+        )
 
 
 PRIORITIZE_FP16 = False  # TODO: remove and replace with something that shows exactly which dtype is faster than the other

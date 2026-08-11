@@ -18,6 +18,7 @@
     "test:watchdog": "tsx test/watchdog-test.ts",
     "test:remote-support": "tsx test/remote-support.ts",
     "test:worker-identity": "tsx test/worker-identity.ts",
+    "test:hardware-vram": "tsx test/hardware-vram.ts",
     "lint": "eslint . --ext .ts",
     "pack-installer": "node scripts/pack-installer.js",
     "pack-installer:windows": "node scripts/pack-installer.js windows",

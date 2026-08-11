@@ -30,6 +30,7 @@ if [[ "${GPU_TYPE}" == "auto" ]]; then
       *4090*) GPU_TYPE="rtx4090" ;;
       *4080*) GPU_TYPE="rtx4080" ;;
       *a100*) GPU_TYPE="a100" ;;
+      *gb10*|*"dgx spark"*) GPU_TYPE="gb10" ;;
       *) GPU_TYPE="generic" ;;
     esac
   else
@@ -389,6 +390,46 @@ CUDA_MODULE_LOADING=LAZY
 
 # ComfyUI launch flags
 COMFY_EXTRA_ARGS=--gpu-only --cuda-malloc --use-sage-attention
+
+COMFY_ATTENTION=sage
+COMFY_FP8_COMPUTE=0
+EOF
+    ;;
+
+  # ===========================================================================
+  # DGX SPARK (SM121, Linux ARM64) - GB10 Grace Blackwell, 128GB unified memory
+  # ===========================================================================
+  gb10|spark)
+    cat << 'EOF'
+# DGX Spark (GB10, Blackwell SM121) Optimizations
+# 128GB LPDDR5x unified memory shared by CPU and GPU; nvidia-smi reports no
+# dedicated VRAM. Requires the Linux ARM64 CUDA 13 image
+# (Dockerfile.wan-worker.spark).
+
+# CUDA Memory Allocator - cudaMallocAsync active, values below are the
+# documented fallback should the allocator route change.
+PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:512,expandable_segments:False
+
+# Disable torch.compile until qualified on SM121
+TORCH_COMPILE=0
+TORCH_COMPILE_MODE=reduce-overhead
+
+# Thread optimization (20 ARM cores; CPU threads share memory bandwidth with
+# the GPU on unified memory, so stay modest)
+OMP_NUM_THREADS=8
+MKL_NUM_THREADS=8
+
+# CUDA optimizations
+CUDA_LAUNCH_BLOCKING=0
+CUDA_MODULE_LOADING=LAZY
+
+# ComfyUI launch flags
+# --normalvram + --reserve-vram 16: the GPU pool is also the system's only
+# RAM; the reserve protects the OS, Node worker, and ffmpeg encodes.
+# --disable-pinned-memory: pinned host memory is meaningless on unified memory
+# SageAttention: real SM121 build (1.46-1.89x vs SDPA at H3 sequence lengths,
+# cosine 0.99923); boot falls back to SDPA if the kernel check fails
+COMFY_EXTRA_ARGS=--normalvram --reserve-vram 16 --cuda-malloc --disable-pinned-memory --use-sage-attention --preview-method none
 
 COMFY_ATTENTION=sage
 COMFY_FP8_COMPUTE=0
