@@ -2520,7 +2520,9 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "ddim",
-          "uni_pc"
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
         ],
         "scheduler": [
           "simple",
@@ -2686,7 +2688,9 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "ddim",
-          "uni_pc"
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
         ],
         "scheduler": [
           "simple",
@@ -2867,7 +2871,9 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "ddim",
-          "uni_pc"
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
         ],
         "scheduler": [
           "simple",
@@ -3017,7 +3023,9 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "ddim",
-          "uni_pc"
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
         ],
         "scheduler": [
           "simple",
@@ -3182,7 +3190,9 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "ddim",
-          "uni_pc"
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
         ],
         "scheduler": [
           "simple",
@@ -3364,7 +3374,9 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "ddim",
-          "uni_pc"
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
         ],
         "scheduler": [
           "simple",
@@ -4634,7 +4646,9 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "ddim",
-          "uni_pc"
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
         ],
         "scheduler": [
           "simple",
@@ -4764,7 +4778,9 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "ddim",
-          "uni_pc"
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
         ],
         "scheduler": [
           "simple",
@@ -4875,7 +4891,9 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "ddim",
-          "uni_pc"
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
         ],
         "scheduler": [
           "simple",
@@ -5004,7 +5022,9 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "ddim",
-          "uni_pc"
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
         ],
         "scheduler": [
           "simple",
