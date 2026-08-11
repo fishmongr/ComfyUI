@@ -43,8 +43,8 @@ services:
       - /tmp:size=10G,mode=1777
       - /var/tmp:size=512M,mode=1777
       - /var/run:size=64M,mode=755
-      # Torch JIT/inductor caches (no SageAttention on this image, but torch
-      # may still JIT small kernels at runtime)
+      # Torch JIT/inductor caches. SageAttention ships precompiled, while torch
+      # and comfy-kitchen may still JIT other kernels at runtime.
       - /root/.triton:size=2G,mode=755
       - /root/.config:size=64M,mode=755
     security_opt:

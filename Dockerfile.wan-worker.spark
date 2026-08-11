@@ -114,7 +114,7 @@ COPY requirements.txt requirements_interpolation.txt pyproject.toml README.md ./
 
 # Install Python dependencies with the torch family filtered out (already
 # installed and pinned above). NOTE: xformers is NOT installed - the Spark
-# image uses PyTorch SDPA exclusively.
+# image uses its SM121 SageAttention build with PyTorch SDPA fallback.
 RUN sed 's/\r$//' requirements.txt | grep -vE '^(torch|torchvision|torchaudio)([<>=~! ].*)?$' > /tmp/requirements_no_torch.txt && \
     pip install --no-cache-dir -r /tmp/requirements_no_torch.txt && \
     rm /tmp/requirements_no_torch.txt

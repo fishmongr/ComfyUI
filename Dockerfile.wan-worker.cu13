@@ -1,30 +1,34 @@
 # ==============================================================================
-# ComfyUI Sogni Worker Dockerfile — CUDA 13 x86-64 Blackwell CANARY
+# ComfyUI Sogni Worker Dockerfile — CUDA 13 x86-64 FLEET CANARY
 # ==============================================================================
 # Purpose: evaluate CUDA-13-only capabilities (comfy-kitchen CUDA backend for
-# NVFP4/quantized checkpoints) on Blackwell x86 GPUs (RTX 5090 / RTX PRO 6000,
-# SM120). This is the "separate Blackwell build" of the main worker image and a
+# NVFP4/quantized checkpoints) on R580+ x86 workers. The first target was
+# Blackwell (RTX 5090 / RTX PRO 6000, SM120); the published canary also carries
+# the production SageAttention architectures for Ampere and Ada. This is a
 # concrete step of the Release A CUDA-13 plan in
 # docs/CUDA13_WORKER_QUANTIZATION_AND_ATTENTION_AUGUST_2026.md.
 #
-# CANARY status: NOT release-eligible. Known scope cuts vs Dockerfile.wan-worker:
-#   - SageAttention built for SM120 ONLY (Ampere/Ada workers must not run this
-#     image; their sage route would fail the boot kernel check and fall to SDPA).
-#   - No FlashAttention (Hopper out of scope; H100/H200 fall back to SDPA).
+# PUBLISHED CANARY ONLY: not eligible for `latest` or a production rollout.
+# Known scope cuts vs Dockerfile.wan-worker:
+#   - SageAttention covers SM80/86/89/120, but the image remains qualified only
+#     on the explicitly documented canary hosts and workflows.
+#   - No FlashAttention. Hopper is unsupported by this canary; H100/H200 must
+#     remain on a release image that includes the qualified Hopper artifact.
 #   - Driver floor: CUDA 13.0 requires R580+. The fleet installers still pin
 #     R570-era drivers — do not point production workers at this image.
 #
 # Stack: CUDA 13.0 / Python 3.12 (Ubuntu 24.04) / torch 2.11.0+cu130 —
 # deliberately the same tuple as Dockerfile.wan-worker.spark so the two
-# Blackwell images stay in lockstep; see that file for tuple rationale.
+# CUDA 13 variants stay in lockstep; see that file for tuple rationale.
 #
 # Build (x86-64 Linux/WSL2 NVIDIA host):
-#   docker build -f Dockerfile.wan-worker.cu13 -t sogni/comfy-worker:cu13-blackwell-canary .
+#   docker build -f Dockerfile.wan-worker.cu13 -t sogni/comfy-worker:cu13-canary .
 # ==============================================================================
 
 # =============================================================================
-# STAGE 1: Build SageAttention SM120 wheel (RTX 5090 / RTX PRO 6000)
-# Same pinned commit as the production image; CUDA 13 toolchain.
+# STAGE 1: Build the fleet SageAttention wheel (SM80/86/89/120)
+# Same pinned commit and architecture set as the production image; CUDA 13
+# toolchain.
 # =============================================================================
 FROM nvidia/cuda:13.0.1-cudnn-devel-ubuntu24.04 AS sage-build
 

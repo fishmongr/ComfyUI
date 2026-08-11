@@ -29,10 +29,10 @@ reusing conclusions.
   official aarch64 wheels, pinned through every later pip layer via
   `PIP_CONSTRAINT`; final invariant layer re-asserts the tuple, CUDA 13.0, and
   `comfy-kitchen==0.2.28` after all custom-node installs.
-- Attention: PyTorch SDPA only (`--use-pytorch-cross-attention`). The pinned
-  SageAttention wheel targets SM80/86/89/120 (not SM121); FlashAttention
-  targets SM90. Neither ships in this image. This mirrors the B100/B200
-  "SDPA first-baseline" policy for unqualified Blackwell parts.
+- Attention: SageAttention 2++ built specifically for SM121 and selected with
+  `--use-sage-attention`. Startup runs the standard real-kernel and SDPA cosine
+  check and falls back to PyTorch SDPA if it fails. FlashAttention remains
+  excluded because its worker route is Hopper/SM90-specific.
 - Custom nodes: same pins as the x86 image except `comfyui_controlnet_aux`,
   which is dropped because `onnxruntime-gpu` publishes no Linux aarch64
   wheels. Consequence: DWPose/ControlNet preprocessing (Wan Animate
@@ -47,17 +47,18 @@ reusing conclusions.
 - `scripts/wan_worker_boot.sh`: new `spark_unified` GPU class (`*gb10*`,
   `*"dgx spark"*`) with
   `--normalvram --reserve-vram 16 --cuda-malloc --disable-pinned-memory
-  --use-pytorch-cross-attention --preview-method none`.
+  --use-sage-attention --preview-method none`.
   The 16 GB reserve protects the OS/Node worker/ffmpeg, which share the
   unified pool with CUDA.
 - Boot-script fix shipped with this work: under `set -e`, the bare
   `flash_error=$(python -c 'import flash_attn')` assignment killed boot on any
   image without FlashAttention; the Spark image was the first such image. The
   assignment now lives inside the `if` condition.
-- `worker/src/hardware.ts`: when nvidia-smi returns a GPU name but `[N/A]`
-  memory (unified-memory platforms), the worker reports total system RAM as
-  effective VRAM. On spark2 this reports 122 GB, satisfying the MiniMax
-  `minVramGB: 32` gate and Supernet routing.
+- `worker/src/hardware.ts`: when nvidia-smi returns `[N/A]` memory for a
+  positively identified GB10/DGX Spark, the worker reports total system RAM as
+  effective VRAM. Other NVIDIA GPUs with unparseable memory stay unknown rather
+  than inheriting system RAM. On spark2 this reports 122 GB, satisfying the
+  MiniMax `minVramGB: 32` gate and Supernet routing.
 - `scripts/docker-gpu-env.sh`: matching `gb10|spark` block;
   `scripts/test-gpu-allocator-config.sh` asserts boot/env parity for the
   Spark launch policy.
@@ -109,6 +110,13 @@ reusing conclusions.
   - Outputs are 24fps H.264 with jointly generated 2-channel AAC audio, spoken
     dialogue present and lip-synced.
   - Final visual/audio quality remains a manual user-review gate.
+
+The historical bring-up record does not preserve the provenance of its I2V and
+FLF input stills, so those runs are diagnostic evidence only. Release-quality
+validation must be rerun with original still images generated directly by an
+image model (never screenshots or extracted video frames), copy inputs and
+outputs into a unique `~/Downloads/agent-results/` directory, and record the
+user's manual quality approval.
 
 ## Known limitations / follow-ups
 

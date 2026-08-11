@@ -169,7 +169,10 @@ Do not build, qualify, or publish directly to the floating `latest` tag. Moving
 that alias is a separate approved release operation after the versioned image
 and external fingerprint have been verified.
 
-**Note**: GPU-specific images (`:blackwell`, `:hopper`, etc.) are not needed. The universal image uses runtime detection to configure optimal settings for any supported GPU.
+**Note**: GPU-specific x86-64 images (`:blackwell`, `:hopper`, etc.) are not
+needed for production. The universal x86-64 image uses runtime detection for
+supported GPUs. DGX Spark is the architecture exception: its ARM64/SM121 stack
+requires the dedicated Spark image documented above.
 
 ---
 
