@@ -1,5 +1,5 @@
 {
-  "version": "2026-08-06",
+  "version": "2026-08-11",
   "defaultAssets": {
     "image": "../../worker/test-assets/placeholder.jpg"
   },
@@ -85,7 +85,11 @@
           "er_sde",
           "res_multistep",
           "dpmpp_2m",
-          "dpmpp_2m_sde"
+          "dpmpp_2m_sde",
+          "euler_ancestral",
+          "uni_pc",
+          "ddim",
+          "lcm"
         ],
         "scheduler": [
           "simple",
@@ -220,7 +224,11 @@
           "er_sde",
           "res_multistep",
           "dpmpp_2m",
-          "dpmpp_2m_sde"
+          "dpmpp_2m_sde",
+          "euler_ancestral",
+          "uni_pc",
+          "ddim",
+          "lcm"
         ],
         "scheduler": [
           "simple",
@@ -1030,10 +1038,13 @@
       "allowedValues": {
         "sampler": [
           "res_multistep",
-          "res_multistep_cfg_pp",
           "euler",
           "dpmpp_2m",
-          "dpmpp_2m_sde"
+          "dpmpp_2m_sde",
+          "euler_ancestral",
+          "ddim",
+          "uni_pc",
+          "lcm"
         ],
         "scheduler": [
           "simple",
@@ -1164,10 +1175,13 @@
       "allowedValues": {
         "sampler": [
           "res_multistep",
-          "res_multistep_cfg_pp",
           "euler",
           "dpmpp_2m",
-          "dpmpp_2m_sde"
+          "dpmpp_2m_sde",
+          "euler_ancestral",
+          "ddim",
+          "uni_pc",
+          "lcm"
         ],
         "scheduler": [
           "simple",
@@ -1286,11 +1300,13 @@
       "allowedValues": {
         "sampler": [
           "res_multistep",
-          "res_multistep_cfg_pp",
           "euler",
           "euler_ancestral",
           "dpmpp_2m",
-          "dpmpp_2m_sde"
+          "dpmpp_2m_sde",
+          "ddim",
+          "uni_pc",
+          "lcm"
         ],
         "scheduler": [
           "simple",
@@ -1425,11 +1441,13 @@
       "allowedValues": {
         "sampler": [
           "res_multistep",
-          "res_multistep_cfg_pp",
           "euler",
           "euler_ancestral",
           "dpmpp_2m",
-          "dpmpp_2m_sde"
+          "dpmpp_2m_sde",
+          "ddim",
+          "uni_pc",
+          "lcm"
         ],
         "scheduler": [
           "simple",
@@ -2502,7 +2520,9 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "ddim",
-          "uni_pc"
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
         ],
         "scheduler": [
           "simple",
@@ -2668,7 +2688,9 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "ddim",
-          "uni_pc"
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
         ],
         "scheduler": [
           "simple",
@@ -2849,7 +2871,9 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "ddim",
-          "uni_pc"
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
         ],
         "scheduler": [
           "simple",
@@ -2999,7 +3023,9 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "ddim",
-          "uni_pc"
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
         ],
         "scheduler": [
           "simple",
@@ -3164,7 +3190,9 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "ddim",
-          "uni_pc"
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
         ],
         "scheduler": [
           "simple",
@@ -3346,7 +3374,9 @@
           "dpmpp_2m",
           "dpmpp_2m_sde",
           "ddim",
-          "uni_pc"
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
         ],
         "scheduler": [
           "simple",
@@ -4554,6 +4584,14 @@
         "filenamePrefix": {
           "node": "70",
           "path": "inputs.filename_prefix"
+        },
+        "sampler": {
+          "node": "50",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "50",
+          "path": "inputs.scheduler"
         }
       },
       "limits": {
@@ -4600,6 +4638,24 @@
           "CFG 4.0 with 20 steps produces optimal quality",
           "Excellent for photorealistic images and detailed scenes"
         ]
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler",
+          "euler_ancestral",
+          "dpmpp_2m",
+          "dpmpp_2m_sde",
+          "ddim",
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
+        ],
+        "scheduler": [
+          "simple",
+          "normal",
+          "sgm_uniform",
+          "beta"
+        ]
       }
     },
     {
@@ -4644,6 +4700,14 @@
         "filenamePrefix": {
           "node": "70",
           "path": "inputs.filename_prefix"
+        },
+        "sampler": {
+          "node": "50",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "50",
+          "path": "inputs.scheduler"
         }
       },
       "assets": {
@@ -4706,6 +4770,24 @@
           "strength 1.0: Ignore starting image completely (same as t2i)",
           "Supports both English and Chinese prompts"
         ]
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler",
+          "euler_ancestral",
+          "dpmpp_2m",
+          "dpmpp_2m_sde",
+          "ddim",
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
+        ],
+        "scheduler": [
+          "simple",
+          "normal",
+          "sgm_uniform",
+          "beta"
+        ]
       }
     },
     {
@@ -4747,6 +4829,14 @@
         "filenamePrefix": {
           "node": "70",
           "path": "inputs.filename_prefix"
+        },
+        "sampler": {
+          "node": "50",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "50",
+          "path": "inputs.scheduler"
         }
       },
       "limits": {
@@ -4793,6 +4883,24 @@
           "Same quality as full model at fraction of the time",
           "Excellent for rapid iteration and prototyping"
         ]
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler",
+          "euler_ancestral",
+          "dpmpp_2m",
+          "dpmpp_2m_sde",
+          "ddim",
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
+        ],
+        "scheduler": [
+          "simple",
+          "normal",
+          "sgm_uniform",
+          "beta"
+        ]
       }
     },
     {
@@ -4837,6 +4945,14 @@
         "filenamePrefix": {
           "node": "70",
           "path": "inputs.filename_prefix"
+        },
+        "sampler": {
+          "node": "50",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "50",
+          "path": "inputs.scheduler"
         }
       },
       "assets": {
@@ -4897,6 +5013,24 @@
           "strength 0.5-0.7: Moderate transformation (default)",
           "strength 0.7-0.9: Major changes, less of original preserved",
           "Uses Lightning LoRA for fast 4-step generation"
+        ]
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler",
+          "euler_ancestral",
+          "dpmpp_2m",
+          "dpmpp_2m_sde",
+          "ddim",
+          "uni_pc",
+          "res_multistep",
+          "er_sde"
+        ],
+        "scheduler": [
+          "simple",
+          "normal",
+          "sgm_uniform",
+          "beta"
         ]
       }
     },
@@ -4987,7 +5121,11 @@
           "er_sde",
           "res_multistep",
           "dpmpp_2m",
-          "dpmpp_2m_sde"
+          "dpmpp_2m_sde",
+          "euler_ancestral",
+          "ddim",
+          "uni_pc",
+          "lcm"
         ],
         "scheduler": [
           "simple",
@@ -5097,7 +5235,11 @@
           "er_sde",
           "res_multistep",
           "dpmpp_2m",
-          "dpmpp_2m_sde"
+          "dpmpp_2m_sde",
+          "euler_ancestral",
+          "uni_pc",
+          "ddim",
+          "lcm"
         ],
         "scheduler": [
           "simple",
@@ -5209,7 +5351,14 @@
       "allowedValues": {
         "sampler": [
           "euler",
-          "euler_ancestral"
+          "euler_ancestral",
+          "dpmpp_2m",
+          "dpmpp_2m_sde",
+          "dpmpp_3m_sde",
+          "dpmpp_2s_ancestral",
+          "heun",
+          "ddim",
+          "uni_pc"
         ],
         "scheduler": [
           "karras",
@@ -5341,7 +5490,11 @@
           "er_sde",
           "res_multistep",
           "dpmpp_2m",
-          "dpmpp_2m_sde"
+          "dpmpp_2m_sde",
+          "euler_ancestral",
+          "ddim",
+          "uni_pc",
+          "lcm"
         ],
         "scheduler": [
           "simple",
@@ -5469,7 +5622,11 @@
           "er_sde",
           "res_multistep",
           "dpmpp_2m",
-          "dpmpp_2m_sde"
+          "dpmpp_2m_sde",
+          "euler_ancestral",
+          "uni_pc",
+          "ddim",
+          "lcm"
         ],
         "scheduler": [
           "simple",
@@ -5599,7 +5756,14 @@
       "allowedValues": {
         "sampler": [
           "euler",
-          "euler_ancestral"
+          "euler_ancestral",
+          "dpmpp_2m",
+          "dpmpp_2m_sde",
+          "dpmpp_3m_sde",
+          "dpmpp_2s_ancestral",
+          "heun",
+          "ddim",
+          "uni_pc"
         ],
         "scheduler": [
           "karras",

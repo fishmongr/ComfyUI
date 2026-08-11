@@ -1,5 +1,5 @@
 {
-  "version": "2026-08-07",
+  "version": "2026-08-09",
   "defaultAssets": {
     "image": "../../worker/test-assets/placeholder.jpg"
   },
@@ -235,6 +235,269 @@
           "generateAudio": true
         },
         "description": "MiniMax H3 first-frame image-to-video with jointly generated stereo audio.",
+        "license": {
+          "name": "MiniMax H3 Community License Agreement",
+          "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
+        },
+        "tips": [
+          "Use MiniMax H3's official ordered-field contract, [Shot N] markers, stable (S1) speaker IDs, and exact <d>[Language] words</d> dialogue tags",
+          "Describe ambience, effects, dialogue, and music because H3 generates video and stereo audio together",
+          "Set generateAudio=false to strip the generated audio track before upload",
+          "The supplied image is the literal first frame; describe motion forward from it",
+          "The first frame is automatically center-cropped to the selected output aspect ratio without stretching; crop it manually first when composition near the edges matters",
+          "There is no negative-prompt branch; put requested exclusions in the positive prompt",
+          "Fixed 24 fps and 20 steps; valid frame counts are 124-362 on a 17-frame grid",
+          "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
+          "Official pruned FP8-scaled FL2VA checkpoint with NVFP4-AWQ Qwen3-VL encoder"
+        ]
+      }
+    },
+    {
+      "id": "minimax-h3-i2v-lastframe",
+      "workflowId": "minimax-h3-fl2va-fp8_i2v",
+      "variant": "lastframe",
+      "path": "i2v_lastframe.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.prompt"
+        },
+        "width": {
+          "node": "20",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "20",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "20",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "32",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "30",
+          "path": "inputs.steps"
+        },
+        "sampler": {
+          "node": "31",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "30",
+          "path": "inputs.scheduler"
+        },
+        "fps": {
+          "node": "50",
+          "path": "inputs.fps"
+        },
+        "filenamePrefix": {
+          "node": "60",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "assets": {
+        "lastFrame": {
+          "node": "5",
+          "path": "inputs.image",
+          "jobKey": "referenceImageEnd",
+          "optional": false,
+          "defaultAsset": "image"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 32,
+          "max": 1344,
+          "step": 32,
+          "default": 1344
+        },
+        "height": {
+          "min": 32,
+          "max": 1344,
+          "step": 32,
+          "default": 768
+        },
+        "frames": {
+          "min": 124,
+          "max": 362,
+          "step": 17,
+          "default": 124
+        },
+        "steps": {
+          "min": 20,
+          "max": 20,
+          "step": 1,
+          "default": 20
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "res_multistep"
+        ],
+        "scheduler": [
+          "simple"
+        ],
+        "fps": [
+          24
+        ]
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "maxPixels": 1032192,
+        "nativeFps": 24,
+        "defaults": {
+          "width": 1344,
+          "height": 768,
+          "frames": 124,
+          "fps": 24,
+          "steps": 20,
+          "sampler": "res_multistep",
+          "scheduler": "simple",
+          "generateAudio": true
+        },
+        "description": "MiniMax H3 first-frame image-to-video with jointly generated stereo audio; end-frame-only variant: the reference image anchors the final frame.",
+        "license": {
+          "name": "MiniMax H3 Community License Agreement",
+          "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
+        },
+        "tips": [
+          "Use MiniMax H3's official ordered-field contract, [Shot N] markers, stable (S1) speaker IDs, and exact <d>[Language] words</d> dialogue tags",
+          "Describe ambience, effects, dialogue, and music because H3 generates video and stereo audio together",
+          "Set generateAudio=false to strip the generated audio track before upload",
+          "The supplied image is the literal first frame; describe motion forward from it",
+          "The first frame is automatically center-cropped to the selected output aspect ratio without stretching; crop it manually first when composition near the edges matters",
+          "There is no negative-prompt branch; put requested exclusions in the positive prompt",
+          "Fixed 24 fps and 20 steps; valid frame counts are 124-362 on a 17-frame grid",
+          "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
+          "Official pruned FP8-scaled FL2VA checkpoint with NVFP4-AWQ Qwen3-VL encoder"
+        ]
+      }
+    },
+    {
+      "id": "minimax-h3-i2v-keyframes",
+      "workflowId": "minimax-h3-fl2va-fp8_i2v",
+      "variant": "keyframes",
+      "path": "i2v_keyframes.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.prompt"
+        },
+        "width": {
+          "node": "20",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "20",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "20",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "32",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "30",
+          "path": "inputs.steps"
+        },
+        "sampler": {
+          "node": "31",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "30",
+          "path": "inputs.scheduler"
+        },
+        "fps": {
+          "node": "50",
+          "path": "inputs.fps"
+        },
+        "filenamePrefix": {
+          "node": "60",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "assets": {
+        "image": {
+          "node": "5",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": false,
+          "defaultAsset": "image"
+        },
+        "lastFrame": {
+          "node": "6",
+          "path": "inputs.image",
+          "jobKey": "referenceImageEnd",
+          "optional": false,
+          "defaultAsset": "image"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 32,
+          "max": 1344,
+          "step": 32,
+          "default": 1344
+        },
+        "height": {
+          "min": 32,
+          "max": 1344,
+          "step": 32,
+          "default": 768
+        },
+        "frames": {
+          "min": 124,
+          "max": 362,
+          "step": 17,
+          "default": 124
+        },
+        "steps": {
+          "min": 20,
+          "max": 20,
+          "step": 1,
+          "default": 20
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "res_multistep"
+        ],
+        "scheduler": [
+          "simple"
+        ],
+        "fps": [
+          24
+        ]
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "maxPixels": 1032192,
+        "nativeFps": 24,
+        "defaults": {
+          "width": 1344,
+          "height": 768,
+          "frames": 124,
+          "fps": 24,
+          "steps": 20,
+          "sampler": "res_multistep",
+          "scheduler": "simple",
+          "generateAudio": true
+        },
+        "description": "MiniMax H3 first-frame image-to-video with jointly generated stereo audio; keyframes variant: reference images anchor both the first and final frames.",
         "license": {
           "name": "MiniMax H3 Community License Agreement",
           "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
@@ -936,6 +1199,299 @@
           "generateAudio": true
         },
         "description": "MiniMax H3 Turbo (4-step) first-frame image-to-video with jointly generated stereo audio.",
+        "license": {
+          "name": "MiniMax H3 Community License Agreement + Apache-2.0",
+          "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE",
+          "components": [
+            {
+              "name": "MiniMax H3 base model",
+              "license": "MiniMax H3 Community License Agreement",
+              "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
+            },
+            {
+              "name": "LightX2V MiniMax H3 Turbo v0.1 LoRA, Kijai Comfy conversion",
+              "license": "Apache-2.0",
+              "url": "https://github.com/ModelTC/Minimax-H3-Turbo/blob/main/LICENSE"
+            }
+          ]
+        },
+        "tips": [
+          "Use MiniMax H3's official ordered-field contract, [Shot N] markers, stable (S1) speaker IDs, and exact <d>[Language] words</d> dialogue tags",
+          "Describe ambience, effects, dialogue, and music because H3 generates video and stereo audio together",
+          "Set generateAudio=false to strip the generated audio track before upload",
+          "The supplied image is the literal first frame; describe motion forward from it",
+          "The first frame is automatically center-cropped to the selected output aspect ratio without stretching; crop it manually first when composition near the edges matters",
+          "There is no negative-prompt branch; put requested exclusions in the positive prompt",
+          "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
+          "Fixed 24 fps and 4 steps; valid frame counts are 124-362 on a 17-frame grid",
+          "The LightX2V v0.1 LoRA strength is fixed at 0.75 in Turbo templates only; standard H3 workflows remain unchanged",
+          "Official pruned FP8-scaled FL2VA checkpoint with the full-rank Kijai conversion of LightX2V v0.1 (Apache-2.0) and H3's native dual video/audio scheduling"
+        ]
+      }
+    },
+    {
+      "id": "minimax-h3-turbo-i2v-lastframe",
+      "workflowId": "minimax-h3-fl2va-fp8_i2v_turbo",
+      "variant": "lastframe",
+      "path": "i2v_lastframe_turbo.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.prompt"
+        },
+        "width": {
+          "node": "20",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "20",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "20",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "32",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "30",
+          "path": "inputs.steps"
+        },
+        "sampler": {
+          "node": "31",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "30",
+          "path": "inputs.scheduler"
+        },
+        "fps": {
+          "node": "50",
+          "path": "inputs.fps"
+        },
+        "filenamePrefix": {
+          "node": "60",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "assets": {
+        "lastFrame": {
+          "node": "5",
+          "path": "inputs.image",
+          "jobKey": "referenceImageEnd",
+          "optional": false,
+          "defaultAsset": "image"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 32,
+          "max": 1344,
+          "step": 32,
+          "default": 1344
+        },
+        "height": {
+          "min": 32,
+          "max": 1344,
+          "step": 32,
+          "default": 768
+        },
+        "frames": {
+          "min": 124,
+          "max": 362,
+          "step": 17,
+          "default": 124
+        },
+        "steps": {
+          "min": 4,
+          "max": 4,
+          "step": 1,
+          "default": 4
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler",
+          "er_sde",
+          "sa_solver"
+        ],
+        "scheduler": [
+          "simple"
+        ],
+        "fps": [
+          24
+        ]
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "maxPixels": 1032192,
+        "nativeFps": 24,
+        "defaults": {
+          "width": 1344,
+          "height": 768,
+          "frames": 124,
+          "fps": 24,
+          "steps": 4,
+          "sampler": "er_sde",
+          "scheduler": "simple",
+          "generateAudio": true
+        },
+        "description": "MiniMax H3 Turbo (4-step) first-frame image-to-video with jointly generated stereo audio; end-frame-only variant: the reference image anchors the final frame.",
+        "license": {
+          "name": "MiniMax H3 Community License Agreement + Apache-2.0",
+          "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE",
+          "components": [
+            {
+              "name": "MiniMax H3 base model",
+              "license": "MiniMax H3 Community License Agreement",
+              "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
+            },
+            {
+              "name": "LightX2V MiniMax H3 Turbo v0.1 LoRA, Kijai Comfy conversion",
+              "license": "Apache-2.0",
+              "url": "https://github.com/ModelTC/Minimax-H3-Turbo/blob/main/LICENSE"
+            }
+          ]
+        },
+        "tips": [
+          "Use MiniMax H3's official ordered-field contract, [Shot N] markers, stable (S1) speaker IDs, and exact <d>[Language] words</d> dialogue tags",
+          "Describe ambience, effects, dialogue, and music because H3 generates video and stereo audio together",
+          "Set generateAudio=false to strip the generated audio track before upload",
+          "The supplied image is the literal first frame; describe motion forward from it",
+          "The first frame is automatically center-cropped to the selected output aspect ratio without stretching; crop it manually first when composition near the edges matters",
+          "There is no negative-prompt branch; put requested exclusions in the positive prompt",
+          "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
+          "Fixed 24 fps and 4 steps; valid frame counts are 124-362 on a 17-frame grid",
+          "The LightX2V v0.1 LoRA strength is fixed at 0.75 in Turbo templates only; standard H3 workflows remain unchanged",
+          "Official pruned FP8-scaled FL2VA checkpoint with the full-rank Kijai conversion of LightX2V v0.1 (Apache-2.0) and H3's native dual video/audio scheduling"
+        ]
+      }
+    },
+    {
+      "id": "minimax-h3-turbo-i2v-keyframes",
+      "workflowId": "minimax-h3-fl2va-fp8_i2v_turbo",
+      "variant": "keyframes",
+      "path": "i2v_keyframes_turbo.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.prompt"
+        },
+        "width": {
+          "node": "20",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "20",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "20",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "32",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "30",
+          "path": "inputs.steps"
+        },
+        "sampler": {
+          "node": "31",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "30",
+          "path": "inputs.scheduler"
+        },
+        "fps": {
+          "node": "50",
+          "path": "inputs.fps"
+        },
+        "filenamePrefix": {
+          "node": "60",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "assets": {
+        "image": {
+          "node": "5",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": false,
+          "defaultAsset": "image"
+        },
+        "lastFrame": {
+          "node": "6",
+          "path": "inputs.image",
+          "jobKey": "referenceImageEnd",
+          "optional": false,
+          "defaultAsset": "image"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 32,
+          "max": 1344,
+          "step": 32,
+          "default": 1344
+        },
+        "height": {
+          "min": 32,
+          "max": 1344,
+          "step": 32,
+          "default": 768
+        },
+        "frames": {
+          "min": 124,
+          "max": 362,
+          "step": 17,
+          "default": 124
+        },
+        "steps": {
+          "min": 4,
+          "max": 4,
+          "step": 1,
+          "default": 4
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler",
+          "er_sde",
+          "sa_solver"
+        ],
+        "scheduler": [
+          "simple"
+        ],
+        "fps": [
+          24
+        ]
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "maxPixels": 1032192,
+        "nativeFps": 24,
+        "defaults": {
+          "width": 1344,
+          "height": 768,
+          "frames": 124,
+          "fps": 24,
+          "steps": 4,
+          "sampler": "er_sde",
+          "scheduler": "simple",
+          "generateAudio": true
+        },
+        "description": "MiniMax H3 Turbo (4-step) first-frame image-to-video with jointly generated stereo audio; keyframes variant: reference images anchor both the first and final frames.",
         "license": {
           "name": "MiniMax H3 Community License Agreement + Apache-2.0",
           "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE",
