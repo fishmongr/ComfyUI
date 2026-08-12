@@ -53,6 +53,81 @@ export const DEFAULT_WATCHDOG_CONFIG: Readonly<WatchdogConfig> = Object.freeze({
   overrunFloorSec: 2400, // 40 min minimum before the overrun rule can fire
 });
 
+export interface WatchdogProfile {
+  name: 'video-default' | 'krea2-fast' | 'krea2-community' | 'krea2-identity' | 'flux2-dev';
+  config: Readonly<WatchdogConfig>;
+}
+
+// Production jobCompleted distribution, 2026-07-28 through 2026-08-12:
+// p50 9s, p95 20s, p99 34s, max 75s (1,000 most recent jobs).
+const KREA2_FAST_WATCHDOG_CONFIG: Readonly<WatchdogConfig> = Object.freeze({
+  stepCliffRatio: 15,
+  stallFloorSec: 60,
+  coldStartFloorSec: 150,
+  overrunMultiplier: 6,
+  overrunFloorSec: 180,
+});
+
+// Dark Beast Krea2 production distribution, sampled 2026-08-12:
+// p50 20s, p95 83s, p99 87s, max 156s (400 completed jobs).
+const KREA2_COMMUNITY_WATCHDOG_CONFIG: Readonly<WatchdogConfig> = Object.freeze({
+  stepCliffRatio: 15,
+  stallFloorSec: 90,
+  coldStartFloorSec: 240,
+  overrunMultiplier: 6,
+  overrunFloorSec: 240,
+});
+
+// The slower Krea2 identity variants observed p99 110-151s and max 196s.
+const KREA2_IDENTITY_WATCHDOG_CONFIG: Readonly<WatchdogConfig> = Object.freeze({
+  stepCliffRatio: 15,
+  stallFloorSec: 120,
+  coldStartFloorSec: 300,
+  overrunMultiplier: 6,
+  overrunFloorSec: 360,
+});
+
+// Flux.2 Dev production distribution: p50 60s, p95 182s, p99 434s,
+// max 490s (999 most recent jobs). The 9-minute bound clears that observed
+// maximum by one watchdog interval plus margin without inheriting video limits.
+const FLUX2_DEV_WATCHDOG_CONFIG: Readonly<WatchdogConfig> = Object.freeze({
+  stepCliffRatio: 20,
+  stallFloorSec: 300,
+  coldStartFloorSec: 540,
+  overrunMultiplier: 4,
+  overrunFloorSec: 540,
+});
+
+const KREA2_IDENTITY_WORKFLOWS = new Set([
+  'krea2_identity_edit_v1_2',
+  'krea2_identity_edit_sogni_v0_3_alpha',
+  'dark_beast_krea2_identity_edit_v1_2',
+]);
+
+const KREA2_FAST_WORKFLOWS = new Set([
+  'krea2_turbo_fp8_scaled',
+]);
+
+/** Keep unaudited and long-form workflows unchanged; tighten only profiled models. */
+export function getWatchdogProfile(
+  workflowId: string,
+  defaultConfig: Readonly<WatchdogConfig> = DEFAULT_WATCHDOG_CONFIG,
+): WatchdogProfile {
+  if (KREA2_IDENTITY_WORKFLOWS.has(workflowId)) {
+    return { name: 'krea2-identity', config: KREA2_IDENTITY_WATCHDOG_CONFIG };
+  }
+  if (KREA2_FAST_WORKFLOWS.has(workflowId)) {
+    return { name: 'krea2-fast', config: KREA2_FAST_WATCHDOG_CONFIG };
+  }
+  if (workflowId === 'dark_beast_krea2_fp8') {
+    return { name: 'krea2-community', config: KREA2_COMMUNITY_WATCHDOG_CONFIG };
+  }
+  if (workflowId === 'flux2_dev_fp8') {
+    return { name: 'flux2-dev', config: FLUX2_DEV_WATCHDOG_CONFIG };
+  }
+  return { name: 'video-default', config: defaultConfig };
+}
+
 /** Snapshot of an active job's timing state, taken at evaluation time. */
 export interface WatchdogSnapshot {
   nowMs: number;

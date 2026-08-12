@@ -19,7 +19,8 @@ import { SogniAssetClient } from './sogni/assets.js';
 import { JobAssetManager } from './assets/manager.js';
 import { ComfySession, PreviewData } from './comfy/session.js';
 import { logger, logErrorAndExit } from './logger.js';
-import { evaluateWatchdog, WATCHDOG_CHECK_INTERVAL_MS, WATCHDOG_EXIT_CODE, WatchdogVerdict } from './watchdog.js';
+import { evaluateWatchdog, getWatchdogProfile, WATCHDOG_CHECK_INTERVAL_MS, WATCHDOG_EXIT_CODE, WatchdogVerdict } from './watchdog.js';
+import { PhysicalGpuSnapshot, readPhysicalGpuSnapshot, waitForGpuDrain } from './gpuDrain.js';
 import { checkIfPromptIsNSFW, detectNSFW } from './services/safety.js';
 import { validateMetadata, validateVideoSize, validateImageSize, MIN_VALID_IMAGE_SIZE } from './services/metadata.js';
 import { convertImageFormat } from './services/imageConvert.js';
@@ -431,6 +432,9 @@ interface ActiveJob {
   lastComfyActivityMs: number;
   watchdogInterval?: NodeJS.Timeout;
   watchdogTriggered?: boolean;
+  // Physical state before this attempt began. Cancellation also enforces an
+  // absolute idle ceiling so a polluted baseline cannot be accepted as clean.
+  gpuBaseline: PhysicalGpuSnapshot | null;
   // Resolves awaitCompletion after cancellation has actually stopped ComfyUI.
   // ComfyUI does not always emit execution_interrupted when an interrupt races
   // with the end of a prompt, so the cancellation path must provide its own
@@ -779,11 +783,21 @@ export class JobRunner {
    * it back with a clean CUDA context and allocator.
    */
   private startRenderWatchdog(activeJob: ActiveJob): void {
-    const wdConfig = this.config.renderWatchdog;
+    const watchdogProfile = getWatchdogProfile(
+      activeJob.job.workflowId,
+      this.config.renderWatchdog,
+    );
+    const wdConfig = watchdogProfile.config;
     // Restarting this container cannot reset a REMOTE ComfyUI's GPU state, so
     // the abort would only churn jobs against a still-wedged server.
     if (this.config.isRemoteComfy) return;
     this.stopRenderWatchdog(activeJob);
+    logger.info(`Job ${activeJob.job.jobID}: render watchdog profile ${watchdogProfile.name}`, {
+      workflowId: activeJob.job.workflowId,
+      stallFloorSec: wdConfig.stallFloorSec,
+      coldStartFloorSec: wdConfig.coldStartFloorSec,
+      overrunFloorSec: wdConfig.overrunFloorSec,
+    });
 
     activeJob.watchdogInterval = setInterval(() => {
       // Self-clearing guards: job finished, was cancelled, or this attempt is
@@ -1294,6 +1308,7 @@ export class JobRunner {
       etaState: null, // Created after we know if this is a cold start
       // Render watchdog liveness clock (updated on every progress/preview event)
       lastComfyActivityMs: Date.now(),
+      gpuBaseline: null,
       completionAbort: new AbortController(),
       runSettled,
       resolveRunSettled,
@@ -1302,6 +1317,17 @@ export class JobRunner {
     this.activeJobs.set(job.jobID, activeJob);
 
     try {
+      if (!this.config.isRemoteComfy) {
+        activeJob.gpuBaseline = await readPhysicalGpuSnapshot();
+        if (activeJob.gpuBaseline) {
+          logger.debug(`Job ${job.jobID}: captured physical GPU baseline`, {
+            ...activeJob.gpuBaseline,
+          });
+        } else {
+          logger.warn(`Job ${job.jobID}: unable to capture physical GPU baseline; cancellation will require an absolute idle-state check`);
+        }
+      }
+
       // Check NSFW prompt
       if (!job.disableSafety) {
         const isNSFWPrompt = checkIfPromptIsNSFW(
@@ -2093,24 +2119,61 @@ export class JobRunner {
     // crossed its finally boundary; otherwise a new job can overlap it.
     await activeJob.runSettled;
 
-    // Step 4: Verify ComfyUI queue is truly empty before accepting new jobs
-    // This extra check helps prevent race conditions where we accept a new job
-    // before ComfyUI is truly ready
-    if (!skipNotifications) {
-      try {
-        const queueStatus = await this.sharedSession.getQueueStatus();
-        if (queueStatus.running > 0 || queueStatus.pending > 0) {
-          logger.warn(`Job ${jobId}: ComfyUI queue not empty after interrupt (running: ${queueStatus.running}, pending: ${queueStatus.pending}), waiting...`);
-          // Wait a bit longer and check again
-          await new Promise(resolve => setTimeout(resolve, 1000));
-          const retryStatus = await this.sharedSession.getQueueStatus();
-          logger.info(`Job ${jobId}: Queue status after additional wait: running=${retryStatus.running}, pending=${retryStatus.pending}`);
-        }
-      } catch (error) {
-        logger.warn(`Job ${jobId}: Failed to verify queue status: ${(error as Error).message}`);
+    // Step 4: Queue completion is necessary but not sufficient on WSL/WDDM:
+    // a CUDA kernel can still own the GPU after ComfyUI reports the prompt done.
+    // Refuse new work until the queue is empty and physical GPU metrics are idle.
+    try {
+      let queueStatus = await this.sharedSession.getQueueStatus();
+      if (queueStatus.running > 0 || queueStatus.pending > 0) {
+        logger.warn(`Job ${jobId}: ComfyUI queue not empty after interrupt (running: ${queueStatus.running}, pending: ${queueStatus.pending}), waiting...`);
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        queueStatus = await this.sharedSession.getQueueStatus();
       }
+      if (queueStatus.running > 0 || queueStatus.pending > 0) {
+        await logErrorAndExit(
+          `Job ${jobId}: ComfyUI queue remained active after interrupt; restarting worker`,
+          1,
+          { jobID: jobId, reason, ...queueStatus },
+        );
+      }
+    } catch (error) {
+      await logErrorAndExit(
+        `Job ${jobId}: Could not prove ComfyUI queue drained after interrupt; restarting worker`,
+        1,
+        { jobID: jobId, reason, error: (error as Error).message },
+      );
+    }
 
-      // Now tell Sogni we're ready for new jobs
+    await this.sharedSession.unloadModels();
+    this.currentlyLoadedWorkflow = null;
+    this.warmupJustCompletedWithUnload = false;
+    this.warmupWorkflowId = null;
+
+    if (!this.config.isRemoteComfy) {
+      logger.info(`Job ${jobId}: waiting for physical GPU drain after interrupt`);
+      const drain = await waitForGpuDrain(activeJob.gpuBaseline ?? null);
+      if (!drain.drained) {
+        await logErrorAndExit(
+          `Job ${jobId}: GPU did not physically drain after interrupt; restarting worker`,
+          1,
+          {
+            jobID: jobId,
+            reason,
+            baseline: activeJob.gpuBaseline ?? null,
+            lastSnapshot: drain.lastSnapshot,
+            thresholds: drain.thresholds,
+            stableSamples: drain.stableSamples,
+          },
+        );
+      }
+      logger.info(`Job ${jobId}: physical GPU drain confirmed`, {
+        snapshot: drain.lastSnapshot,
+        thresholds: drain.thresholds,
+        stableSamples: drain.stableSamples,
+      });
+    }
+
+    if (!skipNotifications) {
       logger.info(`Job ${jobId}: Abort complete, signaling ready for new jobs`);
       this.sogniSocket.readyToAcceptJobs(true, `abort complete for job ${jobId}`);
     }

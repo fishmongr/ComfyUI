@@ -16,6 +16,7 @@
     "test:minimax-h3-eta": "tsx test/minimax-h3-eta.ts",
     "test:ltx-vae-fallback": "tsx test/ltx-vae-fallback.ts",
     "test:watchdog": "tsx test/watchdog-test.ts",
+    "test:gpu-drain": "tsx test/gpu-drain.ts",
     "test:remote-support": "tsx test/remote-support.ts",
     "test:health-status": "tsx test/health-status.ts",
     "test:worker-identity": "tsx test/worker-identity.ts",

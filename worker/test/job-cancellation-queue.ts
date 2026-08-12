@@ -203,13 +203,16 @@ async function testCancelReleasesOnlyAfterComfyStops(): Promise<void> {
     seed: 123,
     etaState: null,
     completionAbort,
+    gpuBaseline: null,
   };
   const runner = Object.create(JobRunner.prototype) as Record<string, unknown>;
   runner.activeJobs = new Map([['job-2', activeJob]]);
   runner.sharedSession = {
     clearListeners: () => {},
     getQueueStatus: async () => ({ running: 0, pending: 0 }),
+    unloadModels: async () => {},
   };
+  runner.config = { isRemoteComfy: true };
   runner.sogniSocket = {
     readyToAcceptJobs: () => {},
     jobResult: () => {},

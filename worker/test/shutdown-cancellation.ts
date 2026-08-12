@@ -49,6 +49,7 @@ async function testCancellationReadinessBarrier(): Promise<void> {
     previewUploadedPendingNotification: false,
     etaState: null,
     lastComfyActivityMs: Date.now(),
+    gpuBaseline: null,
     completionAbort: new AbortController(),
     runSettled,
     resolveRunSettled: settleRun,
@@ -60,7 +61,9 @@ async function testCancellationReadinessBarrier(): Promise<void> {
     sharedSession: {
       clearListeners: () => undefined,
       getQueueStatus: async () => ({ running: 0, pending: 0 }),
+      unloadModels: async () => undefined,
     },
+    config: { isRemoteComfy: true },
     sogniSocket: {
       readyToAcceptJobs: (ready: boolean) => events.push(`ready:${ready}`),
       jobResult: () => events.push('jobResult'),

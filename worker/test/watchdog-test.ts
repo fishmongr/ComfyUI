@@ -5,7 +5,7 @@
  * healthy LTX steps run 2-18s; the WDDM VRAM-spill cliff produced 728s and
  * 1404s steps and a 12-minute stage-2 model init.
  */
-import { evaluateWatchdog, DEFAULT_WATCHDOG_CONFIG, WatchdogSnapshot } from '../src/watchdog.js';
+import { evaluateWatchdog, DEFAULT_WATCHDOG_CONFIG, getWatchdogProfile, WatchdogSnapshot } from '../src/watchdog.js';
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`ASSERT FAILED: ${msg}`);
@@ -104,5 +104,51 @@ assert(
   ) === null,
   'no overrun without an ETA estimate',
 );
+
+// --- image profiles: tighter than video, with model-aware cold-load allowances ---
+{
+  const video = getWatchdogProfile('minimax-h3-fl2va-fp8_i2v_turbo');
+  assert(video.name === 'video-default', 'video retains the existing conservative profile');
+  assert(video.config === DEFAULT_WATCHDOG_CONFIG, 'video default config is unchanged');
+
+  const krea = getWatchdogProfile('krea2_turbo_fp8_scaled');
+  assert(krea.name === 'krea2-fast', 'Krea2 Turbo selects the fast-image profile');
+  assert(
+    evaluateWatchdog(snap({ lastActivityMs: T0 - 61_000, inferenceStartMs: T0 - 90_000 }), krea.config)?.rule === 'stall',
+    'Krea2 Turbo catches a post-progress stall after one minute',
+  );
+  assert(
+    evaluateWatchdog(
+      snap({ sampleCount: 0, ewmaStepDurationMs: 0, lastActivityMs: T0 - 149_000, inferenceStartMs: T0 - 149_000 }),
+      krea.config,
+    ) === null,
+    'Krea2 Turbo stays below its production-derived cold-load bound',
+  );
+
+  const darkBeast = getWatchdogProfile('dark_beast_krea2_fp8');
+  assert(darkBeast.name === 'krea2-community', 'Dark Beast uses its slower production profile');
+  assert(darkBeast.config.coldStartFloorSec === 240, 'Dark Beast cold bound covers its observed 156s maximum');
+
+  const identity = getWatchdogProfile('krea2_identity_edit_sogni_v0_3_alpha');
+  assert(identity.name === 'krea2-identity', 'identity editing gets its own slower profile');
+  assert(
+    evaluateWatchdog(
+      snap({ sampleCount: 0, ewmaStepDurationMs: 0, lastActivityMs: T0 - 299_000, inferenceStartMs: T0 - 299_000 }),
+      identity.config,
+    ) === null,
+    'Krea2 identity editing stays below its production-derived cold-load bound',
+  );
+
+  const flux = getWatchdogProfile('flux2_dev_fp8');
+  assert(flux.name === 'flux2-dev', 'Flux.2 Dev selects the heavy-image profile');
+  assert(
+    evaluateWatchdog(
+      snap({ sampleCount: 0, ewmaStepDurationMs: 0, lastActivityMs: T0 - 539_000, inferenceStartMs: T0 - 539_000 }),
+      flux.config,
+    ) === null,
+    'Flux.2 Dev stays below its production-derived nine-minute bound',
+  );
+  assert(flux.config.overrunFloorSec === 540, 'Flux.2 Dev overrun floor is nine minutes, not a video-scale timeout');
+}
 
 console.log('=== watchdog tests: ALL PASSED ===');

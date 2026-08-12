@@ -185,6 +185,13 @@ the TypeScript production build, and a cached Docker build/startup smoke test
 when image wiring changes. Assume even apparently CPU-only Comfy imports may
 require the image's CUDA environment.
 
+Before choosing or changing any model-specific timeout, watchdog threshold, or
+performance allowance, query the retained production timing distribution for
+that exact model (at minimum p50, p95, p99, maximum, and sample interval). Sogni
+production logs are available for this purpose; do not guess thresholds or use
+test renders as a substitute for production latency data. Preserve wider video
+allowances only where the model's production distribution requires them.
+
 For multi-GPU installer changes, test dry-run and real existing-install paths,
 including repeated invocation. Preserve existing configuration and persistent
 volumes; generated lifecycle commands should remain the same operator interface
