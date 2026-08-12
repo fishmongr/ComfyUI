@@ -735,14 +735,19 @@ export class JobRunner {
 
   /**
    * Attempt to recover from OOM by unloading models and freeing memory.
-   * Uses progressive wait times to ensure the async /free endpoint has time to process.
+   * Local workers must prove the physical GPU drained after the async /free request.
+   * Remote ComfyUI retains the progressive fixed wait because its GPU is not observable here.
    * Returns true if recovery was successful, false otherwise.
    */
-  private async attemptOOMRecovery(jobId: string, retryCount: number): Promise<boolean> {
+  private async attemptOOMRecovery(
+    jobId: string,
+    retryCount: number,
+    gpuBaseline: PhysicalGpuSnapshot | null,
+  ): Promise<boolean> {
     const waitMs = this.getOOMRetryWaitMs(retryCount);
     const waitSec = waitMs / 1000;
 
-    logger.info(`Attempting OOM recovery for job ${jobId} (attempt ${retryCount + 1}/${this.MAX_OOM_RETRIES}, waiting ${waitSec}s)...`);
+    logger.info(`Attempting OOM recovery for job ${jobId} (attempt ${retryCount + 1}/${this.MAX_OOM_RETRIES})...`);
     try {
       // Log GPU memory state BEFORE cleanup
       await this.sharedSession.logGPUMemoryState(`OOM recovery START (attempt ${retryCount + 1})`);
@@ -756,11 +761,31 @@ export class JobRunner {
       this.warmupJustCompletedWithUnload = false;
       this.warmupWorkflowId = null;
 
-      // Wait for memory to be freed
-      // The /free endpoint is async - flags are processed on next main loop iteration
-      // which can take time if the queue is empty. Use progressive waits to ensure cleanup.
-      logger.info(`Waiting ${waitSec}s for ComfyUI to process memory cleanup...`);
-      await new Promise(resolve => setTimeout(resolve, waitMs));
+      // /free only sets flags. On a local production worker, prove the CUDA
+      // workload and physical VRAM have actually drained before retrying. A
+      // fixed sleep can race the asynchronous cleanup and immediately rerun the
+      // same job in the contaminated allocator state.
+      if (this.config.isRemoteComfy) {
+        logger.info(`Waiting ${waitSec}s for remote ComfyUI to process memory cleanup...`);
+        await new Promise(resolve => setTimeout(resolve, waitMs));
+      } else {
+        logger.info(`Waiting for physical GPU drain after OOM on job ${jobId}...`);
+        const drain = await waitForGpuDrain(gpuBaseline);
+        if (!drain.drained) {
+          logger.error(`OOM recovery could not prove physical GPU drain for job ${jobId}`, {
+            baseline: gpuBaseline,
+            lastSnapshot: drain.lastSnapshot,
+            thresholds: drain.thresholds,
+            stableSamples: drain.stableSamples,
+          });
+          return false;
+        }
+        logger.info(`Physical GPU drain confirmed after OOM on job ${jobId}`, {
+          snapshot: drain.lastSnapshot,
+          thresholds: drain.thresholds,
+          stableSamples: drain.stableSamples,
+        });
+      }
 
       // Log GPU memory state AFTER cleanup
       await this.sharedSession.logGPUMemoryState(`OOM recovery END (attempt ${retryCount + 1})`);
@@ -1821,7 +1846,7 @@ export class JobRunner {
           stopETALogging(activeJob.etaState);
           this.stopRenderWatchdog(activeJob); // this attempt is dead; the retry gets its own
 
-          const recoverySuccess = await this.attemptOOMRecovery(job.jobID, 0);
+          const recoverySuccess = await this.attemptOOMRecovery(job.jobID, 0, activeJob.gpuBaseline);
           if (recoverySuccess) {
             logger.info(`Retrying job ${job.jobID} after ONNX CUDA recovery`);
             await this.run(job, 1); // Use oomRetryCount=1 to prevent further ONNX retries
@@ -1856,8 +1881,8 @@ export class JobRunner {
           await logErrorAndExit('Exiting process due to ONNXRuntime CUDA error (container will restart)', 1);
         }
 
-        // OOM errors are potentially recoverable - try cleanup and retry with progressive waits
-        // First retry: wait 10s, second retry: wait 20s
+        // OOM errors are potentially recoverable. A retry is allowed only
+        // after cleanup proves that the physical GPU drained.
         if (isOOM && oomRetryCount < this.MAX_OOM_RETRIES && this.config.attemptOOMRecovery) {
           logger.warn(`OOM detected on job ${job.jobID} - attempting recovery (attempt ${oomRetryCount + 1}/${this.MAX_OOM_RETRIES})`);
 
@@ -1869,8 +1894,12 @@ export class JobRunner {
           stopETALogging(activeJob.etaState);
           this.stopRenderWatchdog(activeJob);
 
-          // Attempt memory recovery with progressive wait time
-          const recoverySuccess = await this.attemptOOMRecovery(job.jobID, oomRetryCount);
+          // Attempt memory recovery and prove the physical GPU drained.
+          const recoverySuccess = await this.attemptOOMRecovery(
+            job.jobID,
+            oomRetryCount,
+            activeJob.gpuBaseline,
+          );
 
           if (recoverySuccess) {
             logger.info(`Retrying job ${job.jobID} after OOM recovery (attempt ${oomRetryCount + 1})`);
@@ -1879,14 +1908,9 @@ export class JobRunner {
             return; // Exit this attempt - retry will handle the rest
           }
 
-          // Recovery failed but we haven't exhausted retries - try next retry level
-          if (oomRetryCount + 1 < this.MAX_OOM_RETRIES) {
-            logger.warn(`OOM recovery attempt ${oomRetryCount + 1} failed, trying longer wait...`);
-            await this.run(job, oomRetryCount + 1);
-            return;
-          }
-
-          logger.error(`OOM recovery failed after ${this.MAX_OOM_RETRIES} attempts for job ${job.jobID} - triggering restart`);
+          // Do not retry into a CUDA state that failed the physical-drain gate.
+          // Falling through sends the normal job error and restarts the worker.
+          logger.error(`OOM recovery failed for job ${job.jobID} - triggering restart`);
         }
 
         // If we get here and it's an OOM (all retries exhausted or recovery disabled),
