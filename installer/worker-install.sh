@@ -12,8 +12,6 @@ cd "$SCRIPT_DIR"
 
 # shellcheck source=worker-compose.sh
 source "$SCRIPT_DIR/worker-compose.sh"
-# shellcheck source=worker-image-selector.sh
-source "$SCRIPT_DIR/worker-image-selector.sh"
 
 SKIP_UPDATE_CHECK=false
 ASSUME_YES=false

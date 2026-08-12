@@ -62,7 +62,6 @@ const COMMON_FILES = [
   'worker-stop.bat',
   'worker-restart.sh',
   'worker-compose.sh',
-  'worker-image-selector.sh',
   'worker-image-selector.ps1',
   'worker-debug.sh',
   'worker-debug.bat',
@@ -75,6 +74,26 @@ const COMMON_FILES = [
   'worker-startup.ps1',
   'worker-generator.sh',
   'worker-generator.bat',
+];
+
+// Linux installers through 1.0.159 enforce this exact top-level allowlist.
+// Keep new Linux helpers inside one of these managed files unless a deliberate
+// bridge-release migration has first updated every older installer. Changing
+// this contract directly breaks automatic updates from deployed versions.
+const LEGACY_COMPATIBLE_LINUX_FILES = [
+  'docker-compose.yaml',
+  'README.md',
+  'VERSION',
+  'check-installer-update.sh',
+  'worker-debug.sh',
+  'worker-generator.sh',
+  'worker-install.sh',
+  'worker-compose.sh',
+  'worker-restart.sh',
+  'worker-start.sh',
+  'worker-stop.sh',
+  'worker-uninstall.sh',
+  'worker-update-checker.sh',
 ];
 
 // Placeholder directories to create
@@ -348,18 +367,16 @@ async function createPackage(platform) {
   }
 
   // Filter files by platform
-  const platformFiles = COMMON_FILES.filter(file => {
-    // Always include common files (no extension or .yaml/.md)
-    if (!file.includes('.') || file.endsWith('.yaml') || file.endsWith('.md')) {
-      return true;
-    }
-    // Linux: only .sh files
-    if (!isWindows) {
-      return file.endsWith('.sh');
-    }
-    // Windows: include batch entry points and their PowerShell helper
-    return file.endsWith('.bat') || file.endsWith('.ps1');
-  });
+  const platformFiles = isWindows
+    ? COMMON_FILES.filter(file => {
+        // Always include common files (no extension or .yaml/.md).
+        if (!file.includes('.') || file.endsWith('.yaml') || file.endsWith('.md')) {
+          return true;
+        }
+        // Windows includes batch entry points and their PowerShell helpers.
+        return file.endsWith('.bat') || file.endsWith('.ps1');
+      })
+    : LEGACY_COMPATIBLE_LINUX_FILES;
 
   const missingFiles = platformFiles.filter(file => !existsSync(join(INSTALLER_DIR, file)));
   if (missingFiles.length > 0) {

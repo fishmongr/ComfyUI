@@ -11,8 +11,8 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-# shellcheck source=worker-image-selector.sh
-source "$SCRIPT_DIR/worker-image-selector.sh"
+# shellcheck source=worker-compose.sh
+source "$SCRIPT_DIR/worker-compose.sh"
 
 SKIP_UPDATE_CHECK=false
 REQUESTED_GPU_COUNT=""

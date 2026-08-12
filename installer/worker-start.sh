@@ -9,8 +9,6 @@ cd "$SCRIPT_DIR"
 
 # shellcheck source=worker-compose.sh
 source "$SCRIPT_DIR/worker-compose.sh"
-# shellcheck source=worker-image-selector.sh
-source "$SCRIPT_DIR/worker-image-selector.sh"
 
 NO_UPDATE=false
 FORCE_RECREATE=false

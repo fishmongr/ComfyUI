@@ -23,7 +23,7 @@ mkdir -p "$PACKAGE_ROOT" "$TARGET_DIR" "$BIN_DIR"
 
 for file in VERSION docker-compose.yaml README.md check-installer-update.sh worker-debug.sh \
   worker-generator.sh worker-install.sh worker-compose.sh worker-restart.sh worker-start.sh \
-  worker-image-selector.sh worker-stop.sh worker-uninstall.sh worker-update-checker.sh; do
+  worker-stop.sh worker-uninstall.sh worker-update-checker.sh; do
   cp "$INSTALLER_DIR/$file" "$PACKAGE_ROOT/$file"
 done
 tar -czf "$TEST_ROOT/installer.tar.gz" -C "$TEST_ROOT/package" sogni-fast-worker

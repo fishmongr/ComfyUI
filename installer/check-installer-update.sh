@@ -152,7 +152,6 @@ validate_staged_installer() {
     worker-generator.sh
     worker-install.sh
     worker-compose.sh
-    worker-image-selector.sh
     worker-restart.sh
     worker-start.sh
     worker-stop.sh
@@ -204,7 +203,7 @@ validate_staged_installer() {
   done
 
   for required_file in check-installer-update.sh worker-debug.sh worker-generator.sh worker-install.sh \
-    worker-compose.sh worker-image-selector.sh worker-restart.sh worker-start.sh worker-stop.sh worker-uninstall.sh \
+    worker-compose.sh worker-restart.sh worker-start.sh worker-stop.sh worker-uninstall.sh \
     worker-update-checker.sh; do
     if ! bash -n "$temp_dir/$required_file"; then
       log_error "Installer archive contains invalid shell syntax: $required_file"
@@ -269,7 +268,6 @@ apply_staged_installer() {
     worker-generator.sh
     worker-install.sh
     worker-compose.sh
-    worker-image-selector.sh
     worker-restart.sh
     worker-start.sh
     worker-stop.sh
@@ -279,7 +277,6 @@ apply_staged_installer() {
   local -a managed_scripts=(
     check-installer-update.sh
     worker-compose.sh
-    worker-image-selector.sh
     worker-debug.sh
     worker-generator.sh
     worker-install.sh

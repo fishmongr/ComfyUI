@@ -20,7 +20,7 @@ PACKAGE_ROOT="$TEST_ROOT/package/sogni-fast-worker"
 TARGET_DIR="$TEST_ROOT/existing-install"
 mkdir -p "$PACKAGE_ROOT" "$TARGET_DIR"
 
-for file in VERSION docker-compose.yaml worker-compose.sh worker-image-selector.sh worker-install.sh worker-start.sh worker-stop.sh \
+for file in VERSION docker-compose.yaml worker-compose.sh worker-install.sh worker-start.sh worker-stop.sh \
   worker-restart.sh worker-debug.sh worker-generator.sh worker-uninstall.sh worker-update-checker.sh \
   check-installer-update.sh README.md; do
   cp "$INSTALLER_DIR/$file" "$PACKAGE_ROOT/$file"
@@ -70,6 +70,7 @@ done
 
 cmp "$PACKAGE_ROOT/worker-start.sh" "$TARGET_DIR/worker-start.sh" || fail "worker-start.sh was not updated"
 cmp "$PACKAGE_ROOT/worker-compose.sh" "$TARGET_DIR/worker-compose.sh" || fail "worker-compose.sh was not installed"
+[ ! -e "$TARGET_DIR/worker-image-selector.sh" ] || fail "Linux update introduced a file rejected by legacy updaters"
 
 PROTECTED_PACKAGE_ROOT="$TEST_ROOT/protected-package/sogni-fast-worker"
 mkdir -p "$PROTECTED_PACKAGE_ROOT"
