@@ -13,18 +13,20 @@ fail() {
 assert_recommendation() {
   local inventory="$1"
   local expected="$2"
+  local host_arch="${3:-x86_64}"
   local actual
 
-  actual="$(PATH="$TEST_ROOT/bin:$PATH" MOCK_NVIDIA_INVENTORY="$inventory" bash -c '
+  actual="$(PATH="$TEST_ROOT/bin:$PATH" MOCK_NVIDIA_INVENTORY="$inventory" MOCK_HOST_ARCH="$host_arch" bash -c '
     source "$1"
     sogni_worker_recommended_image
   ' _ "$INSTALLER_DIR/worker-image-selector.sh")"
-  [ "$actual" = "$expected" ] || fail "inventory '$inventory' selected '$actual' instead of '$expected'"
+  [ "$actual" = "$expected" ] || fail "architecture '$host_arch' with inventory '$inventory' selected '$actual' instead of '$expected'"
 }
 
 mkdir -p "$TEST_ROOT/bin"
 cp "$INSTALLER_DIR/tests/fixtures/nvidia-smi" "$TEST_ROOT/bin/nvidia-smi"
 cp "$INSTALLER_DIR/tests/fixtures/docker" "$TEST_ROOT/bin/docker"
+cp "$INSTALLER_DIR/tests/fixtures/uname" "$TEST_ROOT/bin/uname"
 chmod +x "$TEST_ROOT/bin/"*
 export MOCK_DOCKER_LOG="$TEST_ROOT/docker.log"
 : > "$MOCK_DOCKER_LOG"
@@ -34,6 +36,12 @@ assert_recommendation 'NVIDIA GeForce RTX 4090 D, 580.95' 'sogni/comfy-worker-cu
 assert_recommendation 'NVIDIA GeForce RTX 5090, 580.95' 'sogni/comfy-worker-cu13:latest'
 assert_recommendation 'NVIDIA RTX PRO 6000 Blackwell Server Edition, 580.95' 'sogni/comfy-worker-cu13:latest'
 assert_recommendation 'NVIDIA B200, 580.95' 'sogni/comfy-worker-cu13:latest'
+assert_recommendation 'NVIDIA GB10, 580.95' 'sogni/comfy-worker:latest'
+assert_recommendation 'NVIDIA GB10 Blackwell, 580.95' 'sogni/comfy-worker:latest'
+assert_recommendation 'NVIDIA GB200 NVL72, 580.95' 'sogni/comfy-worker:latest'
+assert_recommendation 'NVIDIA Grace Blackwell Superchip, 580.95' 'sogni/comfy-worker:latest'
+assert_recommendation 'NVIDIA DGX Spark, 580.95' 'sogni/comfy-worker:latest'
+assert_recommendation 'NVIDIA B200, 580.95' 'sogni/comfy-worker:latest' 'aarch64'
 assert_recommendation 'NVIDIA GeForce RTX 4090, 570.169' 'sogni/comfy-worker:latest'
 assert_recommendation 'NVIDIA H100 PCIe, 580.95' 'sogni/comfy-worker:latest'
 assert_recommendation 'NVIDIA RTX 5000 Ada Generation, 580.95' 'sogni/comfy-worker:latest'

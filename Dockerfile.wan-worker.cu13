@@ -1,28 +1,31 @@
 # ==============================================================================
-# ComfyUI Sogni Worker Dockerfile — CUDA 13 x86-64 FLEET CANARY
+# ComfyUI Sogni Worker Dockerfile — CUDA 13 x86-64 CHANNEL
 # ==============================================================================
-# Purpose: evaluate CUDA-13-only capabilities (comfy-kitchen CUDA backend for
-# NVFP4/quantized checkpoints) on R580+ x86 workers. The first target was
-# Blackwell (RTX 5090 / RTX PRO 6000, SM120); the published canary also carries
-# the production SageAttention architectures for Ampere and Ada. This is a
-# concrete step of the Release A CUDA-13 plan in
+# Purpose: provide the separately versioned CUDA 13 worker channel with
+# CUDA-13-only capabilities (including the comfy-kitchen CUDA backend for
+# NVFP4/quantized checkpoints) on R580+ x86-64 workers. The installer owns the
+# exact x86 hardware allowlist; this artifact carries SageAttention support for
+# SM80/86/89/120. Grace Blackwell systems (GB*/DGX Spark) are ARM64 and must use
+# the separate Dockerfile.wan-worker.spark image, never this channel. This is a
+# concrete step of the Release A plan in
 # docs/CUDA13_WORKER_QUANTIZATION_AND_ATTENTION_AUGUST_2026.md.
 #
-# PUBLISHED CANARY ONLY: not eligible for `latest` or a production rollout.
+# CUDA 13 CHANNEL ONLY: publish to `sogni/comfy-worker-cu13`. This image
+# is not eligible for the universal `sogni/comfy-worker:latest` tag.
 # Known scope cuts vs Dockerfile.wan-worker:
-#   - SageAttention covers SM80/86/89/120, but the image remains qualified only
-#     on the explicitly documented canary hosts and workflows.
+#   - SageAttention covers SM80/86/89/120; release eligibility remains limited
+#     to the x86 hardware and workflows selected by the installer policy.
 #   - No FlashAttention. Hopper is unsupported by this canary; H100/H200 must
 #     remain on a release image that includes the qualified Hopper artifact.
-#   - Driver floor: CUDA 13.0 requires R580+. The fleet installers still pin
-#     R570-era drivers — do not point production workers at this image.
+#   - Driver floor: CUDA 13.0 requires R580+. The installer enforces that floor
+#     before selecting this image; older drivers stay on the universal channel.
 #
 # Stack: CUDA 13.0 / Python 3.12 (Ubuntu 24.04) / torch 2.11.0+cu130 —
 # deliberately the same tuple as Dockerfile.wan-worker.spark so the two
 # CUDA 13 variants stay in lockstep; see that file for tuple rationale.
 #
 # Build (x86-64 Linux/WSL2 NVIDIA host):
-#   docker build -f Dockerfile.wan-worker.cu13 -t sogni/comfy-worker:cu13-canary .
+#   docker build -f Dockerfile.wan-worker.cu13 -t sogni/comfy-worker-cu13:VERSION .
 # ==============================================================================
 
 # =============================================================================
@@ -335,10 +338,14 @@ COPY worker/package.json ./worker/package.json
 
 RUN cd worker && npm run build
 
+# Both x86 channels report the package version to the socket. Their critical
+# and custom-node fingerprint inputs must therefore remain identical. If a
+# channel later diverges, add externally visible channel/version identity before
+# registering different fingerprints rather than overwriting this shared key.
 RUN VERSION=$(node -e "console.log(require('/opt/comfy/worker/package.json').version)") && \
     python scripts/generate_remote_integrity_hash.py > /etc/comfy-combined-hash && \
     python scripts/generate_remote_integrity_hash.py --custom-nodes > /etc/comfy-custom-nodes-hash && \
-    python scripts/generate_remote_integrity_hash.py --registration-command --version "${VERSION}-cu13" > /etc/comfy-redis-cmd && \
+    python scripts/generate_remote_integrity_hash.py --registration-command --version "${VERSION}" > /etc/comfy-redis-cmd && \
     rm -f scripts/generate_remote_integrity_hash.py
 
 RUN cd worker && \

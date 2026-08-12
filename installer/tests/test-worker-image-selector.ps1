@@ -36,11 +36,23 @@ try {
     New-Item -ItemType Directory -Path $BinDir -Force | Out-Null
     [System.IO.File]::WriteAllLines((Join-Path $BinDir 'docker.cmd'), @('@echo off', 'exit /b 0'), [System.Text.Encoding]::ASCII)
     $oldPath = $env:PATH
+    $oldProcessorArchitecture = $env:PROCESSOR_ARCHITECTURE
+    $oldProcessorArchitecture6432 = $env:PROCESSOR_ARCHITEW6432
     $env:PATH = "$BinDir;$oldPath"
+    $env:PROCESSOR_ARCHITECTURE = 'AMD64'
+    $env:PROCESSOR_ARCHITEW6432 = $null
 
     Assert-Equal 'sogni/comfy-worker-cu13:latest' (Get-RecommendedImage @('NVIDIA GeForce RTX 4090, 580.95')) 'R580 RTX 4090 did not select CUDA 13'
     Assert-Equal 'sogni/comfy-worker-cu13:latest' (Get-RecommendedImage @('NVIDIA GeForce RTX 5090, 580.95')) 'R580 RTX 5090 did not select CUDA 13'
     Assert-Equal 'sogni/comfy-worker-cu13:latest' (Get-RecommendedImage @('NVIDIA RTX PRO 6000 Blackwell Server Edition, 580.95')) 'R580 RTX PRO Blackwell did not select CUDA 13'
+    Assert-Equal 'sogni/comfy-worker:latest' (Get-RecommendedImage @('NVIDIA GB10, 580.95')) 'ARM64 GB10 selected the x86 CUDA 13 image'
+    Assert-Equal 'sogni/comfy-worker:latest' (Get-RecommendedImage @('NVIDIA GB10 Blackwell, 580.95')) 'GB10 bypassed the ARM64 exclusion through the generic Blackwell match'
+    Assert-Equal 'sogni/comfy-worker:latest' (Get-RecommendedImage @('NVIDIA GB200 NVL72, 580.95')) 'ARM64 GB200 selected the x86 CUDA 13 image'
+    Assert-Equal 'sogni/comfy-worker:latest' (Get-RecommendedImage @('NVIDIA Grace Blackwell Superchip, 580.95')) 'Grace Blackwell selected the x86 CUDA 13 image'
+    Assert-Equal 'sogni/comfy-worker:latest' (Get-RecommendedImage @('NVIDIA DGX Spark, 580.95')) 'DGX Spark selected the x86 CUDA 13 image'
+    $env:PROCESSOR_ARCHITECTURE = 'ARM64'
+    Assert-Equal 'sogni/comfy-worker:latest' (Get-RecommendedImage @('NVIDIA B200, 580.95')) 'ARM64 host reporting B200 selected the x86 CUDA 13 image'
+    $env:PROCESSOR_ARCHITECTURE = 'AMD64'
     Assert-Equal 'sogni/comfy-worker:latest' (Get-RecommendedImage @('NVIDIA GeForce RTX 4090, 570.169')) 'pre-R580 RTX 4090 selected CUDA 13'
     Assert-Equal 'sogni/comfy-worker:latest' (Get-RecommendedImage @('NVIDIA RTX 5000 Ada Generation, 580.95')) 'unqualified Ada professional GPU selected CUDA 13'
     Assert-Equal 'sogni/comfy-worker:latest' (Get-RecommendedImage @('NVIDIA GeForce RTX 4090, 580.95', 'NVIDIA A100-SXM4-80GB, 580.95')) 'mixed incompatible GPU host selected CUDA 13'
@@ -63,5 +75,7 @@ try {
     Write-Host 'PASS: Windows CUDA 13 worker image selection and Compose reconciliation'
 } finally {
     if ($null -ne $oldPath) { $env:PATH = $oldPath }
+    $env:PROCESSOR_ARCHITECTURE = $oldProcessorArchitecture
+    $env:PROCESSOR_ARCHITEW6432 = $oldProcessorArchitecture6432
     Remove-Item -LiteralPath $TestRoot -Recurse -Force -ErrorAction SilentlyContinue
 }

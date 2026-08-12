@@ -18,12 +18,35 @@ function Write-SelectorWarning([string]$Message) {
     [Console]::Error.WriteLine("[WARN] $Message")
 }
 
+function Get-HostArchitecture {
+    if (-not [string]::IsNullOrWhiteSpace($env:PROCESSOR_ARCHITEW6432)) {
+        return $env:PROCESSOR_ARCHITEW6432
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:PROCESSOR_ARCHITECTURE)) {
+        return $env:PROCESSOR_ARCHITECTURE
+    }
+    return [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+}
+
+function Test-Cuda13WorkerHost {
+    return (Get-HostArchitecture) -match '(?i)^(AMD64|X86_64|X64)$'
+}
+
 function Test-Cuda13WorkerGpu([string]$GpuName) {
-    return $GpuName -match '(?i)(RTX\s+4090(?:\s|$)|GeForce\s+RTX\s+50\d{2}(?:\s|$)|Blackwell|(?:^|\s)B(?:100|200|300)(?:\s|$)|(?:^|\s)GB(?:10|100|200|300)(?:\s|$)|DGX\s+Spark)'
+    # GB-prefixed products pair Blackwell GPUs with Grace ARM CPUs. They require
+    # the separate ARM64 Spark/Grace image even when the name says Blackwell.
+    if ($GpuName -match '(?i)(?:^|\s)GB\d+(?:\s|$)|Grace\s+Blackwell|DGX\s+Spark') {
+        return $false
+    }
+    return $GpuName -match '(?i)(RTX\s+4090(?:\s|$)|GeForce\s+RTX\s+50\d{2}(?:\s|$)|Blackwell|(?:^|\s)B(?:100|200|300)(?:\s|$))'
 }
 
 function Get-Recommendation {
     try {
+        if (-not (Test-Cuda13WorkerHost)) {
+            Write-SelectorWarning "Host architecture '$(Get-HostArchitecture)' cannot run the x86-64 CUDA 13 image. Keeping the standard image."
+            return $StandardImage
+        }
         $inventory = @(& nvidia-smi '--query-gpu=name,driver_version' '--format=csv,noheader' 2>$null)
         if ($LASTEXITCODE -ne 0 -or $inventory.Count -eq 0) {
             Write-SelectorWarning 'Could not read the NVIDIA GPU/driver inventory; keeping the standard Comfy worker image.'
@@ -57,7 +80,7 @@ function Get-Recommendation {
             Write-SelectorWarning 'No NVIDIA GPUs were reported; keeping the standard Comfy worker image.'
             return $StandardImage
         }
-        Write-SelectorInfo 'Detected R580+ on compatible Ada/Blackwell GPU hardware; selecting the CUDA 13 Comfy worker image.'
+        Write-SelectorInfo 'Detected R580+ on compatible x86 Ada/Blackwell GPU hardware; selecting the CUDA 13 Comfy worker image.'
         return $Cuda13Image
     } catch {
         Write-SelectorWarning "GPU detection failed; keeping the standard Comfy worker image. $($_.Exception.Message)"

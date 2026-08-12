@@ -4,8 +4,9 @@ services:
     env_file:
       - .env
     # The installer/start scripts automatically switch this managed `latest`
-    # reference to sogni/comfy-worker-cu13:latest on compatible Ada/Blackwell
-    # GPUs with NVIDIA driver R580 or newer. Custom and versioned pins remain unchanged.
+    # reference to sogni/comfy-worker-cu13:latest on compatible x86 Ada/Blackwell
+    # GPUs with NVIDIA driver R580 or newer. Grace Blackwell systems use their
+    # separate ARM64 image. Custom and versioned pins remain unchanged.
     image: sogni/comfy-worker:latest
     # this will restart the container if it crashes or stops for any reason except for a manual stop by the user
     # this includes when the computer is restarted or the docker service is restarted.

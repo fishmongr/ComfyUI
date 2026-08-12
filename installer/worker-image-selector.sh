@@ -1,7 +1,8 @@
 #!/bin/bash
-# Select the production Comfy worker image that matches the installed GPUs and
-# NVIDIA driver. Only the two Sogni-managed `latest` references are rewritten;
-# custom images and version-pinned releases are always preserved.
+# Select the production x86-64 Comfy worker image that matches the installed
+# GPUs and NVIDIA driver. Only the two Sogni-managed `latest` references are
+# rewritten; custom images and version-pinned releases are always preserved.
+# Grace Blackwell systems use a separate unpublished ARM64/Spark image.
 
 if [ "${SOGNI_WORKER_IMAGE_SELECTOR_SH_LOADED:-0}" = "1" ]; then
   return 0
@@ -27,16 +28,35 @@ sogni_worker_image_is_auto_managed() {
   esac
 }
 
+sogni_worker_host_supports_cuda13_image() {
+  local host_arch
+  host_arch="$(uname -m 2>/dev/null || true)"
+  case "${host_arch,,}" in
+    x86_64|amd64) return 0 ;;
+    *)
+      sogni_worker_image_selector_warn "Host architecture '${host_arch:-unknown}' cannot run the x86-64 CUDA 13 image. Keeping the standard image."
+      return 1
+      ;;
+  esac
+}
+
 sogni_worker_gpu_supports_cuda13_image() {
   local gpu_name="${1:-}"
 
   shopt -s nocasematch
+  # GB-prefixed products pair Blackwell GPUs with Grace ARM CPUs. They require
+  # the separate ARM64 Spark/Grace image even when the name also says Blackwell.
+  if [[ "$gpu_name" =~ (^|[[:space:]])GB[0-9]+([[:space:]]|$) ]] || \
+     [[ "$gpu_name" =~ Grace[[:space:]]+Blackwell ]] || \
+     [[ "$gpu_name" =~ DGX[[:space:]]+Spark ]]; then
+    shopt -u nocasematch
+    return 1
+  fi
+
   if [[ "$gpu_name" =~ RTX[[:space:]]+4090([[:space:]]|$) ]] || \
      [[ "$gpu_name" =~ GeForce[[:space:]]+RTX[[:space:]]+50[0-9][0-9]([[:space:]]|$) ]] || \
      [[ "$gpu_name" =~ Blackwell ]] || \
-     [[ "$gpu_name" =~ (^|[[:space:]])B(100|200|300)([[:space:]]|$) ]] || \
-     [[ "$gpu_name" =~ (^|[[:space:]])GB(10|100|200|300)([[:space:]]|$) ]] || \
-     [[ "$gpu_name" =~ DGX[[:space:]]+Spark ]]; then
+     [[ "$gpu_name" =~ (^|[[:space:]])B(100|200|300)([[:space:]]|$) ]]; then
     shopt -u nocasematch
     return 0
   fi
@@ -49,6 +69,11 @@ sogni_worker_gpu_supports_cuda13_image() {
 sogni_worker_recommended_image() {
   local inventory line gpu_name driver_version driver_major
   local gpu_count=0
+
+  if ! sogni_worker_host_supports_cuda13_image; then
+    printf '%s\n' "$SOGNI_COMFY_WORKER_IMAGE"
+    return 0
+  fi
 
   if ! command -v nvidia-smi >/dev/null 2>&1; then
     sogni_worker_image_selector_warn "nvidia-smi is unavailable; keeping the standard Comfy worker image."
@@ -90,7 +115,7 @@ sogni_worker_recommended_image() {
     return 0
   fi
 
-  sogni_worker_image_selector_log "Detected R580+ on compatible Ada/Blackwell GPU hardware; selecting the CUDA 13 Comfy worker image."
+  sogni_worker_image_selector_log "Detected R580+ on compatible x86 Ada/Blackwell GPU hardware; selecting the CUDA 13 Comfy worker image."
   printf '%s\n' "$SOGNI_COMFY_WORKER_CUDA13_IMAGE"
 }
 
