@@ -902,16 +902,17 @@ MODELS = {
             "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
         },
         {
-            # Full-rank ComfyUI conversion of LightX2V's v0.1 FL2V 4-step
-            # distillation LoRA. Kijai's published examples use strength 0.75.
-            "name": "MiniMax H3 LightX2V FL2V Turbo 4-Step LoRA v0.1",
-            "repo": "Kijai/MiniMax-H3_comfy",
-            "revision": "37ae5cbe1d6f2243484812fc511f9fa427b12a30",
-            "filename": "loras/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors",
-            "local_path": "models/loras/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors",
+            # Official full-rank ComfyUI BF16 release of LightX2V's v1.0
+            # 8-step distillation LoRA. The production Turbo tier runs it at
+            # the user-approved 4 NFE design point with strength 1.0.
+            "name": "MiniMax H3 LightX2V FL2V Turbo 8-Step LoRA v1.0",
+            "repo": "lightx2v/Minimax-h3-Turbo",
+            "revision": "e6346777701aa2b64d42ed058cdd71ae00e7cd52",
+            "filename": "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+            "local_path": "models/loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
             "size": "1.82 GiB",
-            "size_bytes": 1956171984,
-            "sha256": "fc9b6500f0331fe925b004738baaa31bd34104741c8bf9334816f9ac3005c8c1",
+            "size_bytes": 1956193000,
+            "sha256": "2339acdf19bfe123f46b971ea35d367a84adb85de43627e1eceafa5a5b2b111e",
         },
     ],
     # LTX-2 shared models (VAE, text encoder, and embeddings connectors)
@@ -1520,9 +1521,7 @@ def verify_declared_sha256(model: Dict, path: Path) -> bool:
             digest.update(chunk)
     actual = digest.hexdigest()
     if actual.lower() != str(expected).lower():
-        print(
-            f"    SHA-256 mismatch for {path}: expected {expected}, got {actual}"
-        )
+        print(f"    SHA-256 mismatch for {path}: expected {expected}, got {actual}")
         return False
     return True
 

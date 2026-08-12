@@ -1,5 +1,5 @@
 {
-  "version": "2026-08-09",
+  "version": "2026-08-11",
   "defaultAssets": {
     "image": "../../worker/test-assets/placeholder.jpg"
   },
@@ -957,7 +957,7 @@
       "variant": "t2v",
       "isDefault": true,
       "path": "t2v_turbo.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": {
           "node": "20",
@@ -1055,7 +1055,7 @@
           "scheduler": "simple",
           "generateAudio": true
         },
-        "description": "MiniMax H3 Turbo (4-step) text-to-video with jointly generated stereo audio.",
+        "description": "MiniMax H3 Turbo (4 NFE) text-to-video with jointly generated stereo audio.",
         "license": {
           "name": "MiniMax H3 Community License Agreement + Apache-2.0",
           "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE",
@@ -1066,7 +1066,7 @@
               "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
             },
             {
-              "name": "LightX2V MiniMax H3 Turbo v0.1 LoRA, Kijai Comfy conversion",
+              "name": "LightX2V MiniMax H3 Turbo v1.0 8-step LoRA, official ComfyUI BF16 release",
               "license": "Apache-2.0",
               "url": "https://github.com/ModelTC/Minimax-H3-Turbo/blob/main/LICENSE"
             }
@@ -1079,9 +1079,9 @@
           "Text-to-video has no image anchors; establish the subject, setting, and framing in the prompt",
           "There is no negative-prompt branch; put requested exclusions in the positive prompt",
           "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
-          "Fixed 24 fps and 4 steps; valid frame counts are 124-362 on a 17-frame grid",
-          "The LightX2V v0.1 LoRA strength is fixed at 0.75 in Turbo templates only; standard H3 workflows remain unchanged",
-          "Official pruned FP8-scaled FL2VA checkpoint with the full-rank Kijai conversion of LightX2V v0.1 (Apache-2.0) and H3's native dual video/audio scheduling"
+          "Fixed 24 fps and 4 NFE; valid frame counts are 124-362 on a 17-frame grid",
+          "The LightX2V v1.0 8-step LoRA runs at 4 NFE with strength 1.0 in Turbo templates only; standard H3 workflows remain unchanged",
+          "Official pruned FP8-scaled FL2VA checkpoint with LightX2V's official full-rank v1.0 8-step ComfyUI BF16 LoRA (Apache-2.0), explicit 12/3 video/audio sigma shifts, and 4 NFE ER-SDE sampling"
         ]
       }
     },
@@ -1091,7 +1091,7 @@
       "variant": "i2v",
       "isDefault": true,
       "path": "i2v_turbo.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": {
           "node": "20",
@@ -1198,7 +1198,7 @@
           "scheduler": "simple",
           "generateAudio": true
         },
-        "description": "MiniMax H3 Turbo (4-step) first-frame image-to-video with jointly generated stereo audio.",
+        "description": "MiniMax H3 Turbo (4 NFE) first-frame image-to-video with jointly generated stereo audio.",
         "license": {
           "name": "MiniMax H3 Community License Agreement + Apache-2.0",
           "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE",
@@ -1209,7 +1209,7 @@
               "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
             },
             {
-              "name": "LightX2V MiniMax H3 Turbo v0.1 LoRA, Kijai Comfy conversion",
+              "name": "LightX2V MiniMax H3 Turbo v1.0 8-step LoRA, official ComfyUI BF16 release",
               "license": "Apache-2.0",
               "url": "https://github.com/ModelTC/Minimax-H3-Turbo/blob/main/LICENSE"
             }
@@ -1223,9 +1223,9 @@
           "The first frame is automatically center-cropped to the selected output aspect ratio without stretching; crop it manually first when composition near the edges matters",
           "There is no negative-prompt branch; put requested exclusions in the positive prompt",
           "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
-          "Fixed 24 fps and 4 steps; valid frame counts are 124-362 on a 17-frame grid",
-          "The LightX2V v0.1 LoRA strength is fixed at 0.75 in Turbo templates only; standard H3 workflows remain unchanged",
-          "Official pruned FP8-scaled FL2VA checkpoint with the full-rank Kijai conversion of LightX2V v0.1 (Apache-2.0) and H3's native dual video/audio scheduling"
+          "Fixed 24 fps and 4 NFE; valid frame counts are 124-362 on a 17-frame grid",
+          "The LightX2V v1.0 8-step LoRA runs at 4 NFE with strength 1.0 in Turbo templates only; standard H3 workflows remain unchanged",
+          "Official pruned FP8-scaled FL2VA checkpoint with LightX2V's official full-rank v1.0 8-step ComfyUI BF16 LoRA (Apache-2.0), explicit 12/3 video/audio sigma shifts, and 4 NFE ER-SDE sampling"
         ]
       }
     },
@@ -1234,7 +1234,7 @@
       "workflowId": "minimax-h3-fl2va-fp8_i2v_turbo",
       "variant": "lastframe",
       "path": "i2v_lastframe_turbo.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": {
           "node": "20",
@@ -1341,7 +1341,7 @@
           "scheduler": "simple",
           "generateAudio": true
         },
-        "description": "MiniMax H3 Turbo (4-step) last-frame image-to-video with jointly generated stereo audio; the reference image anchors the final frame.",
+        "description": "MiniMax H3 Turbo (4 NFE) last-frame image-to-video with jointly generated stereo audio; the reference image anchors the final frame.",
         "license": {
           "name": "MiniMax H3 Community License Agreement + Apache-2.0",
           "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE",
@@ -1352,7 +1352,7 @@
               "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
             },
             {
-              "name": "LightX2V MiniMax H3 Turbo v0.1 LoRA, Kijai Comfy conversion",
+              "name": "LightX2V MiniMax H3 Turbo v1.0 8-step LoRA, official ComfyUI BF16 release",
               "license": "Apache-2.0",
               "url": "https://github.com/ModelTC/Minimax-H3-Turbo/blob/main/LICENSE"
             }
@@ -1366,9 +1366,9 @@
           "The final frame is automatically center-cropped to the selected output aspect ratio without stretching; crop it manually first when composition near the edges matters",
           "There is no negative-prompt branch; put requested exclusions in the positive prompt",
           "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
-          "Fixed 24 fps and 4 steps; valid frame counts are 124-362 on a 17-frame grid",
-          "The LightX2V v0.1 LoRA strength is fixed at 0.75 in Turbo templates only; standard H3 workflows remain unchanged",
-          "Official pruned FP8-scaled FL2VA checkpoint with the full-rank Kijai conversion of LightX2V v0.1 (Apache-2.0) and H3's native dual video/audio scheduling"
+          "Fixed 24 fps and 4 NFE; valid frame counts are 124-362 on a 17-frame grid",
+          "The LightX2V v1.0 8-step LoRA runs at 4 NFE with strength 1.0 in Turbo templates only; standard H3 workflows remain unchanged",
+          "Official pruned FP8-scaled FL2VA checkpoint with LightX2V's official full-rank v1.0 8-step ComfyUI BF16 LoRA (Apache-2.0), explicit 12/3 video/audio sigma shifts, and 4 NFE ER-SDE sampling"
         ]
       }
     },
@@ -1377,7 +1377,7 @@
       "workflowId": "minimax-h3-fl2va-fp8_i2v_turbo",
       "variant": "keyframes",
       "path": "i2v_keyframes_turbo.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": {
           "node": "20",
@@ -1491,7 +1491,7 @@
           "scheduler": "simple",
           "generateAudio": true
         },
-        "description": "MiniMax H3 Turbo (4-step) first-frame image-to-video with jointly generated stereo audio; keyframes variant: reference images anchor both the first and final frames.",
+        "description": "MiniMax H3 Turbo (4 NFE) first-frame image-to-video with jointly generated stereo audio; keyframes variant: reference images anchor both the first and final frames.",
         "license": {
           "name": "MiniMax H3 Community License Agreement + Apache-2.0",
           "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE",
@@ -1502,7 +1502,7 @@
               "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
             },
             {
-              "name": "LightX2V MiniMax H3 Turbo v0.1 LoRA, Kijai Comfy conversion",
+              "name": "LightX2V MiniMax H3 Turbo v1.0 8-step LoRA, official ComfyUI BF16 release",
               "license": "Apache-2.0",
               "url": "https://github.com/ModelTC/Minimax-H3-Turbo/blob/main/LICENSE"
             }
@@ -1516,9 +1516,9 @@
           "Both frames are automatically center-cropped to the selected output aspect ratio without stretching; crop them manually first when composition near the edges matters",
           "There is no negative-prompt branch; put requested exclusions in the positive prompt",
           "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
-          "Fixed 24 fps and 4 steps; valid frame counts are 124-362 on a 17-frame grid",
-          "The LightX2V v0.1 LoRA strength is fixed at 0.75 in Turbo templates only; standard H3 workflows remain unchanged",
-          "Official pruned FP8-scaled FL2VA checkpoint with the full-rank Kijai conversion of LightX2V v0.1 (Apache-2.0) and H3's native dual video/audio scheduling"
+          "Fixed 24 fps and 4 NFE; valid frame counts are 124-362 on a 17-frame grid",
+          "The LightX2V v1.0 8-step LoRA runs at 4 NFE with strength 1.0 in Turbo templates only; standard H3 workflows remain unchanged",
+          "Official pruned FP8-scaled FL2VA checkpoint with LightX2V's official full-rank v1.0 8-step ComfyUI BF16 LoRA (Apache-2.0), explicit 12/3 video/audio sigma shifts, and 4 NFE ER-SDE sampling"
         ]
       }
     },
@@ -1528,7 +1528,7 @@
       "variant": "flf2v",
       "isDefault": true,
       "path": "flf2v_turbo.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": {
           "node": "20",
@@ -1642,7 +1642,7 @@
           "scheduler": "simple",
           "generateAudio": true
         },
-        "description": "MiniMax H3 Turbo (4-step) first-and-last-frame video generation with jointly generated stereo audio.",
+        "description": "MiniMax H3 Turbo (4 NFE) first-and-last-frame video generation with jointly generated stereo audio.",
         "license": {
           "name": "MiniMax H3 Community License Agreement + Apache-2.0",
           "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE",
@@ -1653,7 +1653,7 @@
               "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
             },
             {
-              "name": "LightX2V MiniMax H3 Turbo v0.1 LoRA, Kijai Comfy conversion",
+              "name": "LightX2V MiniMax H3 Turbo v1.0 8-step LoRA, official ComfyUI BF16 release",
               "license": "Apache-2.0",
               "url": "https://github.com/ModelTC/Minimax-H3-Turbo/blob/main/LICENSE"
             }
@@ -1667,9 +1667,9 @@
           "Both keyframes are automatically center-cropped to the selected output aspect ratio without stretching; crop them manually first when composition near the edges matters",
           "There is no negative-prompt branch; put requested exclusions in the positive prompt",
           "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
-          "Fixed 24 fps and 4 steps; valid frame counts are 124-362 on a 17-frame grid",
-          "The LightX2V v0.1 LoRA strength is fixed at 0.75 in Turbo templates only; standard H3 workflows remain unchanged",
-          "Official pruned FP8-scaled FL2VA checkpoint with the full-rank Kijai conversion of LightX2V v0.1 (Apache-2.0) and H3's native dual video/audio scheduling"
+          "Fixed 24 fps and 4 NFE; valid frame counts are 124-362 on a 17-frame grid",
+          "The LightX2V v1.0 8-step LoRA runs at 4 NFE with strength 1.0 in Turbo templates only; standard H3 workflows remain unchanged",
+          "Official pruned FP8-scaled FL2VA checkpoint with LightX2V's official full-rank v1.0 8-step ComfyUI BF16 LoRA (Apache-2.0), explicit 12/3 video/audio sigma shifts, and 4 NFE ER-SDE sampling"
         ]
       }
     }

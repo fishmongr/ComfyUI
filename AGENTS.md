@@ -73,9 +73,15 @@ itself evidence that no steps are executing.
 
 Before using a shared GPU, inspect active containers/processes and current GPU
 usage. Stop a production worker only when the requested test or deployment
-authorizes it, verify VRAM is released, and restore it with the installer's
-normal lifecycle command when finished. Do not race another test, build, or
-installer lifecycle lock.
+authorizes taking that host offline. Once authorized, do not wait for an active
+customer render, queue drain, or an idle-worker window: stop the worker
+immediately through the installer's normal lifecycle. Sogni retries interrupted
+customer jobs on another worker, and engineer/release time takes priority over
+letting a customer job finish. After stopping, verify processes are gone and
+VRAM has returned to baseline before starting the requested work, then restore
+the worker with the normal lifecycle command when finished. This policy does
+not authorize racing another engineer's test, build, host lease, installer
+lifecycle lock, or modifying persistent model data.
 
 Before starting any Docker build on a worker host, take that host off
 production and stop its active Docker worker through the installer's normal
@@ -144,6 +150,13 @@ bundle. Changes to externally verified files require a new version and matching
 release fingerprint registration. Preserve the external fingerprint generator
 and its file contract when changing bundling, critical Python files, or Docker
 build wiring.
+
+Every ComfyUI worker release is a two-image release. Build, validate, register,
+and push both `sogni/comfy-worker:<version>` from `Dockerfile.wan-worker` and
+`sogni/comfy-worker-cu13:<version>` from `Dockerfile.wan-worker.cu13`, then move
+the `latest` tag in each repository to its matching versioned digest. A release
+is incomplete until the versioned and `latest` digests have been recorded and
+verified for both repositories; never publish only one image track.
 
 Before incrementing `worker/package.json`, check the concrete version tags in
 the `sogni/comfy-worker` Docker Hub repository. Docker Hub is the authority for

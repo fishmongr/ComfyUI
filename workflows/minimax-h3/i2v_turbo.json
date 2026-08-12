@@ -53,12 +53,26 @@
         "10",
         0
       ],
-      "lora_name": "minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors",
-      "strength_model": 0.75
+      "lora_name": "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+      "strength_model": 1
     },
     "class_type": "LoraLoaderModelOnly",
     "_meta": {
       "title": "MiniMax H3 Turbo LoRA"
+    }
+  },
+  "16": {
+    "inputs": {
+      "model": [
+        "15",
+        0
+      ],
+      "shift_video": 12,
+      "shift_audio": 3
+    },
+    "class_type": "MiniMaxH3SigmaShift",
+    "_meta": {
+      "title": "LightX2V v1.0 Sigma Shifts"
     }
   },
   "20": {
@@ -88,7 +102,7 @@
   "30": {
     "inputs": {
       "model": [
-        "15",
+        "16",
         0
       ],
       "scheduler": "simple",
@@ -121,7 +135,7 @@
   "33": {
     "inputs": {
       "model": [
-        "15",
+        "16",
         0
       ],
       "conditioning": [

@@ -75,7 +75,7 @@ async function main() {
   assert(!Object.values(t2v).some((node: any) => node.class_type === 'FILM VFI'), 'no frame interpolation is injected');
   assert((t2v['50'].inputs as any).audio[0] === '41', 'stereo audio is muxed into the video');
 
-  // The LightX2V LoRA and its 4-step sampler settings are Turbo-only. Keep an
+  // The LightX2V LoRA and its 4-NFE sampler settings are Turbo-only. Keep an
   // explicit negative guard over every standard H3 graph so a shared manifest
   // or builder change cannot accidentally alter another mode.
   const standardAssets: Record<string, AssetMap> = {
@@ -102,7 +102,7 @@ async function main() {
     );
     assert(
       !JSON.stringify(standard).includes(
-        'minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors',
+        'minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors',
       ),
       `${workflowId} contains no LightX2V Turbo asset`,
     );
@@ -124,9 +124,10 @@ async function main() {
   }
 
   // ---------------------------------------------------------------------------
-  // Turbo: the same FL2VA checkpoint plus LightX2V's v0.1 4-step distillation
-  // LoRA, converted to native ComfyUI keys by Kijai. The conversion contains only
-  // FL2VA transformer targets, so the stock model-only LoRA loader is the one path.
+  // Turbo: the same FL2VA checkpoint plus LightX2V's official v1.0 8-step
+  // distillation LoRA, run at the user-approved 4 NFE design point. The LoRA
+  // contains only FL2VA transformer targets, so the stock model-only loader is
+  // the one path.
   // ---------------------------------------------------------------------------
   const turboAssets: Record<string, AssetMap> = {
     t2v: {},
@@ -148,16 +149,23 @@ async function main() {
     );
     assert(
       (turbo['15'].inputs as any).lora_name ===
-        'minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors',
-      `${workflowId} uses the pinned full-rank Kijai conversion of LightX2V v0.1`,
+        'minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors',
+      `${workflowId} uses the pinned official LightX2V v1.0 8-step LoRA`,
     );
     assert(
-      (turbo['15'].inputs as any).strength_model === 0.75,
-      `${workflowId} uses Kijai's published 0.75 strength`,
+      (turbo['15'].inputs as any).strength_model === 1,
+      `${workflowId} uses LightX2V v1.0's published strength 1.0`,
     );
     assert(
-      (turbo['30'].inputs as any).model[0] === '15' && (turbo['33'].inputs as any).model[0] === '15',
-      `${workflowId} samples and schedules through the LoRA-patched model`,
+      (turbo['16'] as any).class_type === 'MiniMaxH3SigmaShift' &&
+        (turbo['16'].inputs as any).model[0] === '15' &&
+        (turbo['16'].inputs as any).shift_video === 12 &&
+        (turbo['16'].inputs as any).shift_audio === 3,
+      `${workflowId} pins the approved LightX2V video/audio sigma shifts`,
+    );
+    assert(
+      (turbo['30'].inputs as any).model[0] === '16' && (turbo['33'].inputs as any).model[0] === '16',
+      `${workflowId} samples and schedules through the LoRA and sigma-shift patched model`,
     );
     assert(
       (turbo['31'] as any).class_type === 'KSamplerSelect' &&
@@ -194,9 +202,9 @@ async function main() {
         turboSamplers.every((sampler) => error.message.includes(sampler));
     }
     assert(unsupportedRejected, `${workflowId} rejects an unsupported sampler override`);
-    // job() asks for 20 steps: the manifest pins turbo to its 4-step design point,
+    // job() asks for 20 steps: the manifest pins the 8-step LoRA to 4 NFE,
     // which is also what the tier is priced and the ETA is measured at.
-    assert((turbo['30'].inputs as any).steps === 4, `${workflowId} pins the 4-step turbo schedule`);
+    assert((turbo['30'].inputs as any).steps === 4, `${workflowId} pins the 4 NFE turbo schedule`);
     assert((turbo['50'].inputs as any).fps === 24, `${workflowId} keeps native 24fps`);
     assert((turbo['50'].inputs as any).audio[0] === '41', `${workflowId} muxes the generated stereo audio`);
   }

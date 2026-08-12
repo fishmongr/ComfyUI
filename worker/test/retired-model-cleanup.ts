@@ -2,7 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { WorkerConfig } from '../src/config.js';
-import { WorkflowConfigLoader } from '../src/workflows/configLoader.js';
+import {
+  filterRetiredModelFiles,
+  WorkflowConfigLoader,
+  type WorkflowConfig,
+} from '../src/workflows/configLoader.js';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error('ASSERT FAILED: ' + message);
@@ -30,6 +34,7 @@ function main() {
   );
 
   const retiredFixtures: Fixture[] = [
+    ['models/loras/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors', 'retired-h3-v0.1'],
     ['models/loras/krea2_identity_edit_sogni_v0_1_alpha.safetensors', 'retired-v0.1'],
     ['models/loras/krea2_identity_edit_sogni_v0_2_alpha.safetensors', 'retired-v0.2'],
     ['models/diffusion_models/wan_animate_2_int8_convrot.safetensors', 'retired-wan-animate-2'],
@@ -64,6 +69,7 @@ function main() {
     'custom_nodes/comfyui_controlnet_aux/ckpts/yzd-v/DWPose/yolox_l.onnx',
     'custom_nodes/comfyui_controlnet_aux/ckpts/yzd-v/DWPose/dw-ll_ucoco_384_bs5.torchscript.pt',
     'models/loras/krea2_identity_edit_sogni_v0_3_alpha.safetensors',
+    'models/loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors',
     'models/loras/krea2_identity_edit_v1_2.safetensors',
     'models/loras/dark_beast_krea2_identity_edit_v1_2.safetensors',
     'models/diffusion_models/wan_animate_2_int8_convrot.keep.safetensors',
@@ -105,6 +111,37 @@ function main() {
     for (const preservedPath of preservedPaths) {
       assert(fs.existsSync(preservedPath), 'idempotent pass preserves non-retired file ' + preservedPath);
     }
+
+    const migrationConfig: WorkflowConfig = {
+      lastUpdated: 'test',
+      downloads: {
+        'minimax-h3-fl2va-turbo-lora': {
+          description: 'migration fixtures',
+          files: [
+            {
+              tensorFile: 'minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors',
+              destinationFolder: 'models/loras',
+              tensorDownload: 'https://example.invalid/v1',
+              bytes: 1,
+            },
+            {
+              tensorFile: 'minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors',
+              destinationFolder: 'ComfyUI/models/loras',
+              tensorDownload: 'https://example.invalid/v0.1',
+              bytes: 1,
+            },
+          ],
+        },
+      },
+      workflowDependencies: {},
+    };
+    assert(filterRetiredModelFiles(migrationConfig) === 1, 'filters one retired API asset');
+    const migrationFiles = migrationConfig.downloads['minimax-h3-fl2va-turbo-lora'].files;
+    assert(migrationFiles.length === 1, 'removes retired asset before download planning');
+    assert(
+      migrationFiles[0].tensorFile === 'minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors',
+      'keeps the replacement v1.0 LoRA in the API config',
+    );
 
     console.log('=== retired model cleanup test: PASSED ===');
   } finally {

@@ -79,6 +79,9 @@ const NON_PRODUCTION_ONLY_WORKFLOWS: string[] = [];
  * catalog drift or broad filename patterns.
  */
 const RETIRED_MODEL_FILES = [
+  // LightX2V v0.1 remains in the API group temporarily so pre-1.0.167 workers
+  // can still boot, but this release must neither retain nor download it.
+  'models/loras/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors',
   'models/loras/krea2_identity_edit_sogni_v0_1_alpha.safetensors',
   'models/loras/krea2_identity_edit_sogni_v0_2_alpha.safetensors',
   // Wan Animate 2 dependency packs withdrawn from the default model catalog.
@@ -88,6 +91,33 @@ const RETIRED_MODEL_FILES = [
   'models/diffusion_models/wan_animate_2_distill_int8_convrot.safetensors',
   'models/vae/Wan2_1_VAE_bf16.safetensors',
 ] as const;
+
+const RETIRED_MODEL_FILE_SET = new Set<string>(RETIRED_MODEL_FILES);
+
+/**
+ * Remove exact retired assets from an API response before any model inventory
+ * or download planning. This permits a migration catalog to keep legacy files
+ * available for old worker images without making this release re-download a
+ * file it deletes from persistent storage.
+ */
+export function filterRetiredModelFiles(config: WorkflowConfig): number {
+  let filtered = 0;
+  for (const group of Object.values(config.downloads)) {
+    group.files = group.files.filter((file) => {
+      const destination = file.destinationFolder
+        .replace(/^ComfyUI[\\/]/, '')
+        .replaceAll('\\', '/')
+        .replace(/\/$/, '');
+      const relativePath = `${destination}/${file.tensorFile}`;
+      if (!RETIRED_MODEL_FILE_SET.has(relativePath)) {
+        return true;
+      }
+      filtered++;
+      return false;
+    });
+  }
+  return filtered;
+}
 
 /**
  * VRAM requirements for different model sizes (in GB).
@@ -331,6 +361,10 @@ export class WorkflowConfigLoader {
       }
 
       this.config = response.data.data as WorkflowConfig;
+      const retiredFileCount = filterRetiredModelFiles(this.config);
+      if (retiredFileCount > 0) {
+        logger.info(`Ignored ${retiredFileCount} retired model file(s) from the API configuration`);
+      }
       logger.info(`Workflow configuration loaded (lastUpdated: ${this.config.lastUpdated})`);
 
       // Log all available workflows in config

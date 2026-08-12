@@ -225,21 +225,27 @@ init_volumes() {
 # ==============================================================================
 retire_replaced_models() {
   local models_root="${1:-/data-models}"
-  local retired_path="${models_root}/loras/minimax_h3_turbo_4step_ckpt500.safetensors"
-  local size_bytes
+  local retired_name retired_path size_bytes
+  local -a retired_names=(
+    "minimax_h3_turbo_4step_ckpt500.safetensors"
+    "minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors"
+  )
 
-  if [[ ! -e "${retired_path}" && ! -L "${retired_path}" ]]; then
-    return
-  fi
-  if [[ -d "${retired_path}" && ! -L "${retired_path}" ]]; then
-    die "Refusing to remove retired model path because it is a directory: ${retired_path}"
-  fi
+  for retired_name in "${retired_names[@]}"; do
+    retired_path="${models_root}/loras/${retired_name}"
+    if [[ ! -e "${retired_path}" && ! -L "${retired_path}" ]]; then
+      continue
+    fi
+    if [[ -d "${retired_path}" && ! -L "${retired_path}" ]]; then
+      die "Refusing to remove retired model path because it is a directory: ${retired_path}"
+    fi
 
-  size_bytes=$(stat -c '%s' -- "${retired_path}")
-  log "Removing replaced MiniMax H3 Turbo checkpoint: ${retired_path} (${size_bytes} bytes)"
-  rm -- "${retired_path}"
-  [[ ! -e "${retired_path}" && ! -L "${retired_path}" ]] || \
-    die "Retired model removal did not complete: ${retired_path}"
+    size_bytes=$(stat -c '%s' -- "${retired_path}")
+    log "Removing replaced MiniMax H3 Turbo asset: ${retired_path} (${size_bytes} bytes)"
+    rm -- "${retired_path}"
+    [[ ! -e "${retired_path}" && ! -L "${retired_path}" ]] || \
+      die "Retired model removal did not complete: ${retired_path}"
+  done
 }
 
 # ==============================================================================

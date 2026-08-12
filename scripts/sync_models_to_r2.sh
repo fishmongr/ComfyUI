@@ -91,8 +91,8 @@ sync_minimax_h3() {
     sync_file "models/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors" "models/text_encoders"
     sync_file "models/vae/minimax_h3_video_vae_fp16.safetensors" "models/vae"
     sync_file "models/vae/minimax_h3_audio_vae_fp32.safetensors" "models/vae"
-    # Full-rank Kijai conversion of LightX2V's v0.1 FL2V 4-step distillation LoRA
-    sync_file "models/loras/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors" "models/loras"
+    # Official full-rank ComfyUI BF16 LightX2V v1.0 8-step LoRA (used at 4 NFE)
+    sync_file "models/loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors" "models/loras"
 }
 
 # =============================================================================
