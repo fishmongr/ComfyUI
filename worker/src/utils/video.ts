@@ -275,6 +275,30 @@ export async function hasAudioStream(filePath: string): Promise<boolean> {
 }
 
 /**
+ * Return the first audio stream's duration, or null for a silent file.
+ *
+ * Prefer stream duration so a short video with an accidentally longer audio
+ * track is visible to the reference normalizer. Containers that omit it fall
+ * back to format duration.
+ */
+export async function getAudioStreamDuration(filePath: string): Promise<number | null> {
+  const { stdout } = await execFileAsync('ffprobe', [
+    '-v', 'error',
+    '-select_streams', 'a:0',
+    '-show_entries', 'stream=duration:format=duration',
+    '-of', 'json',
+    filePath,
+  ], { timeout: 30000 });
+  const data = JSON.parse(stdout);
+  if (!Array.isArray(data.streams) || data.streams.length === 0) return null;
+  const duration = Number(data.streams[0]?.duration) || Number(data.format?.duration);
+  if (!Number.isFinite(duration) || duration <= 0) {
+    throw new Error(`Could not read the audio-stream duration from ${filePath}`);
+  }
+  return duration;
+}
+
+/**
  * MiniMax H3 ref2va reference-video contract.
  *
  * MiniMaxH3ReferenceToVideo reads a reference clip's frames as a plain 24fps
@@ -287,6 +311,12 @@ export async function hasAudioStream(filePath: string): Promise<boolean> {
 export const MINIMAX_H3_REF_VIDEO_FPS = 24;
 export const MINIMAX_H3_REF_VIDEO_MIN_SECONDS = 2;
 export const MINIMAX_H3_REF_VIDEO_MAX_SECONDS = 15;
+export const MINIMAX_H3_REF_VIDEO_TOTAL_MAX_SECONDS = 15;
+export const MINIMAX_H3_REF_AUDIO_MIN_SECONDS = 2;
+export const MINIMAX_H3_REF_AUDIO_MAX_SECONDS = 15;
+export const MINIMAX_H3_REF_AUDIO_TOTAL_MAX_SECONDS = 15;
+
+const MINIMAX_H3_REF_DURATION_TOLERANCE_SECONDS = 0.05;
 
 /** Tolerance for "already 24fps": 23.976 (24000/1001) is NOT close enough. */
 const REF_VIDEO_FPS_TOLERANCE = 0.01;
@@ -303,6 +333,76 @@ export interface ReferenceVideoPlan {
 }
 
 /**
+ * Validate one official MiniMax H3 reference-duration budget.
+ *
+ * The model accepts up to three videos and three standalone audio clips, but
+ * each kind still has a combined 15-second budget. Keeping this pure makes the
+ * worker-side ffprobe enforcement independently testable.
+ */
+export function validateMiniMaxH3ReferenceDurations(
+  kind: 'video' | 'audio',
+  durations: readonly number[],
+): number {
+  const minSeconds = kind === 'video'
+    ? MINIMAX_H3_REF_VIDEO_MIN_SECONDS
+    : MINIMAX_H3_REF_AUDIO_MIN_SECONDS;
+  const maxSeconds = kind === 'video'
+    ? MINIMAX_H3_REF_VIDEO_MAX_SECONDS
+    : MINIMAX_H3_REF_AUDIO_MAX_SECONDS;
+  const maxTotalSeconds = kind === 'video'
+    ? MINIMAX_H3_REF_VIDEO_TOTAL_MAX_SECONDS
+    : MINIMAX_H3_REF_AUDIO_TOTAL_MAX_SECONDS;
+  const plural = `${kind}s`;
+
+  durations.forEach((duration, index) => {
+    if (!Number.isFinite(duration) || duration <= 0) {
+      throw new Error(
+        `MiniMax H3 reference ${kind} ${index + 1}: could not read a duration from the file.`,
+      );
+    }
+    if (
+      duration < minSeconds - MINIMAX_H3_REF_DURATION_TOLERANCE_SECONDS ||
+      duration > maxSeconds + MINIMAX_H3_REF_DURATION_TOLERANCE_SECONDS
+    ) {
+      throw new Error(
+        `MiniMax H3 reference ${kind} ${index + 1} is ${duration.toFixed(2)}s; reference ` +
+        `${plural} must each be ${minSeconds}-${maxSeconds}s.`,
+      );
+    }
+  });
+
+  const totalSeconds = durations.reduce((total, duration) => total + duration, 0);
+  if (totalSeconds > maxTotalSeconds + MINIMAX_H3_REF_DURATION_TOLERANCE_SECONDS) {
+    throw new Error(
+      `MiniMax H3 reference ${plural} total ${totalSeconds.toFixed(2)}s; combined reference ` +
+      `${plural} must not exceed ${maxTotalSeconds}s.`,
+    );
+  }
+  return totalSeconds;
+}
+
+/** Read an audio or video container duration and fail closed when it is absent. */
+export async function getMediaDuration(filePath: string, label = 'reference media'): Promise<number> {
+  try {
+    const { stdout } = await execFileAsync('ffprobe', [
+      '-v', 'error',
+      '-show_entries', 'format=duration',
+      '-of', 'json',
+      filePath,
+    ], { timeout: 30000 });
+    const duration = Number(JSON.parse(stdout).format?.duration);
+    if (!Number.isFinite(duration) || duration <= 0) {
+      throw new Error('ffprobe returned no positive duration');
+    }
+    return duration;
+  } catch (error) {
+    throw new Error(
+      `MiniMax H3 ${label}: could not read a duration from the file: ${(error as Error).message}`,
+    );
+  }
+}
+
+/**
  * Decide what has to happen to a reference video before it reaches the graph.
  *
  * Pure so it can be exercised without ffmpeg. Fails hard rather than padding: a
@@ -313,6 +413,7 @@ export interface ReferenceVideoPlan {
 export function planMiniMaxH3ReferenceVideo(
   metadata: { fps: number; duration: number },
   label = 'reference video',
+  audioDuration: number | null = null,
 ): ReferenceVideoPlan {
   const { fps, duration } = metadata;
   if (!Number.isFinite(duration) || duration <= 0) {
@@ -323,7 +424,7 @@ export function planMiniMaxH3ReferenceVideo(
       'Re-upload it as an MP4.'
     );
   }
-  if (duration < MINIMAX_H3_REF_VIDEO_MIN_SECONDS) {
+  if (duration < MINIMAX_H3_REF_VIDEO_MIN_SECONDS - MINIMAX_H3_REF_DURATION_TOLERANCE_SECONDS) {
     throw new Error(
       `MiniMax H3 ${label} is ${duration.toFixed(2)}s; reference videos must be at least ` +
       `${MINIMAX_H3_REF_VIDEO_MIN_SECONDS}s (the trained window is ` +
@@ -339,6 +440,12 @@ export function planMiniMaxH3ReferenceVideo(
   }
   if (keepSeconds < duration) {
     reasons.push(`${duration.toFixed(2)}s -> ${keepSeconds.toFixed(2)}s`);
+  }
+  if (
+    audioDuration !== null &&
+    audioDuration > keepSeconds + MINIMAX_H3_REF_DURATION_TOLERANCE_SECONDS
+  ) {
+    reasons.push(`soundtrack ${audioDuration.toFixed(2)}s -> ${keepSeconds.toFixed(2)}s`);
   }
 
   return {
@@ -417,10 +524,11 @@ export async function normalizeMiniMaxH3ReferenceVideo(
   label = 'reference video',
 ): Promise<{ path: string; hasAudio: boolean; fps: number; duration: number }> {
   const metadata = await getVideoMetadata(inputPath);
-  const plan = planMiniMaxH3ReferenceVideo(metadata, label);
+  const audioDuration = await getAudioStreamDuration(inputPath);
+  const plan = planMiniMaxH3ReferenceVideo(metadata, label, audioDuration);
 
   if (!plan.transcode) {
-    const hasAudio = await hasAudioStream(inputPath);
+    const hasAudio = audioDuration !== null;
     logger.info(
       `MiniMax H3 ${label} already conforms: ${MINIMAX_H3_REF_VIDEO_FPS}fps, ` +
       `${metadata.duration.toFixed(2)}s, audio=${hasAudio}`
@@ -444,7 +552,7 @@ export async function normalizeMiniMaxH3ReferenceVideo(
   }
 
   const normalized = await getVideoMetadata(outputPath);
-  const hasAudio = await hasAudioStream(outputPath);
+  const hasAudio = (await getAudioStreamDuration(outputPath)) !== null;
   const elapsed = ((Date.now() - startMs) / 1000).toFixed(1);
   logger.info(
     `MiniMax H3 ${label} normalized in ${elapsed}s: ${normalized.fps.toFixed(3)}fps, ` +

@@ -6,6 +6,11 @@ import {
   MINIMAX_H3_REF_VIDEO_FPS,
   MINIMAX_H3_REF_VIDEO_MIN_SECONDS,
   MINIMAX_H3_REF_VIDEO_MAX_SECONDS,
+  MINIMAX_H3_REF_VIDEO_TOTAL_MAX_SECONDS,
+  MINIMAX_H3_REF_AUDIO_MIN_SECONDS,
+  MINIMAX_H3_REF_AUDIO_MAX_SECONDS,
+  MINIMAX_H3_REF_AUDIO_TOTAL_MAX_SECONDS,
+  validateMiniMaxH3ReferenceDurations,
 } from '../src/utils/video.js';
 import type { SogniJobPayload, WorkflowId } from '../src/types.js';
 
@@ -846,6 +851,33 @@ async function main() {
   assert(MINIMAX_H3_REF_VIDEO_FPS === 24, 'the reference-video contract is 24fps');
   assert(MINIMAX_H3_REF_VIDEO_MIN_SECONDS === 2, 'the reference-video floor is 2s');
   assert(MINIMAX_H3_REF_VIDEO_MAX_SECONDS === 15, 'the reference-video ceiling is 15s');
+  assert(MINIMAX_H3_REF_VIDEO_TOTAL_MAX_SECONDS === 15, 'reference videos share a 15s total budget');
+  assert(MINIMAX_H3_REF_AUDIO_MIN_SECONDS === 2, 'the reference-audio floor is 2s');
+  assert(MINIMAX_H3_REF_AUDIO_MAX_SECONDS === 15, 'the reference-audio ceiling is 15s');
+  assert(MINIMAX_H3_REF_AUDIO_TOTAL_MAX_SECONDS === 15, 'reference audios share a 15s total budget');
+
+  assert(
+    validateMiniMaxH3ReferenceDurations('video', [5, 4, 6]) === 15,
+    'three reference videos may exactly fill the official 15s combined budget',
+  );
+  assert(
+    validateMiniMaxH3ReferenceDurations('audio', [7, 8]) === 15,
+    'standalone reference audio may exactly fill the official 15s combined budget',
+  );
+
+  for (const [kind, durations, expected] of [
+    ['video', [8, 7.1], 'must not exceed 15s'],
+    ['audio', [1.5], 'must each be 2-15s'],
+    ['audio', [16], 'must each be 2-15s'],
+  ] as const) {
+    let rejected = false;
+    try {
+      validateMiniMaxH3ReferenceDurations(kind, durations);
+    } catch (error) {
+      rejected = error instanceof Error && error.message.includes(expected);
+    }
+    assert(rejected, `${kind} duration violation is rejected with its official limit`);
+  }
 
   const conforming = planMiniMaxH3ReferenceVideo({ fps: 24, duration: 8 });
   assert(!conforming.transcode, 'a 24fps clip inside the window is left untouched');
@@ -866,10 +898,25 @@ async function main() {
     planMiniMaxH3ReferenceVideo({ fps: 24000 / 1001, duration: 5 }).transcode,
     '23.976fps is not treated as 24fps',
   );
+  assert(
+    planMiniMaxH3ReferenceVideo({ fps: 24, duration: 1.97 }).keepSeconds === 1.97,
+    'nominal 2s clips tolerate one encoded-frame of container-duration drift',
+  );
 
   const tooLong = planMiniMaxH3ReferenceVideo({ fps: 24, duration: 42 });
   assert(tooLong.transcode, 'a clip past the 15s ceiling must be clamped');
   assert(tooLong.keepSeconds === MINIMAX_H3_REF_VIDEO_MAX_SECONDS, 'the clamp keeps exactly 15s');
+
+  const longSoundtrack = planMiniMaxH3ReferenceVideo(
+    { fps: 24, duration: 8 },
+    'reference video',
+    30,
+  );
+  assert(longSoundtrack.transcode, 'a soundtrack longer than its video must be clipped');
+  assert(
+    longSoundtrack.reasons.some((reason) => reason.includes('soundtrack 30.00s -> 8.00s')),
+    'the soundtrack clamp is explicit in the normalization plan',
+  );
 
   const bothWrong = planMiniMaxH3ReferenceVideo({ fps: 60, duration: 30 });
   assert(

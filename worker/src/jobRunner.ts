@@ -10,6 +10,7 @@ import { WorkflowTemplateManager } from './workflows/templateManager.js';
 import {
   buildWorkflowPrompt,
   AssetMap,
+  MINIMAX_H3_REFERENCE_AUDIO_JOB_KEYS,
   MINIMAX_H3_REFERENCE_JOB_KEYS,
   MINIMAX_H3_REFERENCE_VIDEO_JOB_KEYS,
   isMiniMaxH3ReferenceWorkflow,
@@ -24,7 +25,7 @@ import { PhysicalGpuSnapshot, readPhysicalGpuSnapshot, waitForGpuDrain } from '.
 import { checkIfPromptIsNSFW, detectNSFW } from './services/safety.js';
 import { validateMetadata, validateVideoSize, validateImageSize, MIN_VALID_IMAGE_SIZE } from './services/metadata.js';
 import { convertImageFormat } from './services/imageConvert.js';
-import { trimVideoFrames, getVideoMetadata, interpolateVideoToFps, convertAudioFormat, stripAudioFromVideo, normalizeMiniMaxH3ReferenceVideo } from './utils/video.js';
+import { trimVideoFrames, getVideoMetadata, interpolateVideoToFps, convertAudioFormat, stripAudioFromVideo, normalizeMiniMaxH3ReferenceVideo, getMediaDuration, validateMiniMaxH3ReferenceDurations } from './utils/video.js';
 import {
   ETAState,
   createETAState,
@@ -1472,6 +1473,7 @@ export class JobRunner {
       // ref_video_audios slot may be wired at all (see injectMiniMaxH3References).
       if (isMiniMaxH3ReferenceWorkflow(job.workflowId)) {
         const normalizedPaths = new Set<string>();
+        const videoDurations: number[] = [];
         for (const key of MINIMAX_H3_REFERENCE_VIDEO_JOB_KEYS) {
           const asset = assets[key];
           if (!asset || normalizedPaths.has(asset.path)) continue;
@@ -1479,6 +1481,7 @@ export class JobRunner {
             ? asset.path
             : this.resolveLocalComfyInputPath(asset.path);
           const result = await normalizeMiniMaxH3ReferenceVideo(sourcePath, `reference video '${key}'`);
+          videoDurations.push(result.duration);
           const finalPath = this.config.isRemoteComfy
             ? result.path
             : this.toComfyInputReference(result.path);
@@ -1491,6 +1494,20 @@ export class JobRunner {
             }
           }
         }
+        validateMiniMaxH3ReferenceDurations('video', videoDurations);
+
+        const audioPaths = new Set<string>();
+        const audioDurations: number[] = [];
+        for (const key of MINIMAX_H3_REFERENCE_AUDIO_JOB_KEYS) {
+          const asset = assets[key];
+          if (!asset || audioPaths.has(asset.path)) continue;
+          audioPaths.add(asset.path);
+          const sourcePath = this.config.isRemoteComfy
+            ? asset.path
+            : this.resolveLocalComfyInputPath(asset.path);
+          audioDurations.push(await getMediaDuration(sourcePath, `reference audio '${key}'`));
+        }
+        validateMiniMaxH3ReferenceDurations('audio', audioDurations);
       }
 
       // For remote ComfyUI, upload assets after local preprocessing and replace paths

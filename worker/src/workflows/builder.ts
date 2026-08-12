@@ -181,7 +181,7 @@ export const MINIMAX_H3_REFERENCE_VIDEO_JOB_KEYS: readonly string[] = numberedKe
   MINIMAX_H3_MAX_REFERENCE_VIDEOS,
 );
 
-const MINIMAX_H3_REFERENCE_AUDIO_JOB_KEYS: readonly string[] = numberedKeys(
+export const MINIMAX_H3_REFERENCE_AUDIO_JOB_KEYS: readonly string[] = numberedKeys(
   'referenceAudio',
   MINIMAX_H3_MAX_REFERENCE_AUDIOS,
 );
