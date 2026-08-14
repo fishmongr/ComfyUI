@@ -77,6 +77,9 @@ export type WorkflowId =
   // Reference-to-video: 1-9 reference images guide identity/style/setting.
   // References are guidance, not keyframes - nothing is pinned to a frame index.
   | 'minimax-h3-ref2va-fp8_r2v'
+  // MiniMax H3 Ref2VA Turbo v0.1: the REF2VA checkpoint plus LightX2V's
+  // dedicated four-step R2V LoRA, using the upstream Euler/simple recipe.
+  | 'minimax-h3-ref2va-fp8_r2v_turbo'
   // Image: Z-Image BF16 models (16GB+ VRAM)
   // Uses templateVariant='i2i' for image-to-image, default is t2i
   | 'z_image_bf16'

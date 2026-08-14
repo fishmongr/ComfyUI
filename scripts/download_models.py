@@ -939,6 +939,18 @@ MODELS = {
             "size_bytes": 1956193000,
             "sha256": "2339acdf19bfe123f46b971ea35d367a84adb85de43627e1eceafa5a5b2b111e",
         },
+        {
+            # Dedicated Ref2VA/R2V v0.1 Turbo LoRA. Keep this separate from
+            # the FL2VA LoRA: the target transformer checkpoint and tensors differ.
+            "name": "MiniMax H3 LightX2V Ref2VA Turbo 4-Step LoRA v0.1",
+            "repo": "lightx2v/Minimax-h3-Turbo",
+            "revision": "fca60accbee65193a4f6aeeb3fb9d87fd62d6b99",
+            "filename": "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+            "local_path": "models/loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+            "size": "1.82 GiB",
+            "size_bytes": 1956193000,
+            "sha256": "5b9ab5ade15d0775676d01a907268a69a1468dc6033b3b0d3ded5502f3ebb84c",
+        },
     ],
     # LTX-2 shared models (VAE, text encoder, and embeddings connectors)
     # NOTE: The original ltx-video-2b-v0.9.1.safetensors VAE was INCORRECT for LTX-2.

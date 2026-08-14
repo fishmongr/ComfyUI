@@ -32,10 +32,13 @@ async function withGpu<T>(gpu: string, run: () => Promise<T>): Promise<T> {
 }
 
 function initialSeconds(workflowId: WorkflowId, frames = H3_DEFAULTS.frames, sampler?: string): number {
+  const workflowDefaults = workflowId === 'minimax-h3-ref2va-fp8_r2v_turbo'
+    ? { width: 960, height: 544, steps: 4 }
+    : H3_DEFAULTS;
   const state = createETAState(
     workflowId,
     `eta-${workflowId}-${frames}-${sampler ?? 'default'}`,
-    { ...H3_DEFAULTS, frames, sampler },
+    { ...workflowDefaults, frames, sampler },
     true,
   );
   const estimate = getInitialETAEstimate(state);
@@ -60,6 +63,11 @@ await withGpu('NVIDIA GeForce RTX 5090', async () => {
   assert.equal(initialSeconds('minimax-h3-fl2va-fp8_i2v'), 411, 'I2V uses the measured 5090 reference');
   assert.equal(initialSeconds('minimax-h3-fl2va-fp8_flf2v'), 545, 'FLF2V uses the measured 5090 reference');
   assert.equal(initialSeconds('minimax-h3-ref2va-fp8_r2v'), 545, 'R2V is seeded from the FLF2V reference');
+  assert.equal(
+    initialSeconds('minimax-h3-ref2va-fp8_r2v_turbo'),
+    79,
+    'Ref2VA Turbo uses the declared upstream-default derived canary prior',
+  );
 
   // Guard the whole family, not just the modes that exist today. Magnitude alone
   // cannot do this any more - the 4-step turbo modes are legitimately faster than

@@ -1,5 +1,5 @@
 {
-  "version": "2026-08-11",
+  "version": "2026-08-14",
   "defaultAssets": {
     "image": "../../worker/test-assets/placeholder.jpg"
   },
@@ -1671,6 +1671,308 @@
           "The LightX2V v1.0 8-step LoRA runs at 4 NFE with strength 1.0 in Turbo templates only; standard H3 workflows remain unchanged",
           "Official pruned FP8-scaled FL2VA checkpoint with LightX2V's official full-rank v1.0 8-step ComfyUI BF16 LoRA (Apache-2.0), explicit 12/3 video/audio sigma shifts, and 4 NFE ER-SDE sampling"
         ]
+      }
+    },
+    {
+      "id": "minimax-h3-turbo-r2v",
+      "workflowId": "minimax-h3-ref2va-fp8_r2v_turbo",
+      "variant": "r2v",
+      "isDefault": true,
+      "path": "r2v_turbo.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.prompt"
+        },
+        "width": {
+          "node": "20",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "20",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "20",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "32",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "30",
+          "path": "inputs.steps"
+        },
+        "sampler": {
+          "node": "31",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "30",
+          "path": "inputs.scheduler"
+        },
+        "fps": {
+          "node": "50",
+          "path": "inputs.fps"
+        },
+        "filenamePrefix": {
+          "node": "60",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "assets": {
+        "referenceImage1": {
+          "node": "5",
+          "path": "inputs.image",
+          "jobKey": [
+            "referenceImage1"
+          ],
+          "optional": true,
+          "dynamicInjection": true,
+          "description": "Reference <Picture 1>. Every reference slot is injected by the builder, which packs the numbered referenceImage1..9 fields sogni-socket emits into ref_images.ref_image_0..8 in submission order and deletes the slots and loader nodes it does not fill."
+        },
+        "referenceImage2": {
+          "node": "6",
+          "path": "inputs.image",
+          "jobKey": [
+            "referenceImage2"
+          ],
+          "optional": true,
+          "dynamicInjection": true,
+          "description": "Reference <Picture 2>"
+        },
+        "referenceImage3": {
+          "node": "70",
+          "path": "inputs.image",
+          "jobKey": [
+            "referenceImage3"
+          ],
+          "optional": true,
+          "dynamicInjection": true,
+          "description": "Reference <Picture 3>"
+        },
+        "referenceImage4": {
+          "node": "71",
+          "path": "inputs.image",
+          "jobKey": [
+            "referenceImage4"
+          ],
+          "optional": true,
+          "dynamicInjection": true,
+          "description": "Reference <Picture 4>"
+        },
+        "referenceImage5": {
+          "node": "72",
+          "path": "inputs.image",
+          "jobKey": [
+            "referenceImage5"
+          ],
+          "optional": true,
+          "dynamicInjection": true,
+          "description": "Reference <Picture 5>"
+        },
+        "referenceImage6": {
+          "node": "73",
+          "path": "inputs.image",
+          "jobKey": [
+            "referenceImage6"
+          ],
+          "optional": true,
+          "dynamicInjection": true,
+          "description": "Reference <Picture 6>"
+        },
+        "referenceImage7": {
+          "node": "74",
+          "path": "inputs.image",
+          "jobKey": [
+            "referenceImage7"
+          ],
+          "optional": true,
+          "dynamicInjection": true,
+          "description": "Reference <Picture 7>"
+        },
+        "referenceImage8": {
+          "node": "75",
+          "path": "inputs.image",
+          "jobKey": [
+            "referenceImage8"
+          ],
+          "optional": true,
+          "dynamicInjection": true,
+          "description": "Reference <Picture 8>"
+        },
+        "referenceImage9": {
+          "node": "76",
+          "path": "inputs.image",
+          "jobKey": [
+            "referenceImage9"
+          ],
+          "optional": true,
+          "dynamicInjection": true,
+          "description": "Reference <Picture 9>"
+        },
+        "referenceVideo1": {
+          "node": "80",
+          "path": "inputs.file",
+          "jobKey": [
+            "referenceVideo1"
+          ],
+          "optional": true,
+          "dynamicInjection": true,
+          "description": "Reference <Video 1>. Injected as LoadVideo -> GetVideoComponents; the frames output feeds ref_videos.ref_video_0 and the same node\u2019s audio output feeds ref_video_audios.ref_video_audio_0, which is what the node means by \"soundtrack of the same-numbered reference video\". A reference video WITH sound therefore also emits an <Audio j> label, numbered before any standalone reference audio; the soundtrack slot is wired only when the worker has probed the file and found an audio stream, so a silent clip never leaves a null on the node. The node reads reference video frames as a flat 24fps batch over a 2-15s window, and nothing in the graph resamples, so the worker re-encodes every reference video to 24fps and clamps it to 15s first (clips under 2s are rejected)."
+        },
+        "referenceVideo2": {
+          "node": "82",
+          "path": "inputs.file",
+          "jobKey": [
+            "referenceVideo2"
+          ],
+          "optional": true,
+          "dynamicInjection": true,
+          "description": "Reference <Video 2> (LoadVideo node 82 -> GetVideoComponents node 83)"
+        },
+        "referenceVideo3": {
+          "node": "84",
+          "path": "inputs.file",
+          "jobKey": [
+            "referenceVideo3"
+          ],
+          "optional": true,
+          "dynamicInjection": true,
+          "description": "Reference <Video 3> (LoadVideo node 84 -> GetVideoComponents node 85)"
+        },
+        "referenceAudio1": {
+          "node": "90",
+          "path": "inputs.audio",
+          "jobKey": [
+            "referenceAudio1"
+          ],
+          "optional": true,
+          "dynamicInjection": true,
+          "description": "Standalone reference <Audio j>, injected as a LoadAudio node feeding ref_audios.ref_audio_0. Standalone audios are numbered after any soundtrack carried by a reference video."
+        },
+        "referenceAudio2": {
+          "node": "91",
+          "path": "inputs.audio",
+          "jobKey": [
+            "referenceAudio2"
+          ],
+          "optional": true,
+          "dynamicInjection": true,
+          "description": "Standalone reference audio 2 (ref_audios.ref_audio_1)"
+        },
+        "referenceAudio3": {
+          "node": "92",
+          "path": "inputs.audio",
+          "jobKey": [
+            "referenceAudio3"
+          ],
+          "optional": true,
+          "dynamicInjection": true,
+          "description": "Standalone reference audio 3 (ref_audios.ref_audio_2)"
+        }
+      },
+      "validation": {
+        "requireAtLeastOneOf": [
+          "referenceImage1",
+          "referenceImage2",
+          "referenceImage3",
+          "referenceImage4",
+          "referenceImage5",
+          "referenceImage6",
+          "referenceImage7",
+          "referenceImage8",
+          "referenceImage9",
+          "referenceVideo1",
+          "referenceVideo2",
+          "referenceVideo3"
+        ]
+      },
+      "limits": {
+        "width": {
+          "min": 32,
+          "max": 1344,
+          "step": 32,
+          "default": 960
+        },
+        "height": {
+          "min": 32,
+          "max": 1344,
+          "step": 32,
+          "default": 544
+        },
+        "frames": {
+          "min": 124,
+          "max": 362,
+          "step": 17,
+          "default": 124
+        },
+        "steps": {
+          "min": 4,
+          "max": 4,
+          "step": 1,
+          "default": 4
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler"
+        ],
+        "scheduler": [
+          "simple"
+        ],
+        "fps": [
+          24
+        ]
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "maxPixels": 1032192,
+        "nativeFps": 24,
+        "maxReferenceImages": 9,
+        "defaults": {
+          "width": 960,
+          "height": 544,
+          "frames": 124,
+          "fps": 24,
+          "steps": 4,
+          "sampler": "euler",
+          "scheduler": "simple",
+          "generateAudio": true
+        },
+        "description": "MiniMax H3 Ref2VA Turbo v0.1 reference-to-video: one or more visual references (up to 9 images and/or 3 videos) plus optional reference audio, with jointly generated stereo audio in four LightX2V-distilled steps.",
+        "license": {
+          "name": "MiniMax H3 Community License Agreement",
+          "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
+        },
+        "tips": [
+          "Use Ref2VA's six fields in order: subject_definitions, summary, retention_analysis, detailed_description, overall_soundscape, and non_diegetic_music; detailed_description uses [Shot N], stable (S1) IDs, and exact <d>[Language] words</d> dialogue tags",
+          "Describe ambience, effects, dialogue, and music because H3 generates video and stereo audio together",
+          "Set generateAudio=false to strip the generated audio track before upload",
+          "Address references by their tags: <Picture 1>..<Picture 9> for images, <Video 1>..<Video 3> for videos, <Audio 1>..<Audio 3> for audio. The encoder splices exactly those labels in front of each reference before your prompt, so the tag is the model's own name for it",
+          "Give every reference an explicit job: 'Use <Picture 1> for the character\u2019s face and hairstyle. Use <Picture 2> only for environment and lighting.'",
+          "Separate identity from style and motion from appearance, and say which reference wins when two of them conflict",
+          "Tags are numbered 1-based per type in submission order, so the second reference image is always <Picture 2> even if you also sent videos or audio",
+          "References are guidance, not keyframes; nothing is pinned to frame 0, so state the opening framing in the prompt",
+          "At least one image or video is required; a video may be the only visual reference, but audio cannot be the sole input",
+          "At most 9 reference images, 3 reference videos, 3 reference audios, and 12 reference files in total",
+          "A reference video with a soundtrack also presents that soundtrack as an <Audio j>, numbered before any standalone reference audio",
+          "Reference videos are normalised to 24fps and clamped to 15s before rendering; clips shorter than 2s are rejected",
+          "There is no negative-prompt branch; put requested exclusions in the positive prompt",
+          "Fixed 24 fps and 4 Euler steps; valid frame counts are 124-362 on a 17-frame grid",
+          "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
+          "Reference images are scaled down to the generation\u2019s pixel area (ref_image_size=match); they are never upscaled",
+          "Official pruned FP8-scaled REF2VA checkpoint with NVFP4-AWQ Qwen3-VL encoder plus LightX2V minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16 LoRA at strength 1.0 and video/audio sigma shifts 12/3",
+          "The v0.1 Ref2VA Turbo LoRA was trained at 544p mixed aspect ratios; the upstream-aligned default is 960x544, with reference images resized using ref_image_size=match",
+          "The Turbo LoRA is Apache-2.0; the MiniMax H3 base checkpoint remains governed by the MiniMax H3 Community License Agreement"
+        ],
+        "maxReferenceVideos": 3,
+        "maxReferenceAudios": 3,
+        "maxReferenceFiles": 12
       }
     }
   ]

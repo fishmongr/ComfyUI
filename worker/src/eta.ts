@@ -144,6 +144,7 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'minimax-h3-fl2va-fp8_i2v_turbo': 1,
   'minimax-h3-fl2va-fp8_flf2v_turbo': 1,
   'minimax-h3-ref2va-fp8_r2v': 1,
+  'minimax-h3-ref2va-fp8_r2v_turbo': 1,
 
   // Image workflows: 1 phase (single diffusion pass)
   // Z-Image Turbo: Fast 6B param model (16GB+ VRAM)
@@ -249,6 +250,7 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'minimax-h3-fl2va-fp8_t2v_turbo': 4,
   'minimax-h3-fl2va-fp8_i2v_turbo': 4,
   'minimax-h3-fl2va-fp8_flf2v_turbo': 4,
+  'minimax-h3-ref2va-fp8_r2v_turbo': 4,
 
   // Image workflows
   'z_image_turbo_bf16': 4,  // Turbo model uses fewer steps
@@ -534,8 +536,10 @@ export function createETAState(
     : params.steps || getWorkflowDefaultSteps(workflowId);
   const sampler = typeof params.sampler === 'string' && params.sampler.trim()
     ? params.sampler.trim().toLowerCase().replace(/[\s-]+/g, '_')
-    : workflowId.startsWith('minimax-h3-') && workflowId.endsWith('_turbo')
-      ? 'er_sde'
+    : workflowId === 'minimax-h3-ref2va-fp8_r2v_turbo'
+      ? 'euler'
+      : workflowId.startsWith('minimax-h3-') && workflowId.endsWith('_turbo')
+        ? 'er_sde'
       : undefined;
   // Interpolation only applies to video workflows
   const interpolation = isImageWorkflow(workflowId)

@@ -163,6 +163,18 @@ const WORKFLOW_REFERENCE_RENDER_BENCHMARKS: Record<string, {
     height: 768,
     frames: 124,
   },
+  // DERIVED, not measured: the exact Ref2VA Turbo workflow did not exist in
+  // production during the retained 2026-07-30..2026-08-14 timing interval.
+  // Standard R2V completions and the three FL2VA Turbo distributions were
+  // queried before choosing this seed. Until the native-resolution canary is
+  // manually approved and timed, use the FLF2V Turbo 1344x768 reference scaled
+  // to the Ref2VA LoRA's upstream-aligned 960x544 default.
+  'minimax-h3-ref2va-fp8_r2v_turbo': {
+    renderSeconds: 78.814,
+    width: 960,
+    height: 544,
+    frames: 124,
+  },
 };
 
 const REFERENCE_RENDER_GPU_BASELINE = GPU_BASELINES['RTX 5090'].msPerStepBase;

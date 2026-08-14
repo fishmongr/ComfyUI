@@ -62,8 +62,12 @@ const refAudioKeys = (graph: Record<string, any>) => refKeys(graph, 'ref_audios.
 async function main() {
   const manager = await WorkflowTemplateManager.create(MANIFEST);
   const ids = manager.listWorkflowIds();
-  assert(ids.length === 7, 'three FL2VA workflows, their turbo variants, and REF2VA r2v are registered');
+  assert(ids.length === 8, 'three FL2VA workflows, their turbo variants, and both REF2VA r2v modes are registered');
   assert(ids.includes('minimax-h3-ref2va-fp8_r2v'), 'the ref2va reference-to-video workflow is registered');
+  assert(
+    ids.includes('minimax-h3-ref2va-fp8_r2v_turbo'),
+    'the dedicated ref2va Turbo reference-to-video workflow is registered',
+  );
   for (const task of ['t2v', 'i2v', 'flf2v'] as const) {
     assert(
       ids.includes(`minimax-h3-fl2va-fp8_${task}_turbo` as WorkflowId),
@@ -110,6 +114,12 @@ async function main() {
         'minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors',
       ),
       `${workflowId} contains no LightX2V Turbo asset`,
+    );
+    assert(
+      !JSON.stringify(standard).includes(
+        'minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors',
+      ),
+      `${workflowId} contains no LightX2V Ref2VA Turbo asset`,
     );
     assert((standard['30'].inputs as any).steps === 20, `${workflowId} keeps 20 standard steps`);
     assert(
@@ -214,6 +224,82 @@ async function main() {
     assert((turbo['50'].inputs as any).audio[0] === '41', `${workflowId} muxes the generated stereo audio`);
   }
 
+  // Ref2VA Turbo has its own LoRA and recipe. It must never reuse the FL2VA
+  // Turbo asset or ER-SDE default merely because both workflow IDs end in _turbo.
+  const r2vTurboId: WorkflowId = 'minimax-h3-ref2va-fp8_r2v_turbo';
+  const r2vTurboTemplate = await manager.getTemplate(r2vTurboId);
+  const r2vTurboJob = job(r2vTurboId, 124);
+  r2vTurboJob.clientParams.width = 960;
+  r2vTurboJob.clientParams.height = 544;
+  const r2vTurbo = buildWorkflowPrompt(
+    r2vTurboJob,
+    r2vTurboTemplate,
+    { referenceImage1: { path: 'identity.png' } },
+  ).prompt;
+  assert((r2vTurbo['15'] as any).class_type === 'LoraLoaderModelOnly', 'r2v Turbo uses the model-only LoRA loader');
+  assert(
+    (r2vTurbo['15'].inputs as any).lora_name ===
+      'minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors',
+    'r2v Turbo pins the official LightX2V Ref2VA v0.1 Comfy LoRA',
+  );
+  assert((r2vTurbo['15'].inputs as any).strength_model === 1, 'r2v Turbo pins LoRA strength 1.0');
+  assert(
+    (r2vTurbo['16'] as any).class_type === 'MiniMaxH3SigmaShift' &&
+      (r2vTurbo['16'].inputs as any).model[0] === '15' &&
+      (r2vTurbo['16'].inputs as any).shift_video === 12 &&
+      (r2vTurbo['16'].inputs as any).shift_audio === 3,
+    'r2v Turbo pins the upstream video/audio sigma shifts 12/3',
+  );
+  assert(
+    (r2vTurbo['30'].inputs as any).model[0] === '16' &&
+      (r2vTurbo['33'].inputs as any).model[0] === '16',
+    'r2v Turbo schedules and guides through the LoRA and sigma-shift patched model',
+  );
+  assert((r2vTurbo['30'].inputs as any).steps === 4, 'r2v Turbo pins the upstream four-step schedule');
+  assert((r2vTurbo['31'].inputs as any).sampler_name === 'euler', 'r2v Turbo pins the upstream Euler sampler');
+  assert((r2vTurbo['30'].inputs as any).scheduler === 'simple', 'r2v Turbo pins the upstream simple scheduler');
+  assert((r2vTurbo['20'].inputs as any).ref_image_size === 'match', 'r2v Turbo uses training-aligned match reference sizing');
+  assert(
+    (r2vTurbo['20'].inputs as any).width === 960 &&
+      (r2vTurbo['20'].inputs as any).height === 544,
+    'r2v Turbo preserves the upstream 960x544 canary geometry',
+  );
+  assert((r2vTurbo['5'].inputs as any).image === 'identity.png', 'r2v Turbo injects the reference image');
+  assert(
+    !JSON.stringify(r2vTurbo).includes(
+      'minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors',
+    ),
+    'r2v Turbo never loads the incompatible FL2VA Turbo LoRA',
+  );
+  const r2vTurboDefaults = r2vTurboTemplate.descriptor.metadata?.defaults as Record<string, unknown>;
+  assert(
+    r2vTurboDefaults.width === 960 &&
+      r2vTurboDefaults.height === 544 &&
+      r2vTurboDefaults.steps === 4 &&
+      r2vTurboDefaults.sampler === 'euler',
+    'r2v Turbo publishes the exact upstream canary defaults',
+  );
+  assert(
+    JSON.stringify(r2vTurboTemplate.descriptor.allowedValues?.sampler) === JSON.stringify(['euler']),
+    'r2v Turbo exposes only its upstream-validated Euler sampler',
+  );
+  const unsupportedR2vTurboJob = job(r2vTurboId);
+  unsupportedR2vTurboJob.clientParams.sampler = 'er_sde';
+  let unsupportedR2vTurboRejected = false;
+  try {
+    buildWorkflowPrompt(
+      unsupportedR2vTurboJob,
+      r2vTurboTemplate,
+      { referenceImage1: { path: 'identity.png' } },
+    );
+  } catch (error) {
+    unsupportedR2vTurboRejected =
+      error instanceof Error &&
+      error.message.includes('Invalid value for sampler: er_sde') &&
+      error.message.includes('euler');
+  }
+  assert(unsupportedR2vTurboRejected, 'r2v Turbo rejects the FL2VA Turbo ER-SDE sampler');
+
   // API and older clients may submit the uncropped source. The node applies an
   // aspect-preserving center cover-crop, and the builder must not reject before
   // ComfyUI can perform it. Turbo variants use the same path.
@@ -248,6 +334,7 @@ async function main() {
       { referenceImage: { path: 'first.png' }, referenceImageEnd: { path: 'last.png' } },
     ],
     ['minimax-h3-ref2va-fp8_r2v', { referenceImage1: { path: 'ref1.png' } }],
+    ['minimax-h3-ref2va-fp8_r2v_turbo', { referenceImage1: { path: 'ref1.png' } }],
   ];
   for (const [workflowId, fpsAssets] of fpsPinCases) {
     const fastJob = job(workflowId);
@@ -757,25 +844,30 @@ async function main() {
 
   // Ref2VA has a separate six-field contract and must not be rewritten into the
   // Base/Turbo three-field shape.
-  const r2vTemplateForPrompt = await manager.getTemplate('minimax-h3-ref2va-fp8_r2v');
-  const r2vContractPrompt = String((r2vTemplateForPrompt.graph['20'] as any).inputs.prompt);
-  assertOrderedFields(
-    r2vContractPrompt,
-    [
-      'subject_definitions:',
-      'summary:',
-      'retention_analysis:',
-      'detailed_description:',
-      'overall_soundscape:',
-      'non_diegetic_music:',
-    ],
+  for (const workflowId of [
     'minimax-h3-ref2va-fp8_r2v',
-  );
-  assert(/\(S1\)/.test(r2vContractPrompt), 'r2v default prompt identifies a human speaker');
-  assert(
-    /<d>\[English\][\s\S]+<\/d>/.test(r2vContractPrompt),
-    'r2v default prompt includes spoken English dialogue',
-  );
+    'minimax-h3-ref2va-fp8_r2v_turbo',
+  ] as const) {
+    const r2vTemplateForPrompt = await manager.getTemplate(workflowId);
+    const r2vContractPrompt = String((r2vTemplateForPrompt.graph['20'] as any).inputs.prompt);
+    assertOrderedFields(
+      r2vContractPrompt,
+      [
+        'subject_definitions:',
+        'summary:',
+        'retention_analysis:',
+        'detailed_description:',
+        'overall_soundscape:',
+        'non_diegetic_music:',
+      ],
+      workflowId,
+    );
+    assert(/\(S1\)/.test(r2vContractPrompt), `${workflowId} default prompt identifies a human speaker`);
+    assert(
+      /<d>\[English\][\s\S]+<\/d>/.test(r2vContractPrompt),
+      `${workflowId} default prompt includes spoken English dialogue`,
+    );
+  }
 
   // ref2va's own prompt discipline: every reference has to be given an explicit job,
   // because that is the only thing separating identity from style and motion.
