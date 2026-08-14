@@ -1,11 +1,15 @@
 import nodes
 import node_helpers
 import torch
+import torchaudio
+import comfy.ldm.lightricks.duration_head
 import comfy.model_management
 import comfy.model_sampling
 import comfy.samplers
 import comfy.utils
+import logging
 import math
+import re
 import numpy as np
 import av
 from io import BytesIO
@@ -973,7 +977,16 @@ class LTXVReferenceAudio(io.ComfyNode):
         end_percent,
     ) -> io.NodeOutput:
         # Encode reference audio to latents and patchify
-        audio_latents = audio_vae.encode(reference_audio)
+        sample_rate = reference_audio["sample_rate"]
+        vae_sample_rate = getattr(audio_vae, "audio_sample_rate", 44100)
+        if vae_sample_rate != sample_rate:
+            waveform = torchaudio.functional.resample(
+                reference_audio["waveform"], sample_rate, vae_sample_rate
+            )
+        else:
+            waveform = reference_audio["waveform"]
+
+        audio_latents = audio_vae.encode(waveform.movedim(1, -1))
         b, c, t, f = audio_latents.shape
         ref_tokens = audio_latents.permute(0, 2, 1, 3).reshape(b, t, c * f)
         ref_audio = {"tokens": ref_tokens}
@@ -1027,6 +1040,372 @@ class LTXVReferenceAudio(io.ComfyNode):
         return io.NodeOutput(m, positive, negative)
 
 
+class LTXVSpatioTemporalGuidance(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="LTXVSpatioTemporalGuidance",
+            display_name="LTXV Spatio-Temporal Guidance (STG)",
+            category="advanced/guidance",
+            description="Runs one extra pass per step with the self-attention of the selected blocks degraded to a value-passthrough, "
+            "then guides away from it - improving spatial detail and motion coherence.",
+            inputs=[
+                io.Model.Input("model"),
+                io.Float.Input(
+                    "scale", default=1.0, min=0.0, max=100.0, step=0.01, round=0.01
+                ),
+                io.String.Input(
+                    "blocks",
+                    default="29",
+                    tooltip="Comma-separated transformer block indices to perturb.",
+                ),
+                io.Float.Input(
+                    "start_percent",
+                    default=0.0,
+                    min=0.0,
+                    max=1.0,
+                    step=0.001,
+                    advanced=True,
+                ),
+                io.Float.Input(
+                    "end_percent",
+                    default=1.0,
+                    min=0.0,
+                    max=1.0,
+                    step=0.001,
+                    advanced=True,
+                ),
+            ],
+            outputs=[io.Model.Output()],
+        )
+
+    @classmethod
+    def execute(cls, model, scale, blocks, start_percent, end_percent) -> io.NodeOutput:
+        block_set = frozenset(int(b) for b in re.findall(r"\d+", blocks))
+
+        m = model.clone()
+        model_sampling = m.get_model_object("model_sampling")
+        sigma_start = model_sampling.percent_to_sigma(start_percent)
+        sigma_end = model_sampling.percent_to_sigma(end_percent)
+
+        def post_cfg_function(args):
+            if scale == 0 or not block_set:
+                return args["denoised"]
+
+            sigma_ = args["sigma"][0].item()
+            if sigma_ > sigma_start or sigma_ < sigma_end:
+                return args["denoised"]
+
+            cond_pred = args["cond_denoised"]
+            cond = args["cond"]
+            cfg_result = args["denoised"]
+            x = args["input"]
+
+            model_options = args["model_options"].copy()
+            transformer_options = model_options.get("transformer_options", {}).copy()
+            transformer_options["stg_self_attn_blocks"] = block_set
+            model_options["transformer_options"] = transformer_options
+
+            (perturbed,) = comfy.samplers.calc_cond_batch(
+                args["model"], [cond], x, args["sigma"], model_options
+            )
+
+            return cfg_result + (cond_pred - perturbed) * scale
+
+        m.set_model_sampler_post_cfg_function(post_cfg_function)
+        return io.NodeOutput(m)
+
+
+class LTXVModalityGuidance(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="LTXVModalityGuidance",
+            display_name="LTXV Modality Guidance (A/V coupling)",
+            category="advanced/guidance",
+            description="Cross-modal (audio-video) guidance for LTXV-AV. Runs one extra forward "
+            "pass per step with the a2v/v2a cross-attention severed, then pushes the "
+            "result toward the coupled prediction - strengthening audio-visual sync "
+            "(e.g. lip-sync). Reference default modality_scale is 3.0. Stacks with the "
+            "dual-CFG guider and STG. Set to 1.0 to disable (no extra pass).",
+            inputs=[
+                io.Model.Input("model"),
+                io.Float.Input(
+                    "modality_scale",
+                    default=3.0,
+                    min=1.0,
+                    max=100.0,
+                    step=0.1,
+                    round=0.01,
+                ),
+                io.Float.Input(
+                    "start_percent",
+                    default=0.0,
+                    min=0.0,
+                    max=1.0,
+                    step=0.001,
+                    advanced=True,
+                ),
+                io.Float.Input(
+                    "end_percent",
+                    default=1.0,
+                    min=0.0,
+                    max=1.0,
+                    step=0.001,
+                    advanced=True,
+                ),
+            ],
+            outputs=[io.Model.Output()],
+        )
+
+    @classmethod
+    def execute(
+        cls, model, modality_scale, start_percent, end_percent
+    ) -> io.NodeOutput:
+        m = model.clone()
+        model_sampling = m.get_model_object("model_sampling")
+        sigma_start = model_sampling.percent_to_sigma(start_percent)
+        sigma_end = model_sampling.percent_to_sigma(end_percent)
+
+        def post_cfg_function(args):
+            if math.isclose(modality_scale, 1.0):
+                return args["denoised"]
+
+            sigma_ = args["sigma"][0].item()
+            if sigma_ > sigma_start or sigma_ < sigma_end:
+                return args["denoised"]
+
+            cond_pred = args["cond_denoised"]
+            cond = args["cond"]
+            cfg_result = args["denoised"]
+            x = args["input"]
+
+            # Extra pass with audio-video cross-attention severed (both directions)
+            model_options = args["model_options"].copy()
+            transformer_options = model_options.get("transformer_options", {}).copy()
+            transformer_options["a2v_cross_attn"] = False
+            transformer_options["v2a_cross_attn"] = False
+            model_options["transformer_options"] = transformer_options
+
+            (mod_pred,) = comfy.samplers.calc_cond_batch(
+                args["model"], [cond], x, args["sigma"], model_options
+            )
+
+            # (modality_scale - 1) * (cond - uncond_modality), per the reference guider.
+            return cfg_result + (cond_pred - mod_pred) * (modality_scale - 1.0)
+
+        m.set_model_sampler_post_cfg_function(post_cfg_function)
+        return io.NodeOutput(m)
+
+
+def _rescale_ltxav_prediction(pred, cond, video_numel, rescale_scale):
+    """Apply the reference LTX multimodal guidance rescale per modality."""
+    if math.isclose(rescale_scale, 0.0):
+        return pred
+
+    dtype = pred.dtype
+    pred_float = pred.float()
+    cond_float = cond.float()
+    result = pred_float.clone()
+    total_numel = pred_float.shape[-1]
+    if video_numel is None or video_numel <= 0 or video_numel >= total_numel:
+        spans = ((0, total_numel),)
+    else:
+        spans = ((0, video_numel), (video_numel, total_numel))
+
+    for start, end in spans:
+        pred_part = pred_float[..., start:end]
+        cond_part = cond_float[..., start:end]
+        pred_std = pred_part.std()
+        if not torch.isfinite(pred_std) or pred_std <= torch.finfo(pred_std.dtype).eps:
+            continue
+        factor = cond_part.std() / pred_std
+        factor = rescale_scale * factor + (1.0 - rescale_scale)
+        result[..., start:end] = pred_part * factor
+    return result.to(dtype)
+
+
+class Guider_LTXAVDualCFG(comfy.samplers.CFGGuider):
+    """CFG guider that applies separate guidance scales to the video and audio
+    modalities of a packed LTXV-AV latent.
+    """
+
+    def set_conds(self, positive, negative):
+        self.inner_set_conds({"positive": positive, "negative": negative})
+
+    def set_cfg(self, video_cfg, audio_cfg, rescale_scale):
+        self.video_cfg = video_cfg
+        self.audio_cfg = audio_cfg
+        self.rescale_scale = rescale_scale
+        self.cfg = max(video_cfg, audio_cfg)
+
+    def sample(self, noise, latent_image, *args, **kwargs):
+        # Capture the video/audio split from the nested latent before it is packed.
+        self._v_numel = None
+        if getattr(latent_image, "is_nested", False):
+            parts = latent_image.unbind()
+            if len(parts) >= 2:
+                self._v_numel = math.prod(parts[0].shape[1:])
+        return super().sample(noise, latent_image, *args, **kwargs)
+
+    def predict_noise(self, x, timestep, model_options={}, seed=None):
+        v = getattr(self, "_v_numel", None)
+        video_cfg, audio_cfg = self.video_cfg, self.audio_cfg
+        model_options = model_options.copy()
+
+        if v is None or math.isclose(video_cfg, audio_cfg):
+            # Not an AV latent, or equal scales: use standard single-CFG.
+            self.cfg = self.video_cfg
+        else:
+
+            def dual_cfg(args):
+                # Noise-space: cond = x - cond_pred, uncond = x - uncond_pred; the
+                # returned tensor is subtracted from x by cfg_function.
+                cond, uncond = args["cond"], args["uncond"]
+                out = uncond + (cond - uncond) * video_cfg
+                out[..., v:] = (
+                    uncond[..., v:] + (cond[..., v:] - uncond[..., v:]) * audio_cfg
+                )
+                return out
+
+            # Keep the unconditional pass when either modality needs real CFG.
+            model_options["sampler_cfg_function"] = dual_cfg
+            model_options["disable_cfg1_optimization"] = True
+
+        if not math.isclose(self.rescale_scale, 0.0):
+
+            def guidance_rescale(args):
+                return _rescale_ltxav_prediction(
+                    args["denoised"],
+                    args["cond_denoised"],
+                    v,
+                    self.rescale_scale,
+                )
+
+            # Model guidance patches are already in this list. Appending here
+            # preserves the reference order: CFG + STG + modality, then rescale.
+            model_options["sampler_post_cfg_function"] = [
+                *model_options.get("sampler_post_cfg_function", []),
+                guidance_rescale,
+            ]
+        return super().predict_noise(x, timestep, model_options, seed)
+
+
+class LTXVDualCFGGuider(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="LTXVDualCFGGuider",
+            display_name="LTXV Dual CFG Guider",
+            category="model/sampling/guiders",
+            description="Separate CFG scales for the video and audio modalities of a packed LTXV-AV latent.",
+            inputs=[
+                io.Model.Input("model"),
+                io.Conditioning.Input("positive"),
+                io.Conditioning.Input("negative"),
+                io.Float.Input(
+                    "video_cfg", default=3.0, min=0.0, max=100.0, step=0.1, round=0.01
+                ),
+                io.Float.Input(
+                    "audio_cfg", default=7.0, min=0.0, max=100.0, step=0.1, round=0.01
+                ),
+                io.Float.Input(
+                    "rescale_scale",
+                    default=0.7,
+                    min=0.0,
+                    max=1.0,
+                    step=0.01,
+                    round=0.01,
+                ),
+            ],
+            outputs=[io.Guider.Output()],
+        )
+
+    @classmethod
+    def execute(
+        cls, model, positive, negative, video_cfg, audio_cfg, rescale_scale
+    ) -> io.NodeOutput:
+        guider = Guider_LTXAVDualCFG(model)
+        guider.set_conds(positive, negative)
+        guider.set_cfg(video_cfg, audio_cfg, rescale_scale)
+        return io.NodeOutput(guider)
+
+
+class LTXVDurationPredictor(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="LTXVDurationPredictor",
+            display_name="LTXV Duration Predictor",
+            category="conditioning/video_models",
+            description="Predicts the natural shot duration for a prompt using the LTX 2.4 duration "
+            "head (loaded with ModelPatchLoader), and snaps it to the VAE's 8k+1 frame grid.",
+            search_aliases=["auto duration", "duration head", "num_frames"],
+            inputs=[
+                io.Model.Input("model"),
+                io.Conditioning.Input("positive"),
+                io.Custom("MODEL_PATCH").Input(
+                    "duration_head",
+                    tooltip="LTX 2.4 duration head loaded with ModelPatchLoader.",
+                ),
+                io.Float.Input(
+                    "frame_rate", default=24.0, min=1.0, max=120.0, step=0.01
+                ),
+                io.Float.Input(
+                    "min_seconds", default=1.0, min=0.5, max=120.0, step=0.1
+                ),
+                io.Float.Input(
+                    "max_seconds", default=20.0, min=0.5, max=120.0, step=0.1
+                ),
+            ],
+            outputs=[
+                io.Int.Output(display_name="num_frames"),
+                io.Float.Output(
+                    display_name="seconds",
+                    tooltip="Raw (unclamped) predicted duration.",
+                ),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls, model, positive, duration_head, frame_rate, min_seconds, max_seconds
+    ) -> io.NodeOutput:
+        dm = model.model.diffusion_model
+        head = duration_head.model
+        if not isinstance(head, comfy.ldm.lightricks.duration_head.DurationHead):
+            raise ValueError("The connected model_patch is not an LTX duration head.")
+
+        context = positive[0][0]
+        meta = positive[0][1]
+        if context.shape[0] != 1:
+            context = context[:1]
+
+        # Run the caption connectors exactly the way sampling does.
+        comfy.model_management.load_models_gpu([model, duration_head])
+        device = model.load_device
+        head = head.to(device)
+        with torch.no_grad():
+            context = context.to(device=device, dtype=model.model.get_dtype_inference())
+            processed = dm.preprocess_text_embeds(
+                context, unprocessed=meta.get("unprocessed_ltxav_embeds", False)
+            )
+            video_tokens = processed[..., : dm.cross_attention_dim].float()
+            audio_tokens = processed[..., dm.cross_attention_dim :].float()
+            seconds = float(head(video_tokens, audio_tokens)[0])
+
+        num_frames = comfy.ldm.lightricks.duration_head.seconds_to_num_frames(
+            seconds, frame_rate, min_seconds, max_seconds
+        )
+        logging.info(
+            "LTXV duration head predicted %.2fs -> %d frames @ %.2f fps",
+            seconds,
+            num_frames,
+            frame_rate,
+        )
+        return io.NodeOutput(num_frames, seconds)
+
+
 class LtxvExtension(ComfyExtension):
     @override
     async def get_node_list(self) -> list[type[io.ComfyNode]]:
@@ -1043,6 +1422,10 @@ class LtxvExtension(ComfyExtension):
             LTXVConcatAVLatent,
             LTXVSeparateAVLatent,
             LTXVReferenceAudio,
+            LTXVDualCFGGuider,
+            LTXVModalityGuidance,
+            LTXVSpatioTemporalGuidance,
+            LTXVDurationPredictor,
         ]
 
 

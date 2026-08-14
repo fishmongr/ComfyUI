@@ -51,6 +51,7 @@ class BasicTransformerBlock1D(nn.Module):
         context_dim=None,
         attn_precision=None,
         apply_gated_attention=False,
+        ff_bias=True,
         dtype=None,
         device=None,
         operations=None,
@@ -75,13 +76,13 @@ class BasicTransformerBlock1D(nn.Module):
             dim,
             dim_out=dim,
             glu=True,
+            ff_bias=ff_bias,
             dtype=dtype,
             device=device,
             operations=operations,
         )
 
     def forward(self, hidden_states, attention_mask=None, pe=None) -> torch.FloatTensor:
-
         # Notice that normalization is always applied before the real computation in the following blocks.
 
         # 1. Normalization Before Self-Attention
@@ -124,6 +125,7 @@ class Embeddings1DConnector(nn.Module):
         causal_temporal_positioning=False,
         num_learnable_registers: Optional[int] = 128,
         apply_gated_attention=False,
+        connector_ff_bias=True,
         dtype=None,
         device=None,
         operations=None,
@@ -149,6 +151,7 @@ class Embeddings1DConnector(nn.Module):
                     attention_head_dim,
                     context_dim=cross_attention_dim,
                     apply_gated_attention=apply_gated_attention,
+                    ff_bias=connector_ff_bias,
                     dtype=dtype,
                     device=device,
                     operations=operations,
@@ -218,7 +221,10 @@ class Embeddings1DConnector(nn.Module):
         end = theta
 
         if spacing == "exp":
-            indices = theta ** (torch.arange(0, dim, n_elem, device="cpu", dtype=torch.float32) / (dim - n_elem))
+            indices = theta ** (
+                torch.arange(0, dim, n_elem, device="cpu", dtype=torch.float32)
+                / (dim - n_elem)
+            )
             indices = indices.to(dtype=dtype, device=device)
         elif spacing == "exp_2":
             indices = 1.0 / theta ** (torch.arange(0, dim, n_elem, device=device) / dim)
@@ -249,7 +255,11 @@ class Embeddings1DConnector(nn.Module):
             )
         else:
             cos_freq, sin_freq = interleaved_freqs_cis(freqs, dim % n_elem)
-        return cos_freq.to(dtype=out_dtype), sin_freq.to(dtype=out_dtype), self.split_rope
+        return (
+            cos_freq.to(dtype=out_dtype),
+            sin_freq.to(dtype=out_dtype),
+            self.split_rope,
+        )
 
     def forward(
         self,
@@ -278,19 +288,34 @@ class Embeddings1DConnector(nn.Module):
                 max(1024, hidden_states.shape[1]) / self.num_learnable_registers
             )
             learnable_registers = torch.tile(
-                self.learnable_registers.to(hidden_states), (num_registers_duplications, 1)
+                self.learnable_registers.to(hidden_states),
+                (num_registers_duplications, 1),
             )
 
-            hidden_states = torch.cat((hidden_states, learnable_registers[hidden_states.shape[1]:].unsqueeze(0).repeat(hidden_states.shape[0], 1, 1)), dim=1)
+            hidden_states = torch.cat(
+                (
+                    hidden_states,
+                    learnable_registers[hidden_states.shape[1] :]
+                    .unsqueeze(0)
+                    .repeat(hidden_states.shape[0], 1, 1),
+                ),
+                dim=1,
+            )
 
             if attention_mask is not None:
-                attention_mask = torch.zeros([1, 1, 1, hidden_states.shape[1]], dtype=attention_mask.dtype, device=attention_mask.device)
+                attention_mask = torch.zeros(
+                    [1, 1, 1, hidden_states.shape[1]],
+                    dtype=attention_mask.dtype,
+                    device=attention_mask.device,
+                )
 
         indices_grid = torch.arange(
             hidden_states.shape[1], dtype=torch.float32, device=hidden_states.device
         )
         indices_grid = indices_grid[None, None, :]
-        freqs_cis = self.precompute_freqs_cis(indices_grid, out_dtype=hidden_states.dtype)
+        freqs_cis = self.precompute_freqs_cis(
+            indices_grid, out_dtype=hidden_states.dtype
+        )
 
         # 2. Blocks
         for block_idx, block in enumerate(self.transformer_1d_blocks):

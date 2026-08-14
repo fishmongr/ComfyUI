@@ -15,12 +15,13 @@
 #   - Models already downloaded locally via download_models.py
 #
 # Usage:
-#   ./scripts/sync_models_to_r2.sh [--all|--minimax-h3|--ltx23|--ltx23-dev|--qwen-image-2512|--chroma1-hd|--dark-beast|--one-obsession|--angles-lora|--krea2-loras|--ace-step-xl]
+#   ./scripts/sync_models_to_r2.sh [--all|--minimax-h3|--ltx23|--ltx23-dev|--ltx25|--ltx25-dev|--ltx-control-aux|--qwen-image-2512|--chroma1-hd|--dark-beast|--one-obsession|--angles-lora|--krea2-loras|--ace-step-xl]
 #
 # Examples:
 #   ./scripts/sync_models_to_r2.sh --all              # Sync all new models
 #   ./scripts/sync_models_to_r2.sh --minimax-h3      # Sync only MiniMax H3 models
 #   ./scripts/sync_models_to_r2.sh --ltx23            # Sync only LTX-2.3 models
+#   ./scripts/sync_models_to_r2.sh --ltx25            # Sync official LTX-2.5 distilled models
 #   ./scripts/sync_models_to_r2.sh --qwen-image-2512  # Sync only Qwen Image 2512 models
 #   ./scripts/sync_models_to_r2.sh --angles-lora      # Sync only Multiple Angles LoRA
 #   ./scripts/sync_models_to_r2.sh --krea2-loras      # Sync only the Krea 2 community LoRA suite
@@ -78,6 +79,35 @@ sync_file() {
     else
         echo_warn "File not found: $full_local (skipping)"
     fi
+}
+
+# =============================================================================
+# Shared LTX-2.3/2.5 control preprocessors
+# - Canny and detailer use no auxiliary checkpoints.
+# - Depth uses the commercially usable Apache-2.0 V2 Small checkpoint.
+# - Pose uses TorchScript for both YOLOX detection and DWPose estimation, so
+#   Blackwell workers do not enter the crashing ONNX Runtime CUDA-EP path.
+# =============================================================================
+LTX_CONTROL_AUX_SYNCED=0
+sync_ltx_control_aux() {
+    if [ "$LTX_CONTROL_AUX_SYNCED" -eq 1 ]; then
+        return
+    fi
+    LTX_CONTROL_AUX_SYNCED=1
+
+    echo ""
+    echo "=========================================="
+    echo "Syncing LTX control auxiliary models"
+    echo "=========================================="
+    sync_file \
+        "custom_nodes/comfyui_controlnet_aux/ckpts/depth-anything/Depth-Anything-V2-Small/depth_anything_v2_vits.pth" \
+        "custom_nodes/comfyui_controlnet_aux/ckpts/depth-anything/Depth-Anything-V2-Small"
+    sync_file \
+        "custom_nodes/comfyui_controlnet_aux/ckpts/hr16/yolox-onnx/yolox_l.torchscript.pt" \
+        "custom_nodes/comfyui_controlnet_aux/ckpts/hr16/yolox-onnx"
+    sync_file \
+        "custom_nodes/comfyui_controlnet_aux/ckpts/hr16/DWPose-TorchScript-BatchSize5/dw-ll_ucoco_384_bs5.torchscript.pt" \
+        "custom_nodes/comfyui_controlnet_aux/ckpts/hr16/DWPose-TorchScript-BatchSize5"
 }
 
 sync_minimax_h3() {
@@ -355,6 +385,8 @@ sync_ltx23() {
 
     # Spatial Upscaler 2x (~996 MB)
     sync_file "models/latent_upscale_models/ltx-2.3-spatial-upscaler-x2-1.1.safetensors" "models/latent_upscale_models"
+
+    sync_ltx_control_aux
 }
 
 # =============================================================================
@@ -481,6 +513,41 @@ sync_ltx23_dev() {
     sync_file "models/loras/ltx-2.3-22b-distilled-lora-dynamic_fro09_avg_rank_105_bf16.safetensors" "models/loras"
 }
 
+# =============================================================================
+# LTX-2.5 22B Official Models (license-gated Lightricks release)
+# Uploading these objects requires separate license/access authorization. These
+# functions only define exact paths for an explicitly authorized future sync.
+# =============================================================================
+sync_ltx25() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing LTX-2.5 22B Distilled Models"
+    echo "=========================================="
+
+    sync_file "models/text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors" "models/text_encoders"
+    sync_file "models/vae/ltx-2.5-video-vae-bf16.safetensors" "models/vae"
+    sync_file "models/vae/ltx-2.5-audio-vae-bf16.safetensors" "models/vae"
+    sync_file "models/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors" "models/diffusion_models"
+    sync_file "models/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors" "models/latent_upscale_models"
+
+    # Official 2.5 control/edit examples reuse these exact 2.3 IC-LoRAs.
+    sync_file "models/loras/ltx-2.3-22b-ic-lora-union-control-ref0.5.safetensors" "models/loras"
+    sync_file "models/loras/ltx-2.3-22b-ic-lora-in-outpainting-0.9.safetensors" "models/loras"
+
+    sync_ltx_control_aux
+}
+
+sync_ltx25_dev() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing LTX-2.5 22B Dev Models"
+    echo "=========================================="
+    echo_skip "Shared components and spatial upscaler are synced via --ltx25"
+
+    sync_file "models/diffusion_models/ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors" "models/diffusion_models"
+    sync_file "models/loras/ltx-2.5-22b-distilled-lora-450-bf16.safetensors" "models/loras"
+}
+
 sync_ltx23_10eros() {
     echo ""
     echo "=========================================="
@@ -502,7 +569,7 @@ sync_ltx23_10eros() {
 # Main
 # =============================================================================
 print_usage() {
-    echo "Usage: $0 [--all|--minimax-h3|--ltx23|--ltx23-id-lora|--qwen-image-2512|--chroma1-hd|--dark-beast|--one-obsession|--angles-lora|--z-image|--krea2-identity-edit|--sogni-krea2-identity-edit|--ace-step|--ace-step-turbo|--ace-step-xl]"
+    echo "Usage: $0 [--all|--minimax-h3|--ltx23|--ltx23-id-lora|--ltx25|--ltx25-dev|--ltx-control-aux|--qwen-image-2512|--chroma1-hd|--dark-beast|--one-obsession|--angles-lora|--z-image|--krea2-identity-edit|--sogni-krea2-identity-edit|--ace-step|--ace-step-turbo|--ace-step-xl]"
     echo ""
     echo "Syncs NEW models to R2 (models not already in the bucket)"
     echo ""
@@ -515,6 +582,9 @@ print_usage() {
     echo "  --ltx23-id-lora        Sync LTX-2.3 ID-LoRA TalkVid-3K (speaker identity transfer)"
     echo "  --ltx23-dev            Sync LTX-2.3 22B Dev model (non-distilled fp8)"
     echo "  --ltx23-10eros         Sync LTX-2.3 10Eros v1.4 (checkpoint, ablit TE, DMD LoRA)"
+    echo "  --ltx25                Sync official LTX-2.5 22B distilled + shared models"
+    echo "  --ltx25-dev            Sync official LTX-2.5 22B Dev + Stage 2 distilled LoRA"
+    echo "  --ltx-control-aux      Sync shared Apache-2.0 LTX depth/pose preprocessors"
     echo "  --qwen-image-2512      Sync Qwen Image 2512 models (diffusion, lightning LoRA)"
     echo "  --chroma1-hd           Sync Chroma1-HD diffusion model"
     echo "  --dark-beast           Sync Dark Beast Z-Image Turbo v9 + KREA 2 黑兽 diffusion models"
@@ -555,6 +625,8 @@ case "$1" in
         sync_ltx23
         sync_ltx23_dev
         sync_ltx23_10eros
+        sync_ltx25
+        sync_ltx25_dev
         sync_qwen_image_2512
         sync_angles_lora
         sync_ltx23_ic_lora_union
@@ -600,6 +672,15 @@ case "$1" in
         ;;
     --ltx23-10eros)
         sync_ltx23_10eros
+        ;;
+    --ltx25)
+        sync_ltx25
+        ;;
+    --ltx25-dev)
+        sync_ltx25_dev
+        ;;
+    --ltx-control-aux)
+        sync_ltx_control_aux
         ;;
     --qwen-image-2512)
         sync_qwen_image_2512

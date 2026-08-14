@@ -3125,6 +3125,7 @@
         "hasAudio": true,
         "minVramGB": 24,
         "controlNetType": "outpaint",
+        "dimensionParametersUseOutputSize": true,
         "requiresCustomNodes": [
           "ComfyUI-LTXVideo",
           "ComfyUI-KJNodes"
@@ -3175,6 +3176,14 @@
           "node": "2612",
           "path": "inputs.text"
         },
+        "width": {
+          "node": "5393",
+          "path": "inputs.resize_type.width"
+        },
+        "height": {
+          "node": "5393",
+          "path": "inputs.resize_type.height"
+        },
         "frames": [
           {
             "node": "6002",
@@ -3222,6 +3231,18 @@
         }
       },
       "limits": {
+        "width": {
+          "min": 512,
+          "max": 2048,
+          "step": 64,
+          "default": 1280
+        },
+        "height": {
+          "min": 512,
+          "max": 2048,
+          "step": 64,
+          "default": 720
+        },
         "frames": {
           "min": 25,
           "max": 505,
@@ -3240,11 +3261,14 @@
         "hasAudio": true,
         "minVramGB": 24,
         "controlNetType": "inpaint",
+        "dimensionParametersUseOutputSize": true,
         "requiresCustomNodes": [
           "ComfyUI-LTXVideo",
           "ComfyUI-KJNodes"
         ],
         "defaults": {
+          "width": 1280,
+          "height": 720,
           "frames": 97,
           "cfg": 1,
           "generateAudio": true
@@ -3253,7 +3277,7 @@
         "tips": [
           "Provide a single mask IMAGE (referenceMask) sized to the source; white pixels (red channel) mark the region to regenerate. It is repeated across all frames in-graph.",
           "The mask is dilated in-graph; the unmasked region is preserved pixel-faithfully",
-          "Canvas resolution is inherited from the source video (no width/height control in this graph)",
+          "Set width/height to the TARGET canvas; the source video and mask are resized together before the graph derives its half-resolution Stage 1 branch",
           "Output frame rate is inherited from the source video (no fps control in this graph)",
           "Official LoRA + sampler/sigmas are FIXED in the graph; steps/sampler are not exposed",
           "Works prompt-free; if prompting, describe the desired content of the masked region",

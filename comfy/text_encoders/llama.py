@@ -637,25 +637,33 @@ class Attention(nn.Module):
 
 
 class MLP(nn.Module):
-    def __init__(self, config: Llama2Config, device=None, dtype=None, ops: Any = None):
+    def __init__(
+        self,
+        config: Llama2Config,
+        device=None,
+        dtype=None,
+        ops: Any = None,
+        intermediate_size=None,
+    ):
         super().__init__()
         ops = ops or nn
+        intermediate_size = intermediate_size or config.intermediate_size
         self.gate_proj = ops.Linear(
             config.hidden_size,
-            config.intermediate_size,
+            intermediate_size,
             bias=False,
             device=device,
             dtype=dtype,
         )
         self.up_proj = ops.Linear(
             config.hidden_size,
-            config.intermediate_size,
+            intermediate_size,
             bias=False,
             device=device,
             dtype=dtype,
         )
         self.down_proj = ops.Linear(
-            config.intermediate_size,
+            intermediate_size,
             config.hidden_size,
             bias=False,
             device=device,
@@ -668,6 +676,14 @@ class MLP(nn.Module):
 
     def forward(self, x):
         return self.down_proj(self.activation(self.gate_proj(x)) * self.up_proj(x))
+
+
+def _make_scaled_embedding(ops, vocab_size, hidden_size, scale, device, dtype):
+    class ScaledEmbedding(ops.Embedding):
+        def forward(self, input_ids, out_dtype=None):
+            return super().forward(input_ids, out_dtype=out_dtype) * scale
+
+    return ScaledEmbedding(vocab_size, hidden_size, device=device, dtype=dtype)
 
 
 class TransformerBlock(nn.Module):
@@ -1078,6 +1094,37 @@ class BaseGenerate:
         comfy.ops.uncast_bias_weight(module, weight, None, offload_stream)
         return x
 
+    def init_kv_cache(self, batch, max_cache_len, device, execution_dtype):
+        model_config = self.model.config
+        past_key_values = []
+        for _ in range(model_config.num_hidden_layers):
+            past_key_values.append(
+                (
+                    torch.empty(
+                        [
+                            batch,
+                            model_config.num_key_value_heads,
+                            max_cache_len,
+                            model_config.head_dim,
+                        ],
+                        device=device,
+                        dtype=execution_dtype,
+                    ),
+                    torch.empty(
+                        [
+                            batch,
+                            model_config.num_key_value_heads,
+                            max_cache_len,
+                            model_config.head_dim,
+                        ],
+                        device=device,
+                        dtype=execution_dtype,
+                    ),
+                    0,
+                )
+            )
+        return past_key_values
+
     def generate(
         self,
         embeds=None,
@@ -1093,9 +1140,14 @@ class BaseGenerate:
         initial_tokens=[],
         execution_dtype=None,
         min_tokens=0,
+        presence_penalty=0.0,
+        initial_input_ids=None,
+        position_ids=None,
+        deepstack_embeds=None,
+        visual_pos_masks=None,
+        embeds_info=None,
     ):
         device = embeds.device
-        model_config = self.model.config
 
         if stop_tokens is None:
             stop_tokens = self.model.config.stop_tokens
@@ -1110,34 +1162,10 @@ class BaseGenerate:
         if embeds.ndim == 2:
             embeds = embeds.unsqueeze(0)
 
-        past_key_values = []  # kv_cache init
         max_cache_len = embeds.shape[1] + max_length
-        for x in range(model_config.num_hidden_layers):
-            past_key_values.append(
-                (
-                    torch.empty(
-                        [
-                            embeds.shape[0],
-                            model_config.num_key_value_heads,
-                            max_cache_len,
-                            model_config.head_dim,
-                        ],
-                        device=device,
-                        dtype=execution_dtype,
-                    ),
-                    torch.empty(
-                        [
-                            embeds.shape[0],
-                            model_config.num_key_value_heads,
-                            max_cache_len,
-                            model_config.head_dim,
-                        ],
-                        device=device,
-                        dtype=execution_dtype,
-                    ),
-                    0,
-                )
-            )
+        past_key_values = self.init_kv_cache(
+            embeds.shape[0], max_cache_len, device, execution_dtype
+        )
 
         generator = (
             torch.Generator(device=device).manual_seed(seed) if do_sample else None
@@ -1146,13 +1174,29 @@ class BaseGenerate:
         generated_token_ids = []
         pbar = comfy.utils.ProgressBar(max_length)
 
+        next_pos = (
+            int(position_ids[:, -1].max()) + 1 if position_ids is not None else None
+        )
+
         # Generation loop
+        current_input_ids = initial_input_ids
         for step in tqdm(range(max_length), desc="Generating tokens"):
+            extra = {}
+            if step == 0 and deepstack_embeds is not None:
+                extra["deepstack_embeds"] = deepstack_embeds
+                extra["visual_pos_masks"] = visual_pos_masks
+            if current_input_ids is not None:
+                extra["input_ids"] = current_input_ids
+            if position_ids is not None:
+                extra["position_ids"] = position_ids
+            if step == 0 and embeds_info is not None:
+                extra["embeds_info"] = embeds_info
             x, _, past_key_values = self.model.forward(
                 None,
                 embeds=embeds,
                 attention_mask=None,
                 past_key_values=past_key_values,
+                **extra,
             )
             logits = self.logits(x)[:, -1]
             next_token = self.sample_token(
@@ -1165,11 +1209,16 @@ class BaseGenerate:
                 initial_tokens + generated_token_ids,
                 generator,
                 do_sample=do_sample,
+                presence_penalty=presence_penalty,
             )
             token_id = next_token[0].item()
             generated_token_ids.append(token_id)
 
             embeds = self.model.embed_tokens(next_token).to(execution_dtype)
+            current_input_ids = next_token if initial_input_ids is not None else None
+            if next_pos is not None:
+                position_ids = torch.tensor([[next_pos]], device=device)
+                next_pos += 1
             pbar.update(1)
 
             if token_id in stop_tokens:
@@ -1188,19 +1237,27 @@ class BaseGenerate:
         token_history,
         generator,
         do_sample=True,
+        presence_penalty=0.0,
     ):
         if not do_sample or temperature == 0.0:
             return torch.argmax(logits, dim=-1, keepdim=True)
 
         # Sampling mode
-        if repetition_penalty != 1.0:
-            for i in range(logits.shape[0]):
-                for token_id in set(token_history):
-                    logits[i, token_id] *= (
-                        repetition_penalty
-                        if logits[i, token_id] < 0
-                        else 1 / repetition_penalty
-                    )
+        if token_history and (
+            repetition_penalty != 1.0
+            or (presence_penalty is not None and presence_penalty != 0.0)
+        ):
+            token_ids = torch.tensor(list(set(token_history)), device=logits.device)
+            token_logits = logits[:, token_ids]
+            if repetition_penalty != 1.0:
+                token_logits = torch.where(
+                    token_logits < 0,
+                    token_logits * repetition_penalty,
+                    token_logits / repetition_penalty,
+                )
+            if presence_penalty is not None and presence_penalty != 0.0:
+                token_logits = token_logits - presence_penalty
+            logits[:, token_ids] = token_logits
 
         if temperature != 1.0:
             logits = logits / temperature

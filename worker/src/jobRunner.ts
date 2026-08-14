@@ -48,7 +48,7 @@ import {
 /**
  * Video workflow types for Wan 2.2 models.
  */
-type VideoWorkflowType = 't2v' | 'i2v' | 'flf2v' | 'r2v' | 's2v' | 'animate-move' | 'animate-replace' | 'v2v' | null;
+type VideoWorkflowType = 't2v' | 'i2v' | 'a2v' | 'ia2v' | 'flf2v' | 'r2v' | 's2v' | 'animate-move' | 'animate-replace' | 'v2v' | null;
 
 /**
  * Reference job fields accepted by MiniMax H3 ref2va, in slot order. Imported
@@ -60,14 +60,17 @@ const MINIMAX_H3_REFERENCE_JOB_FIELDS = MINIMAX_H3_REFERENCE_JOB_KEYS;
 /**
  * Get the video workflow type from a workflow ID.
  * Returns null for non-video or unknown workflows.
- * Supports WAN 2.2, LTX-2.3, and MiniMax H3 video workflows.
+ * Supports WAN 2.2, LTX-2.3/LTX-2.5, and MiniMax H3 video workflows.
  */
-function getVideoWorkflowType(workflowId: WorkflowId): VideoWorkflowType {
+export function getVideoWorkflowType(workflowId: WorkflowId): VideoWorkflowType {
   if (!workflowId) return null;
   const isVideoWorkflow = workflowId.startsWith('wan_') ||
     workflowId.startsWith('ltx23-') ||
+    workflowId.startsWith('ltx25-') ||
     workflowId.startsWith('minimax-h3-');
   if (!isVideoWorkflow) return null;
+  if (workflowId.includes('_ia2v')) return 'ia2v';
+  if (workflowId.includes('_a2v')) return 'a2v';
   if (workflowId.includes('_flf2v')) return 'flf2v';
   if (workflowId.includes('_r2v')) return 'r2v';
   if (workflowId.includes('_i2v')) return 'i2v';
@@ -90,6 +93,8 @@ function getVideoWorkflowType(workflowId: WorkflowId): VideoWorkflowType {
 const VIDEO_WORKFLOW_REQUIRED_ASSETS: Record<NonNullable<VideoWorkflowType>, string[]> = {
   't2v': [],  // No assets required
   'i2v': ['referenceImage'],  // Special case: referenceImage OR referenceImageEnd (see detectTestJob)
+  'a2v': ['audio'],
+  'ia2v': ['referenceImage', 'audio'],
   'flf2v': ['referenceImage', 'referenceImageEnd'],
   'r2v': ['referenceImage1'],  // Special case: any one of the ref2va reference slots (see detectTestJob)
   's2v': ['referenceImage', 'audio'],  // Both required
@@ -101,7 +106,7 @@ const VIDEO_WORKFLOW_REQUIRED_ASSETS: Record<NonNullable<VideoWorkflowType>, str
 /**
  * Result of test job detection.
  */
-interface TestJobDetectionResult {
+export interface TestJobDetectionResult {
   /** Whether this is a test job (all required assets missing) */
   isTestJob: boolean;
   /** Substitute assets to use for test jobs (using baked-in test fixtures) */
@@ -278,8 +283,9 @@ function detectImageWorkflowTestJob(job: SogniJobPayload): TestJobDetectionResul
  * @param job - The job payload from Sogni Socket
  * @returns Detection result with isTestJob flag, substitute assets, or validation error
  */
-function detectTestJob(job: SogniJobPayload): TestJobDetectionResult {
+export function detectTestJob(job: SogniJobPayload): TestJobDetectionResult {
   const workflowType = getVideoWorkflowType(job.workflowId);
+  const clientParams = job.clientParams;
 
   // Handle image workflows (Flux2 Dev, Z-Image Turbo, Qwen Image Edit)
   if (!workflowType) {
@@ -296,7 +302,13 @@ function detectTestJob(job: SogniJobPayload): TestJobDetectionResult {
     return { isTestJob: false, substituteAssets: null, validationError: null };
   }
 
-  const requiredAssets = VIDEO_WORKFLOW_REQUIRED_ASSETS[workflowType];
+  const requiredAssets = workflowType === 'v2v'
+    ? clientParams.controlNetType === 'inpaint'
+      ? ['referenceVideo', 'referenceMask']
+      : clientParams.controlNetType === 'pose'
+        ? ['referenceVideo', 'referenceImage']
+        : VIDEO_WORKFLOW_REQUIRED_ASSETS[workflowType]
+    : VIDEO_WORKFLOW_REQUIRED_ASSETS[workflowType];
   const providedAssets = job.assets || [];
 
   // Check which required assets are present in the job
@@ -372,6 +384,11 @@ function detectTestJob(job: SogniJobPayload): TestJobDetectionResult {
     if (workflowType === 's2v') {
       substituteAssets.referenceImage = { path: path.join(__dirname, '../test-assets/placeholder.jpg') };
       substituteAssets.audio = { path: path.join(__dirname, '../test-assets/placeholder.m4a') };
+    } else if (workflowType === 'a2v') {
+      substituteAssets.audio = { path: path.join(__dirname, '../test-assets/placeholder.m4a') };
+    } else if (workflowType === 'ia2v') {
+      substituteAssets.referenceImage = { path: path.join(__dirname, '../test-assets/placeholder.jpg') };
+      substituteAssets.audio = { path: path.join(__dirname, '../test-assets/placeholder.m4a') };
     } else if (workflowType === 'flf2v') {
       substituteAssets.referenceImage = { path: path.join(__dirname, '../test-assets/placeholder.jpg') };
       substituteAssets.referenceImageEnd = { path: path.join(__dirname, '../test-assets/placeholder.jpg') };
@@ -380,6 +397,11 @@ function detectTestJob(job: SogniJobPayload): TestJobDetectionResult {
       substituteAssets.video = { path: path.join(__dirname, '../test-assets/placeholder.mp4') };
     } else if (workflowType === 'v2v') {
       substituteAssets.referenceVideo = { path: path.join(__dirname, '../test-assets/placeholder.mp4') };
+      if (clientParams.controlNetType === 'inpaint') {
+        substituteAssets.referenceMask = { path: path.join(__dirname, '../test-assets/placeholder_black.png') };
+      } else if (clientParams.controlNetType === 'pose') {
+        substituteAssets.referenceImage = { path: path.join(__dirname, '../test-assets/placeholder.jpg') };
+      }
     }
 
     return { isTestJob: true, substituteAssets, validationError: null };
@@ -393,6 +415,36 @@ function detectTestJob(job: SogniJobPayload): TestJobDetectionResult {
     substituteAssets: null,
     validationError: `${workflowType} workflow requires all of [${requiredAssets.join(', ')}] but only [${presentRequired.join(', ')}] provided. Missing: [${missingAssets.join(', ')}]`,
   };
+}
+
+/**
+ * Select the first/last-frame template for either LTX-2.3 or LTX-2.5 when the
+ * socket payload carries an end-frame asset. FLF intentionally shares the I2V
+ * workflow ID; the asset contract picks the keyframes graph.
+ */
+export function selectLtx2TemplateVariant(job: SogniJobPayload): 'keyframes' | undefined {
+  const isLtx2I2v = (
+    job.workflowId.startsWith('ltx23-') || job.workflowId.startsWith('ltx25-')
+  ) && job.workflowId.includes('_i2v');
+  if (!isLtx2I2v) return undefined;
+
+  const hasEndFrame = (job.assets || []).some(
+    (asset) => (asset.jobField || asset.type) === 'referenceImageEnd',
+  );
+  return hasEndFrame ? 'keyframes' : undefined;
+}
+
+/** Select an official LTX control/edit graph from a socket controlNetType. */
+export function selectLtx2ControlVariant(job: SogniJobPayload): string | undefined {
+  const isLtx2V2v = (
+    job.workflowId.startsWith('ltx23-') || job.workflowId.startsWith('ltx25-')
+  ) && job.workflowId.includes('_v2v');
+  if (!isLtx2V2v) return undefined;
+
+  const controlType = job.clientParams.controlNetType as string | undefined;
+  return controlType && ['canny', 'pose', 'depth', 'detailer', 'outpaint', 'inpaint'].includes(controlType)
+    ? controlType
+    : undefined;
 }
 
 /**
@@ -1031,12 +1083,11 @@ export class JobRunner {
       return variant;
     }
 
-    // Check for LTX-2.3 i2v keyframes variant (requires referenceImageEnd)
-    // When referenceImageEnd is provided, use the keyframes workflow for first/last frame interpolation
-    const isLtx2I2v = workflowId.startsWith('ltx23-') && workflowId.includes('_i2v');
-    if (isLtx2I2v && presentAssets.has('referenceImageEnd')) {
+    // LTX-2.3/LTX-2.5 FLF shares the I2V model ID and selects a keyframes graph.
+    const ltx2Variant = selectLtx2TemplateVariant(job);
+    if (ltx2Variant) {
       logger.info(`Auto-selecting keyframes variant for job ${job.jobID} (LTX i2v with referenceImageEnd)`);
-      return 'keyframes';
+      return ltx2Variant;
     }
 
     // MiniMax H3 i2v (standard and turbo): MiniMaxH3ImageToVideo takes first_frame and
@@ -1049,15 +1100,12 @@ export class JobRunner {
       return variant;
     }
 
-    // Check for LTX-2.3 v2v ControlNet variants (canny, pose, depth, detailer, outpaint)
+    // Check for LTX-2.3/LTX-2.5 v2v ControlNet variants.
     // When controlNetType is specified, use the corresponding control workflow
-    const isLtx2V2v = workflowId.startsWith('ltx23-') && workflowId.includes('_v2v');
-    if (isLtx2V2v && clientParams.controlNetType) {
-      const controlType = clientParams.controlNetType as string;
-      if (['canny', 'pose', 'depth', 'detailer', 'outpaint', 'inpaint'].includes(controlType)) {
-        logger.info(`Auto-selecting ${controlType} variant for job ${job.jobID} (LTX-2.3 v2v with controlNetType=${controlType})`);
-        return controlType;
-      }
+    const ltx2ControlVariant = selectLtx2ControlVariant(job);
+    if (ltx2ControlVariant) {
+      logger.info(`Auto-selecting ${ltx2ControlVariant} variant for job ${job.jobID} (LTX-2 v2v with controlNetType=${ltx2ControlVariant})`);
+      return ltx2ControlVariant;
     }
 
     // Check for img2img starting image

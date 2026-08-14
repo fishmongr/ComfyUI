@@ -14,6 +14,8 @@ from .sub_quadratic_attention import efficient_dot_product_attention
 
 from comfy import model_management
 
+TORCH_HAS_GQA = model_management.torch_version_numeric >= (2, 5)
+
 if model_management.xformers_enabled():
     import xformers
     import xformers.ops
@@ -206,7 +208,12 @@ def attention_basic(
         b, _, dim_head = q.shape
         dim_head //= heads
 
-    scale = dim_head**-0.5
+    if kwargs.get("enable_gqa", False) and q.shape[-3] != k.shape[-3]:
+        n_rep = q.shape[-3] // k.shape[-3]
+        k = k.repeat_interleave(n_rep, dim=-3)
+        v = v.repeat_interleave(n_rep, dim=-3)
+
+    scale = kwargs.get("scale", dim_head**-0.5)
 
     h = heads
     if skip_reshape:
@@ -288,6 +295,10 @@ def attention_sub_quad(
     else:
         b, _, dim_head = query.shape
         dim_head //= heads
+
+    if "scale" in kwargs:
+        # Pre-scale query to cancel the implementation's internal 1/sqrt(dim_head).
+        query = query * (kwargs["scale"] * dim_head**0.5)
 
     if skip_reshape:
         query = query.reshape(b * heads, -1, dim_head)
@@ -391,7 +402,7 @@ def attention_split(
         b, _, dim_head = q.shape
         dim_head //= heads
 
-    scale = dim_head**-0.5
+    scale = kwargs.get("scale", dim_head**-0.5)
 
     if skip_reshape:
         q, k, v = map(
@@ -643,9 +654,20 @@ def attention_pytorch(
         if mask.ndim == 3:
             mask = mask.unsqueeze(1)
 
+    # Pass through the SDPA kwargs needed by Gemma 4. PyTorch before 2.5
+    # lacks native grouped-query attention support.
+    sdpa_keys = ("scale", "enable_gqa") if TORCH_HAS_GQA else ("scale",)
+    sdpa_extra = {key: value for key, value in kwargs.items() if key in sdpa_keys}
+
     if SDP_BATCH_LIMIT >= b:
         out = comfy.ops.scaled_dot_product_attention(
-            q, k, v, attn_mask=mask, dropout_p=0.0, is_causal=False
+            q,
+            k,
+            v,
+            attn_mask=mask,
+            dropout_p=0.0,
+            is_causal=False,
+            **sdpa_extra,
         )
         if not skip_output_reshape:
             out = out.transpose(1, 2).reshape(b, -1, heads * dim_head)
@@ -670,6 +692,7 @@ def attention_pytorch(
                     attn_mask=m,
                     dropout_p=0.0,
                     is_causal=False,
+                    **sdpa_extra,
                 )
                 .transpose(1, 2)
                 .reshape(-1, q.shape[2], heads * dim_head)

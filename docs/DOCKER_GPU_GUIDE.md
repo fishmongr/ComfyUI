@@ -97,7 +97,7 @@ docker compose -f docker-compose.spark-worker.yml up -d
 Spark-specific behavior:
 
 - **Runtime stack**: CUDA 13.0 base, Python 3.12, `torch 2.11.0+cu130`
-  aarch64 with matching torchvision/torchaudio, `comfy-kitchen 0.2.28`
+  aarch64 with matching torchvision/torchaudio, `comfy-kitchen 0.2.30`
   (aarch64 wheels; the CUDA-13 optimized quantization backend is eligible on
   this image, unlike the cu128 fleet image).
 - **Attention**: SageAttention 2++ built for SM121 in the image (SM120 SASS

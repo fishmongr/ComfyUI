@@ -122,7 +122,7 @@
         "16p",
         0
       ],
-      "ckpt_name": "depth_anything_v2_vitl.pth",
+      "ckpt_name": "depth_anything_v2_vits.pth",
       "resolution": 1024
     },
     "class_type": "DepthAnythingV2Preprocessor",

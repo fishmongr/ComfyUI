@@ -42,9 +42,9 @@ try {
     $env:PROCESSOR_ARCHITECTURE = 'AMD64'
     $env:PROCESSOR_ARCHITEW6432 = $null
 
-    Assert-Equal 'sogni/comfy-worker-cu13:latest' (Get-RecommendedImage @('NVIDIA GeForce RTX 4090, 580.95')) 'R580 RTX 4090 did not select CUDA 13'
-    Assert-Equal 'sogni/comfy-worker-cu13:latest' (Get-RecommendedImage @('NVIDIA GeForce RTX 5090, 580.95')) 'R580 RTX 5090 did not select CUDA 13'
-    Assert-Equal 'sogni/comfy-worker-cu13:latest' (Get-RecommendedImage @('NVIDIA RTX PRO 6000 Blackwell Server Edition, 580.95')) 'R580 RTX PRO Blackwell did not select CUDA 13'
+    Assert-Equal 'sogni/comfy-worker:latest' (Get-RecommendedImage @('NVIDIA GeForce RTX 4090, 580.95')) 'R580 RTX 4090 did not select universal image'
+    Assert-Equal 'sogni/comfy-worker:latest' (Get-RecommendedImage @('NVIDIA GeForce RTX 5090, 580.95')) 'R580 RTX 5090 did not select universal image'
+    Assert-Equal 'sogni/comfy-worker:latest' (Get-RecommendedImage @('NVIDIA RTX PRO 6000 Blackwell Server Edition, 580.95')) 'R580 RTX PRO Blackwell did not select universal image'
     Assert-Equal 'sogni/comfy-worker:latest' (Get-RecommendedImage @('NVIDIA GB10, 580.95')) 'ARM64 GB10 selected the x86 CUDA 13 image'
     Assert-Equal 'sogni/comfy-worker:latest' (Get-RecommendedImage @('NVIDIA GB10 Blackwell, 580.95')) 'GB10 bypassed the ARM64 exclusion through the generic Blackwell match'
     Assert-Equal 'sogni/comfy-worker:latest' (Get-RecommendedImage @('NVIDIA GB200 NVL72, 580.95')) 'ARM64 GB200 selected the x86 CUDA 13 image'
@@ -62,8 +62,15 @@ try {
     Set-NvidiaInventory @('NVIDIA GeForce RTX 5090, 580.95')
     $result = Invoke-Selector @('-Action', 'Reconcile', '-ComposeFile', $compose, '-InstallerDir', $TestRoot)
     if ($result.exitCode -ne 0) { throw 'Selector reconciliation command failed' }
-    if ([System.IO.File]::ReadAllText($compose) -notmatch 'sogni/comfy-worker-cu13:latest') {
-        throw 'Managed Compose image was not changed to CUDA 13'
+    if ([System.IO.File]::ReadAllText($compose) -notmatch 'sogni/comfy-worker:latest') {
+        throw 'Managed Compose image did not remain on the universal repository'
+    }
+
+    [System.IO.File]::WriteAllText($compose, "services:`r`n  server:`r`n    image: sogni/comfy-worker-cu13:latest`r`n")
+    $result = Invoke-Selector @('-Action', 'Reconcile', '-ComposeFile', $compose, '-InstallerDir', $TestRoot)
+    if ($result.exitCode -ne 0) { throw 'Historical CUDA 13 reconciliation command failed' }
+    if ([System.IO.File]::ReadAllText($compose) -notmatch 'sogni/comfy-worker:latest') {
+        throw 'Historical CUDA 13 latest reference was not migrated to the universal repository'
     }
 
     [System.IO.File]::WriteAllText($compose, "services:`r`n  server:`r`n    image: sogni/comfy-worker:1.0.166`r`n")
@@ -72,7 +79,7 @@ try {
     if ($result.exitCode -ne 0) { throw 'Pinned-image reconciliation command failed' }
     Assert-Equal $before ([System.IO.File]::ReadAllText($compose)) 'Version-pinned Compose image changed'
 
-    Write-Host 'PASS: Windows CUDA 13 worker image selection and Compose reconciliation'
+    Write-Host 'PASS: Windows universal worker image selection and Compose reconciliation'
 } finally {
     if ($null -ne $oldPath) { $env:PATH = $oldPath }
     $env:PROCESSOR_ARCHITECTURE = $oldProcessorArchitecture

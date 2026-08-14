@@ -1,0 +1,3233 @@
+{
+  "version": "2026-08-12",
+  "defaultAssets": {
+    "image": "../../worker/test-assets/placeholder.jpg",
+    "video": "../../worker/test-assets/placeholder.mp4",
+    "blackImage": "../../worker/test-assets/placeholder_black.png",
+    "audio": "../../worker/test-assets/placeholder.m4a"
+  },
+  "templates": [
+    {
+      "id": "ltx25-t2v",
+      "workflowId": "ltx25-22b-int8_t2v_distilled",
+      "variant": "t2v",
+      "isDefault": true,
+      "path": "t2v.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "30",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "30",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "30",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 8,
+          "max": 8,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1,
+          "max": 2,
+          "step": 0.1,
+          "default": 1
+        }
+      },
+      "assets": {},
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 24,
+          "steps": 8,
+          "cfg": 1,
+          "sampler": "euler_ancestral",
+          "generateAudio": true
+        },
+        "description": "LTX-2.5 Text-to-Video with Audio - 22B parameter model with 2-stage generation pipeline. Distilled INT8 ConvRot for fast inference.",
+        "tips": [
+          "Uses the official LTX 2.5 distilled INT8 ConvRot transformer and fixed 8-step/4-step sigma schedules",
+          "Uses baked-in distilled INT8 ConvRot model (no separate LoRA needed)",
+          "2-stage pipeline: Stage 1 (8 steps, CFG 1.0) then 2x spatial upscale + Stage 2 (4 steps, CFG 1.0)",
+          "Final output is 2x the input resolution (e.g., 960x544 -> 1920x1088)",
+          "Default ~4s video at near-1080p, duration 4-10s",
+          "Use grid-friendly sizes such as 1280x704 or 1920x1088; Stage 1 runs at half resolution",
+          "Frame count must be divisible by 8 + 1 (4s=97, 6s=145, 8s=193, 10s=241 frames at 24fps)",
+          "24fps default; higher fps values are passed through natively, not interpolated",
+          "22B model requires ~24GB+ VRAM",
+          "Audio is generated from the text prompt (dialogue, SFX, music)"
+        ]
+      }
+    },
+    {
+      "id": "ltx25-i2v",
+      "workflowId": "ltx25-22b-int8_i2v_distilled",
+      "variant": "i2v",
+      "path": "i2v.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "30",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "30",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "30",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "30b",
+          "path": "inputs.strength"
+        }
+      },
+      "assets": {
+        "image": {
+          "node": "15",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": false,
+          "defaultAsset": "image"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 8,
+          "max": 8,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1,
+          "max": 2,
+          "step": 0.1,
+          "default": 1
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.7
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 24,
+          "steps": 8,
+          "cfg": 1,
+          "strength": 0.7,
+          "sampler": "euler_ancestral",
+          "generateAudio": true
+        },
+        "description": "LTX-2.5 Image-to-Video with Audio - Animate a starting image using the 22B parameter model with 2-stage pipeline and audio generation.",
+        "tips": [
+          "Uses the official LTX 2.5 distilled INT8 ConvRot transformer and fixed 8-step/4-step sigma schedules",
+          "Uses baked-in distilled INT8 ConvRot model (no separate LoRA needed)",
+          "Stage 1 defaults to euler_ancestral; Stage 2 uses the graph's fixed official sampler schedule at CFG 1.0 / no guidance",
+          "Official guide settings use LTXVPreprocess image compression 18 and Stage 1 image strength 0.7",
+          "LTXVImgToVideoInplace injects the guide at strength 0.7 in Stage 1 and strength 1.0 in Stage 2 for coherence",
+          "Final output is 2x the input resolution",
+          "Strength controls how much the video deviates from the starting image",
+          "22B model requires ~24GB+ VRAM",
+          "Audio is generated from the text prompt"
+        ]
+      }
+    },
+    {
+      "id": "ltx25-i2v-keyframes",
+      "workflowId": "ltx25-22b-int8_i2v_distilled",
+      "variant": "keyframes",
+      "path": "i2v_keyframes.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "24",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "24",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "firstFrameStrength": {
+          "node": "25a",
+          "path": "inputs.strength"
+        },
+        "lastFrameStrength": {
+          "node": "25b",
+          "path": "inputs.strength"
+        }
+      },
+      "assets": {
+        "referenceImage": {
+          "node": "15",
+          "path": "inputs.image",
+          "optional": true,
+          "defaultAsset": "blackImage",
+          "defaultOverrides": [
+            {
+              "node": "25a",
+              "path": "inputs.strength",
+              "value": 0
+            },
+            {
+              "node": "87",
+              "path": "inputs.strength",
+              "value": 0
+            }
+          ]
+        },
+        "referenceImageEnd": {
+          "node": "16",
+          "path": "inputs.image",
+          "optional": false
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 8,
+          "max": 8,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1,
+          "max": 2,
+          "step": 0.1,
+          "default": 1
+        },
+        "firstFrameStrength": {
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.7
+        },
+        "lastFrameStrength": {
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.7
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "requiresCustomNodes": [
+          "ComfyUI-LTXVideo"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 24,
+          "steps": 8,
+          "cfg": 1,
+          "firstFrameStrength": 0.7,
+          "lastFrameStrength": 0.7,
+          "sampler": "euler_ancestral",
+          "generateAudio": true
+        },
+        "description": "LTX-2.5 Keyframe Image-to-Video with Audio - Interpolate between first and last frame images with synchronized audio. Supports first+last or last-only modes.",
+        "tips": [
+          "Uses the official LTX 2.5 distilled INT8 ConvRot transformer and fixed 8-step/4-step sigma schedules",
+          "Uses native LTXVAddGuide nodes with the official CRF 18 and 0.7 Stage 1 guide strengths",
+          "Uses ComfyUI-LTXVideo tiled VAE decode with the decoder last-frame workaround disabled to reduce endpoint shimmer",
+          "First/last strength controls Stage 1; Stage 2 uses fixed strength 1 direct cropped guide-token conditioning for endpoint stability",
+          "Uses baked-in distilled INT8 ConvRot model (no separate LoRA needed)",
+          "Provide first frame (optional) and last frame (required) images",
+          "For last-frame-only mode: omit first frame or set firstFrameStrength=0",
+          "When first frame is omitted, a black placeholder is used with strength=0",
+          "2-stage pipeline: Stage 1 (8 steps, CFG 1.0) then 2x spatial upscale + Stage 2 (4 steps, CFG 1.0)",
+          "Final output is 2x the input resolution",
+          "22B model requires ~24GB+ VRAM",
+          "Audio is generated from the text prompt"
+        ]
+      }
+    },
+    {
+      "id": "ltx25-a2v",
+      "workflowId": "ltx25-22b-int8_a2v_distilled",
+      "variant": "a2v",
+      "path": "a2v_distilled.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "30",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "30",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "30",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "audioStart": {
+          "node": "91",
+          "path": "inputs.start_index"
+        },
+        "audioDuration": {
+          "node": "91",
+          "path": "inputs.duration"
+        }
+      },
+      "assets": {
+        "audio": {
+          "node": "90",
+          "path": "inputs.audio",
+          "jobKey": "audio",
+          "optional": false,
+          "defaultAsset": "audio"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 8,
+          "max": 8,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1,
+          "max": 2,
+          "step": 0.1,
+          "default": 1
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "audioSource": "file",
+        "minVramGB": 24,
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 24,
+          "steps": 8,
+          "cfg": 1,
+          "sampler": "euler_ancestral",
+          "generateAudio": true
+        },
+        "description": "LTX-2.5 Audio-to-Video - Generate video from text prompt synchronized to an audio file input. 22B parameter model with 2-stage generation pipeline.",
+        "tips": [
+          "Uses the official LTX 2.5 distilled INT8 ConvRot transformer and fixed 8-step/4-step sigma schedules",
+          "Provide an audio file - video is generated synced to the audio",
+          "Audio is encoded into latent space and processed alongside video",
+          "Uses baked-in distilled INT8 ConvRot model (no separate LoRA needed)",
+          "2-stage pipeline: Stage 1 (8 steps, CFG 1.0) then 2x spatial upscale + Stage 2 (4 steps, CFG 1.0)",
+          "Final output is 2x the input resolution",
+          "Default ~4s video, duration up to 20s at 24fps",
+          "Describe visual content in the prompt - audio provides the sound",
+          "Audio duration is automatically calculated from frames/fps"
+        ]
+      }
+    },
+    {
+      "id": "ltx25-ia2v",
+      "workflowId": "ltx25-22b-int8_ia2v_distilled",
+      "variant": "ia2v",
+      "path": "ia2v_distilled.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "30",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "30",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "30",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "30b",
+          "path": "inputs.strength"
+        },
+        "audioStart": {
+          "node": "91",
+          "path": "inputs.start_index"
+        },
+        "audioDuration": {
+          "node": "91",
+          "path": "inputs.duration"
+        }
+      },
+      "assets": {
+        "startingImage": {
+          "node": "15",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": false,
+          "defaultAsset": "image"
+        },
+        "audio": {
+          "node": "90",
+          "path": "inputs.audio",
+          "jobKey": "audio",
+          "optional": false,
+          "defaultAsset": "audio"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 8,
+          "max": 8,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1,
+          "max": 2,
+          "step": 0.1,
+          "default": 1
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.7
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "audioSource": "file",
+        "minVramGB": 24,
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 24,
+          "steps": 8,
+          "cfg": 1,
+          "strength": 0.7,
+          "sampler": "euler_ancestral",
+          "generateAudio": true
+        },
+        "description": "LTX-2.5 Image+Audio-to-Video - Animate a starting image synchronized to an audio file input. 22B parameter model with 2-stage generation pipeline.",
+        "tips": [
+          "Uses the official LTX 2.5 distilled INT8 ConvRot transformer and fixed 8-step/4-step sigma schedules",
+          "Provide a starting image AND an audio file",
+          "Audio is encoded into latent space and processed alongside video",
+          "Uses baked-in distilled INT8 ConvRot model (no separate LoRA needed)",
+          "Stage 1 defaults to euler_ancestral; Stage 2 uses the graph's fixed official sampler schedule at CFG 1.0 / no guidance",
+          "Official guide settings use LTXVPreprocess image compression 18 and Stage 1 image strength 0.7",
+          "LTXVImgToVideoInplace injects the guide at strength 0.7 in Stage 1 and strength 1.0 in Stage 2 for coherence",
+          "Final output is 2x the input resolution",
+          "Strength controls how much the video deviates from the starting image",
+          "Audio duration is automatically calculated from frames/fps"
+        ]
+      }
+    },
+    {
+      "id": "ltx25-dev-t2v",
+      "workflowId": "ltx25-22b-int8_t2v_dev",
+      "variant": "t2v",
+      "path": "t2v_dev.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "30",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "30",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "30",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.video_cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 15,
+          "max": 50,
+          "step": 1,
+          "default": 30
+        },
+        "cfg": {
+          "min": 1,
+          "max": 10,
+          "step": 0.1,
+          "default": 3
+        }
+      },
+      "assets": {},
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 24,
+          "steps": 30,
+          "cfg": 3,
+          "sampler": "euler",
+          "generateAudio": true
+        },
+        "description": "LTX-2.5 Text-to-Video with Audio (Dev) - 22B dev model with real CFG guidance. Higher quality with more steps.",
+        "tips": [
+          "Uses the official LTX 2.5 dev INT8 ConvRot transformer for Stage 1 and official distilled Speed LoRA for Stage 2",
+          "Stage 1 uses the official full-model guidance defaults: video CFG 3, audio CFG 7, STG scale 1 on block 28, modality scale 3, and guidance rescale 0.7",
+          "Non-distilled dev model requires more steps (30 default) and real CFG guidance (3.0 default)",
+          "2-stage pipeline: Stage 1 (30-step plain Euler, CFG 3.0) then 2x spatial upscale + Stage 2 (plain Euler with the fixed 4-sigma schedule, CFG 1.0 / no guidance)",
+          "Final output is 2x the input resolution (e.g., 960x544 -> 1920x1088)",
+          "Default ~4s video at near-1080p, duration 4-10s",
+          "Use grid-friendly sizes such as 1280x704 or 1920x1088; Stage 1 runs at half resolution",
+          "Frame count must be divisible by 8 + 1 (4s=97, 6s=145, 8s=193, 10s=241 frames at 24fps)",
+          "24fps default; higher fps values are passed through natively, not interpolated",
+          "22B dev model requires ~32GB+ VRAM",
+          "Audio is generated from the text prompt (dialogue, SFX, music)"
+        ]
+      }
+    },
+    {
+      "id": "ltx25-dev-i2v",
+      "workflowId": "ltx25-22b-int8_i2v_dev",
+      "variant": "i2v",
+      "path": "i2v_dev.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "30",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "30",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "30",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.video_cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "30b",
+          "path": "inputs.strength"
+        }
+      },
+      "assets": {
+        "image": {
+          "node": "15",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": false,
+          "defaultAsset": "image"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 15,
+          "max": 50,
+          "step": 1,
+          "default": 30
+        },
+        "cfg": {
+          "min": 1,
+          "max": 10,
+          "step": 0.1,
+          "default": 3
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.7
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 24,
+          "steps": 30,
+          "cfg": 3,
+          "strength": 0.7,
+          "sampler": "euler_ancestral",
+          "generateAudio": true
+        },
+        "description": "LTX-2.5 Image-to-Video with Audio (Dev) - Animate a starting image using the 22B dev model with real CFG guidance.",
+        "tips": [
+          "Uses the official LTX 2.5 dev INT8 ConvRot transformer for Stage 1 and official distilled Speed LoRA for Stage 2",
+          "Stage 1 uses the official full-model guidance defaults: video CFG 3, audio CFG 7, STG scale 1 on block 28, modality scale 3, and guidance rescale 0.7",
+          "Non-distilled dev model requires more steps (30 default) and real CFG guidance (3.0 default)",
+          "Stage 1 defaults to euler_ancestral; Stage 2 uses the graph's fixed official sampler schedule at CFG 1.0 / no guidance",
+          "Official guide settings use LTXVPreprocess image compression 18 and Stage 1 image strength 0.7",
+          "LTXVImgToVideoInplace injects the guide at strength 0.7 in Stage 1 and strength 1.0 in Stage 2 for coherence",
+          "Final output is 2x the input resolution",
+          "Strength controls how much the video deviates from the starting image",
+          "22B dev model requires ~32GB+ VRAM",
+          "Audio is generated from the text prompt"
+        ]
+      }
+    },
+    {
+      "id": "ltx25-dev-i2v-keyframes",
+      "workflowId": "ltx25-22b-int8_i2v_dev",
+      "variant": "keyframes",
+      "path": "i2v_keyframes_dev.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "24",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "24",
+          "path": "inputs.height"
+        },
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.video_cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "firstFrameStrength": {
+          "node": "25a",
+          "path": "inputs.strength"
+        },
+        "lastFrameStrength": {
+          "node": "25b",
+          "path": "inputs.strength"
+        }
+      },
+      "assets": {
+        "referenceImage": {
+          "node": "15",
+          "path": "inputs.image",
+          "optional": true,
+          "defaultAsset": "blackImage",
+          "defaultOverrides": [
+            {
+              "node": "25a",
+              "path": "inputs.strength",
+              "value": 0
+            },
+            {
+              "node": "87",
+              "path": "inputs.strength",
+              "value": 0
+            }
+          ]
+        },
+        "referenceImageEnd": {
+          "node": "16",
+          "path": "inputs.image",
+          "optional": false
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 15,
+          "max": 50,
+          "step": 1,
+          "default": 30
+        },
+        "cfg": {
+          "min": 1,
+          "max": 10,
+          "step": 0.1,
+          "default": 3
+        },
+        "firstFrameStrength": {
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.7
+        },
+        "lastFrameStrength": {
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.7
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "requiresCustomNodes": [
+          "ComfyUI-LTXVideo"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 24,
+          "steps": 30,
+          "cfg": 3,
+          "firstFrameStrength": 0.7,
+          "lastFrameStrength": 0.7,
+          "sampler": "euler_ancestral",
+          "generateAudio": true
+        },
+        "description": "LTX-2.5 Keyframe Image-to-Video with Audio (Dev) - Interpolate between first and last frame images using the 22B dev model with real CFG guidance.",
+        "tips": [
+          "Uses the official LTX 2.5 dev INT8 ConvRot transformer for Stage 1 and official distilled Speed LoRA for Stage 2",
+          "Stage 1 uses the official full-model guidance defaults: video CFG 3, audio CFG 7, STG scale 1 on block 28, modality scale 3, and guidance rescale 0.7",
+          "Uses native LTXVAddGuide nodes with the official CRF 18 and 0.7 Stage 1 guide strengths",
+          "Uses ComfyUI-LTXVideo tiled VAE decode with the decoder last-frame workaround disabled to reduce endpoint shimmer",
+          "First/last strength controls Stage 1; Stage 2 uses fixed strength 1 direct cropped guide-token conditioning for endpoint stability",
+          "Non-distilled dev model requires more steps (30 default) and real CFG guidance (3.0 default)",
+          "Provide first frame (optional) and last frame (required) images",
+          "For last-frame-only mode: omit first frame or set firstFrameStrength=0",
+          "When first frame is omitted, a black placeholder is used with strength=0",
+          "2-stage pipeline: Stage 1 (30 steps, CFG 3.0) then 2x spatial upscale + Stage 2 (fixed 4-sigma schedule, CFG 1.0 / no guidance)",
+          "Final output is 2x the input resolution",
+          "22B dev model requires ~32GB+ VRAM",
+          "Audio is generated from the text prompt"
+        ]
+      }
+    },
+    {
+      "id": "ltx25-dev-a2v",
+      "workflowId": "ltx25-22b-int8_a2v_dev",
+      "variant": "a2v",
+      "path": "a2v_dev.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "30",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "30",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "30",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.video_cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "audioStart": {
+          "node": "91",
+          "path": "inputs.start_index"
+        },
+        "audioDuration": {
+          "node": "91",
+          "path": "inputs.duration"
+        }
+      },
+      "assets": {
+        "audio": {
+          "node": "90",
+          "path": "inputs.audio",
+          "jobKey": "audio",
+          "optional": false,
+          "defaultAsset": "audio"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 15,
+          "max": 50,
+          "step": 1,
+          "default": 30
+        },
+        "cfg": {
+          "min": 1,
+          "max": 10,
+          "step": 0.1,
+          "default": 3
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "audioSource": "file",
+        "minVramGB": 32,
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 24,
+          "steps": 30,
+          "cfg": 3,
+          "sampler": "euler_ancestral",
+          "generateAudio": true
+        },
+        "description": "LTX-2.5 Audio-to-Video (Dev) - Generate video from text prompt synchronized to an audio file using the 22B dev model with real CFG guidance.",
+        "tips": [
+          "Uses the official LTX 2.5 dev INT8 ConvRot transformer for Stage 1 and official distilled Speed LoRA for Stage 2",
+          "Stage 1 uses the official full-model guidance defaults: video CFG 3, audio CFG 7, STG scale 1 on block 28, modality scale 3, and guidance rescale 0.7",
+          "Provide an audio file - video is generated synced to the audio",
+          "Audio is encoded into latent space and processed alongside video",
+          "Non-distilled dev model requires more steps (30 default) and real CFG guidance (3.0 default)",
+          "2-stage pipeline: Stage 1 (30 steps, CFG 3.0) then 2x spatial upscale + Stage 2 (fixed 4-sigma schedule, CFG 1.0 / no guidance)",
+          "Final output is 2x the input resolution",
+          "Default ~4s video, duration up to 20s at 24fps",
+          "Describe visual content in the prompt - audio provides the sound",
+          "22B dev model requires ~32GB+ VRAM",
+          "Audio duration is automatically calculated from frames/fps"
+        ]
+      }
+    },
+    {
+      "id": "ltx25-dev-ia2v",
+      "workflowId": "ltx25-22b-int8_ia2v_dev",
+      "variant": "ia2v",
+      "path": "ia2v_dev.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "30",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "30",
+          "path": "inputs.height"
+        },
+        "frames": {
+          "node": "30",
+          "path": "inputs.length"
+        },
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.video_cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          },
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "30b",
+          "path": "inputs.strength"
+        },
+        "audioStart": {
+          "node": "91",
+          "path": "inputs.start_index"
+        },
+        "audioDuration": {
+          "node": "91",
+          "path": "inputs.duration"
+        }
+      },
+      "assets": {
+        "startingImage": {
+          "node": "15",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": false,
+          "defaultAsset": "image"
+        },
+        "audio": {
+          "node": "90",
+          "path": "inputs.audio",
+          "jobKey": "audio",
+          "optional": false,
+          "defaultAsset": "audio"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 64,
+          "default": 1088
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 15,
+          "max": 50,
+          "step": 1,
+          "default": 30
+        },
+        "cfg": {
+          "min": 1,
+          "max": 10,
+          "step": 0.1,
+          "default": 3
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.7
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "audioSource": "file",
+        "minVramGB": 32,
+        "defaults": {
+          "width": 1920,
+          "height": 1088,
+          "frames": 97,
+          "fps": 24,
+          "steps": 30,
+          "cfg": 3,
+          "strength": 0.7,
+          "sampler": "euler_ancestral",
+          "generateAudio": true
+        },
+        "description": "LTX-2.5 Image+Audio-to-Video (Dev) - Animate a starting image synchronized to an audio file using the 22B dev model with real CFG guidance.",
+        "tips": [
+          "Uses the official LTX 2.5 dev INT8 ConvRot transformer for Stage 1 and official distilled Speed LoRA for Stage 2",
+          "Stage 1 uses the official full-model guidance defaults: video CFG 3, audio CFG 7, STG scale 1 on block 28, modality scale 3, and guidance rescale 0.7",
+          "Provide a starting image AND an audio file",
+          "Audio is encoded into latent space and processed alongside video",
+          "Non-distilled dev model requires more steps (30 default) and real CFG guidance (3.0 default)",
+          "Stage 1 defaults to euler_ancestral; Stage 2 uses the graph's fixed official sampler schedule at CFG 1.0 / no guidance",
+          "Official guide settings use LTXVPreprocess image compression 18 and Stage 1 image strength 0.7",
+          "LTXVImgToVideoInplace injects the guide at strength 0.7 in Stage 1 and strength 1.0 in Stage 2 for coherence",
+          "Final output is 2x the input resolution",
+          "Strength controls how much the video deviates from the starting image",
+          "22B dev model requires ~32GB+ VRAM",
+          "Audio duration is automatically calculated from frames/fps"
+        ]
+      }
+    },
+    {
+      "id": "ltx25-v2v-canny",
+      "workflowId": "ltx25-22b-int8_v2v_distilled",
+      "variant": "canny",
+      "isDefault": true,
+      "path": "v2v_canny.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.height"
+          }
+        ],
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "16b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "16vs",
+          "path": "inputs.duration"
+        },
+        "videoFrameOffset": {
+          "node": "16b",
+          "path": "inputs.batch_index"
+        },
+        "audioStart": {
+          "node": "16vs",
+          "path": "inputs.start_time"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "16",
+          "path": "inputs.file",
+          "jobKey": "referenceVideo",
+          "optional": false,
+          "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 128,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 128,
+          "default": 1024
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 8,
+          "max": 8,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1,
+          "max": 2,
+          "step": 0.1,
+          "default": 1
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "controlNetType": "canny",
+        "requiresCustomNodes": [
+          "comfyui_controlnet_aux",
+          "ComfyUI-LTXVideo"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1024,
+          "frames": 97,
+          "fps": 24,
+          "steps": 8,
+          "cfg": 1,
+          "sampler": "euler_ancestral",
+          "strength": 0.85,
+          "generateAudio": true
+        },
+        "description": "LTX-2.5 Video-to-Video with Canny Edge Control - Union IC-LoRA with half-resolution reference. 2-stage pipeline.",
+        "tips": [
+          "Uses the official LTX 2.5 distilled INT8 ConvRot transformer with its fixed sigma schedules",
+          "Lightricks' official LTX 2.5 examples explicitly support the reused LTX 2.3 IC-LoRA weight in this graph",
+          "Uses Union IC-LoRA (canny+depth+pose in one model)",
+          "Control strength 0.85 default, adjust 0.3-1.0",
+          "Reference video preprocessed with Canny edge detection",
+          "2-stage: Stage 1 (8 steps) + 2x upscale + Stage 2 (fixed 4-sigma schedule, CFG 1.0 / no guidance)",
+          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes",
+          "Output must be a multiple of 128, not the usual 64: the union-control IC-LoRA declares reference_downscale_factor=2, so the half-resolution stage-1 latent has to have even spatial dims or LTXAddVideoICLoRAGuide raises 'Latent spatial size must be divisible by latent_downscale_factor'"
+        ]
+      }
+    },
+    {
+      "id": "ltx25-v2v-depth",
+      "workflowId": "ltx25-22b-int8_v2v_distilled",
+      "variant": "depth",
+      "isDefault": false,
+      "path": "v2v_depth.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.height"
+          }
+        ],
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "16b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "16vs",
+          "path": "inputs.duration"
+        },
+        "videoFrameOffset": {
+          "node": "16b",
+          "path": "inputs.batch_index"
+        },
+        "audioStart": {
+          "node": "16vs",
+          "path": "inputs.start_time"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "16",
+          "path": "inputs.file",
+          "jobKey": "referenceVideo",
+          "optional": false,
+          "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 128,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 128,
+          "default": 1024
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 8,
+          "max": 8,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1,
+          "max": 2,
+          "step": 0.1,
+          "default": 1
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "controlNetType": "depth",
+        "requiresCustomNodes": [
+          "comfyui_controlnet_aux",
+          "ComfyUI-LTXVideo"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1024,
+          "frames": 97,
+          "fps": 24,
+          "steps": 8,
+          "cfg": 1,
+          "sampler": "euler_ancestral",
+          "strength": 0.85,
+          "generateAudio": true
+        },
+        "description": "LTX-2.5 Video-to-Video with Depth Control - Union IC-LoRA with half-resolution reference. 2-stage pipeline.",
+        "tips": [
+          "Uses the official LTX 2.5 distilled INT8 ConvRot transformer with its fixed sigma schedules",
+          "Lightricks' official LTX 2.5 examples explicitly support the reused LTX 2.3 IC-LoRA weight in this graph",
+          "Uses Union IC-LoRA (canny+depth+pose in one model)",
+          "Control strength 0.85 default, adjust 0.3-1.0",
+          "Reference video preprocessed with Depth estimation",
+          "2-stage: Stage 1 (8 steps) + 2x upscale + Stage 2 (fixed 4-sigma schedule, CFG 1.0 / no guidance)",
+          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes",
+          "Output must be a multiple of 128, not the usual 64: the union-control IC-LoRA declares reference_downscale_factor=2, so the half-resolution stage-1 latent has to have even spatial dims or LTXAddVideoICLoRAGuide raises 'Latent spatial size must be divisible by latent_downscale_factor'"
+        ]
+      }
+    },
+    {
+      "id": "ltx25-v2v-pose",
+      "workflowId": "ltx25-22b-int8_v2v_distilled",
+      "variant": "pose",
+      "isDefault": false,
+      "path": "v2v_pose.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.height"
+          }
+        ],
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "16b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "16vs",
+          "path": "inputs.duration"
+        },
+        "videoFrameOffset": {
+          "node": "16b",
+          "path": "inputs.batch_index"
+        },
+        "audioStart": {
+          "node": "16vs",
+          "path": "inputs.start_time"
+        }
+      },
+      "assets": {
+        "referenceImage": {
+          "node": "15",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": false,
+          "defaultAsset": "image"
+        },
+        "referenceVideo": {
+          "node": "16",
+          "path": "inputs.file",
+          "jobKey": "referenceVideo",
+          "optional": false,
+          "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 128,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 128,
+          "default": 1024
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 8,
+          "max": 8,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1,
+          "max": 2,
+          "step": 0.1,
+          "default": 1
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "controlNetType": "pose",
+        "requiresCustomNodes": [
+          "comfyui_controlnet_aux",
+          "ComfyUI-LTXVideo"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1024,
+          "frames": 97,
+          "fps": 24,
+          "steps": 8,
+          "cfg": 1,
+          "sampler": "euler_ancestral",
+          "strength": 0.85,
+          "generateAudio": true
+        },
+        "description": "LTX-2.5 Video-to-Video with Pose Control - Union IC-LoRA with half-resolution reference. 2-stage pipeline.",
+        "tips": [
+          "Uses the official LTX 2.5 distilled INT8 ConvRot transformer with its fixed sigma schedules",
+          "Lightricks' official LTX 2.5 examples explicitly support the reused LTX 2.3 IC-LoRA weight in this graph",
+          "Uses Union IC-LoRA (canny+depth+pose in one model)",
+          "Control strength 0.85 default, adjust 0.3-1.0",
+          "Reference video preprocessed with Pose estimation",
+          "2-stage: Stage 1 (8 steps) + 2x upscale + Stage 2 (fixed 4-sigma schedule, CFG 1.0 / no guidance)",
+          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes",
+          "Output must be a multiple of 128, not the usual 64: the union-control IC-LoRA declares reference_downscale_factor=2, so the half-resolution stage-1 latent has to have even spatial dims or LTXAddVideoICLoRAGuide raises 'Latent spatial size must be divisible by latent_downscale_factor'"
+        ]
+      }
+    },
+    {
+      "id": "ltx25-v2v-detailer",
+      "workflowId": "ltx25-22b-int8_v2v_distilled",
+      "variant": "detailer",
+      "isDefault": false,
+      "path": "v2v_detailer.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.height"
+          }
+        ],
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "16b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "16vs",
+          "path": "inputs.duration"
+        },
+        "videoFrameOffset": {
+          "node": "16b",
+          "path": "inputs.batch_index"
+        },
+        "audioStart": {
+          "node": "16vs",
+          "path": "inputs.start_time"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "16",
+          "path": "inputs.file",
+          "jobKey": "referenceVideo",
+          "optional": false,
+          "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 128,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 128,
+          "default": 1024
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 8,
+          "max": 8,
+          "step": 1,
+          "default": 8
+        },
+        "cfg": {
+          "min": 1,
+          "max": 2,
+          "step": 0.1,
+          "default": 1
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "controlNetType": "detailer",
+        "requiresCustomNodes": [
+          "ComfyUI-LTXVideo"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1024,
+          "frames": 97,
+          "fps": 24,
+          "steps": 8,
+          "cfg": 1,
+          "sampler": "euler_ancestral",
+          "strength": 0.85,
+          "generateAudio": true
+        },
+        "description": "LTX-2.5 Video-to-Video with Detailer Control - Union IC-LoRA using compressed reference frames for detail enhancement. 2-stage pipeline.",
+        "tips": [
+          "Uses the official LTX 2.5 distilled INT8 ConvRot transformer with its fixed sigma schedules",
+          "Lightricks' official LTX 2.5 examples explicitly support the reused LTX 2.3 IC-LoRA weight in this graph",
+          "Uses Union IC-LoRA with compressed reference frames (no structural extraction)",
+          "Control strength 0.85 default, adjust 0.3-1.0",
+          "Lower img_compression = more creative freedom, higher = more faithful",
+          "2-stage: Stage 1 (8 steps) + 2x upscale + Stage 2 (fixed 4-sigma schedule, CFG 1.0 / no guidance)",
+          "Requires ComfyUI-LTXVideo custom node",
+          "Output must be a multiple of 128, not the usual 64: the union-control IC-LoRA declares reference_downscale_factor=2, so the half-resolution stage-1 latent has to have even spatial dims or LTXAddVideoICLoRAGuide raises 'Latent spatial size must be divisible by latent_downscale_factor'"
+        ]
+      }
+    },
+    {
+      "id": "ltx25-dev-v2v-canny",
+      "workflowId": "ltx25-22b-int8_v2v_dev",
+      "variant": "canny",
+      "isDefault": true,
+      "path": "v2v_canny_dev.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.height"
+          }
+        ],
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "16b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.video_cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "16vs",
+          "path": "inputs.duration"
+        },
+        "videoFrameOffset": {
+          "node": "16b",
+          "path": "inputs.batch_index"
+        },
+        "audioStart": {
+          "node": "16vs",
+          "path": "inputs.start_time"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "16",
+          "path": "inputs.file",
+          "jobKey": "referenceVideo",
+          "optional": false,
+          "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 128,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 128,
+          "default": 1024
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 15,
+          "max": 50,
+          "step": 1,
+          "default": 30
+        },
+        "cfg": {
+          "min": 1,
+          "max": 7,
+          "step": 0.5,
+          "default": 3
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "controlNetType": "canny",
+        "requiresCustomNodes": [
+          "comfyui_controlnet_aux",
+          "ComfyUI-LTXVideo"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1024,
+          "frames": 97,
+          "fps": 24,
+          "steps": 30,
+          "cfg": 3,
+          "sampler": "euler_ancestral",
+          "strength": 0.85,
+          "generateAudio": true
+        },
+        "description": "LTX-2.5 Video-to-Video with Canny Edge Control (Dev) - Union IC-LoRA with half-resolution reference. Non-distilled 2-stage pipeline.",
+        "tips": [
+          "Uses the official LTX 2.5 dev INT8 ConvRot transformer for Stage 1 and official distilled Speed LoRA for Stage 2",
+          "Stage 1 uses the official full-model guidance defaults: video CFG 3, audio CFG 7, STG scale 1 on block 28, modality scale 3, and guidance rescale 0.7",
+          "Lightricks' official LTX 2.5 examples explicitly support the reused LTX 2.3 IC-LoRA weight in this graph",
+          "Uses Union IC-LoRA (canny+depth+pose in one model)",
+          "Dev model requires 32GB+ VRAM",
+          "Control strength 0.85 default, adjust 0.3-1.0",
+          "Reference video preprocessed with Canny edge detection",
+          "2-stage: Stage 1 (30 steps, CFG 3.0) + 2x upscale + Stage 2 (fixed 4-sigma schedule, CFG 1.0 / no guidance)",
+          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes",
+          "Output must be a multiple of 128, not the usual 64: the union-control IC-LoRA declares reference_downscale_factor=2, so the half-resolution stage-1 latent has to have even spatial dims or LTXAddVideoICLoRAGuide raises 'Latent spatial size must be divisible by latent_downscale_factor'"
+        ]
+      }
+    },
+    {
+      "id": "ltx25-dev-v2v-depth",
+      "workflowId": "ltx25-22b-int8_v2v_dev",
+      "variant": "depth",
+      "isDefault": false,
+      "path": "v2v_depth_dev.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.height"
+          }
+        ],
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "16b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.video_cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "16vs",
+          "path": "inputs.duration"
+        },
+        "videoFrameOffset": {
+          "node": "16b",
+          "path": "inputs.batch_index"
+        },
+        "audioStart": {
+          "node": "16vs",
+          "path": "inputs.start_time"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "16",
+          "path": "inputs.file",
+          "jobKey": "referenceVideo",
+          "optional": false,
+          "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 128,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 128,
+          "default": 1024
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 15,
+          "max": 50,
+          "step": 1,
+          "default": 30
+        },
+        "cfg": {
+          "min": 1,
+          "max": 7,
+          "step": 0.5,
+          "default": 3
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "controlNetType": "depth",
+        "requiresCustomNodes": [
+          "comfyui_controlnet_aux",
+          "ComfyUI-LTXVideo"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1024,
+          "frames": 97,
+          "fps": 24,
+          "steps": 30,
+          "cfg": 3,
+          "sampler": "euler_ancestral",
+          "strength": 0.85,
+          "generateAudio": true
+        },
+        "description": "LTX-2.5 Video-to-Video with Depth Control (Dev) - Union IC-LoRA with half-resolution reference. Non-distilled 2-stage pipeline.",
+        "tips": [
+          "Uses the official LTX 2.5 dev INT8 ConvRot transformer for Stage 1 and official distilled Speed LoRA for Stage 2",
+          "Stage 1 uses the official full-model guidance defaults: video CFG 3, audio CFG 7, STG scale 1 on block 28, modality scale 3, and guidance rescale 0.7",
+          "Lightricks' official LTX 2.5 examples explicitly support the reused LTX 2.3 IC-LoRA weight in this graph",
+          "Uses Union IC-LoRA (canny+depth+pose in one model)",
+          "Dev model requires 32GB+ VRAM",
+          "Control strength 0.85 default, adjust 0.3-1.0",
+          "Reference video preprocessed with Depth estimation",
+          "2-stage: Stage 1 (30 steps, CFG 3.0) + 2x upscale + Stage 2 (fixed 4-sigma schedule, CFG 1.0 / no guidance)",
+          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes",
+          "Output must be a multiple of 128, not the usual 64: the union-control IC-LoRA declares reference_downscale_factor=2, so the half-resolution stage-1 latent has to have even spatial dims or LTXAddVideoICLoRAGuide raises 'Latent spatial size must be divisible by latent_downscale_factor'"
+        ]
+      }
+    },
+    {
+      "id": "ltx25-dev-v2v-pose",
+      "workflowId": "ltx25-22b-int8_v2v_dev",
+      "variant": "pose",
+      "isDefault": false,
+      "path": "v2v_pose_dev.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.height"
+          }
+        ],
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "16b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.video_cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "16vs",
+          "path": "inputs.duration"
+        },
+        "videoFrameOffset": {
+          "node": "16b",
+          "path": "inputs.batch_index"
+        },
+        "audioStart": {
+          "node": "16vs",
+          "path": "inputs.start_time"
+        }
+      },
+      "assets": {
+        "referenceImage": {
+          "node": "15",
+          "path": "inputs.image",
+          "jobKey": "referenceImage",
+          "optional": false,
+          "defaultAsset": "image"
+        },
+        "referenceVideo": {
+          "node": "16",
+          "path": "inputs.file",
+          "jobKey": "referenceVideo",
+          "optional": false,
+          "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 128,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 128,
+          "default": 1024
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 15,
+          "max": 50,
+          "step": 1,
+          "default": 30
+        },
+        "cfg": {
+          "min": 1,
+          "max": 7,
+          "step": 0.5,
+          "default": 3
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "controlNetType": "pose",
+        "requiresCustomNodes": [
+          "comfyui_controlnet_aux",
+          "ComfyUI-LTXVideo"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1024,
+          "frames": 97,
+          "fps": 24,
+          "steps": 30,
+          "cfg": 3,
+          "sampler": "euler_ancestral",
+          "strength": 0.85,
+          "generateAudio": true
+        },
+        "description": "LTX-2.5 Video-to-Video with Pose Control (Dev) - Union IC-LoRA with half-resolution reference. Non-distilled 2-stage pipeline.",
+        "tips": [
+          "Uses the official LTX 2.5 dev INT8 ConvRot transformer for Stage 1 and official distilled Speed LoRA for Stage 2",
+          "Stage 1 uses the official full-model guidance defaults: video CFG 3, audio CFG 7, STG scale 1 on block 28, modality scale 3, and guidance rescale 0.7",
+          "Lightricks' official LTX 2.5 examples explicitly support the reused LTX 2.3 IC-LoRA weight in this graph",
+          "Uses Union IC-LoRA (canny+depth+pose in one model)",
+          "Dev model requires 32GB+ VRAM",
+          "Control strength 0.85 default, adjust 0.3-1.0",
+          "Reference video preprocessed with Pose estimation",
+          "2-stage: Stage 1 (30 steps, CFG 3.0) + 2x upscale + Stage 2 (fixed 4-sigma schedule, CFG 1.0 / no guidance)",
+          "Requires ComfyUI-LTXVideo and comfyui_controlnet_aux custom nodes",
+          "Output must be a multiple of 128, not the usual 64: the union-control IC-LoRA declares reference_downscale_factor=2, so the half-resolution stage-1 latent has to have even spatial dims or LTXAddVideoICLoRAGuide raises 'Latent spatial size must be divisible by latent_downscale_factor'"
+        ]
+      }
+    },
+    {
+      "id": "ltx25-dev-v2v-detailer",
+      "workflowId": "ltx25-22b-int8_v2v_dev",
+      "variant": "detailer",
+      "isDefault": false,
+      "path": "v2v_detailer_dev.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "20",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "21",
+          "path": "inputs.text"
+        },
+        "width": [
+          {
+            "node": "24",
+            "path": "inputs.width"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "24",
+            "path": "inputs.height"
+          },
+          {
+            "node": "16s",
+            "path": "inputs.height"
+          }
+        ],
+        "frames": [
+          {
+            "node": "24",
+            "path": "inputs.length"
+          },
+          {
+            "node": "16b",
+            "path": "inputs.length"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frames_number"
+          }
+        ],
+        "seed": {
+          "node": "41",
+          "path": "inputs.noise_seed"
+        },
+        "steps": {
+          "node": "31",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "42",
+          "path": "inputs.video_cfg"
+        },
+        "sampler": {
+          "node": "43",
+          "path": "inputs.sampler_name"
+        },
+        "fps": [
+          {
+            "node": "32",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "34",
+            "path": "inputs.frame_rate"
+          },
+          {
+            "node": "60",
+            "path": "inputs.fps"
+          }
+        ],
+        "filenamePrefix": {
+          "node": "70",
+          "path": "inputs.filename_prefix"
+        },
+        "strength": {
+          "node": "25",
+          "path": "inputs.strength"
+        },
+        "audioDuration": {
+          "node": "16vs",
+          "path": "inputs.duration"
+        },
+        "videoFrameOffset": {
+          "node": "16b",
+          "path": "inputs.batch_index"
+        },
+        "audioStart": {
+          "node": "16vs",
+          "path": "inputs.start_time"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "16",
+          "path": "inputs.file",
+          "jobKey": "referenceVideo",
+          "optional": false,
+          "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 3840,
+          "step": 128,
+          "default": 1920
+        },
+        "height": {
+          "min": 640,
+          "max": 3840,
+          "step": 128,
+          "default": 1024
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "steps": {
+          "min": 15,
+          "max": 50,
+          "step": 1,
+          "default": 30
+        },
+        "cfg": {
+          "min": 1,
+          "max": 5,
+          "step": 0.5,
+          "default": 3
+        },
+        "strength": {
+          "min": 0.3,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.85
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 32,
+        "controlNetType": "detailer",
+        "requiresCustomNodes": [
+          "ComfyUI-LTXVideo"
+        ],
+        "defaults": {
+          "width": 1920,
+          "height": 1024,
+          "frames": 97,
+          "fps": 24,
+          "steps": 30,
+          "cfg": 3,
+          "sampler": "euler_ancestral",
+          "strength": 0.85,
+          "generateAudio": true
+        },
+        "description": "LTX-2.5 Video-to-Video with Detailer Control (Dev) - Union IC-LoRA using compressed reference frames for detail enhancement. Non-distilled 2-stage pipeline.",
+        "tips": [
+          "Uses the official LTX 2.5 dev INT8 ConvRot transformer for Stage 1 and official distilled Speed LoRA for Stage 2",
+          "Stage 1 uses the official full-model guidance defaults: video CFG 3, audio CFG 7, STG scale 1 on block 28, modality scale 3, and guidance rescale 0.7",
+          "Lightricks' official LTX 2.5 examples explicitly support the reused LTX 2.3 IC-LoRA weight in this graph",
+          "Uses Union IC-LoRA with compressed reference frames (no structural extraction)",
+          "Dev model requires 32GB+ VRAM",
+          "Control strength 0.85 default, adjust 0.3-1.0",
+          "Lower img_compression = more creative freedom, higher = more faithful",
+          "2-stage: Stage 1 (30 steps, CFG 3.0) + 2x upscale + Stage 2 (fixed 4-sigma schedule, CFG 1.0 / no guidance)",
+          "Requires ComfyUI-LTXVideo custom node",
+          "Output must be a multiple of 128, not the usual 64: the union-control IC-LoRA declares reference_downscale_factor=2, so the half-resolution stage-1 latent has to have even spatial dims or LTXAddVideoICLoRAGuide raises 'Latent spatial size must be divisible by latent_downscale_factor'"
+        ]
+      }
+    },
+    {
+      "id": "ltx25-v2v-outpaint",
+      "workflowId": "ltx25-22b-int8_v2v_distilled",
+      "variant": "outpaint",
+      "isDefault": false,
+      "path": "v2v_outpaint.json",
+      "version": "2.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "2483",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "2612",
+          "path": "inputs.text"
+        },
+        "width": [
+          {
+            "node": "5363",
+            "path": "inputs.width"
+          },
+          {
+            "node": "5363m",
+            "path": "inputs.width"
+          }
+        ],
+        "height": [
+          {
+            "node": "5363",
+            "path": "inputs.height"
+          },
+          {
+            "node": "5363m",
+            "path": "inputs.height"
+          }
+        ],
+        "frames": {
+          "node": "6002",
+          "path": "inputs.length"
+        },
+        "seed": [
+          {
+            "node": "4832",
+            "path": "inputs.noise_seed"
+          },
+          {
+            "node": "5210",
+            "path": "inputs.noise_seed"
+          }
+        ],
+        "cfg": {
+          "node": "4828",
+          "path": "inputs.cfg"
+        },
+        "filenamePrefix": {
+          "node": "5228",
+          "path": "inputs.filename_prefix"
+        },
+        "outpaintPosition": [
+          {
+            "node": "5363",
+            "path": "inputs.crop_position"
+          },
+          {
+            "node": "5363m",
+            "path": "inputs.crop_position"
+          }
+        ]
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "5368",
+          "path": "inputs.file",
+          "jobKey": "referenceVideo",
+          "optional": false,
+          "defaultAsset": "video"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 512,
+          "max": 2048,
+          "step": 64,
+          "default": 1536
+        },
+        "height": {
+          "min": 512,
+          "max": 2048,
+          "step": 64,
+          "default": 1536
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "cfg": {
+          "min": 1,
+          "max": 6,
+          "step": 0.5,
+          "default": 1
+        },
+        "steps": {
+          "min": 8,
+          "max": 8,
+          "step": 1,
+          "default": 8
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "controlNetType": "outpaint",
+        "dimensionParametersUseOutputSize": true,
+        "requiresCustomNodes": [
+          "ComfyUI-LTXVideo",
+          "ComfyUI-KJNodes"
+        ],
+        "defaults": {
+          "width": 1536,
+          "height": 1536,
+          "frames": 97,
+          "cfg": 1,
+          "outpaintPosition": "center",
+          "generateAudio": true,
+          "steps": 8
+        },
+        "description": "LTX-2.5 Video-to-Video Outpaint (official in-graph) - expands the source video onto a larger canvas (target_width x target_height) and fills the new margins via the official Outpaint IC-LoRA. The kept region is composited back from the original frames in-graph (no ffmpeg). 2-stage distilled pipeline.",
+        "tips": [
+          "Uses the official LTX 2.5 distilled INT8 ConvRot transformer with its fixed sigma schedules",
+          "Lightricks' official LTX 2.5 examples explicitly support the reused LTX 2.3 IC-LoRA weight in this graph",
+          "Set width/height to the TARGET canvas; the source video is padded to fit and only the new margins are generated",
+          "outpaintPosition anchors the source (center/top/bottom/left/right); the new content fills the opposite side(s). e.g. position=left -> source pinned left, new content on the right.",
+          "Official LoRA + sampler/sigmas are fixed in the graph: 8-step Stage 1 plus the fixed Stage 2 sigma schedule; steps/sampler are not exposed",
+          "Works prompt-free; if prompting, describe ONLY the new margin region, not the full scene/subject",
+          "Stage 1 CFG defaults to 1 (official); raising it affects prompt control over the margins while Stage 2 remains CFG 1 / no guidance",
+          "Output frame rate is inherited from the source video (no fps control in this graph)",
+          "Audio is carried through from the source video and re-muxed in-graph",
+          "Requires ComfyUI-LTXVideo and ComfyUI-KJNodes custom nodes"
+        ],
+        "enums": {
+          "outpaintPosition": [
+            "center",
+            "top",
+            "bottom",
+            "left",
+            "right"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ltx25-v2v-inpaint",
+      "workflowId": "ltx25-22b-int8_v2v_distilled",
+      "variant": "inpaint",
+      "isDefault": false,
+      "path": "v2v_inpaint.json",
+      "version": "2.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "2483",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "2612",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "5393",
+          "path": "inputs.resize_type.width"
+        },
+        "height": {
+          "node": "5393",
+          "path": "inputs.resize_type.height"
+        },
+        "frames": [
+          {
+            "node": "6002",
+            "path": "inputs.length"
+          }
+        ],
+        "seed": [
+          {
+            "node": "4832",
+            "path": "inputs.noise_seed"
+          },
+          {
+            "node": "5210",
+            "path": "inputs.noise_seed"
+          }
+        ],
+        "cfg": {
+          "node": "4828",
+          "path": "inputs.cfg"
+        },
+        "filenamePrefix": {
+          "node": "5228",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "assets": {
+        "referenceVideo": {
+          "node": "5368",
+          "path": "inputs.file",
+          "jobKey": "referenceVideo",
+          "optional": false,
+          "defaultAsset": "video"
+        },
+        "referenceMask": {
+          "node": "7000",
+          "path": "inputs.image",
+          "jobKey": "referenceMask",
+          "optional": false
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 512,
+          "max": 2048,
+          "step": 64,
+          "default": 1280
+        },
+        "height": {
+          "min": 512,
+          "max": 2048,
+          "step": 64,
+          "default": 720
+        },
+        "frames": {
+          "min": 25,
+          "max": 505,
+          "step": 8,
+          "default": 97
+        },
+        "cfg": {
+          "min": 1,
+          "max": 6,
+          "step": 0.5,
+          "default": 1
+        },
+        "steps": {
+          "min": 8,
+          "max": 8,
+          "step": 1,
+          "default": 8
+        }
+      },
+      "metadata": {
+        "type": "video",
+        "hasAudio": true,
+        "minVramGB": 24,
+        "controlNetType": "inpaint",
+        "dimensionParametersUseOutputSize": true,
+        "requiresCustomNodes": [
+          "ComfyUI-LTXVideo",
+          "ComfyUI-KJNodes"
+        ],
+        "defaults": {
+          "width": 1280,
+          "height": 720,
+          "frames": 97,
+          "cfg": 1,
+          "generateAudio": true,
+          "steps": 8
+        },
+        "description": "LTX-2.5 Video-to-Video Inpaint (official in-graph) - regenerates the masked region of the source video while compositing the unmasked region back from the original frames in-graph (no ffmpeg). Driven by a mask video (white = regenerate). 2-stage distilled pipeline.",
+        "tips": [
+          "Uses the official LTX 2.5 distilled INT8 ConvRot transformer with its fixed sigma schedules",
+          "Lightricks' official LTX 2.5 examples explicitly support the reused LTX 2.3 IC-LoRA weight in this graph",
+          "Provide a single mask IMAGE (referenceMask) sized to the source; white pixels (red channel) mark the region to regenerate. It is repeated across all frames in-graph.",
+          "The mask is dilated in-graph; the unmasked region is preserved pixel-faithfully",
+          "Set width/height to the TARGET canvas; the source video and mask are resized together before the graph derives its half-resolution Stage 1 branch",
+          "Output frame rate is inherited from the source video (no fps control in this graph)",
+          "Official LoRA + sampler/sigmas are FIXED in the graph; steps/sampler are not exposed",
+          "Works prompt-free; if prompting, describe the desired content of the masked region",
+          "Stage 1 CFG defaults to 1 (official); raising it affects prompt control while Stage 2 remains CFG 1 / no guidance",
+          "Requires ComfyUI-LTXVideo and ComfyUI-KJNodes custom nodes"
+        ]
+      }
+    }
+  ]
+}

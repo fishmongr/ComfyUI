@@ -12,6 +12,8 @@ from .ldm.cascade.stage_c_coder import StageC_coder
 from .ldm.audio.autoencoder import AudioOobleckVAE
 import comfy.ldm.genmo.vae.model
 import comfy.ldm.lightricks.vae.causal_video_autoencoder
+import comfy.ldm.lightricks.vae.na_diffusion_decoder
+import comfy.ldm.lightricks.vae.audio_vae
 import comfy.ldm.cosmos.vae
 import comfy.ldm.wan.vae
 import comfy.ldm.wan.vae2_2
@@ -66,6 +68,7 @@ import comfy.text_encoders.minimax
 import comfy.ldm.minimax.vae
 import comfy.ldm.minimax.audio_vae
 import comfy.text_encoders.krea2
+import comfy.text_encoders.gemma4
 
 import comfy.model_patcher
 import comfy.lora
@@ -498,6 +501,7 @@ class CLIP:
         top_p=0.95,
         min_p=0.0,
         repetition_penalty=1.0,
+        presence_penalty=0.0,
         seed=None,
     ):
         self.cond_stage_model.reset_clip_options()
@@ -516,6 +520,7 @@ class CLIP:
             top_p=top_p,
             min_p=min_p,
             repetition_penalty=repetition_penalty,
+            presence_penalty=presence_penalty,
             seed=seed,
         )
 
@@ -638,6 +643,44 @@ class VAE:
                 self.first_stage_model = StageC_coder()
                 self.downscale_ratio = 32
                 self.latent_channels = 16
+            elif "decoder.conv_in_x_t.weight" in sd:
+                # LTX 2.5 diffusion VAE decoder.
+                vae_config = None
+                if metadata is not None and "config" in metadata:
+                    vae_config = json.loads(metadata["config"]).get("vae", None)
+                self.first_stage_model = (
+                    comfy.ldm.lightricks.vae.na_diffusion_decoder.CausalDiffusionVAE(
+                        config=vae_config
+                    )
+                )
+                self.latent_channels = sd["decoder.conv_in.weight"].shape[1]
+                self.latent_dim = 3
+                self.disable_offload = True
+                self.crop_input = False
+                self.memory_used_decode = lambda shape, dtype: (
+                    1700
+                    * shape[2]
+                    * shape[3]
+                    * shape[4]
+                    * (8 * 8 * 8)
+                    * model_management.dtype_size(dtype)
+                )
+                self.memory_used_encode = lambda shape, dtype: (
+                    80
+                    * max(shape[2], 7)
+                    * shape[3]
+                    * shape[4]
+                    * model_management.dtype_size(dtype)
+                )
+                self.upscale_ratio = (lambda a: max(0, a * 8 - 7), 32, 32)
+                self.upscale_index_formula = (8, 32, 32)
+                self.downscale_ratio = (
+                    lambda a: max(0, math.floor((a + 7) / 8)),
+                    32,
+                    32,
+                )
+                self.downscale_index_formula = (8, 32, 32)
+                self.working_dtypes = [torch.bfloat16, torch.float32]
             elif "decoder.conv_in.weight" in sd:
                 if sd["decoder.conv_in.weight"].shape[1] == 64:
                     ddconfig = {
@@ -1148,6 +1191,37 @@ class VAE:
                 ).clamp(min=1.0)
                 self.process_input = lambda audio: audio
                 self.working_dtypes = [torch.bfloat16, torch.float16, torch.float32]
+                self.disable_offload = True
+                self.extra_1d_channel = 16
+            elif (
+                "vocoder.resblocks.0.convs1.0.weight" in sd
+                or "vocoder.vocoder.resblocks.0.convs1.0.weight" in sd
+            ):
+                sd = comfy.utils.state_dict_prefix_replace(
+                    sd, {"audio_vae.": "autoencoder."}
+                )
+                self.first_stage_model = comfy.ldm.lightricks.vae.audio_vae.AudioVAE(
+                    metadata=metadata
+                )
+                self.memory_used_encode = lambda shape, dtype: (
+                    shape[2] * 330 * model_management.dtype_size(dtype)
+                )
+                self.memory_used_decode = lambda shape, dtype: (
+                    shape[2] * shape[3] * 87000 * model_management.dtype_size(dtype)
+                )
+                self.latent_channels = self.first_stage_model.latent_channels
+                self.audio_sample_rate_output = (
+                    self.first_stage_model.output_sample_rate
+                )
+                self.autoencoder = self.first_stage_model.autoencoder
+                self.output_channels = 2
+                self.pad_channel_value = "replicate"
+                self.upscale_ratio = 4096
+                self.downscale_ratio = 4096
+                self.latent_dim = 2
+                self.process_output = lambda audio: audio
+                self.process_input = lambda audio: audio
+                self.working_dtypes = [torch.float32]
                 self.disable_offload = True
                 self.extra_1d_channel = 16
             elif (
@@ -1751,12 +1825,46 @@ class VAE:
                 tile = 256 // self.spacial_compression_decode()
                 overlap = tile // 4
                 if self.handles_tiling:
+                    memory_used = self.memory_used_decode(
+                        self._tile_bounded_shape(samples_in.shape, tile, tile, None),
+                        self.vae_dtype,
+                    )
+                    model_management.load_models_gpu(
+                        [self.patcher],
+                        memory_required=memory_used,
+                        force_full_load=self.disable_offload,
+                    )
                     pixel_samples = self._decode_tiled_owned(
                         samples_in, tile_x=tile, tile_y=tile, overlap=overlap
                     )
                 else:
+                    budget = min(
+                        memory_used,
+                        int(model_management.get_total_memory(self.device) * 0.8),
+                    )
+                    model_management.load_models_gpu(
+                        [self.patcher],
+                        memory_required=budget,
+                        force_full_load=self.disable_offload,
+                    )
+                    tile_t = samples_in.shape[2]
+                    estimate = lambda temporal, spatial: self.memory_used_decode(
+                        self._tile_bounded_shape(
+                            samples_in.shape, spatial, spatial, temporal
+                        ),
+                        self.vae_dtype,
+                    )
+                    while tile_t > 2 and estimate(tile_t, tile) > budget:
+                        tile_t = -(-tile_t // 2)
+                    while (
+                        tile * 2 <= max(samples_in.shape[3], samples_in.shape[4])
+                        and estimate(tile_t, tile * 2) <= budget
+                    ):
+                        tile *= 2
+                    overlap = tile // 4
                     pixel_samples = self.decode_tiled_3d(
                         samples_in,
+                        tile_t=tile_t,
                         tile_x=tile,
                         tile_y=tile,
                         overlap=(1, overlap, overlap),
@@ -1764,6 +1872,25 @@ class VAE:
 
         pixel_samples = pixel_samples.to(self.output_device).movedim(1, -1)
         return pixel_samples
+
+    def _tile_bounded_shape(self, shape, tile_x, tile_y, tile_t):
+        """Clamp a latent shape to one tile for peak-memory estimates."""
+        bounded = list(shape)
+        if len(bounded) == 5:
+            if tile_t is not None:
+                bounded[2] = min(bounded[2], tile_t)
+            if tile_y is not None:
+                bounded[3] = min(bounded[3], tile_y)
+            if tile_x is not None:
+                bounded[4] = min(bounded[4], tile_x)
+        elif len(bounded) == 4 and self.extra_1d_channel is None:
+            if tile_y is not None:
+                bounded[2] = min(bounded[2], tile_y)
+            if tile_x is not None:
+                bounded[3] = min(bounded[3], tile_x)
+        elif tile_x is not None:
+            bounded[-1] = min(bounded[-1], tile_x)
+        return tuple(bounded)
 
     def decode_tiled(
         self,
@@ -1776,8 +1903,9 @@ class VAE:
     ):
         self.throw_exception_if_invalid()
         memory_used = self.memory_used_decode(
-            samples.shape, self.vae_dtype
-        )  # TODO: calculate mem required for tile
+            self._tile_bounded_shape(samples.shape, tile_x, tile_y, tile_t),
+            self.vae_dtype,
+        )
         model_management.load_models_gpu(
             [self.patcher],
             memory_required=memory_used,
@@ -2113,6 +2241,10 @@ class TEModel(Enum):
     QWEN3VL_4B = 23
     QWEN3VL_8B = 24
     QWEN3VL_32B = 25
+    GEMMA_4_E4B = 26
+    GEMMA_4_E2B = 27
+    GEMMA_4_31B = 28
+    GEMMA_4_12B = 29
 
 
 def detect_te_model(sd):
@@ -2138,6 +2270,24 @@ def detect_te_model(sd):
             return TEModel.BYT5_SMALL_GLYPH
         return TEModel.T5_BASE
     if "model.layers.0.post_feedforward_layernorm.weight" in sd:
+        if "model.layers.59.self_attn.q_norm.weight" in sd:
+            return TEModel.GEMMA_4_31B
+        # Gemma 4 12B Unified has 48 layers and drops v_proj in global layers.
+        if (
+            "model.layers.47.self_attn.q_norm.weight" in sd
+            and "model.layers.5.self_attn.v_proj.weight" not in sd
+        ):
+            return TEModel.GEMMA_4_12B
+        if (
+            "model.layers.41.self_attn.q_norm.weight" in sd
+            and "model.layers.47.self_attn.q_norm.weight" not in sd
+        ):
+            return TEModel.GEMMA_4_E4B
+        if (
+            "model.layers.34.self_attn.q_norm.weight" in sd
+            and "model.layers.41.self_attn.q_norm.weight" not in sd
+        ):
+            return TEModel.GEMMA_4_E2B
         if "model.layers.47.self_attn.q_norm.weight" in sd:
             return TEModel.GEMMA_3_12B
         if "model.layers.0.self_attn.q_norm.weight" in sd:
@@ -2313,6 +2463,41 @@ def load_text_encoder_state_dicts(
             else:
                 clip_target.clip = comfy.text_encoders.sa_t5.SAT5Model
                 clip_target.tokenizer = comfy.text_encoders.sa_t5.SAT5Tokenizer
+        elif te_model in (
+            TEModel.GEMMA_4_E4B,
+            TEModel.GEMMA_4_E2B,
+            TEModel.GEMMA_4_31B,
+            TEModel.GEMMA_4_12B,
+        ):
+            gemma4_models = {
+                TEModel.GEMMA_4_E4B: comfy.text_encoders.gemma4.Gemma4_E4B,
+                TEModel.GEMMA_4_E2B: comfy.text_encoders.gemma4.Gemma4_E2B,
+                TEModel.GEMMA_4_31B: comfy.text_encoders.gemma4.Gemma4_31B,
+                TEModel.GEMMA_4_12B: comfy.text_encoders.gemma4.Gemma4_12B,
+            }
+            variant = gemma4_models[te_model]
+            if (
+                te_model == TEModel.GEMMA_4_12B
+                and "text_embedding_projection.video_aggregate_embed.weight"
+                in clip_data[0]
+            ):
+                clip_target.clip = comfy.text_encoders.lt.ltxav_te(
+                    **llama_detect(clip_data),
+                    **comfy.text_encoders.lt.sd_detect(clip_data),
+                    text_encoder_model=comfy.text_encoders.gemma4.gemma4_text_encoder_model(
+                        variant
+                    ),
+                    text_encoder_key="gemma4",
+                )
+                clip_target.tokenizer = comfy.text_encoders.lt.ltxav_gemma4_tokenizer(
+                    variant.tokenizer
+                )
+            else:
+                clip_target.clip = comfy.text_encoders.gemma4.gemma4_te(
+                    **llama_detect(clip_data), model_class=variant
+                )
+                clip_target.tokenizer = variant.tokenizer
+            tokenizer_data["tokenizer_json"] = clip_data[0].get("tokenizer_json", None)
         elif te_model == TEModel.GEMMA_2_2B:
             clip_target.clip = comfy.text_encoders.lumina2.te(**llama_detect(clip_data))
             clip_target.tokenizer = comfy.text_encoders.lumina2.LuminaTokenizer
@@ -2520,11 +2705,43 @@ def load_text_encoder_state_dicts(
                 comfy.text_encoders.kandinsky5.Kandinsky5TokenizerImage
             )
         elif clip_type == CLIPType.LTXV:
-            clip_target.clip = comfy.text_encoders.lt.ltxav_te(
-                **llama_detect(clip_data), **comfy.text_encoders.lt.sd_detect(clip_data)
+            te_models = [detect_te_model(sd) for sd in clip_data]
+            gemma4_models = {
+                TEModel.GEMMA_4_E4B: comfy.text_encoders.gemma4.Gemma4_E4B,
+                TEModel.GEMMA_4_E2B: comfy.text_encoders.gemma4.Gemma4_E2B,
+                TEModel.GEMMA_4_31B: comfy.text_encoders.gemma4.Gemma4_31B,
+                TEModel.GEMMA_4_12B: comfy.text_encoders.gemma4.Gemma4_12B,
+            }
+            gemma4_type = next(
+                (model for model in te_models if model in gemma4_models), None
             )
-            clip_target.tokenizer = comfy.text_encoders.lt.LTXAVGemmaTokenizer
-            tokenizer_data["spiece_model"] = clip_data[0].get("spiece_model", None)
+            if gemma4_type is None:
+                clip_target.clip = comfy.text_encoders.lt.ltxav_te(
+                    **llama_detect(clip_data),
+                    **comfy.text_encoders.lt.sd_detect(clip_data),
+                )
+                clip_target.tokenizer = comfy.text_encoders.lt.LTXAVGemmaTokenizer
+                gemma_sd = (
+                    clip_data[te_models.index(TEModel.GEMMA_3_12B)]
+                    if TEModel.GEMMA_3_12B in te_models
+                    else clip_data[0]
+                )
+                tokenizer_data["spiece_model"] = gemma_sd.get("spiece_model", None)
+            else:
+                variant = gemma4_models[gemma4_type]
+                clip_target.clip = comfy.text_encoders.lt.ltxav_te(
+                    **llama_detect(clip_data),
+                    **comfy.text_encoders.lt.sd_detect(clip_data),
+                    text_encoder_model=comfy.text_encoders.gemma4.gemma4_text_encoder_model(
+                        variant
+                    ),
+                    text_encoder_key="gemma4",
+                )
+                clip_target.tokenizer = comfy.text_encoders.lt.ltxav_gemma4_tokenizer(
+                    variant.tokenizer
+                )
+                gemma_sd = clip_data[te_models.index(gemma4_type)]
+                tokenizer_data["tokenizer_json"] = gemma_sd.get("tokenizer_json", None)
         elif clip_type == CLIPType.NEWBIE:
             clip_target.clip = comfy.text_encoders.newbie.te(**llama_detect(clip_data))
             clip_target.tokenizer = comfy.text_encoders.newbie.NewBieTokenizer

@@ -65,13 +65,37 @@ export interface WorkflowConfig {
 const WORKFLOW_VRAM_REQUIREMENTS: Record<string, { minVramGB: number; label: string }> = {
   // LightX2V T2V uses 4-step LoRA distillation - can run on 16GB GPUs
   // 'wan_v2.2-14b-fp8_t2v_lightx2v': { minVramGB: 16, label: '14B T2V LightX2V' },
+  'ltx25-22b-int8_t2v_distilled': { minVramGB: 23, label: 'LTX-2.5 22B Distilled' },
+  'ltx25-22b-int8_i2v_distilled': { minVramGB: 23, label: 'LTX-2.5 22B Distilled' },
+  'ltx25-22b-int8_a2v_distilled': { minVramGB: 23, label: 'LTX-2.5 22B Distilled' },
+  'ltx25-22b-int8_ia2v_distilled': { minVramGB: 23, label: 'LTX-2.5 22B Distilled' },
+  'ltx25-22b-int8_t2v_dev': { minVramGB: 32, label: 'LTX-2.5 22B Dev' },
+  'ltx25-22b-int8_i2v_dev': { minVramGB: 32, label: 'LTX-2.5 22B Dev' },
+  'ltx25-22b-int8_a2v_dev': { minVramGB: 32, label: 'LTX-2.5 22B Dev' },
+  'ltx25-22b-int8_ia2v_dev': { minVramGB: 32, label: 'LTX-2.5 22B Dev' },
+  'ltx25-22b-int8_v2v_distilled': { minVramGB: 23, label: 'LTX-2.5 22B Distilled V2V' },
+  'ltx25-22b-int8_v2v_dev': { minVramGB: 32, label: 'LTX-2.5 22B Dev V2V' },
 };
 
 /**
  * Workflows that should only be available in non-production environments.
  * These are experimental or beta features that need testing before production rollout.
  */
-const NON_PRODUCTION_ONLY_WORKFLOWS: string[] = [];
+const NON_PRODUCTION_ONLY_WORKFLOWS: string[] = [
+  // Initial LTX-2.5 production support is intentionally Turbo/Distilled only.
+  // Keep the Dev graphs available for isolated diagnostics, but never let a
+  // stale API catalog or PREFERRED_WORKFLOW_IDS opt a production worker into
+  // the unpublished, unvalidated full-Dev path.
+  'ltx25-22b-int8_t2v_dev',
+  'ltx25-22b-int8_i2v_dev',
+  'ltx25-22b-int8_a2v_dev',
+  'ltx25-22b-int8_ia2v_dev',
+  'ltx25-22b-int8_v2v_dev',
+];
+
+export function isProductionWorkflowAllowed(workflowId: WorkflowId): boolean {
+  return !NON_PRODUCTION_ONLY_WORKFLOWS.includes(workflowId);
+}
 
 /**
  * Exact model paths retired from the persistent ComfyUI models volume.
@@ -129,7 +153,7 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   // Using 23GB threshold to accommodate GPUs that report slightly less than 24GB
   { pattern: /14b/i, minVramGB: 23, label: '14B' },
   { pattern: /19b/i, minVramGB: 23, label: '19B' },  // LTX2 models
-  { pattern: /22b/i, minVramGB: 23, label: '22B' },  // LTX2.3 models
+  { pattern: /22b/i, minVramGB: 23, label: '22B' },  // LTX2.3/LTX2.5 models
   // LTX-2.3 10Eros v1.4 (~27GB fp8mixed full checkpoint must sit resident): 32GB-class GPUs only.
   // Threshold 30 (not 32) matches the socket router's LTX23_10EROS_MIN_VRAM_GB and tolerates
   // 32GB cards that report slightly under 32 (ECC/VM) after rounding; still excludes 24GB cards.
@@ -450,8 +474,8 @@ export class WorkflowConfigLoader {
 
     // Filter out non-production workflows in production environment
     if (this.workerConfig.sogniEnv === 'production') {
-      const filtered = baseWorkflows.filter(id => !NON_PRODUCTION_ONLY_WORKFLOWS.includes(id));
-      const excluded = baseWorkflows.filter(id => NON_PRODUCTION_ONLY_WORKFLOWS.includes(id));
+      const filtered = baseWorkflows.filter(isProductionWorkflowAllowed);
+      const excluded = baseWorkflows.filter(id => !isProductionWorkflowAllowed(id));
       if (excluded.length > 0) {
         logger.info(`Skipping non-production workflows in production: ${excluded.join(', ')}`);
       }
@@ -667,46 +691,6 @@ export class WorkflowConfigLoader {
     } else {
       logger.info('Spicy model cleanup: no spicy-exclusive files present on disk.');
     }
-    return { deleted, freedBytes };
-  }
-
-  /**
-   * Remove exact, superseded model files from the local persistent volume.
-   * Missing files are already retired and therefore succeed. Any other
-   * deletion failure aborts startup so a worker cannot silently retain a
-   * model that Sogni has explicitly retired.
-   */
-  pruneRetiredModelFiles(comfyRoot: string): { deleted: number; freedBytes: number } {
-    const modelsRoot = path.resolve(comfyRoot, 'models');
-    let deleted = 0;
-    let freedBytes = 0;
-
-    for (const relativePath of RETIRED_MODEL_FILES) {
-      const localPath = path.resolve(comfyRoot, relativePath);
-      if (!localPath.startsWith(`${modelsRoot}${path.sep}`)) {
-        throw new Error(`Refusing to prune retired model outside models root: ${localPath}`);
-      }
-
-      let stat: fs.Stats;
-      try {
-        stat = fs.lstatSync(localPath);
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
-          continue;
-        }
-        throw err;
-      }
-
-      if (!stat.isFile() && !stat.isSymbolicLink()) {
-        throw new Error(`Refusing to prune non-file retired model path: ${localPath}`);
-      }
-
-      fs.unlinkSync(localPath);
-      deleted++;
-      freedBytes += stat.isFile() ? stat.size : 0;
-      logger.info(`Removed retired model file: ${localPath}`);
-    }
-
     return { deleted, freedBytes };
   }
 

@@ -12,11 +12,12 @@
 #
 # CUDA 13 CHANNEL ONLY: publish to `sogni/comfy-worker-cu13`. This image
 # is not eligible for the universal `sogni/comfy-worker:latest` tag.
-# Known scope cuts vs Dockerfile.wan-worker:
+# Attention/runtime differences vs Dockerfile.wan-worker:
 #   - SageAttention covers SM80/86/89/120; release eligibility remains limited
 #     to the x86 hardware and workflows selected by the installer policy.
-#   - No FlashAttention. Hopper is unsupported by this canary; H100/H200 must
-#     remain on a release image that includes the qualified Hopper artifact.
+#   - FlashAttention uses a hash-pinned prebuilt wheel for the exact CUDA 13 /
+#     Torch 2.11 / Python 3.12 / CXX11 ABI tuple. The failed source-build
+#     experiment remains retired; release builds never fall back to compilation.
 #   - Driver floor: CUDA 13.0 requires R580+. The installer enforces that floor
 #     before selecting this image; older drivers stay on the universal channel.
 #
@@ -47,7 +48,8 @@ ENV PATH="/venv/bin:${PATH}" \
     TORCH_CUDA_ARCH_LIST="8.0;8.6;8.9;12.0"
 
 # Full fleet arch coverage (Ampere/Ada/SM120) matching the production image;
-# Hopper stays FlashAttention-only and is out of scope for this build.
+# Hopper remains FlashAttention-only; the runtime image installs its separately
+# hash-pinned wheel below.
 # MAX_JOBS=4: the int8/fp8 kernels OOM-killed a 128 GB host at 8 jobs (see
 # Dockerfile.wan-worker).
 RUN git clone --depth 100 https://github.com/thu-ml/SageAttention.git /opt/SageAttention && \
@@ -62,7 +64,6 @@ RUN git clone --depth 100 https://github.com/thu-ml/SageAttention.git /opt/SageA
 FROM nvidia/cuda:13.0.1-cudnn-runtime-ubuntu24.04
 
 ARG DEBIAN_FRONTEND=noninteractive
-
 ENV PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:/usr/local/bin:${PATH}" \
     CUDA_MODULE_LOADING=LAZY \
@@ -97,10 +98,34 @@ RUN python3 -m venv /opt/venv && \
 # --- Pinned PyTorch CUDA 13.0 x86-64 stack (same tuple as the Spark image) ---
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cu130 \
         torch==2.11.0+cu130 torchvision==0.26.0+cu130 torchaudio==2.11.0+cu130 && \
-    printf 'torch==2.11.0+cu130\ntorchvision==0.26.0+cu130\ntorchaudio==2.11.0+cu130\ncomfy-kitchen==0.2.28\n' \
+    printf 'torch==2.11.0+cu130\ntorchvision==0.26.0+cu130\ntorchaudio==2.11.0+cu130\ncomfy-kitchen==0.2.30\n' \
         > /opt/torch-constraints.txt
 ENV PIP_CONSTRAINT=/opt/torch-constraints.txt \
     PIP_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cu130
+
+# FlashAttention is mandatory in release builds so the same CUDA 13 artifact
+# remains eligible for Hopper. This community-built wheel is the exact upstream
+# FlashAttention 2.8.3 source tuple required here and is locked by SHA-256.
+# BUILD_FLASH_ATTN=0 exists only for explicitly labelled local diagnostics.
+ARG BUILD_FLASH_ATTN=1
+ARG FLASH_ATTN_VERSION=2.8.3
+ARG FLASH_ATTN_WHEEL_NAME=flash_attn-2.8.3+cu13torch2.11cxx11abiTRUE-cp312-cp312-linux_x86_64.whl
+ARG FLASH_ATTN_WHEEL_URL=https://github.com/adithyaxx/flash-attention/releases/download/v2.8.3/flash_attn-2.8.3%2Bcu13torch2.11cxx11abiTRUE-cp312-cp312-linux_x86_64.whl
+ARG FLASH_ATTN_WHEEL_SHA256=eea423825f3e12818b98b2078e2cb5ce6fe6b73d22612316d2a55fad4701938f
+RUN mkdir -p /tmp/flash-wheels && \
+    if [ "$BUILD_FLASH_ATTN" = "1" ]; then \
+        curl -fL --retry 5 --retry-delay 2 \
+            -o "/tmp/flash-wheels/${FLASH_ATTN_WHEEL_NAME}" \
+            "${FLASH_ATTN_WHEEL_URL}" && \
+        echo "${FLASH_ATTN_WHEEL_SHA256}  /tmp/flash-wheels/${FLASH_ATTN_WHEEL_NAME}" | sha256sum -c - && \
+        python -m pip install --no-cache-dir --no-deps --no-index \
+            "/tmp/flash-wheels/${FLASH_ATTN_WHEEL_NAME}" && \
+        python -c "import flash_attn; assert flash_attn.__version__ == '${FLASH_ATTN_VERSION}'; print('CUDA 13 FlashAttention wheel import OK', flash_attn.__version__)" && \
+        rm -rf /tmp/flash-wheels; \
+    else \
+        echo "Skipping mandatory CUDA 13 FlashAttention wheel for diagnostic build only" && \
+        rm -rf /tmp/flash-wheels; \
+    fi
 
 COPY requirements.txt requirements_interpolation.txt pyproject.toml README.md ./
 
@@ -126,6 +151,7 @@ expected = {
     "torch": "2.11.0+cu130",
     "torchvision": "0.26.0+cu130",
     "torchaudio": "2.11.0+cu130",
+    "comfy-kitchen": "0.2.30",
 }
 for package, version in expected.items():
     actual = md.version(package)
@@ -190,7 +216,7 @@ RUN git clone --depth 100 https://github.com/TTPlanetPig/Comfyui_TTP_Toolset.git
     if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt; fi && \
     rm -rf /root/.cache/pip
 
-ARG LTXVIDEO_COMMIT=4f45fd6c
+ARG LTXVIDEO_COMMIT=ac4d99839020b983e956a8ab67ec38aec1b6e65a
 RUN git clone --depth 100 https://github.com/Lightricks/ComfyUI-LTXVideo.git custom_nodes/ComfyUI-LTXVideo && \
     cd custom_nodes/ComfyUI-LTXVideo && git checkout $LTXVIDEO_COMMIT && \
     python -c 'from pathlib import Path; p = Path("pyramid_blending.py"); t = p.read_text(); t = t.replace("    pad,\n", ""); t = t.replace("        image = pad(image,", "        image = F.pad(image,"); t = t.replace("        images = pad(images,", "        images = F.pad(images,"); p.write_text(t)' && \
@@ -233,9 +259,19 @@ assert spec.loader is not None
 spec.loader.exec_module(module)
 
 required_nodes = {
+    "LTXAddVideoICLoRAGuide",
+    "LTXAddVideoICLoRAGuideAdvanced",
+    "LTXICLoRALoaderModelOnly",
     "LTXVAddGuideAdvanced",
+    "LTXVAudioOnlyEmptyVideoLatent",
+    "LTXVAudioOnlyModel",
+    "LTXVDilateVideoMask",
+    "LTXVGemmaCLIPModelLoader",
     "LTXVImgToVideoConditionOnly",
+    "LTXVInpaintPreprocess",
     "LTXVLaplacianPyramidBlend",
+    "LTXVSetAudioRefTokens",
+    "LTXVSparseTrackEditor",
     "LTXVTiledVAEDecode",
 }
 missing = sorted(required_nodes.difference(module.NODE_CLASS_MAPPINGS))
@@ -305,7 +341,7 @@ expected = {
     "torch": "2.11.0+cu130",
     "torchvision": "0.26.0+cu130",
     "torchaudio": "2.11.0+cu130",
-    "comfy-kitchen": "0.2.28",
+    "comfy-kitchen": "0.2.30",
 }
 for package, version in expected.items():
     actual = md.version(package)
@@ -314,12 +350,13 @@ for package, version in expected.items():
 
 if torch.version.cuda != "13.0":
     raise SystemExit(f"torch CUDA version drifted: expected 13.0, got {torch.version.cuda}")
-
 if "CUDAExecutionProvider" not in ort.get_available_providers():
     raise SystemExit(f"onnxruntime lost CUDAExecutionProvider: {ort.get_available_providers()}")
 
-import comfy_kitchen  # noqa: F401
-print("cu13 canary runtime stack invariants OK")
+# comfy_kitchen initializes Triton backend discovery on import and therefore
+# cannot be imported in GPU-less BuildKit. Its exact distribution version is
+# asserted above; production-shaped GPU validation exercises the runtime backend.
+print("cu13 build-time package invariants OK; comfy_kitchen runtime import deferred to GPU validation")
 PY
 
 # --- Scripts, config, migrations, workflows, worker ---
@@ -328,6 +365,40 @@ COPY data/config/ ./data/config/
 COPY alembic.ini ./
 COPY alembic_db/ ./alembic_db/
 COPY workflows/ ./workflows/
+
+RUN python - <<'PY'
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+sys.argv = ["ltx25_workflow_node_probe", "--cpu"]
+sys.path.insert(0, "/opt/comfy")
+# Match normal startup ordering: anchor ComfyUI's top-level utils package
+# before a custom node can shadow that name in sys.modules.
+import utils.install_util  # noqa: F401
+import comfy.options
+comfy.options.enable_args_parsing()
+import nodes
+
+asyncio.run(nodes.init_extra_nodes(init_custom_nodes=True, init_api_nodes=False))
+workflow_dir = Path("/opt/comfy/workflows/ltx25")
+manifest = json.loads((workflow_dir / "manifest.json").read_text())
+required_by_template = {}
+for descriptor in manifest["templates"]:
+    graph = json.loads((workflow_dir / descriptor["path"]).read_text())
+    required_by_template[descriptor["id"]] = {
+        node["class_type"] for node in graph.values()
+    }
+missing = {
+    template: sorted(required.difference(nodes.NODE_CLASS_MAPPINGS))
+    for template, required in required_by_template.items()
+    if required.difference(nodes.NODE_CLASS_MAPPINGS)
+}
+if missing:
+    raise SystemExit(f"LTX-2.5 workflows reference unavailable nodes: {missing}")
+print(f"LTX-2.5 workflow node probe OK ({len(required_by_template)} templates)")
+PY
 
 COPY worker/src/ ./worker/src/
 COPY worker/tsconfig.json ./worker/

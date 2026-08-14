@@ -20,7 +20,7 @@ import { ComfySession } from '../comfy/session.js';
 import { SogniJobPayload, WorkflowId } from '../types.js';
 import { startHealthServer, HealthStatus } from '../health.js';
 import { initializeNSFWModel, initializeNSFWTextTerms } from '../services/safety.js';
-import { getHardwareInfo } from '../hardware.js';
+import { filterWorkflowsForHardware, getHardwareInfo, isWorkflowSupportedOnHardware } from '../hardware.js';
 import { initializeETASystem, shutdownETASystem, getLastCompletedWorkflow } from '../eta.js';
 import { JobAssetManager } from '../assets/manager.js';
 import { WorkerActivityGate } from '../support/activityGate.js';
@@ -221,12 +221,6 @@ async function main() {
 
   logger.info(`ComfyUI root: ${config.comfyRoot}`);
 
-  // Only the local primary worker owns the shared models volume. Remove exact,
-  // explicitly retired files before model inventory is reported.
-  if (!config.isRemoteComfy && config.isPrimaryWorker) {
-    configLoader.pruneRetiredModelFiles(config.comfyRoot);
-  }
-
   // With DISABLE_SPICY_MODELS=purge, reclaim disk by removing any previously-downloaded
   // spicy-exclusive model files. Only a LOCAL PRIMARY worker prunes: it owns the shared
   // models volume, whereas remote-ComfyUI workers do not own the files and secondary
@@ -298,6 +292,7 @@ async function main() {
   } else {
     availableWorkflows = configLoader.scanAvailableWorkflows(config.comfyRoot);
   }
+  availableWorkflows = filterWorkflowsForHardware(availableWorkflows, hardwareInfo.gpuBrand);
 
   // Validate and update DEFAULT_WORKFLOW_ID based on available workflows
   // Similar to automatic-query's validateAndUpdateDefaultModel
@@ -319,7 +314,10 @@ async function main() {
 
   // Track workflows that have templates
   const getReadyWorkflows = (): WorkflowId[] => {
-    return configLoader.getAvailableWorkflows().filter(w => templates.hasWorkflow(w));
+    return filterWorkflowsForHardware(
+      configLoader.getAvailableWorkflows().filter(w => templates.hasWorkflow(w)),
+      hardwareInfo.gpuBrand,
+    );
   };
 
   // LoRA files currently present locally, broadcast to the Supernet for future job
@@ -547,6 +545,19 @@ async function main() {
         return;
       }
 
+      if (!isWorkflowSupportedOnHardware(workflowId, hardwareInfo.gpuBrand)) {
+        logger.warn(
+          `Rejecting job ${job.jobID}: workflow ${workflowId} is not supported on ${hardwareInfo.gpuBrand}`,
+        );
+        sogniSocket.sendJobError(job.jobID, job.imageId, {
+          error: 'unsupportedHardware',
+          error_message: `Workflow ${workflowId} is not supported on this GPU architecture`,
+          isFromWorker: true,
+        });
+        jobActivity.settle();
+        return;
+      }
+
       // Check if workflow was filtered out due to VRAM requirements
       // This prevents downloading models that won't run on this GPU
       const vramFilteredWorkflows = configLoader.getVramFilteredWorkflows();
@@ -679,7 +690,10 @@ async function main() {
               configLoader.updateAvailableWorkflows(config.comfyRoot, false);
 
               // Notify Sogni of newly available workflow (incremental update)
-              if (configLoader.isWorkflowAvailable(workflowId)) {
+              if (
+                configLoader.isWorkflowAvailable(workflowId) &&
+                isWorkflowSupportedOnHardware(workflowId, hardwareInfo.gpuBrand)
+              ) {
                 sogniSocket.sendWorkerModelsChange({ added: [workflowId] });
                 lastReportedWorkflows.add(workflowId);
               }

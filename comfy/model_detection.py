@@ -536,6 +536,9 @@ def detect_unet_config(state_dict, key_prefix, metadata=None):
         dit_config["cross_attention_dim"] = shape[1]
         if metadata is not None and "config" in metadata:
             dit_config.update(json.loads(metadata["config"]).get("transformer", {}))
+        dit_config["use_keyframes_abs_pos_embedding"] = (
+            f"{key_prefix}keyframes_abs_pos_embedding" in state_dict_keys
+        )
         return dit_config
 
     if (

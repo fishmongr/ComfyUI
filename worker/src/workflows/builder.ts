@@ -102,7 +102,7 @@ function getNativeFps(workflowId: string): number {
   if (workflowId.startsWith('minimax-h3-')) {
     return MINIMAX_H3_NATIVE_FPS;
   }
-  if (workflowId.startsWith('ltx23-')) {
+  if (isLtx2Workflow(workflowId)) {
     return LTX2_NATIVE_FPS;
   }
   return WAN_NATIVE_FPS;
@@ -113,7 +113,7 @@ function getNativeFps(workflowId: string): number {
  * LTX-2 accepts fps directly, so no interpolation is ever needed.
  */
 function isLtx2Workflow(workflowId: string): boolean {
-  return workflowId.startsWith('ltx23-');
+  return workflowId.startsWith('ltx23-') || workflowId.startsWith('ltx25-');
 }
 
 function isMiniMaxH3Workflow(workflowId: string): boolean {
@@ -568,6 +568,9 @@ export function buildWorkflowPrompt(
   let height = requestedHeight;
   let outputWidth = requestedWidth;
   let outputHeight = requestedHeight;
+  const hasConfiguredDimensions = Boolean(
+    template.descriptor.parameters?.width && template.descriptor.parameters?.height,
+  );
 
   if (isMiniMaxH3Workflow(job.workflowId)) {
     const maxPixels = Number(template.descriptor.metadata?.maxPixels);
@@ -589,7 +592,7 @@ export function buildWorkflowPrompt(
   // Flooring to a hardcoded 64 *after* halving is what previously turned the
   // advertised 64 grid into a real 128 one, silently generating 1088x1920 as
   // 1024x1920.
-  if (isLtx2Workflow(job.workflowId)) {
+  if (isLtx2Workflow(job.workflowId) && hasConfiguredDimensions) {
     outputWidth = alignOutputToGrid(requestedWidth, ltx2OutputGrid(limits.width), limits.width);
     outputHeight = alignOutputToGrid(requestedHeight, ltx2OutputGrid(limits.height), limits.height);
     width = outputWidth / 2;
@@ -676,14 +679,21 @@ export function buildWorkflowPrompt(
 
   setParam(graph, template.descriptor, 'positivePrompt', pickPrompt(job));
   setParam(graph, template.descriptor, 'negativePrompt', pickNegative(job, defaults));
-  setParam(graph, template.descriptor, 'width', width);
-  setParam(graph, template.descriptor, 'height', height);
+  // Most two-stage LTX graphs expose their Stage 1 latent dimensions and need
+  // the requested output halved here. The official in/outpaint graphs are the
+  // inverse: their public width/height widgets size the Stage 2 reference
+  // canvas, and the graph itself derives Stage 1 with a 0.5x resize. Feeding
+  // those graphs `width`/`height` would halve them twice and make the final
+  // preservation blend output Stage 1 resolution.
+  const dimensionParametersUseOutputSize =
+    template.descriptor.metadata?.dimensionParametersUseOutputSize === true;
+  setParam(graph, template.descriptor, 'width', dimensionParametersUseOutputSize ? outputWidth : width);
+  setParam(graph, template.descriptor, 'height', dimensionParametersUseOutputSize ? outputHeight : height);
   setParam(graph, template.descriptor, 'frames', frames);
   setParam(graph, template.descriptor, 'seed', seed);
   setParam(graph, template.descriptor, 'shift', shift);
   // Set fps to generation fps (native rate) - CreateVideo fps updated after interpolation injection
   setParam(graph, template.descriptor, 'fps', generationFps);
-  setParam(graph, template.descriptor, 'filenamePrefix', buildFilename(job, template.descriptor.id, width, height, frames, outputFps, seed));
 
   // Handle strength for img2img workflows
   const strength = job.clientParams.strength;
@@ -1295,7 +1305,7 @@ export function buildWorkflowPrompt(
   // LTX-2 can only decode to a multiple of its grid, so a request that is not on
   // the grid (e.g. a true 1080x1920) is generated one grid cell larger and the
   // surplus trimmed off here. Dormant whenever the request is already aligned.
-  if (outputWidth !== requestedWidth || outputHeight !== requestedHeight) {
+  if (hasConfiguredDimensions && (outputWidth !== requestedWidth || outputHeight !== requestedHeight)) {
     // mp4/h264 needs even dimensions, and the crop can only ever shrink.
     const cropWidth = Math.min(outputWidth, Math.floor(requestedWidth / 2) * 2);
     const cropHeight = Math.min(outputHeight, Math.floor(requestedHeight / 2) * 2);
@@ -1304,6 +1314,25 @@ export function buildWorkflowPrompt(
       outputHeight = cropHeight;
     }
   }
+
+  // Build the filename only after any grid-alignment crop has established the
+  // actual delivered dimensions. For two-stage LTX workflows, `width` and
+  // `height` are the half-resolution Stage 1 inputs and must never be exposed
+  // as the output size in saved filenames.
+  setParam(
+    graph,
+    template.descriptor,
+    'filenamePrefix',
+    buildFilename(
+      job,
+      template.descriptor.id,
+      outputWidth,
+      outputHeight,
+      frames,
+      outputFps,
+      seed,
+    ),
+  );
 
   // Ensure steps has a value for return (should always be set by this point)
   const finalSteps = steps ?? (isVideoWorkflow ? (isLightx2vWorkflow ? 4 : 25) : 20);
@@ -1631,6 +1660,14 @@ function setNodeValue(
   const segments = ref.path.split('.');
   let target: any = node;
   for (let i = 0; i < segments.length - 1; i += 1) {
+    // DynamicCombo inputs are serialized by Comfy as literal dotted keys such
+    // as `resize_type.width`. Prefer an existing literal remainder before
+    // descending as though every dot represented a nested object.
+    const literalRemainder = segments.slice(i).join('.');
+    if (literalRemainder in target) {
+      target[literalRemainder] = value;
+      return;
+    }
     const segment = segments[i];
     if (!(segment in target)) {
       if (ref.optional) {
