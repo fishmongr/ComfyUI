@@ -5,7 +5,14 @@ from typing import Optional, Any, Tuple
 import math
 from tqdm import tqdm
 import comfy.utils
-import comfy_kitchen
+
+try:
+    import comfy_kitchen
+except Exception:
+    # comfy_kitchen import can fail on GPU-less environments (triton probes the
+    # driver at import time); the flash_attention_decode availability check below
+    # falls back to the tuple KV path when kitchen is absent.
+    comfy_kitchen = None
 
 from comfy.ldm.modules.attention import optimized_attention_for_device
 import comfy.model_management
