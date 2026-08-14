@@ -372,8 +372,14 @@ for (( i=0; i<$NUM_GPUS; i++ )); do
 EOF
 
     if [ "$IS_WSL2" = true ]; then
+        # Docker Desktop's WSL2 backend honors NVIDIA_DRIVER_CAPABILITIES the
+        # same way native Linux does: `ngx` is what mounts libnvidia-ngx.so.1
+        # into the container, and RTX VSR cannot initialize without it.
+        # Verified on the Windows 11 / RTX 5090 rig (driver 591.86, engine
+        # 29.1.3): absent under compute,utility and present once ngx is added.
         cat >> "$COMPOSE_OUTPUT" <<EOF
       - CUDA_VISIBLE_DEVICES=${GPU_ID}
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx
 EOF
     else
         cat >> "$COMPOSE_OUTPUT" <<EOF
