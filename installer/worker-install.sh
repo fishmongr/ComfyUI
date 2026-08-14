@@ -558,7 +558,12 @@ check_driver_baseline_for_selected_worker() {
     log_info ""
     log_info "Check B: Verifying driver meets recommended baseline for Comfy Worker..."
 
-    REQUIRED_DRIVER_VERSION="570.26"
+    # R580 is the CUDA 13 branch (13.0 GA = Linux 580.65.06). The published
+    # CUDA 12.8 image still runs on R570, so this stays a recommendation, not a
+    # hard gate — but new installs should land on a driver that can also run the
+    # CUDA 13 images, which measure materially faster on Ada and Blackwell.
+    REQUIRED_DRIVER_VERSION="580.65"
+    LEGACY_DRIVER_VERSION="570.26"
     DRIVER_VERSION="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1 | tr -d ' ' || true)"
 
     if [ -z "$DRIVER_VERSION" ]; then
@@ -567,18 +572,22 @@ check_driver_baseline_for_selected_worker() {
     fi
 
     log_info "Detected driver version: $DRIVER_VERSION"
-    log_info "Recommended baseline for CUDA 12.8 images: ≥ $REQUIRED_DRIVER_VERSION"
+    log_info "Recommended baseline: ≥ $REQUIRED_DRIVER_VERSION (CUDA 13 capable)"
+    log_info "Minimum for the current CUDA 12.8 image: ≥ $LEGACY_DRIVER_VERSION"
 
     DRIVER_MAJOR=$(echo "$DRIVER_VERSION" | cut -d. -f1)
     DRIVER_MINOR=$(echo "$DRIVER_VERSION" | cut -d. -f2 | sed 's/[^0-9].*//')
     REQUIRED_MAJOR=$(echo "$REQUIRED_DRIVER_VERSION" | cut -d. -f1)
     REQUIRED_MINOR=$(echo "$REQUIRED_DRIVER_VERSION" | cut -d. -f2)
+    LEGACY_MAJOR=$(echo "$LEGACY_DRIVER_VERSION" | cut -d. -f1)
+    LEGACY_MINOR=$(echo "$LEGACY_DRIVER_VERSION" | cut -d. -f2)
 
-    if [ "$DRIVER_MAJOR" -lt "$REQUIRED_MAJOR" ] || \
-       ([ "$DRIVER_MAJOR" -eq "$REQUIRED_MAJOR" ] && [ "${DRIVER_MINOR:-0}" -lt "$REQUIRED_MINOR" ]); then
-        log_warn "Driver $DRIVER_VERSION is below the recommended baseline ($REQUIRED_DRIVER_VERSION) for CUDA 12.8 images."
+    if [ "$DRIVER_MAJOR" -lt "$LEGACY_MAJOR" ] || \
+       ([ "$DRIVER_MAJOR" -eq "$LEGACY_MAJOR" ] && [ "${DRIVER_MINOR:-0}" -lt "$LEGACY_MINOR" ]); then
+        # Below even the CUDA 12.8 minimum: the original blocking-ish warning.
+        log_warn "Driver $DRIVER_VERSION is below the minimum ($LEGACY_DRIVER_VERSION) for the current CUDA 12.8 image."
         log_warn "The worker may still run due to CUDA minor-version compatibility, but it's not the clean supported path."
-        log_warn "For best results, update your NVIDIA driver."
+        log_warn "For best results, update your NVIDIA driver to $REQUIRED_DRIVER_VERSION or newer."
         log_warn "Download: https://www.nvidia.com/Download/index.aspx"
         log_warn ""
         if [ "$DRY_RUN" = true ] || [ "$ASSUME_YES" = true ]; then
@@ -589,8 +598,17 @@ check_driver_baseline_for_selected_worker() {
                 exit 1
             fi
         fi
+    elif [ "$DRIVER_MAJOR" -lt "$REQUIRED_MAJOR" ] || \
+         ([ "$DRIVER_MAJOR" -eq "$REQUIRED_MAJOR" ] && [ "${DRIVER_MINOR:-0}" -lt "$REQUIRED_MINOR" ]); then
+        # Runs the current image fine, but cannot run the CUDA 13 images.
+        log_success "Driver baseline check passed for the current CUDA 12.8 image"
+        log_info ""
+        log_info "Note: driver $DRIVER_VERSION cannot run Sogni's CUDA 13 worker images."
+        log_info "Updating to $REQUIRED_DRIVER_VERSION or newer keeps this worker working and"
+        log_info "unlocks the faster CUDA 13 images as they roll out."
+        log_info "Download: https://www.nvidia.com/Download/index.aspx"
     else
-        log_success "Driver baseline check passed"
+        log_success "Driver baseline check passed (CUDA 13 capable)"
     fi
 }
 

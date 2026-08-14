@@ -215,10 +215,15 @@ CUDA 13.x minor-version compatibility requires NVIDIA driver branch R580 or
 newer. CUDA 13.0 GA corresponds to Linux driver `580.65.06`; newer 13.x toolkit
 releases have higher corresponding driver versions.
 
-Current installers only recommend:
+Installer recommended baselines (raised to the CUDA 13 branch on 2026-08-14;
+see the fleet-readiness addendum below):
 
-- Linux: `570.26`
-- Windows: `570.65`
+- Linux: `580.65` recommended, `570.26` still the CUDA 12.8 minimum
+- Windows: `580.88` recommended, `570.65` still the CUDA 12.8 minimum
+
+The installers warn-and-prompt only below the CUDA 12.8 minimum. Between the
+minimum and the recommended baseline they pass, then print an upgrade note
+explaining that the driver cannot run the CUDA 13 images.
 
 The compose files use `pull_policy: always`, so an existing worker can pull a
 new `latest` without rerunning the installer checks. Publishing a CUDA 13 image
@@ -709,6 +714,30 @@ Ada gains on both video families materially strengthen the Release A case.
 Driver floors verified on the test hosts (R580.119 / R590.48); the fleet
 driver audit remains mandatory before any broader rollout - R570 hosts must
 never receive this image.
+
+## Addendum 2026-08-14: fleet driver readiness audit and installer baseline
+
+Audited 171 unique Fast Workers from 7 days of `worker_diagnostics` telemetry
+(the integrity-challenge payload carries each worker's `nvidiaDriverVersion`).
+
+| Cohort | R580+ ready |
+| --- | --- |
+| Whole audited fleet | 82 / 171 (48%) |
+| RTX PRO 6000 Blackwell (Server) | 25 / 25 (100%) |
+| RTX PRO 6000 (Workstation) | 2 / 2 (100%) |
+| RTX PRO 5000 Blackwell | 6 / 6 (100%) |
+| RTX 5090 | 16 / 17 (94%) |
+| RTX 4090 | 32 / 117 (27%) |
+
+Blackwell overall is 50/51 (98%) ready - it needs no upgrade campaign. The
+blockage is Ada: 85 of the 89 non-ready workers are RTX 4090s, and 60 of those
+sit on the single driver `570.172.08`, i.e. operators who followed the
+installer's own `570.26` recommendation. That is why the installer baseline was
+raised to the CUDA 13 branch rather than leaving the fleet to drift.
+
+Reproduce with `fleet_audit.py` + `fleet_report.py` (Datadog US3 Logs API,
+query `service:sogni-socket "Diagnostics collected for worker"`), noting the
+7-day window and that counts are worker instances, not distinct operators.
 
 ## Future Revalidation Checklist
 

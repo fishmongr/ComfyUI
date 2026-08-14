@@ -356,7 +356,11 @@ if not "%WORKER_CHOICE%"=="1" exit /b 0
 echo.
 echo Verifying NVIDIA driver baseline for Comfy Worker...
 
-set "REQUIRED_DRIVER=570.65"
+REM R580 is the CUDA 13 branch (13.0 GA = Windows 580.88). The published CUDA
+REM 12.8 image still runs on R570, so this stays a recommendation, not a hard
+REM gate - but new installs should land on a CUDA 13 capable driver.
+set "REQUIRED_DRIVER=580.88"
+set "LEGACY_DRIVER=570.65"
 set "DRIVER_VERSION="
 
 for /f "skip=1 tokens=*" %%D in ('nvidia-smi --query-gpu=driver_version --format=csv 2^>nul') do (
@@ -378,21 +382,39 @@ for /f "tokens=1,2 delims=." %%a in ("%REQUIRED_DRIVER%") do (
   set "REQ_MINOR=%%b"
 )
 
+for /f "tokens=1,2 delims=." %%a in ("%LEGACY_DRIVER%") do (
+  set "LEG_MAJOR=%%a"
+  set "LEG_MINOR=%%b"
+)
+
 echo Detected driver version: %DRIVER_VERSION%
-echo Recommended baseline for CUDA 12.8 images: ^>= %REQUIRED_DRIVER%
+echo Recommended baseline: ^>= %REQUIRED_DRIVER% (CUDA 13 capable)
+echo Minimum for the current CUDA 12.8 image: ^>= %LEGACY_DRIVER%
 
-set "BELOW=0"
-if %DRV_MAJOR% LSS %REQ_MAJOR% set "BELOW=1"
-if %DRV_MAJOR% EQU %REQ_MAJOR% if %DRV_MINOR% LSS %REQ_MINOR% set "BELOW=1"
+set "BELOW_LEGACY=0"
+if %DRV_MAJOR% LSS %LEG_MAJOR% set "BELOW_LEGACY=1"
+if %DRV_MAJOR% EQU %LEG_MAJOR% if %DRV_MINOR% LSS %LEG_MINOR% set "BELOW_LEGACY=1"
 
-if "%BELOW%"=="1" (
-  echo [WARN] Your driver is below the recommended baseline for CUDA 12.8 images.
+set "BELOW_RECOMMENDED=0"
+if %DRV_MAJOR% LSS %REQ_MAJOR% set "BELOW_RECOMMENDED=1"
+if %DRV_MAJOR% EQU %REQ_MAJOR% if %DRV_MINOR% LSS %REQ_MINOR% set "BELOW_RECOMMENDED=1"
+
+if "%BELOW_LEGACY%"=="1" (
+  echo [WARN] Your driver is below the minimum for the current CUDA 12.8 image.
   echo [WARN] The worker may still run, but updating is recommended.
   choice /c YN /n /m "Continue anyway? (Y/N): "
   if errorlevel 2 exit /b 1
   echo [INFO] Continuing with older driver...
 ) else (
-  echo [SUCCESS] Driver baseline check passed
+  if "%BELOW_RECOMMENDED%"=="1" (
+    echo [SUCCESS] Driver baseline check passed for the current CUDA 12.8 image
+    echo [INFO] Note: this driver cannot run Sogni's CUDA 13 worker images.
+    echo [INFO] Updating to %REQUIRED_DRIVER% or newer keeps this worker working and
+    echo [INFO] unlocks the faster CUDA 13 images as they roll out.
+    echo [INFO] Download: https://www.nvidia.com/Download/index.aspx
+  ) else (
+    echo [SUCCESS] Driver baseline check passed (CUDA 13 capable)
+  )
 )
 
 exit /b 0
