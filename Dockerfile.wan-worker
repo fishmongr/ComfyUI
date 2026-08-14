@@ -435,48 +435,50 @@ if missing:
     raise SystemExit(f"comfyui-krea2edit missing required nodes: {missing}")
 PY
 
-# Guard RTX VSR. This node registers through the comfy_api extension entrypoint
-# rather than NODE_CLASS_MAPPINGS, so assert on the schema it publishes. The
-# import also transitively proves the proprietary `nvvfx` SDK installed, since
-# the node imports it at module scope. This cannot exercise the GPU at build
-# time (no `ngx` capability in the builder), so it verifies wiring only.
+# Guard RTX VSR. Unlike the other custom-node guards this cannot import the
+# module: the node imports `nvvfx` at module scope, and nvvfx needs
+# libcuda.so.1, which does not exist during `docker build` (no driver is
+# mounted at build time). So verify the two things checkable without a GPU.
+#
+# 1. The real SDK wheel landed. `nvidia-vfx` on PyPI is a stub that redirects
+#    to NVIDIA's own index; if that redirect ever resolves to something empty
+#    the bundled VSR feature library would simply be missing.
+# 2. The node still publishes the schema the rtx_vsr_pro graph is written
+#    against. That graph drives the "target dimensions" option, whose nested
+#    fields arrive as dotted keys (resize_type.width / .height). An upstream
+#    rename would not fail the build, it would silently stop resizing, so
+#    parse the source and pin the literals.
 RUN python - <<'PY'
-import importlib.util
-import sys
+import ast
+import importlib.metadata as md
+from pathlib import Path
 
-sys.argv = ["rtx_vsr_build_probe", "--cpu"]
-sys.path.insert(0, "/opt/comfy")
-import comfy.options
-comfy.options.enable_args_parsing()
+version = md.version("nvidia-vfx")
+libs = Path(md.distribution("nvidia-vfx").locate_file("nvvfx/libs"))
+required_libs = ["libnvVFXVideoSuperRes.so", "libNVCVImage.so"]
+missing_libs = [name for name in required_libs if not (libs / name).is_file()]
+if missing_libs:
+    raise SystemExit(f"nvidia-vfx {version} is missing bundled libraries: {missing_libs}")
 
-import nvvfx  # noqa: F401  proves the NVIDIA VFX SDK wheel installed
-
-spec = importlib.util.spec_from_file_location(
-    "rtx_vsr_custom_build_probe",
-    "/opt/comfy/custom_nodes/ComfyUI-NVIDIA-RTX-VSR-Pro/__init__.py",
-    submodule_search_locations=["/opt/comfy/custom_nodes/ComfyUI-NVIDIA-RTX-VSR-Pro"],
-)
-module = importlib.util.module_from_spec(spec)
-sys.modules["rtx_vsr_custom_build_probe"] = module
-assert spec.loader is not None
-spec.loader.exec_module(module)
-
-schema = module.RTXVideoSuperResolution.define_schema()
-if schema.node_id != "RTXVideoSuperResolution":
-    raise SystemExit(f"unexpected RTX VSR node id: {schema.node_id}")
-
-# The rtx_vsr_pro workflow drives the "target dimensions" option, whose nested
-# inputs arrive as dotted keys (resize_type.width / .height). If upstream
-# renames the option or its fields the graph silently stops resizing, so pin
-# both here.
-option_keys = {option.key for option in schema.inputs[1].options}
-if "target dimensions" not in option_keys:
-    raise SystemExit(f"RTX VSR missing 'target dimensions' option: {sorted(option_keys)}")
-target = next(o for o in schema.inputs[1].options if o.key == "target dimensions")
-fields = {i.id for i in target.inputs}
-missing = {"width", "height", "keep_aspect_ratio"}.difference(fields)
+source = Path("/opt/comfy/custom_nodes/ComfyUI-NVIDIA-RTX-VSR-Pro/__init__.py").read_text()
+literals = {
+    node.value
+    for node in ast.walk(ast.parse(source))
+    if isinstance(node, ast.Constant) and isinstance(node.value, str)
+}
+required = {
+    "RTXVideoSuperResolution",
+    "target dimensions",
+    "width",
+    "height",
+    "keep_aspect_ratio",
+    "ULTRA",
+}
+missing = sorted(required.difference(literals))
 if missing:
-    raise SystemExit(f"RTX VSR 'target dimensions' missing fields: {sorted(missing)}")
+    raise SystemExit(f"RTX VSR node no longer declares: {missing}")
+
+print(f"RTX VSR guard OK (nvidia-vfx {version})")
 PY
 
 # Guard the GPU build of ONNX Runtime a second time. The controlnet_aux layer
