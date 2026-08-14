@@ -103,6 +103,10 @@ export type WorkflowId =
   | 'chroma-v48-detail-svd_fp8'
   | 'chroma1-hd_fp8_scaled'
   | 'flux1-krea-dev_fp8_scaled'
+  // Image: NVIDIA RTX Video Super Resolution (any RTX GPU, ~2.4GB VRAM at 8K)
+  // Pure upscaler - no weights, no prompt, no diffusion. Requires the `ngx`
+  // driver capability and the nvidia-vfx SDK baked into the worker image.
+  | 'rtx_vsr_pro'
   // Audio: ACE-Step 1.5 (8GB+ VRAM)
   // High-fidelity music generation with 4B LM composer
   | 'ace_step_1.5_sft'
@@ -313,7 +317,19 @@ export function isImageWorkflow(workflowId: WorkflowId): boolean {
     workflowId === 'chroma-v.46-flash_fp8' ||
     workflowId === 'chroma-v48-detail-svd_fp8' ||
     workflowId === 'chroma1-hd_fp8_scaled' ||
-    workflowId === 'flux1-krea-dev_fp8_scaled';
+    workflowId === 'flux1-krea-dev_fp8_scaled' ||
+    // NVIDIA RTX Video Super Resolution (upscaler)
+    workflowId === 'rtx_vsr_pro';
+}
+
+/**
+ * Checks if a workflow is a pure upscaler: an existing image is enlarged with
+ * no prompt, no sampler and no seed. Such graphs cannot carry the generation
+ * metadata (prompt + steps + seed) that `validateMetadata` requires, so they
+ * are exempt from that check.
+ */
+export function isUpscaleWorkflow(workflowId: WorkflowId): boolean {
+  return workflowId === 'rtx_vsr_pro';
 }
 
 /**

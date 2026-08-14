@@ -65,6 +65,10 @@ export interface WorkflowConfig {
 const WORKFLOW_VRAM_REQUIREMENTS: Record<string, { minVramGB: number; label: string }> = {
   // LightX2V T2V uses 4-step LoRA distillation - can run on 16GB GPUs
   // 'wan_v2.2-14b-fp8_t2v_lightx2v': { minVramGB: 16, label: '14B T2V LightX2V' },
+  // RTX VSR loads no weights. Measured peak on a 4090: 372MB at 2048x2048 and
+  // 2388MB at 8192x8192, so the 16GB default floor would exclude cards that run
+  // it comfortably.
+  rtx_vsr_pro: { minVramGB: 8, label: 'RTX Video Super Resolution' },
 };
 
 /**

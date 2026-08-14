@@ -6136,6 +6136,59 @@
         "source": "Sogni",
         "sourceUrl": "https://www.sogni.ai"
       }
+    },
+    {
+      "id": "rtx-vsr-pro-upscale",
+      "workflowId": "rtx_vsr_pro",
+      "isDefault": true,
+      "path": "rtx_vsr_upscale.json",
+      "version": "1.0.0",
+      "parameters": {
+        "width": {
+          "node": "50",
+          "path": "inputs.resize_type.width"
+        },
+        "height": {
+          "node": "50",
+          "path": "inputs.resize_type.height"
+        },
+        "filenamePrefix": {
+          "node": "9",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "assets": {
+        "startingImage": {
+          "node": "41",
+          "path": "inputs.image",
+          "jobKey": "startingImage",
+          "defaultAsset": "image"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 512,
+          "max": 8192,
+          "step": 8,
+          "default": 2048
+        },
+        "height": {
+          "min": 512,
+          "max": 8192,
+          "step": 8,
+          "default": 2048
+        }
+      },
+      "metadata": {
+        "description": "NVIDIA RTX Video Super Resolution. GPU-accelerated AI upscaling of an existing image to a target size, up to 8K. No prompt, no diffusion - the source image is enlarged and detail-reconstructed by NVIDIA's RTX VSR model.",
+        "tips": [
+          "Send the desired OUTPUT dimensions in width/height; the source is fitted inside that box without cropping or stretching",
+          "Requires an RTX GPU and a worker started with the ngx driver capability",
+          "Output only ever gets larger - requesting dimensions smaller than the source is rejected"
+        ],
+        "source": "NVIDIA",
+        "sourceUrl": "https://github.com/Sogni-AI/ComfyUI-NVIDIA-RTX-VSR-Pro"
+      }
     }
   ]
 }

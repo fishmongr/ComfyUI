@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { WorkerConfig } from './config.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-import { SogniJobPayload, JobTimings, JobResultPayload, isVideoWorkflow, isImageWorkflow, isQwenImageEditWorkflow, isKrea2IdentityEditWorkflow, WorkflowId, AssetReference } from './types.js';
+import { SogniJobPayload, JobTimings, JobResultPayload, isVideoWorkflow, isImageWorkflow, isUpscaleWorkflow, isQwenImageEditWorkflow, isKrea2IdentityEditWorkflow, WorkflowId, AssetReference } from './types.js';
 import { WorkflowTemplateManager } from './workflows/templateManager.js';
 import {
   buildWorkflowPrompt,
@@ -2848,8 +2848,11 @@ export class JobRunner {
       }
 
       // Validate metadata for all images (not just when NSFW check is enabled)
-      // Disabled for video workflows which don't embed metadata the same way
-      if (!isVideoWorkflow(job.workflowId) && resource === 'image') {
+      // Disabled for video workflows which don't embed metadata the same way,
+      // and for pure upscalers, whose graphs have no prompt, steps or seed to
+      // embed - extractMetadataFromComfyUIWorkflow requires all three and would
+      // reject every artifact.
+      if (!isVideoWorkflow(job.workflowId) && !isUpscaleWorkflow(job.workflowId) && resource === 'image') {
         const base64 = buffer.toString('base64');
         const validation = validateMetadata(
           base64,

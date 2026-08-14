@@ -198,6 +198,23 @@ RUN git clone --depth 100 https://github.com/Lightricks/ComfyUI-LTXVideo.git cus
     if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt; fi && \
     rm -rf /root/.cache/pip
 
+# NVIDIA RTX Video Super Resolution (image upscaler, `rtx_vsr_pro` workflow).
+# See Dockerfile.wan-worker for the full rationale. Python 3.12 here resolves
+# the cp312-abi3 manylinux_2_28 wheel. Both extra indexes are listed explicitly
+# because a CLI --extra-index-url replaces PIP_EXTRA_INDEX_URL rather than
+# appending to it, and the surrounding layers rely on the PyTorch cu130 index.
+#
+# RUNTIME REQUIREMENT: needs NVIDIA_DRIVER_CAPABILITIES to include `ngx`.
+ARG RTX_VSR_COMMIT=49733df7a02446cf1c1fac4af6f6181682522303
+RUN git clone --depth 20 https://github.com/Sogni-AI/ComfyUI-NVIDIA-RTX-VSR-Pro.git custom_nodes/ComfyUI-NVIDIA-RTX-VSR-Pro && \
+    cd custom_nodes/ComfyUI-NVIDIA-RTX-VSR-Pro && git checkout $RTX_VSR_COMMIT && \
+    rm -rf .git && \
+    pip install --no-cache-dir \
+        --extra-index-url https://pypi.nvidia.com \
+        --extra-index-url https://download.pytorch.org/whl/cu130 \
+        nvidia-vfx && \
+    rm -rf /root/.cache/pip
+
 # --- ComfyUI core ---
 COPY comfy/ ./comfy/
 COPY comfy_api/ ./comfy_api/
@@ -269,6 +286,44 @@ required_nodes = {
 missing = sorted(required_nodes.difference(module.NODE_CLASS_MAPPINGS))
 if missing:
     raise SystemExit(f"comfyui-krea2edit missing required nodes: {missing}")
+PY
+
+# Guard RTX VSR. Registers via the comfy_api extension entrypoint rather than
+# NODE_CLASS_MAPPINGS, so assert on its published schema; the import also proves
+# the proprietary `nvvfx` SDK installed. Wiring only - no GPU at build time.
+RUN python - <<'PY'
+import importlib.util
+import sys
+
+sys.argv = ["rtx_vsr_build_probe", "--cpu"]
+sys.path.insert(0, "/opt/comfy")
+import comfy.options
+comfy.options.enable_args_parsing()
+
+import nvvfx  # noqa: F401  proves the NVIDIA VFX SDK wheel installed
+
+spec = importlib.util.spec_from_file_location(
+    "rtx_vsr_custom_build_probe",
+    "/opt/comfy/custom_nodes/ComfyUI-NVIDIA-RTX-VSR-Pro/__init__.py",
+    submodule_search_locations=["/opt/comfy/custom_nodes/ComfyUI-NVIDIA-RTX-VSR-Pro"],
+)
+module = importlib.util.module_from_spec(spec)
+sys.modules["rtx_vsr_custom_build_probe"] = module
+assert spec.loader is not None
+spec.loader.exec_module(module)
+
+schema = module.RTXVideoSuperResolution.define_schema()
+if schema.node_id != "RTXVideoSuperResolution":
+    raise SystemExit(f"unexpected RTX VSR node id: {schema.node_id}")
+
+option_keys = {option.key for option in schema.inputs[1].options}
+if "target dimensions" not in option_keys:
+    raise SystemExit(f"RTX VSR missing 'target dimensions' option: {sorted(option_keys)}")
+target = next(o for o in schema.inputs[1].options if o.key == "target dimensions")
+fields = {i.id for i in target.inputs}
+missing = {"width", "height", "keep_aspect_ratio"}.difference(fields)
+if missing:
+    raise SystemExit(f"RTX VSR 'target dimensions' missing fields: {sorted(missing)}")
 PY
 
 RUN python - <<'PY'

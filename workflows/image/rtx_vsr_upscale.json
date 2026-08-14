@@ -1,0 +1,35 @@
+{
+  "9": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "rtx-vsr-upscale",
+      "images": [
+        "50",
+        0
+      ]
+    }
+  },
+  "41": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "placeholder.jpg"
+    }
+  },
+  "50": {
+    "_meta": {
+      "title": "RTX Video Super Resolution Pro"
+    },
+    "class_type": "RTXVideoSuperResolution",
+    "inputs": {
+      "images": [
+        "41",
+        0
+      ],
+      "resize_type": "target dimensions",
+      "resize_type.width": 2048,
+      "resize_type.height": 2048,
+      "resize_type.keep_aspect_ratio": true,
+      "quality": "ULTRA"
+    }
+  }
+}

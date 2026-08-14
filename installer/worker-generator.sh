@@ -377,7 +377,7 @@ EOF
 EOF
     else
         cat >> "$COMPOSE_OUTPUT" <<EOF
-      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx
       - NVIDIA_VISIBLE_DEVICES=${GPU_ID}
     deploy:
       resources:

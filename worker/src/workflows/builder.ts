@@ -1631,6 +1631,16 @@ function setNodeValue(
   const segments = ref.path.split('.');
   let target: any = node;
   for (let i = 0; i < segments.length - 1; i += 1) {
+    // ComfyUI's DynamicCombo inputs serialize their nested option fields with a
+    // dot *inside* the key itself, e.g. RTXVideoSuperResolution receives
+    // `inputs["resize_type.width"]` alongside `inputs["resize_type"]`. Splitting
+    // on '.' would descend into the sibling string value instead, so prefer a
+    // literal match on the remaining path before treating it as separate keys.
+    const remainder = segments.slice(i).join('.');
+    if (remainder in target) {
+      target[remainder] = value;
+      return;
+    }
     const segment = segments[i];
     if (!(segment in target)) {
       if (ref.optional) {
