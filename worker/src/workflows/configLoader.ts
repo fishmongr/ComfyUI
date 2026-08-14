@@ -263,10 +263,16 @@ export class WorkflowConfigLoader {
         `larger than ${limitDescription}`;
     }
 
-    // Check exact workflow ID match first
+    // Exact workflow ID matches are authoritative: an entry states that
+    // workflow's real floor, so it both excludes below that floor and admits
+    // above it. Without the early return the DEFAULT_MIN_VRAM_GB check below
+    // would still veto anything declaring a requirement under 16GB, which made
+    // such entries inert (rtx_vsr_pro loads no weights and peaks at ~2.4GB).
     const exactMatch = WORKFLOW_VRAM_REQUIREMENTS[workflowId];
-    if (exactMatch && this.vramGB < exactMatch.minVramGB) {
-      return `${exactMatch.label} requires ${exactMatch.minVramGB}GB VRAM (have ${this.vramGB}GB)`;
+    if (exactMatch) {
+      return this.vramGB < exactMatch.minVramGB
+        ? `${exactMatch.label} requires ${exactMatch.minVramGB}GB VRAM (have ${this.vramGB}GB)`
+        : null;
     }
 
     // Check each model size pattern

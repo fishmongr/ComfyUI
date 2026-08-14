@@ -8,6 +8,7 @@ import { WorkflowTemplateManager } from '../workflows/templateManager.js';
 import { WorkflowConfigLoader } from '../workflows/configLoader.js';
 import { ModelDownloadManager } from '../models/downloadManager.js';
 import { MODEL_DOWNLOAD_CAPACITY_ERROR_CODE } from '../utils/disk.js';
+import { hasNgxRuntime, workflowRequiresNgx } from '../utils/ngxCapability.js';
 import { LoraManager } from '../loras/loraManager.js';
 import { activeLoraParams } from '../loras/loraParams.js';
 import { JobPreparation, SogniClient } from '../sogni/client.js';
@@ -318,8 +319,24 @@ async function main() {
   }
 
   // Track workflows that have templates
+  let hasLoggedNgxExclusion = false;
   const getReadyWorkflows = (): WorkflowId[] => {
-    return configLoader.getAvailableWorkflows().filter(w => templates.hasWorkflow(w));
+    const withTemplates = configLoader.getAvailableWorkflows().filter(w => templates.hasWorkflow(w));
+    const ngxAvailable = hasNgxRuntime();
+    if (ngxAvailable) {
+      return withTemplates;
+    }
+    const excluded = withTemplates.filter(w => workflowRequiresNgx(w));
+    if (excluded.length > 0 && !hasLoggedNgxExclusion) {
+      hasLoggedNgxExclusion = true;
+      logger.warn(
+        `Not advertising ${excluded.join(', ')}: the NVIDIA NGX runtime is not visible to this ` +
+        'container. Add `ngx` to NVIDIA_DRIVER_CAPABILITIES (e.g. compute,utility,ngx) and ' +
+        'recreate the container. Re-running worker-generator will write a compose file that ' +
+        'already includes it.'
+      );
+    }
+    return withTemplates.filter(w => !workflowRequiresNgx(w));
   };
 
   // LoRA files currently present locally, broadcast to the Supernet for future job
