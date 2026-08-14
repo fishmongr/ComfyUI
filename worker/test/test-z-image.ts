@@ -20,7 +20,7 @@ const JOB_CONFIG = {
   workflowId: 'z_image_turbo_bf16' as WorkflowId,
   templateVariant: 't2i',
   prompt: `Character 1: A Chinese man wearing a T-shirt with the text “Z-IMAGE” laughing mockingly and pointing at Character 2.
-Character 2: american fat man wearing a T-shirt with the text “FLUX 2 (so heavy)”, (full body shot:1.2).
+Character 2: an American man wearing a T-shirt with the text “QWEN IMAGE”, (full body shot:1.2).
 Scene: Dramatic lighting, detailed, (satiric style:1.65), (goofy:1.25), CGI, (realistic image:1.2)`,
   width: 1248,
   height: 832,
@@ -162,4 +162,3 @@ runZImageTest().catch((err) => {
   console.error('\n❌ Test failed:', err.message);
   process.exit(1);
 });
-

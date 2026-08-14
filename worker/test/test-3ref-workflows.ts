@@ -1,10 +1,9 @@
 /**
- * Test 3-image context workflows for Qwen Image Edit and Flux.2 Dev
+ * Test 3-image context workflows for Qwen Image Edit
  *
  * Tests:
  * 1. Qwen Image Edit (full 20-step) - edit-3ref variant
  * 2. Qwen Image Edit Lightning (4-step) - edit-3ref variant
- * 3. Flux.2 Dev - context-3ref variant
  */
 
 import fs from 'node:fs';
@@ -91,17 +90,6 @@ const TEST_CONFIGS: TestConfig[] = [
     width: 1024,
     height: 1024,
     shift: 3.0,
-  },
-  {
-    name: 'Flux.2 Dev Context - 3 Images',
-    workflowId: 'flux2_dev_fp8',
-    templateVariant: 'context-3ref',
-    prompt: 'Merge the pink sloth, woman with bow, and mountain lake scene into one cohesive scene',
-    steps: 25,
-    cfg: 4.0,
-    width: 1024,
-    height: 1024,
-    guidance: 4.0,
   },
 ];
 
@@ -229,7 +217,7 @@ async function main() {
   console.log('╔══════════════════════════════════════════════════════════════════════╗');
   console.log('║           3-IMAGE CONTEXT WORKFLOW TEST SUITE                        ║');
   console.log('╠══════════════════════════════════════════════════════════════════════╣');
-  console.log('║  Testing Qwen Image Edit (Full), Qwen Lightning, and Flux.2 Dev      ║');
+  console.log('║  Testing Qwen Image Edit (Full and Lightning)                       ║');
   console.log('╚══════════════════════════════════════════════════════════════════════╝');
   console.log('');
 
@@ -316,4 +304,3 @@ main().catch((err) => {
   console.error('\n❌ Test suite failed:', err.message);
   process.exit(1);
 });
-
