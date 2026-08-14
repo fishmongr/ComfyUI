@@ -360,6 +360,26 @@ sync_ace_step_xl() {
 }
 
 # =============================================================================
+# MiniMax Music 3 (hierarchical AR music model, 32kHz stereo, up to 5 min)
+# Source: https://huggingface.co/Comfy-Org/MiniMax-Music-3
+# =============================================================================
+sync_minimax_music3() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing MiniMax Music 3 Models"
+    echo "=========================================="
+
+    # DiT (FP16 Diffusion Model) - ~4.91 GB
+    sync_file "models/diffusion_models/minimax_music3_dit_fp16.safetensors" "models/diffusion_models"
+
+    # Text Encoder (Pruned BF16 - 8B planner + RVQ depth decoder) - ~16.71 GB
+    sync_file "models/text_encoders/minimax_music3_text_encoder_pruned_int8_convrot.safetensors" "models/text_encoders"
+
+    # DAV (Flow-VAE Audio Decoder) - ~217 MB
+    sync_file "models/vae/minimax_music3_dav.safetensors" "models/vae"
+}
+
+# =============================================================================
 # LTX-2.3 22B Models (NEW - distilled fp8)
 # =============================================================================
 sync_ltx23() {
@@ -596,6 +616,7 @@ print_usage() {
     echo "  --sogni-krea2-identity-edit  Sync Sogni Krea 2 Identity Edit v0.3 Alpha LoRA"
     echo "  --ace-step             Sync ACE-Step 1.5 music generation models (SFT + shared)"
     echo "  --ace-step-turbo       Sync ACE-Step 1.5 Turbo DiT only"
+    echo "  --minimax-music3       Sync MiniMax Music 3 (DiT + text encoder + DAV VAE)"
     echo "  --ace-step-xl          Sync ACE-Step 1.5 XL SFT + XL Turbo DiTs"
     echo "  --ace-step-xl-sft      Sync ACE-Step 1.5 XL SFT DiT only"
     echo "  --ace-step-xl-turbo    Sync ACE-Step 1.5 XL Turbo DiT only"
@@ -645,6 +666,7 @@ case "$1" in
         sync_ace_step
         sync_ace_step_turbo
         sync_ace_step_xl
+        sync_minimax_music3
         ;;
     --ltx23)
         sync_ltx23
@@ -723,6 +745,9 @@ case "$1" in
         ;;
     --ace-step-xl-sft)
         sync_ace_step_xl_sft
+        ;;
+    --minimax-music3)
+        sync_minimax_music3
         ;;
     --ace-step-xl-turbo)
         sync_ace_step_xl_turbo

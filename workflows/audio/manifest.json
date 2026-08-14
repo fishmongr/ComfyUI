@@ -1,5 +1,5 @@
 {
-  "version": "2026-02-17",
+  "version": "2026-08-13",
   "templates": [
     {
       "id": "ace-step-1.5-sft-t2a",
@@ -1244,6 +1244,133 @@
           "shift controls noise schedule bias - default 3.0 for turbo model",
           "Output sample rate is 48000 Hz (48kHz) lossless FLAC",
           "Supports songs up to 10 minutes (600 seconds)"
+        ]
+      }
+    },
+    {
+      "id": "minimax-music3-t2a",
+      "workflowId": "minimax_music3",
+      "variant": "t2a",
+      "isDefault": true,
+      "path": "minimax_music3_t2a.json",
+      "version": "1.0.0",
+      "parameters": {
+        "tags": {
+          "node": "4",
+          "path": "inputs.caption"
+        },
+        "lyrics": {
+          "node": "4",
+          "path": "inputs.lyrics"
+        },
+        "duration": {
+          "node": "4",
+          "path": "inputs.max_duration"
+        },
+        "promptStrength": {
+          "node": "4",
+          "path": "inputs.cfg_scale"
+        },
+        "topK": {
+          "node": "4",
+          "path": "inputs.top_k"
+        },
+        "seed": [
+          {
+            "node": "4",
+            "path": "inputs.seed"
+          },
+          {
+            "node": "7",
+            "path": "inputs.seed"
+          }
+        ],
+        "steps": {
+          "node": "7",
+          "path": "inputs.steps"
+        },
+        "guidance": {
+          "node": "7",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "7",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "7",
+          "path": "inputs.scheduler"
+        },
+        "filenamePrefix": {
+          "node": "9",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "limits": {
+        "duration": {
+          "min": 10,
+          "max": 300,
+          "step": 1,
+          "default": 60
+        },
+        "steps": {
+          "min": 10,
+          "max": 100,
+          "step": 1,
+          "default": 30
+        },
+        "guidance": {
+          "min": 1,
+          "max": 5,
+          "step": 0.1,
+          "default": 1.7
+        },
+        "promptStrength": {
+          "min": 0,
+          "max": 10,
+          "step": 0.1,
+          "default": 1.7
+        },
+        "topK": {
+          "min": 1,
+          "max": 16384,
+          "step": 1,
+          "default": 50
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler"
+        ],
+        "scheduler": [
+          "simple"
+        ]
+      },
+      "metadata": {
+        "type": "audio",
+        "sampleRate": 44100,
+        "minVramGB": 24,
+        "defaults": {
+          "duration": 60,
+          "steps": 30,
+          "guidance": 1.7,
+          "promptStrength": 1.7,
+          "topK": 50,
+          "sampler": "euler",
+          "scheduler": "simple"
+        },
+        "description": "MiniMax Music 3 - hierarchical autoregressive music generation (8B planning LLM + RVQ depth decoder + 2.4B flow-matching DiT) producing full songs up to 5 minutes with strong structure and vocals.",
+        "tips": [
+          "The caption (tags field) should be a structured music description: Global Metadata (genre, BPM, key, emotional arc), Vocal Details (gender, timbre, delivery), Arrangement (instruments, section evolution)",
+          "Structure lyrics with [intro], [verse], [pre-chorus], [chorus], [bridge], [instrumental], [solo], [outro] tags on their own lines",
+          "duration is a maximum - the model plans a musical ending and may stop earlier",
+          "promptStrength is the autoregressive planner CFG (default 1.7 from the official ComfyUI template)",
+          "guidance is the diffusion CFG (default 1.7 from the official ComfyUI template)",
+          "topK controls sampling variety in the planner (default 50)",
+          "30 steps euler/simple is the official ComfyUI recipe",
+          "The same seed drives both the planner and the diffusion sampler for reproducibility",
+          "Output is 44100 Hz (44.1kHz) stereo lossless FLAC",
+          "Supports songs up to 5 minutes (300 seconds)"
         ]
       }
     }

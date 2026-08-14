@@ -230,7 +230,7 @@ export class JobAssetManager {
    *
    * Also maps standard Sogni asset types:
    * - startingImage: Guide image for img2img workflows
-   * - contextImage1/2/3: Context images for Flux.2 and Qwen Image Edit
+   * - contextImage1/2/3: Context images for multi-reference image editing
    * - cnImage: ControlNet guidance image
    */
   private mapResource(type: string): AssetResource {
