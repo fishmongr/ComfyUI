@@ -5,7 +5,11 @@
  */
 import assert from 'node:assert/strict';
 
-import { resolveEffectiveNvidiaVramGB } from '../src/hardware.js';
+import {
+  filterWorkflowsForHardware,
+  isWorkflowSupportedOnHardware,
+  resolveEffectiveNvidiaVramGB,
+} from '../src/hardware.js';
 
 assert.equal(
   resolveEffectiveNvidiaVramGB('NVIDIA GB10', null, 122),
@@ -38,4 +42,31 @@ assert.equal(
   'an explicit nvidia-smi VRAM value must always win',
 );
 
-console.log('NVIDIA VRAM classification tests passed');
+const ltxV2vIds = [
+  'ltx23-22b-fp8_v2v_distilled',
+  'ltx23-22b-fp8_v2v_dev',
+  'ltx25-22b-int8_v2v_distilled',
+  'ltx25-22b-int8_v2v_dev',
+] as const;
+for (const workflowId of ltxV2vIds) {
+  assert.equal(
+    isWorkflowSupportedOnHardware(workflowId, 'NVIDIA GB10'),
+    false,
+    `${workflowId} must not be advertised on Spark without controlnet_aux`,
+  );
+}
+assert.deepEqual(
+  filterWorkflowsForHardware(
+    ['ltx25-22b-int8_i2v_distilled', ...ltxV2vIds],
+    'NVIDIA DGX Spark',
+  ),
+  ['ltx25-22b-int8_i2v_distilled'],
+  'Spark filtering must remove every aggregate LTX V2V ID',
+);
+assert.equal(
+  isWorkflowSupportedOnHardware('ltx25-22b-int8_v2v_distilled', 'NVIDIA GeForce RTX 4090'),
+  true,
+  'x86 CUDA workers retain LTX V2V support',
+);
+
+console.log('NVIDIA VRAM and workflow eligibility classification tests passed');

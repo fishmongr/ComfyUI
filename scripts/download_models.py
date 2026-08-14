@@ -15,7 +15,7 @@ This script downloads models for:
 - Qwen Image Edit 2511 (image editing, 16GB+ VRAM)
 - ACE-Step 1.5 SFT/Turbo (music generation, 8GB+ VRAM)
 - ACE-Step 1.5 XL SFT/Turbo (music generation, 24GB+ VRAM)
-- LTX-2.3 22B video workflows (T2V, I2V, 24GB+ VRAM)
+- LTX-2.3 and LTX-2.5 22B video workflows (T2V, I2V, A2V, IA2V)
 
 Requires: huggingface_hub package and HF_TOKEN environment variable or login for
 Hugging Face models. Civitai downloads use CIVITAI_API_TOKEN when a model
@@ -31,6 +31,7 @@ Usage:
     # Download specific workflow models only
     python scripts/download_models.py --workflow t2v
     python scripts/download_models.py --workflow ltx23
+    python scripts/download_models.py --workflow ltx25
     python scripts/download_models.py --workflow minimax-h3
     python scripts/download_models.py --workflow z-image-turbo
     python scripts/download_models.py --workflow z-image
@@ -83,6 +84,16 @@ WORKFLOW_VRAM_REQUIREMENTS: Dict[str, int] = {
     "ltx23-all": 23,  # LTX-2.3 all workflows require 24GB GPU (23GB usable)
     "ltx23-dev": 32,  # LTX-2.3 22B Dev requires 32GB+ VRAM (5090+)
     "ltx23-dev-all": 32,  # LTX-2.3 22B Dev all workflows require 32GB+ VRAM
+    "ltx25": 23,  # LTX-2.5 22B Distilled requires 24GB GPU (23GB usable)
+    "ltx25-a2v": 23,
+    "ltx25-ia2v": 23,
+    "ltx25-v2v": 23,
+    "ltx25-all": 23,  # LTX-2.5 all distilled workflows require 24GB GPU
+    "ltx25-dev": 32,  # LTX-2.5 22B Dev requires 32GB+ VRAM (5090+)
+    "ltx25-dev-a2v": 32,
+    "ltx25-dev-ia2v": 32,
+    "ltx25-dev-v2v": 32,
+    "ltx25-dev-all": 32,  # LTX-2.5 all dev workflows require 32GB+ VRAM
     "ltx23-10eros": 32,  # 10Eros v1.4 full fp8mixed checkpoint (~27GB) requires 32GB+ VRAM
     "minimax-h3": 32,  # Initial Sogni release is limited to 32GB workers pending fleet-runtime validation
     "ace-step-1.5-xl-sft": 23,  # ACE-Step XL full-quality path requires a 24GB-class GPU
@@ -292,16 +303,62 @@ MODELS = {
         {
             "name": "YOLOX-L",
             "repo": "yzd-v/DWPose",
+            "revision": "1a7144101628d69ee7a3768d1ee3a094070dc388",
             "filename": "yolox_l.onnx",
             "local_path": "custom_nodes/comfyui_controlnet_aux/ckpts/yzd-v/DWPose/yolox_l.onnx",
             "size": "207 MB",
+            "size_bytes": 216746733,
+            "sha256": "7860ae79de6c89a3c1eb72ae9a2756c0ccfbe04b7791bb5880afabd97855a411",
+            "license": "Apache-2.0",
         },
         {
             "name": "DWPose TorchScript",
             "repo": "hr16/DWPose-TorchScript-BatchSize5",
+            "revision": "359d662a9b33b73f6d0f21732baf8845f17bb4be",
             "filename": "dw-ll_ucoco_384_bs5.torchscript.pt",
-            "local_path": "custom_nodes/comfyui_controlnet_aux/ckpts/yzd-v/DWPose/dw-ll_ucoco_384_bs5.torchscript.pt",
+            "local_path": "custom_nodes/comfyui_controlnet_aux/ckpts/hr16/DWPose-TorchScript-BatchSize5/dw-ll_ucoco_384_bs5.torchscript.pt",
             "size": "129 MB",
+            "size_bytes": 135059124,
+            "sha256": "d86a0b2b59fddc0901a7076e9f59c9f8602602133ed72511c693fd11eea23d91",
+            "license": "Apache-2.0",
+        },
+    ],
+    # Commercially usable, offline-pinned preprocessors for LTX-2.3/2.5
+    # depth and pose control. The pinned controlnet_aux node resolves each file
+    # under the Hugging Face repo ID shown in these canonical paths.
+    "ltx-control-aux": [
+        {
+            "name": "Depth Anything V2 Small",
+            "repo": "depth-anything/Depth-Anything-V2-Small",
+            "revision": "03876f8651c73a60fe4c2c48294e09fcb6838fcf",
+            "filename": "depth_anything_v2_vits.pth",
+            "local_path": "custom_nodes/comfyui_controlnet_aux/ckpts/depth-anything/Depth-Anything-V2-Small/depth_anything_v2_vits.pth",
+            "size": "94.6 MB",
+            "size_bytes": 99218434,
+            "sha256": "715fade13be8f229f8a70cc02066f656f2423a59effd0579197bbf57860e1378",
+            "license": "Apache-2.0",
+        },
+        {
+            "name": "YOLOX-L TorchScript",
+            "repo": "hr16/yolox-onnx",
+            "revision": "a124b32c3b7c5cebda1c7cd96178f0f9d2050125",
+            "filename": "yolox_l.torchscript.pt",
+            "local_path": "custom_nodes/comfyui_controlnet_aux/ckpts/hr16/yolox-onnx/yolox_l.torchscript.pt",
+            "size": "207.6 MB",
+            "size_bytes": 217697649,
+            "sha256": "80bc14b13c260c24b3014cd42c02994bf52296ab8fa2d80a60b6afe08c93ef42",
+            "license": "Apache-2.0",
+        },
+        {
+            "name": "DWPose TorchScript Batch Size 5",
+            "repo": "hr16/DWPose-TorchScript-BatchSize5",
+            "revision": "359d662a9b33b73f6d0f21732baf8845f17bb4be",
+            "filename": "dw-ll_ucoco_384_bs5.torchscript.pt",
+            "local_path": "custom_nodes/comfyui_controlnet_aux/ckpts/hr16/DWPose-TorchScript-BatchSize5/dw-ll_ucoco_384_bs5.torchscript.pt",
+            "size": "128.8 MB",
+            "size_bytes": 135059124,
+            "sha256": "d86a0b2b59fddc0901a7076e9f59c9f8602602133ed72511c693fd11eea23d91",
+            "license": "Apache-2.0",
         },
     ],
     # ==========================================================================
@@ -1043,6 +1100,92 @@ MODELS = {
             "size": "2.59 GB",
         },
     ],
+    # ==========================================================================
+    # LTX-2.5 22B VIDEO + AUDIO
+    # Official Lightricks ComfyUI weights are license-gated. The pinned revision
+    # and author-provided filenames are part of the deployment contract. Sizes
+    # and SHA-256 digests are pinned to the authenticated official LFS objects.
+    # ==========================================================================
+    "ltx25-shared": [
+        {
+            "name": "LTX-2.5 Text Encoder (Gemma 4 12B with projection, INT8 convrot)",
+            "repo": "Lightricks/LTX-2.5",
+            "revision": "28dac7acdc1f78a70e98687db261a949754f8941",
+            "filename": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+            "local_path": "models/text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+            "size": "15.37 GB",
+            "size_bytes": 15372971786,
+            "sha256": "09a89e084de1a149c3de60cfe9dfd3e5161967eb09eea39e806fcdeffdd568de",
+        },
+        {
+            "name": "LTX-2.5 Video VAE (BF16)",
+            "repo": "Lightricks/LTX-2.5",
+            "revision": "28dac7acdc1f78a70e98687db261a949754f8941",
+            "filename": "vae/ltx-2.5-video-vae-bf16.safetensors",
+            "local_path": "models/vae/ltx-2.5-video-vae-bf16.safetensors",
+            "size": "1.47 GB",
+            "size_bytes": 1472223346,
+            "sha256": "847e14ca7f3355debca0cea4eaa24ac0fbcdf0061da054ac89ca638a869ddba3",
+        },
+        {
+            "name": "LTX-2.5 Audio VAE (BF16)",
+            "repo": "Lightricks/LTX-2.5",
+            "revision": "28dac7acdc1f78a70e98687db261a949754f8941",
+            "filename": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+            "local_path": "models/vae/ltx-2.5-audio-vae-bf16.safetensors",
+            "size": "364.87 MB",
+            "size_bytes": 364866540,
+            "sha256": "c52733d37f6a7fb7949c3dc0fb468c6cb2169e4d836983a73babb9f0d54837a5",
+        },
+    ],
+    "ltx25-distilled": [
+        {
+            "name": "LTX-2.5 22B Distilled Transformer (INT8 convrot)",
+            "repo": "Lightricks/LTX-2.5",
+            "revision": "28dac7acdc1f78a70e98687db261a949754f8941",
+            "filename": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+            "local_path": "models/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+            "size": "21.50 GB",
+            "size_bytes": 21504034224,
+            "sha256": "c4279eeff115cbeaca494bd2183e7d768c38fe85a184dc6afbb7159157c44334",
+        },
+    ],
+    "ltx25-dev": [
+        {
+            "name": "LTX-2.5 22B Dev Transformer (INT8 convrot)",
+            "repo": "Lightricks/LTX-2.5",
+            "revision": "28dac7acdc1f78a70e98687db261a949754f8941",
+            "filename": "diffusion_models/ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors",
+            "local_path": "models/diffusion_models/ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors",
+            "size": "21.50 GB",
+            "size_bytes": 21504034224,
+            "sha256": "2edbdb4465cd6c3b532cd67a31ddb38a63e97dcad20be3729675e2a4e8caf92b",
+        },
+    ],
+    "ltx25-distilled-lora": [
+        {
+            "name": "LTX-2.5 22B Official Distilled LoRA (Stage 2)",
+            "repo": "Lightricks/LTX-2.5",
+            "revision": "28dac7acdc1f78a70e98687db261a949754f8941",
+            "filename": "loras/ltx-2.5-22b-distilled-lora-450-bf16.safetensors",
+            "local_path": "models/loras/ltx-2.5-22b-distilled-lora-450-bf16.safetensors",
+            "size": "8.90 GB",
+            "size_bytes": 8899889568,
+            "sha256": "86370bbf79a9eb4edaa158907e2b48a5188fe4c5dc8ce30c7eb8f2f131a9bbf5",
+        },
+    ],
+    "ltx25-upscaler": [
+        {
+            "name": "LTX-2.5 Latent Spatial Upscaler x2 (BF16 1.0)",
+            "repo": "Lightricks/LTX-2.5",
+            "revision": "28dac7acdc1f78a70e98687db261a949754f8941",
+            "filename": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+            "local_path": "models/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+            "size": "995.78 MB",
+            "size_bytes": 995778752,
+            "sha256": "eb5a71fe4068ee87ccdb1c3aa635e547ca76bd2d30ae20ae889f2c325c0677e8",
+        },
+    ],
     "ltx23-id-lora": [
         {
             "name": "LTX-2.3 ID-LoRA TalkVid-3K (speaker identity transfer)",
@@ -1242,6 +1385,7 @@ WORKFLOW_MODELS = {
         "ltx23-upscaler",
         "ltx23-ic-lora-union",
         "ltx23-ic-lora-outpaint",
+        "ltx-control-aux",
     ],
     "ltx23-id-lora": ["ltx23-shared", "ltx23", "ltx23-upscaler", "ltx23-id-lora"],
     "ltx23-all": [
@@ -1251,6 +1395,7 @@ WORKFLOW_MODELS = {
         "ltx23-id-lora",
         "ltx23-ic-lora-union",
         "ltx23-ic-lora-outpaint",
+        "ltx-control-aux",
     ],
     # Video workflow (LTX-2.3 10Eros v1.4 - uncensored i2v finetune, 32GB+ VRAM)
     "ltx23-10eros": ["ltx23-10eros", "ltx23-upscaler"],
@@ -1280,6 +1425,7 @@ WORKFLOW_MODELS = {
         "ltx23-upscaler",
         "ltx23-ic-lora-union",
         "ltx23-ic-lora-outpaint",
+        "ltx-control-aux",
     ],
     "ltx23-dev-id-lora": [
         "ltx23-shared",
@@ -1296,6 +1442,62 @@ WORKFLOW_MODELS = {
         "ltx23-id-lora",
         "ltx23-ic-lora-union",
         "ltx23-ic-lora-outpaint",
+        "ltx-control-aux",
+    ],
+    # Video workflows (LTX-2.5 22B official INT8 convrot weights)
+    "ltx25": ["ltx25-shared", "ltx25-distilled", "ltx25-upscaler"],
+    "ltx25-a2v": ["ltx25-shared", "ltx25-distilled", "ltx25-upscaler"],
+    "ltx25-ia2v": ["ltx25-shared", "ltx25-distilled", "ltx25-upscaler"],
+    "ltx25-v2v": [
+        "ltx25-shared",
+        "ltx25-distilled",
+        "ltx25-upscaler",
+        "ltx23-ic-lora-union",
+        "ltx23-ic-lora-outpaint",
+        "ltx-control-aux",
+    ],
+    "ltx25-all": [
+        "ltx25-shared",
+        "ltx25-distilled",
+        "ltx25-upscaler",
+        "ltx23-ic-lora-union",
+        "ltx23-ic-lora-outpaint",
+        "ltx-control-aux",
+    ],
+    # The dev base uses Lightricks' official distilled LoRA only for Stage 2.
+    "ltx25-dev": [
+        "ltx25-shared",
+        "ltx25-dev",
+        "ltx25-distilled-lora",
+        "ltx25-upscaler",
+    ],
+    "ltx25-dev-a2v": [
+        "ltx25-shared",
+        "ltx25-dev",
+        "ltx25-distilled-lora",
+        "ltx25-upscaler",
+    ],
+    "ltx25-dev-ia2v": [
+        "ltx25-shared",
+        "ltx25-dev",
+        "ltx25-distilled-lora",
+        "ltx25-upscaler",
+    ],
+    "ltx25-dev-v2v": [
+        "ltx25-shared",
+        "ltx25-dev",
+        "ltx25-distilled-lora",
+        "ltx25-upscaler",
+        "ltx23-ic-lora-union",
+        "ltx-control-aux",
+    ],
+    "ltx25-dev-all": [
+        "ltx25-shared",
+        "ltx25-dev",
+        "ltx25-distilled-lora",
+        "ltx25-upscaler",
+        "ltx23-ic-lora-union",
+        "ltx-control-aux",
     ],
     # Image workflows
     "z-image-turbo": ["z-image-turbo"],
@@ -1388,6 +1590,14 @@ WORKFLOW_MODELS = {
         "ltx23-upscaler",
         "ltx23-dev",
         "ltx23-distilled-lora",
+        "ltx23-ic-lora-union",
+        "ltx23-ic-lora-outpaint",
+        "ltx-control-aux",
+        "ltx25-shared",
+        "ltx25-distilled",
+        "ltx25-dev",
+        "ltx25-distilled-lora",
+        "ltx25-upscaler",
     ],
     "all-image": [
         "z-image-turbo",
@@ -1430,6 +1640,14 @@ WORKFLOW_MODELS = {
         "ltx23-upscaler",
         "ltx23-dev",
         "ltx23-distilled-lora",
+        "ltx23-ic-lora-union",
+        "ltx23-ic-lora-outpaint",
+        "ltx-control-aux",
+        "ltx25-shared",
+        "ltx25-distilled",
+        "ltx25-dev",
+        "ltx25-distilled-lora",
+        "ltx25-upscaler",
         "z-image-turbo",
         "z-image-shared",
         "z-image",
@@ -1469,6 +1687,16 @@ VRAM_GATED_WORKFLOWS = [
     "ltx23-dev",
     "ltx23-dev-all",
     "ltx23-10eros",
+    "ltx25",
+    "ltx25-a2v",
+    "ltx25-ia2v",
+    "ltx25-v2v",
+    "ltx25-all",
+    "ltx25-dev",
+    "ltx25-dev-a2v",
+    "ltx25-dev-ia2v",
+    "ltx25-dev-v2v",
+    "ltx25-dev-all",
     "minimax-h3",
     "ace-step-1.5-xl",
     "ace-step-1.5-xl-sft",

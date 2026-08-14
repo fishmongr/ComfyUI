@@ -1,0 +1,632 @@
+{
+  "10": {
+    "inputs": {
+      "clip_name": "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "type": "ltxv",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "Load LTX 2.5 Gemma 4 Text Encoder"
+    }
+  },
+  "11": {
+    "inputs": {
+      "unet_name": "ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Load LTX 2.5 Dev INT8"
+    }
+  },
+  "11a": {
+    "inputs": {
+      "model": [
+        "11",
+        0
+      ],
+      "lora_name": "ltx-2.3-22b-ic-lora-union-control-ref0.5.safetensors",
+      "strength_model": 1.0
+    },
+    "class_type": "LTXICLoRALoaderModelOnly",
+    "_meta": {
+      "title": "Union IC-LoRA (Depth Control)"
+    }
+  },
+  "11s": {
+    "inputs": {
+      "model": [
+        "11a",
+        0
+      ],
+      "scale": 1,
+      "blocks": "28",
+      "start_percent": 0,
+      "end_percent": 1
+    },
+    "class_type": "LTXVSpatioTemporalGuidance",
+    "_meta": {
+      "title": "Official LTX 2.5 Stage 1 STG"
+    }
+  },
+  "11m": {
+    "inputs": {
+      "model": [
+        "11s",
+        0
+      ],
+      "modality_scale": 3,
+      "start_percent": 0,
+      "end_percent": 1
+    },
+    "class_type": "LTXVModalityGuidance",
+    "_meta": {
+      "title": "Official LTX 2.5 Stage 1 A/V Modality Guidance"
+    }
+  },
+  "11b": {
+    "inputs": {
+      "model": [
+        "11",
+        0
+      ],
+      "lora_name": "ltx-2.5-22b-distilled-lora-450-bf16.safetensors",
+      "strength_model": 1.0
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "LTX-2.5 Speed LoRA (Stage 2)"
+    }
+  },
+  "12": {
+    "inputs": {
+      "vae_name": "ltx-2.5-video-vae-bf16.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load LTX 2.5 Video Diffusion VAE"
+    }
+  },
+  "14": {
+    "inputs": {
+      "vae_name": "ltx-2.5-audio-vae-bf16.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load LTX 2.5 Audio VAE"
+    }
+  },
+  "16": {
+    "inputs": {
+      "file": "placeholder.mp4"
+    },
+    "class_type": "LoadVideo",
+    "_meta": {
+      "title": "Load Reference Video"
+    }
+  },
+  "16a": {
+    "inputs": {
+      "video": [
+        "16",
+        0
+      ]
+    },
+    "class_type": "GetVideoComponents",
+    "_meta": {
+      "title": "Get Video Components"
+    }
+  },
+  "16b": {
+    "inputs": {
+      "image": [
+        "16a",
+        0
+      ],
+      "batch_index": 0,
+      "length": 97
+    },
+    "class_type": "ImageFromBatch",
+    "_meta": {
+      "title": "Extract Video Frames"
+    }
+  },
+  "16s": {
+    "inputs": {
+      "image": [
+        "16b",
+        0
+      ],
+      "upscale_method": "bicubic",
+      "width": 768,
+      "height": 512,
+      "crop": "center"
+    },
+    "class_type": "ImageScale",
+    "_meta": {
+      "title": "Scale Video Frames"
+    }
+  },
+  "16p": {
+    "inputs": {
+      "image": [
+        "16s",
+        0
+      ],
+      "img_compression": 33
+    },
+    "class_type": "LTXVPreprocess",
+    "_meta": {
+      "title": "Preprocess Video Frames"
+    }
+  },
+  "16c": {
+    "inputs": {
+      "image": [
+        "16p",
+        0
+      ],
+      "ckpt_name": "depth_anything_v2_vits.pth",
+      "resolution": 1024
+    },
+    "class_type": "DepthAnythingV2Preprocessor",
+    "_meta": {
+      "title": "Depth Estimation"
+    }
+  },
+  "20": {
+    "inputs": {
+      "clip": [
+        "10",
+        0
+      ],
+      "text": "A gentle breeze moves through the scene. Subtle movement and natural animation. Cinematic quality with smooth motion."
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Positive Prompt"
+    }
+  },
+  "21": {
+    "inputs": {
+      "clip": [
+        "10",
+        0
+      ],
+      "text": "blurry, low quality, still frame, frames, watermark, overlay, titles, has blurbox, has subtitles"
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Negative Prompt"
+    }
+  },
+  "24": {
+    "inputs": {
+      "width": 768,
+      "height": 512,
+      "length": 97,
+      "batch_size": 1
+    },
+    "class_type": "EmptyLTXVLatentVideo",
+    "_meta": {
+      "title": "Empty LTX-V Latent Video"
+    }
+  },
+  "25": {
+    "inputs": {
+      "positive": [
+        "32",
+        0
+      ],
+      "negative": [
+        "32",
+        1
+      ],
+      "vae": [
+        "12",
+        0
+      ],
+      "latent": [
+        "24",
+        0
+      ],
+      "image": [
+        "16c",
+        0
+      ],
+      "frame_idx": 0,
+      "strength": 0.85,
+      "latent_downscale_factor": [
+        "11a",
+        1
+      ],
+      "crop": "disabled",
+      "use_tiled_encode": false,
+      "tile_size": 512,
+      "tile_overlap": 64
+    },
+    "class_type": "LTXAddVideoICLoRAGuide",
+    "_meta": {
+      "title": "Inject Depth Control (IC-LoRA Union)"
+    }
+  },
+  "31": {
+    "inputs": {
+      "steps": 30,
+      "max_shift": 2.05,
+      "base_shift": 0.95,
+      "stretch": true,
+      "terminal": 0.1,
+      "latent": [
+        "35",
+        0
+      ]
+    },
+    "class_type": "LTXVScheduler",
+    "_meta": {
+      "title": "LTX-V Scheduler (Stage 1)"
+    }
+  },
+  "32": {
+    "inputs": {
+      "positive": [
+        "20",
+        0
+      ],
+      "negative": [
+        "21",
+        0
+      ],
+      "frame_rate": 25
+    },
+    "class_type": "LTXVConditioning",
+    "_meta": {
+      "title": "LTX-V Conditioning"
+    }
+  },
+  "34": {
+    "inputs": {
+      "frames_number": 97,
+      "frame_rate": 25,
+      "batch_size": 1,
+      "audio_vae": [
+        "14",
+        0
+      ]
+    },
+    "class_type": "LTXVEmptyLatentAudio",
+    "_meta": {
+      "title": "Empty LTX-V Latent Audio"
+    }
+  },
+  "35": {
+    "inputs": {
+      "video_latent": [
+        "25",
+        2
+      ],
+      "audio_latent": [
+        "34",
+        0
+      ]
+    },
+    "class_type": "LTXVConcatAVLatent",
+    "_meta": {
+      "title": "Concat AV Latent (Stage 1 Input)"
+    }
+  },
+  "36": {
+    "inputs": {
+      "av_latent": [
+        "40",
+        0
+      ]
+    },
+    "class_type": "LTXVSeparateAVLatent",
+    "_meta": {
+      "title": "Separate AV Latent (Stage 1 Output)"
+    }
+  },
+  "40": {
+    "inputs": {
+      "noise": [
+        "41",
+        0
+      ],
+      "guider": [
+        "42",
+        0
+      ],
+      "sampler": [
+        "43",
+        0
+      ],
+      "sigmas": [
+        "31",
+        0
+      ],
+      "latent_image": [
+        "35",
+        0
+      ]
+    },
+    "class_type": "SamplerCustomAdvanced",
+    "_meta": {
+      "title": "Sampler Custom Advanced (Stage 1)"
+    }
+  },
+  "41": {
+    "inputs": {
+      "noise_seed": 392459563371087
+    },
+    "class_type": "RandomNoise",
+    "_meta": {
+      "title": "Random Noise (Stage 1)"
+    }
+  },
+  "42": {
+    "inputs": {
+      "model": [
+        "11m",
+        0
+      ],
+      "positive": [
+        "25",
+        0
+      ],
+      "negative": [
+        "25",
+        1
+      ],
+      "video_cfg": 3.0,
+      "audio_cfg": 7.0,
+      "rescale_scale": 0.7
+    },
+    "class_type": "LTXVDualCFGGuider",
+    "_meta": {
+      "title": "Official LTX 2.5 Dual CFG Guider (Stage 1)"
+    }
+  },
+  "43": {
+    "inputs": {
+      "sampler_name": "euler_ancestral"
+    },
+    "class_type": "KSamplerSelect",
+    "_meta": {
+      "title": "KSampler Select (Stage 1)"
+    }
+  },
+  "50": {
+    "inputs": {
+      "vae": [
+        "12",
+        0
+      ],
+      "samples": [
+        "80",
+        0
+      ],
+      "tile_size": 512,
+      "overlap": 64,
+      "temporal_size": 64,
+      "temporal_overlap": 16
+    },
+    "class_type": "VAEDecodeTiled",
+    "_meta": {
+      "title": "Official LTX 2.5 Spatiotemporal VAE Decode"
+    }
+  },
+  "16vs": {
+    "inputs": {
+      "video": [
+        "16",
+        0
+      ],
+      "start_time": 0.0,
+      "duration": 3.88,
+      "strict_duration": false
+    },
+    "class_type": "Video Slice",
+    "_meta": {
+      "title": "Slice Video for Audio"
+    }
+  },
+  "16vc": {
+    "inputs": {
+      "video": [
+        "16vs",
+        0
+      ]
+    },
+    "class_type": "GetVideoComponents",
+    "_meta": {
+      "title": "Extract Original Audio"
+    }
+  },
+  "60": {
+    "inputs": {
+      "images": [
+        "50",
+        0
+      ],
+      "fps": 24,
+      "audio": [
+        "16vc",
+        1
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Create Video"
+    }
+  },
+  "66": {
+    "inputs": {
+      "sampler_name": "euler_ancestral"
+    },
+    "class_type": "KSamplerSelect",
+    "_meta": {
+      "title": "KSampler Select (Stage 2)"
+    }
+  },
+  "67": {
+    "inputs": {
+      "noise_seed": 420
+    },
+    "class_type": "RandomNoise",
+    "_meta": {
+      "title": "Random Noise (Stage 2)"
+    }
+  },
+  "70": {
+    "inputs": {
+      "video": [
+        "60",
+        0
+      ],
+      "filename_prefix": "video/LTX23-v2v-depth-dev",
+      "format": "mp4",
+      "codec": "auto"
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Save Video"
+    }
+  },
+  "73": {
+    "inputs": {
+      "sigmas": "0.909375, 0.725, 0.421875, 0.0"
+    },
+    "class_type": "ManualSigmas",
+    "_meta": {
+      "title": "Manual Sigmas (Stage 2)"
+    }
+  },
+  "75": {
+    "inputs": {
+      "noise": [
+        "67",
+        0
+      ],
+      "guider": [
+        "82",
+        0
+      ],
+      "sampler": [
+        "66",
+        0
+      ],
+      "sigmas": [
+        "73",
+        0
+      ],
+      "latent_image": [
+        "83",
+        0
+      ]
+    },
+    "class_type": "SamplerCustomAdvanced",
+    "_meta": {
+      "title": "Sampler Custom Advanced (Stage 2)"
+    }
+  },
+  "76": {
+    "inputs": {
+      "model_name": "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors"
+    },
+    "class_type": "LatentUpscaleModelLoader",
+    "_meta": {
+      "title": "Latent Upscale Model Loader"
+    }
+  },
+  "80": {
+    "inputs": {
+      "av_latent": [
+        "75",
+        0
+      ]
+    },
+    "class_type": "LTXVSeparateAVLatent",
+    "_meta": {
+      "title": "Separate AV Latent (Stage 2 Output)"
+    }
+  },
+  "81": {
+    "inputs": {
+      "positive": [
+        "25",
+        0
+      ],
+      "negative": [
+        "25",
+        1
+      ],
+      "latent": [
+        "36",
+        0
+      ]
+    },
+    "class_type": "LTXVCropGuides",
+    "_meta": {
+      "title": "Crop Guides"
+    }
+  },
+  "82": {
+    "inputs": {
+      "model": [
+        "11b",
+        0
+      ],
+      "positive": [
+        "81",
+        0
+      ],
+      "negative": [
+        "81",
+        1
+      ],
+      "cfg": 1.0
+    },
+    "class_type": "CFGGuider",
+    "_meta": {
+      "title": "CFG Guider (Stage 2)"
+    }
+  },
+  "83": {
+    "inputs": {
+      "video_latent": [
+        "84",
+        0
+      ],
+      "audio_latent": [
+        "36",
+        1
+      ]
+    },
+    "class_type": "LTXVConcatAVLatent",
+    "_meta": {
+      "title": "Concat AV Latent (Stage 2 Input)"
+    }
+  },
+  "84": {
+    "inputs": {
+      "samples": [
+        "81",
+        2
+      ],
+      "upscale_model": [
+        "76",
+        0
+      ],
+      "vae": [
+        "12",
+        0
+      ]
+    },
+    "class_type": "LTXVLatentUpsampler",
+    "_meta": {
+      "title": "LTX-V Latent Upsampler (2x)"
+    }
+  }
+}

@@ -137,6 +137,20 @@ class LTXAVGemmaTokenizer(sd1_clip.SD1Tokenizer):
         )
 
 
+def ltxav_gemma4_tokenizer(tokenizer):
+    class LTXAVGemma4Tokenizer(tokenizer):
+        def __init__(self, embedding_directory=None, tokenizer_data={}):
+            super().__init__(
+                embedding_directory=embedding_directory,
+                tokenizer_data=tokenizer_data,
+            )
+            gemma_tokenizer = getattr(self, self.clip)
+            if gemma_tokenizer.min_length == 1:
+                gemma_tokenizer.min_length = 1024
+
+    return LTXAVGemma4Tokenizer
+
+
 class Gemma3_12BModel(sd1_clip.SDClipModel):
     def __init__(
         self,
@@ -210,16 +224,18 @@ class DualLinearProjection(torch.nn.Module):
         in_dim,
         out_dim_video,
         out_dim_audio,
+        video_bias=True,
+        audio_bias=True,
         dtype=None,
         device=None,
         operations=None,
     ):
         super().__init__()
         self.audio_aggregate_embed = operations.Linear(
-            in_dim, out_dim_audio, bias=True, dtype=dtype, device=device
+            in_dim, out_dim_audio, bias=audio_bias, dtype=dtype, device=device
         )
         self.video_aggregate_embed = operations.Linear(
-            in_dim, out_dim_video, bias=True, dtype=dtype, device=device
+            in_dim, out_dim_video, bias=video_bias, dtype=dtype, device=device
         )
 
     def forward(self, x):
@@ -245,6 +261,12 @@ class LTXAVTEModel(torch.nn.Module):
         device="cpu",
         dtype=None,
         text_projection_type="single_linear",
+        text_encoder_model=Gemma3_12BModel,
+        text_encoder_key="gemma3_12b",
+        video_projection_dim=3840,
+        audio_projection_dim=2048,
+        video_projection_bias=None,
+        audio_projection_bias=True,
         model_options={},
     ):
         super().__init__()
@@ -252,8 +274,10 @@ class LTXAVTEModel(torch.nn.Module):
         self.dtypes.add(dtype)
         self.compat_mode = False
         self.text_projection_type = text_projection_type
+        self.text_encoder_key = text_encoder_key
+        self.execution_device = None
 
-        self.gemma3_12b = Gemma3_12BModel(
+        self.gemma3_12b = text_encoder_model(
             device=device,
             dtype=dtype_llama,
             model_options=model_options,
@@ -263,14 +287,31 @@ class LTXAVTEModel(torch.nn.Module):
         self.dtypes.add(dtype_llama)
 
         operations = self.gemma3_12b.operations  # TODO
+        text_encoder_config = self.gemma3_12b.transformer.model.config
+        projection_in_dim = text_encoder_config.hidden_size * (
+            text_encoder_config.num_hidden_layers + 1
+        )
+        if video_projection_bias is None:
+            video_projection_bias = self.text_projection_type == "dual_linear"
 
         if self.text_projection_type == "single_linear":
             self.text_embedding_projection = operations.Linear(
-                3840 * 49, 3840, bias=False, dtype=dtype, device=device
+                projection_in_dim,
+                video_projection_dim,
+                bias=video_projection_bias,
+                dtype=dtype,
+                device=device,
             )
         elif self.text_projection_type == "dual_linear":
             self.text_embedding_projection = DualLinearProjection(
-                3840 * 49, 4096, 2048, dtype=dtype, device=device, operations=operations
+                projection_in_dim,
+                video_projection_dim,
+                audio_projection_dim,
+                video_bias=video_projection_bias,
+                audio_bias=audio_projection_bias,
+                dtype=dtype,
+                device=device,
+                operations=operations,
             )
 
     def enable_compat_mode(self):  # TODO: remove
@@ -305,7 +346,7 @@ class LTXAVTEModel(torch.nn.Module):
         self.execution_device = None
 
     def encode_token_weights(self, token_weight_pairs):
-        token_weight_pairs = token_weight_pairs["gemma3_12b"]
+        token_weight_pairs = token_weight_pairs[self.text_encoder_key]
 
         out, pooled, extra = self.gemma3_12b.encode_token_weights(token_weight_pairs)
         out = out[:, :, -torch.sum(extra["attention_mask"]).item() :]
@@ -354,7 +395,7 @@ class LTXAVTEModel(torch.nn.Module):
         presence_penalty,
     ):
         return self.gemma3_12b.generate(
-            tokens["gemma3_12b"],
+            tokens[self.text_encoder_key],
             do_sample,
             max_length,
             temperature,
@@ -367,8 +408,19 @@ class LTXAVTEModel(torch.nn.Module):
         )
 
     def load_sd(self, sd):
-        if "model.layers.47.self_attn.q_norm.weight" in sd:
-            return self.gemma3_12b.load_sd(sd)
+        gemma_result = ([], [])
+        if "model.layers.0.self_attn.q_norm.weight" in sd:
+            gemma_sd = {
+                key: value
+                for key, value in sd.items()
+                if not key.startswith("text_embedding_projection.")
+            }
+            gemma_result = self.gemma3_12b.load_sd(gemma_sd)
+
+        if "model.layers.47.self_attn.q_norm.weight" in sd and not any(
+            key.startswith("text_embedding_projection.") for key in sd
+        ):
+            return gemma_result
         else:
             sdo = comfy.utils.state_dict_prefix_replace(
                 sd,
@@ -440,7 +492,7 @@ class LTXAVTEModel(torch.nn.Module):
         if comfy.model_management.should_use_bf16(device):
             constant /= 2.0
 
-        token_weight_pairs = token_weight_pairs.get("gemma3_12b", [])
+        token_weight_pairs = token_weight_pairs.get(self.text_encoder_key, [])
         m = min(
             [
                 sum(1 for _ in itertools.takewhile(lambda x: x[0] == 0, sub))
@@ -457,6 +509,12 @@ def ltxav_te(
     dtype_llama=None,
     llama_quantization_metadata=None,
     text_projection_type="single_linear",
+    text_encoder_model=Gemma3_12BModel,
+    text_encoder_key="gemma3_12b",
+    video_projection_dim=3840,
+    audio_projection_dim=2048,
+    video_projection_bias=None,
+    audio_projection_bias=True,
 ):
     class LTXAVTEModel_(LTXAVTEModel):
         def __init__(self, device="cpu", dtype=None, model_options={}):
@@ -472,6 +530,12 @@ def ltxav_te(
                 device=device,
                 dtype=dtype,
                 text_projection_type=text_projection_type,
+                text_encoder_model=text_encoder_model,
+                text_encoder_key=text_encoder_key,
+                video_projection_dim=video_projection_dim,
+                audio_projection_dim=audio_projection_dim,
+                video_projection_bias=video_projection_bias,
+                audio_projection_bias=audio_projection_bias,
                 model_options=model_options,
             )
 
@@ -480,16 +544,28 @@ def ltxav_te(
 
 def sd_detect(state_dict_list, prefix=""):
     for sd in state_dict_list:
-        if (
-            "{}text_embedding_projection.audio_aggregate_embed.bias".format(prefix)
-            in sd
+        video_key = f"{prefix}text_embedding_projection.video_aggregate_embed.weight"
+        audio_key = f"{prefix}text_embedding_projection.audio_aggregate_embed.weight"
+        if video_key in sd and audio_key in sd:
+            return {
+                "text_projection_type": "dual_linear",
+                "video_projection_dim": sd[video_key].shape[0],
+                "audio_projection_dim": sd[audio_key].shape[0],
+                "video_projection_bias": video_key.removesuffix("weight") + "bias"
+                in sd,
+                "audio_projection_bias": audio_key.removesuffix("weight") + "bias"
+                in sd,
+            }
+        for key in (
+            f"{prefix}text_embedding_projection.weight",
+            f"{prefix}text_embedding_projection.aggregate_embed.weight",
         ):
-            return {"text_projection_type": "dual_linear"}
-        if (
-            "{}text_embedding_projection.weight".format(prefix) in sd
-            or "{}text_embedding_projection.aggregate_embed.weight".format(prefix) in sd
-        ):
-            return {"text_projection_type": "single_linear"}
+            if key in sd:
+                return {
+                    "text_projection_type": "single_linear",
+                    "video_projection_dim": sd[key].shape[0],
+                    "video_projection_bias": key.removesuffix("weight") + "bias" in sd,
+                }
     return {}
 
 

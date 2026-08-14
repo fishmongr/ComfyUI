@@ -979,6 +979,7 @@ class SD1ClipModel(torch.nn.Module):
         top_p=0.95,
         min_p=0.0,
         repetition_penalty=1.0,
+        presence_penalty=0.0,
         seed=None,
     ):
         return getattr(self, self.clip).generate(
@@ -990,5 +991,6 @@ class SD1ClipModel(torch.nn.Module):
             top_p=top_p,
             min_p=min_p,
             repetition_penalty=repetition_penalty,
+            presence_penalty=presence_penalty,
             seed=seed,
         )

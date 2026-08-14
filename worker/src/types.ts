@@ -51,6 +51,19 @@ export type WorkflowId =
   | 'ltx23-22b-fp8_i2v_dev'
   | 'ltx23-22b-fp8_a2v_dev'
   | 'ltx23-22b-fp8_ia2v_dev'
+  | 'ltx23-22b-fp8_v2v_distilled'
+  | 'ltx23-22b-fp8_v2v_dev'
+  // Video: LTX-2.5 official INT8 ConvRot checkpoints
+  | 'ltx25-22b-int8_t2v_distilled'
+  | 'ltx25-22b-int8_i2v_distilled'
+  | 'ltx25-22b-int8_a2v_distilled'
+  | 'ltx25-22b-int8_ia2v_distilled'
+  | 'ltx25-22b-int8_t2v_dev'
+  | 'ltx25-22b-int8_i2v_dev'
+  | 'ltx25-22b-int8_a2v_dev'
+  | 'ltx25-22b-int8_ia2v_dev'
+  | 'ltx25-22b-int8_v2v_distilled'
+  | 'ltx25-22b-int8_v2v_dev'
   // Video: LTX-2.3 10Eros v1.4 finetune (uncensored i2v, full fp8mixed checkpoint, 32GB+ VRAM)
   | 'ltx23-22b-10eros-v1.4-fp8mixed_i2v'
   // Video: MiniMax H3 FL2VA pruned FP8 (initially 32GB+ VRAM)
@@ -286,6 +299,7 @@ export interface JobResultPayload {
 export function isVideoWorkflow(workflowId: WorkflowId): boolean {
   return workflowId.startsWith('wan_') ||
     workflowId.startsWith('ltx23-') ||
+    workflowId.startsWith('ltx25-') ||
     workflowId.startsWith('minimax-h3-');
 }
 

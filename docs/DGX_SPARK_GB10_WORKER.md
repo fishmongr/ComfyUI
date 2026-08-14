@@ -28,7 +28,7 @@ reusing conclusions.
 - `torch 2.11.0+cu130 / torchvision 0.26.0+cu130 / torchaudio 2.11.0+cu130`
   official aarch64 wheels, pinned through every later pip layer via
   `PIP_CONSTRAINT`; final invariant layer re-asserts the tuple, CUDA 13.0, and
-  `comfy-kitchen==0.2.28` after all custom-node installs.
+  `comfy-kitchen==0.2.30` after all custom-node installs.
 - Attention: SageAttention 2++ built specifically for SM121 and selected with
   `--use-sage-attention`. Startup runs the standard real-kernel and SDPA cosine
   check and falls back to PyTorch SDPA if it fails. FlashAttention remains
@@ -36,8 +36,12 @@ reusing conclusions.
 - Custom nodes: same pins as the x86 image except `comfyui_controlnet_aux`,
   which is dropped because `onnxruntime-gpu` publishes no Linux aarch64
   wheels. Consequence: DWPose/ControlNet preprocessing (Wan Animate
-  move/replace) is unsupported on Spark; the Spark compose file therefore pins
-  `PREFERRED_WORKFLOW_IDS` to the MiniMax H3 family.
+  move/replace and LTX V2V canny/depth/pose) is unsupported on Spark; the Spark
+  compose file therefore pins `PREFERRED_WORKFLOW_IDS` to the MiniMax H3 family.
+  Because LTX exposes all V2V variants through one aggregate public ID whose
+  default is a preprocessor graph, Spark workers filter both LTX-2.3 and LTX-2.5
+  V2V IDs from advertised availability and reject them if an older router sends
+  one anyway. Detailer/inpaint/outpaint cannot be advertised separately today.
 - Build probes: LTXVideo and krea2edit probes as on x86, plus a MiniMax H3
   probe that enumerates `comfy_entrypoint()`/`get_node_list()` (the module
   uses the v3 extension API, so `NODE_CLASS_MAPPINGS` does not exist).
@@ -120,7 +124,8 @@ user's manual quality approval.
 
 ## Known limitations / follow-ups
 
-- Wan Animate (move/replace) unsupported (no aarch64 GPU ONNX Runtime).
+- Wan Animate (move/replace) and LTX V2V aggregate IDs unsupported (no aarch64
+  GPU ONNX Runtime for canny/depth/pose preprocessing).
   Revisit if onnxruntime publishes aarch64 CUDA wheels.
 - SageAttention3 (FP4 attention, SM100/SM120/SM121) is a further candidate
   beyond the shipped Sage2++ SM121 route; it requires its own qualification
@@ -130,7 +135,7 @@ user's manual quality approval.
   compiling the 33B DiT per shape needs its own latency/quality evaluation.
   The x86 fleet compose uses the same noexec tmpfs for /root/.triton — audit
   whether any production Triton JIT path silently fails there.
-- `comfy-kitchen` 0.2.28 CUDA backend is eligible on this CUDA 13 image
+- `comfy-kitchen` 0.2.30 CUDA backend is eligible on this CUDA 13 image
   (unlike the cu128 fleet image); quantized-format enablement beyond
   fp8_scaled still depends on the Release C quantization backport.
 - Turbo variants: templates ship in the image; the Turbo LoRA is present in

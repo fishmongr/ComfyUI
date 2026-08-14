@@ -1,6 +1,5 @@
 import json
 from dataclasses import dataclass
-import math
 import torch
 import torchaudio
 
@@ -142,17 +141,10 @@ class AudioPreprocessor:
 class AudioVAE(torch.nn.Module):
     """High-level Audio VAE wrapper exposing encode and decode entry points."""
 
-    def __init__(self, state_dict: dict, metadata: dict):
+    def __init__(self, state_dict: dict | None = None, metadata: dict | None = None):
         super().__init__()
 
         component_config = AudioVAEComponentConfig.from_metadata(metadata)
-
-        vae_sd = utils.state_dict_prefix_replace(
-            state_dict, {"audio_vae.": ""}, filter_keys=True
-        )
-        vocoder_sd = utils.state_dict_prefix_replace(
-            state_dict, {"vocoder.": ""}, filter_keys=True
-        )
 
         self.autoencoder = CausalAudioAutoencoder(config=component_config.autoencoder)
         if "bwe" in component_config.vocoder:
@@ -160,8 +152,15 @@ class AudioVAE(torch.nn.Module):
         else:
             self.vocoder = Vocoder(config=component_config.vocoder)
 
-        self.autoencoder.load_state_dict(vae_sd, strict=False)
-        self.vocoder.load_state_dict(vocoder_sd, strict=False)
+        if state_dict is not None:
+            vae_sd = utils.state_dict_prefix_replace(
+                state_dict, {"audio_vae.": ""}, filter_keys=True
+            )
+            vocoder_sd = utils.state_dict_prefix_replace(
+                state_dict, {"vocoder.": ""}, filter_keys=True
+            )
+            self.autoencoder.load_state_dict(vae_sd, strict=False)
+            self.vocoder.load_state_dict(vocoder_sd, strict=False)
 
         autoencoder_config = self.autoencoder.get_config()
         self.normalizer = AudioLatentNormalizer(
@@ -182,18 +181,26 @@ class AudioVAE(torch.nn.Module):
             n_fft=autoencoder_config["n_fft"],
         )
 
-        self.device_manager = ModelDeviceManager(self)
+        # Legacy custom-node loaders pass a state dict and rely on this model to
+        # own its patcher. Native VAELoader constructs the outer Comfy VAE
+        # patcher and therefore leaves this unset.
+        self.device_manager = (
+            ModelDeviceManager(self) if state_dict is not None else None
+        )
 
-    def encode(self, audio: dict) -> torch.Tensor:
+    def encode(self, audio, sample_rate=44100) -> torch.Tensor:
         """Encode a waveform dictionary into normalized latent tensors."""
 
-        waveform = audio["waveform"]
-        waveform_sample_rate = audio["sample_rate"]
+        if isinstance(audio, dict):
+            waveform = audio["waveform"]
+            waveform_sample_rate = audio["sample_rate"]
+        else:
+            waveform = audio
+            waveform_sample_rate = sample_rate
         input_device = waveform.device
-        # Ensure that Audio VAE is loaded on the correct device.
-        self.device_manager.ensure_model_loaded()
-
-        waveform = self.device_manager.move_to_load_device(waveform)
+        if self.device_manager is not None:
+            self.device_manager.ensure_model_loaded()
+            waveform = self.device_manager.move_to_load_device(waveform)
         expected_channels = self.autoencoder.encoder.in_channels
         if waveform.shape[1] != expected_channels:
             if waveform.shape[1] == 1:
@@ -204,7 +211,7 @@ class AudioVAE(torch.nn.Module):
                 )
 
         mel_spec = self.preprocessor.waveform_to_mel(
-            waveform, waveform_sample_rate, device=self.device_manager.load_device
+            waveform, waveform_sample_rate, device=waveform.device
         )
 
         latents = self.autoencoder.encode(mel_spec)
@@ -218,17 +225,18 @@ class AudioVAE(torch.nn.Module):
         """Decode normalized latent tensors into an audio waveform."""
         original_shape = latents.shape
 
-        # Ensure that Audio VAE is loaded on the correct device.
-        self.device_manager.ensure_model_loaded()
-
-        latents = self.device_manager.move_to_load_device(latents)
+        if self.device_manager is not None:
+            self.device_manager.ensure_model_loaded()
+            latents = self.device_manager.move_to_load_device(latents)
         latents = self.normalizer.denormalize(latents)
 
         target_shape = self.target_shape_from_latents(original_shape)
         mel_spec = self.autoencoder.decode(latents, target_shape=target_shape)
 
         waveform = self.run_vocoder(mel_spec)
-        return self.device_manager.move_to_load_device(waveform)
+        if self.device_manager is not None:
+            return self.device_manager.move_to_load_device(waveform)
+        return waveform
 
     def target_shape_from_latents(self, latents_shape):
         batch, _, time, _ = latents_shape
@@ -243,7 +251,7 @@ class AudioVAE(torch.nn.Module):
         )
 
     def num_of_latents_from_frames(self, frames_number: int, frame_rate: float) -> int:
-        return math.ceil((float(frames_number) / frame_rate) * self.latents_per_second)
+        return round((float(frames_number) / frame_rate) * self.latents_per_second)
 
     def run_vocoder(self, mel_spec: torch.Tensor) -> torch.Tensor:
         audio_channels = self.autoencoder.decoder.out_ch
@@ -293,4 +301,6 @@ class AudioVAE(torch.nn.Module):
         return int(self.sample_rate * upsample_factor / self.mel_hop_length)
 
     def memory_required(self, input_shape):
-        return self.device_manager.patcher.model_size()
+        if self.device_manager is not None:
+            return self.device_manager.patcher.model_size()
+        return comfy.model_management.module_size(self)

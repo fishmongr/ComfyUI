@@ -3,6 +3,7 @@ import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import si from 'systeminformation';
 import { logger } from './logger.js';
+import type { WorkflowId } from './types.js';
 
 const asyncExec = promisify(exec);
 
@@ -23,6 +24,34 @@ export interface HardwareInfo {
 }
 
 let cachedHardwareInfo: HardwareInfo | null = null;
+
+const LTX_V2V_WORKFLOW_IDS = new Set<WorkflowId>([
+  'ltx23-22b-fp8_v2v_distilled',
+  'ltx23-22b-fp8_v2v_dev',
+  'ltx25-22b-int8_v2v_distilled',
+  'ltx25-22b-int8_v2v_dev',
+]);
+
+/** DGX Spark/GB10 is the ARM worker image with no supported CUDA ONNX runtime. */
+export function isDgxSparkGpu(gpuBrand: string): boolean {
+  const normalizedBrand = gpuBrand.trim().toLowerCase();
+  return /(?:^|[^a-z0-9])gb10(?:[^a-z0-9]|$)/.test(normalizedBrand)
+    || normalizedBrand.includes('dgx spark');
+}
+
+/**
+ * LTX V2V uses one public ID for all control/edit variants. Since the default
+ * variant and canny/depth/pose require comfyui_controlnet_aux, Spark cannot
+ * safely advertise the aggregate ID even though detailer/inpaint/outpaint do
+ * not themselves need ONNX preprocessing.
+ */
+export function isWorkflowSupportedOnHardware(workflowId: WorkflowId, gpuBrand: string): boolean {
+  return !(isDgxSparkGpu(gpuBrand) && LTX_V2V_WORKFLOW_IDS.has(workflowId));
+}
+
+export function filterWorkflowsForHardware(workflows: WorkflowId[], gpuBrand: string): WorkflowId[] {
+  return workflows.filter((workflowId) => isWorkflowSupportedOnHardware(workflowId, gpuBrand));
+}
 
 /**
  * Detect if running in WSL2 on Windows.
@@ -75,10 +104,7 @@ export function resolveEffectiveNvidiaVramGB(
     return reportedVramGB;
   }
 
-  const normalizedBrand = gpuBrand.trim().toLowerCase();
-  const isDgxSpark = /(?:^|[^a-z0-9])gb10(?:[^a-z0-9]|$)/.test(normalizedBrand)
-    || normalizedBrand.includes('dgx spark');
-  return isDgxSpark ? systemRamGB : null;
+  return isDgxSparkGpu(gpuBrand) ? systemRamGB : null;
 }
 
 /**

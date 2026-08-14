@@ -121,6 +121,18 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'ltx23-22b-fp8_a2v_dev': 2,
   'ltx23-22b-fp8_ia2v_dev': 2,
 
+  // LTX-2.5 workflows: Stage 1 + Stage 2 after 2x upscale.
+  'ltx25-22b-int8_t2v_distilled': 2,
+  'ltx25-22b-int8_i2v_distilled': 2,
+  'ltx25-22b-int8_a2v_distilled': 2,
+  'ltx25-22b-int8_ia2v_distilled': 2,
+  'ltx25-22b-int8_t2v_dev': 2,
+  'ltx25-22b-int8_i2v_dev': 2,
+  'ltx25-22b-int8_a2v_dev': 2,
+  'ltx25-22b-int8_ia2v_dev': 2,
+  'ltx25-22b-int8_v2v_distilled': 2,
+  'ltx25-22b-int8_v2v_dev': 2,
+
   // LTX-2.3 10Eros v1.4: 2 phases (Stage 1 + Stage 2 after 2x upscale)
   'ltx23-22b-10eros-v1.4-fp8mixed_i2v': 2,
 
@@ -210,6 +222,18 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'ltx23-22b-fp8_a2v_dev': 30,
   'ltx23-22b-fp8_ia2v_dev': 30,
 
+  // Official LTX-2.5 schedules.
+  'ltx25-22b-int8_t2v_distilled': 8,
+  'ltx25-22b-int8_i2v_distilled': 8,
+  'ltx25-22b-int8_a2v_distilled': 8,
+  'ltx25-22b-int8_ia2v_distilled': 8,
+  'ltx25-22b-int8_t2v_dev': 30,
+  'ltx25-22b-int8_i2v_dev': 30,
+  'ltx25-22b-int8_a2v_dev': 30,
+  'ltx25-22b-int8_ia2v_dev': 30,
+  'ltx25-22b-int8_v2v_distilled': 8,
+  'ltx25-22b-int8_v2v_dev': 30,
+
   // LTX-2.3 10Eros v1.4: DMD LoRA fixed 9-step Stage 1 manual sigmas (+ fixed Stage 2)
   'ltx23-22b-10eros-v1.4-fp8mixed_i2v': 9,
 
@@ -286,7 +310,12 @@ const LTX2_STAGE2_FIXED_STEPS = 4;
  * LTX-2 workflows have special 2-stage handling where Stage 2 has fixed steps.
  */
 export function isLtx2Workflow(workflowId: WorkflowId): boolean {
-  return workflowId.startsWith('ltx23-');
+  return workflowId.startsWith('ltx23-') || workflowId.startsWith('ltx25-');
+}
+
+/** LTX-2.5 distilled graphs use an official fixed eight-step Stage 1 schedule. */
+export function isLtx25DistilledWorkflow(workflowId: WorkflowId): boolean {
+  return workflowId.startsWith('ltx25-') && workflowId.endsWith('_distilled');
 }
 
 /**
@@ -492,7 +521,12 @@ export function createETAState(
   // Image workflows produce 1 frame; video workflows default to 81
   const frames = params.frames || (isImageWorkflow(workflowId) ? 1 : 81);
   // Use workflow-specific step defaults (4 for LightX2V, 20 for standard, etc.)
-  const steps = params.steps || getWorkflowDefaultSteps(workflowId);
+  // The official LTX-2.5 distilled graph uses ManualSigmas, so a stale or
+  // out-of-contract client step value must not change ETA accounting. Dev uses
+  // LTXVScheduler and remains configurable for Stage 1.
+  const steps = isLtx25DistilledWorkflow(workflowId)
+    ? getWorkflowDefaultSteps(workflowId)
+    : params.steps || getWorkflowDefaultSteps(workflowId);
   const sampler = typeof params.sampler === 'string' && params.sampler.trim()
     ? params.sampler.trim().toLowerCase().replace(/[\s-]+/g, '_')
     : workflowId.startsWith('minimax-h3-') && workflowId.endsWith('_turbo')

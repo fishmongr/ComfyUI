@@ -541,7 +541,7 @@ for (( i=0; i<$NUM_GPUS; i++ )); do
 done
 echo ""
 log_info "To use a different Docker image, set WORKER_IMAGE environment variable:"
-log_info "  WORKER_IMAGE=sogni/comfy-worker-cu13:latest ./worker-generator.sh"
+log_info "  WORKER_IMAGE=sogni/comfy-worker:1.0.169 ./worker-generator.sh"
 echo ""
 if [ -t 0 ]; then
     read -n 1 -s -r -p "Press any key to exit..."

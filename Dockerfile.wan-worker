@@ -52,6 +52,7 @@ ARG BUILD_FLASH_ATTN=1
 ARG FLASH_ATTN_CUDA_ARCHS=90
 ARG FLASH_ATTN_MAX_JOBS=8
 ARG FLASH_ATTN_VERSION=2.8.3
+ARG FLASH_ATTN_WHEEL_SHA256=cd1a45ebfc1731a13e55ad68e0c9ad92390ddfffba306f9222be67c6d5a805af
 
 # Install lightweight tooling for guarded wheel fetches.
 RUN apt-get update && apt-get install -y curl ca-certificates && \
@@ -67,6 +68,7 @@ ENV TORCH_CUDA_ARCH_LIST="9.0"
 ENV FLASH_ATTN_CUDA_ARCHS=${FLASH_ATTN_CUDA_ARCHS}
 ENV MAX_JOBS=${FLASH_ATTN_MAX_JOBS}
 ENV FLASH_ATTN_VERSION=${FLASH_ATTN_VERSION}
+ENV FLASH_ATTN_WHEEL_SHA256=${FLASH_ATTN_WHEEL_SHA256}
 
 # Fetch the upstream wheel matching the fixed base image:
 #   Python 3.11, PyTorch 2.7, CUDA 12.x, CXX11 ABI true.
@@ -80,6 +82,7 @@ RUN mkdir -p /tmp/wheels && \
         WHEEL_URL="https://github.com/Dao-AILab/flash-attention/releases/download/v${FLASH_ATTN_VERSION}/${WHEEL_NAME}" && \
         echo "Downloading FlashAttention wheel: ${WHEEL_NAME}" && \
         curl -fL --retry 5 --retry-delay 2 -o "/tmp/wheels/${WHEEL_NAME}" "${WHEEL_URL}" && \
+        echo "${FLASH_ATTN_WHEEL_SHA256}  /tmp/wheels/${WHEEL_NAME}" | sha256sum -c - && \
         ls -lh /tmp/wheels/ && \
         python -m pip install --no-cache-dir --no-deps --no-index "/tmp/wheels/${WHEEL_NAME}" && \
         python -c "import flash_attn; print('FlashAttention wheel import ok', flash_attn.__version__)" && \
@@ -185,12 +188,16 @@ expected = {
     "torch": "2.7.0+cu128",
     "torchvision": "0.22.0+cu128",
     "torchaudio": "2.7.0+cu128",
+    "comfy-kitchen": "0.2.30",
 }
 for package, version in expected.items():
     actual = md.version(package)
     if actual != version:
         raise SystemExit(f"{package} version drifted: expected {version}, got {actual}")
 PY
+RUN printf 'torch==2.7.0+cu128\ntorchvision==0.22.0+cu128\ntorchaudio==2.7.0+cu128\ncomfy-kitchen==0.2.30\n' \
+        > /opt/runtime-constraints.txt
+ENV PIP_CONSTRAINT=/opt/runtime-constraints.txt
 # Filter torch/torchvision from interpolation deps too (uses '^torch' to match 'torch>=2.0.0' etc.)
 RUN sed 's/\r$//' requirements_interpolation.txt | grep -vE '^torch|^torchvision' > requirements_interp_no_torch.txt && \
     pip install --no-cache-dir --no-index --find-links=/pip-packages --find-links=/wheels -r requirements_interp_no_torch.txt && \
@@ -314,13 +321,11 @@ RUN git clone --depth 100 https://github.com/TTPlanetPig/Comfyui_TTP_Toolset.git
     fi && \
     rm -rf /root/.cache/pip
 
-# --- LAYER: ComfyUI-LTXVideo (IC-LoRA Union Control + In/Outpainting for v2v workflows) ---
-# 4f45fd6c (2026-06-17) adds LTXVLaplacianPyramidBlend, LTXVSetAudioRefTokens,
-# ImagePadForOutpaintTargetSize, LTXVInpaintPreprocess (needed by the official
-# In/Outpainting workflows). This commit imports `pad` from Kornia's pyramid
-# module; newer Kornia releases removed that module export, so patch the custom
-# node to use torch.nn.functional.pad and verify node registration below.
-ARG LTXVIDEO_COMMIT=4f45fd6c
+# --- LAYER: official ComfyUI-LTXVideo support for LTX 2.3 and 2.5 ---
+# ac4d99839020b983e956a8ab67ec38aec1b6e65a (2026-08-11) includes the
+# Gemma 4 loader, modern core RoPE compatibility, and the standard audio/video
+# conditioning nodes while preserving the LTX 2.3 IC-LoRA workflows.
+ARG LTXVIDEO_COMMIT=ac4d99839020b983e956a8ab67ec38aec1b6e65a
 RUN git clone --depth 100 https://github.com/Lightricks/ComfyUI-LTXVideo.git custom_nodes/ComfyUI-LTXVideo && \
     cd custom_nodes/ComfyUI-LTXVideo && git checkout $LTXVIDEO_COMMIT && \
     python -c 'from pathlib import Path; p = Path("pyramid_blending.py"); t = p.read_text(); t = t.replace("    pad,\n", ""); t = t.replace("        image = pad(image,", "        image = F.pad(image,"); t = t.replace("        images = pad(images,", "        images = F.pad(images,"); p.write_text(t)' && \
@@ -395,9 +400,19 @@ assert spec.loader is not None
 spec.loader.exec_module(module)
 
 required_nodes = {
+    "LTXAddVideoICLoRAGuide",
+    "LTXAddVideoICLoRAGuideAdvanced",
+    "LTXICLoRALoaderModelOnly",
     "LTXVAddGuideAdvanced",
+    "LTXVAudioOnlyEmptyVideoLatent",
+    "LTXVAudioOnlyModel",
+    "LTXVDilateVideoMask",
+    "LTXVGemmaCLIPModelLoader",
     "LTXVImgToVideoConditionOnly",
+    "LTXVInpaintPreprocess",
     "LTXVLaplacianPyramidBlend",
+    "LTXVSetAudioRefTokens",
+    "LTXVSparseTrackEditor",
     "LTXVTiledVAEDecode",
 }
 missing = sorted(required_nodes.difference(module.NODE_CLASS_MAPPINGS))
@@ -487,13 +502,35 @@ PY
 # Re-assert after the last pip-installing layer so the image that ships is the
 # image that was verified.
 RUN python - <<'PY'
+import importlib.metadata as md
+import torch
+import torchaudio  # noqa: F401
 import onnxruntime as ort
+
+expected = {
+    "torch": "2.7.0+cu128",
+    "torchvision": "0.22.0+cu128",
+    "torchaudio": "2.7.0+cu128",
+    "comfy-kitchen": "0.2.30",
+}
+for package, version in expected.items():
+    actual = md.version(package)
+    if actual != version:
+        raise SystemExit(f"{package} version drifted: expected {version}, got {actual}")
+
+if torch.version.cuda != "12.8":
+    raise SystemExit(f"torch CUDA version drifted: expected 12.8, got {torch.version.cuda}")
 
 providers = ort.get_available_providers()
 if "CUDAExecutionProvider" not in providers:
     raise SystemExit(
         f"onnxruntime lost CUDAExecutionProvider after custom-node installs: {providers}"
     )
+
+# comfy_kitchen initializes Triton backend discovery on import and therefore
+# cannot be imported in GPU-less BuildKit. Its exact distribution version is
+# asserted above; production-shaped GPU validation exercises the runtime backend.
+print("release build-time package invariants OK; comfy_kitchen runtime import deferred to GPU validation")
 PY
 
 # --- LAYER: Scripts and config (changes occasionally) ---
@@ -507,6 +544,42 @@ COPY alembic_db/ ./alembic_db/
 
 # --- LAYER: Workflow templates (changes more often) ---
 COPY workflows/ ./workflows/
+
+# Load the exact candidate node registry and prove that every class referenced
+# by every shipped LTX-2.5 parity graph is available.
+RUN python - <<'PY'
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+sys.argv = ["ltx25_workflow_node_probe", "--cpu"]
+sys.path.insert(0, "/opt/comfy")
+# Match normal startup ordering: anchor ComfyUI's top-level utils package
+# before a custom node can shadow that name in sys.modules.
+import utils.install_util  # noqa: F401
+import comfy.options
+comfy.options.enable_args_parsing()
+import nodes
+
+asyncio.run(nodes.init_extra_nodes(init_custom_nodes=True, init_api_nodes=False))
+workflow_dir = Path("/opt/comfy/workflows/ltx25")
+manifest = json.loads((workflow_dir / "manifest.json").read_text())
+required_by_template = {}
+for descriptor in manifest["templates"]:
+    graph = json.loads((workflow_dir / descriptor["path"]).read_text())
+    required_by_template[descriptor["id"]] = {
+        node["class_type"] for node in graph.values()
+    }
+missing = {
+    template: sorted(required.difference(nodes.NODE_CLASS_MAPPINGS))
+    for template, required in required_by_template.items()
+    if required.difference(nodes.NODE_CLASS_MAPPINGS)
+}
+if missing:
+    raise SystemExit(f"LTX-2.5 workflows reference unavailable nodes: {missing}")
+print(f"LTX-2.5 workflow node probe OK ({len(required_by_template)} templates)")
+PY
 
 # --- LAYER: Worker TypeScript source (changes most often) ---
 # Copy worker source and build (this layer is small ~few MB)

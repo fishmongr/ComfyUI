@@ -1,7 +1,7 @@
 {
   "name": "comfy-worker",
-  "version": "1.0.168",
-  "description": "Sogni ComfyUI worker - supports LTX-2.3, Wan video, Flux, and other models",
+  "version": "1.0.169",
+  "description": "Sogni ComfyUI worker - supports LTX-2.3/LTX-2.5, Wan video, Flux, and other models",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,6 +13,8 @@
     "test:10eros": "tsx test/10eros-build.ts",
     "test:rtx-vsr": "tsx test/rtx-vsr-build.ts",
     "test:ltx-dimensions": "tsx test/ltx-dimensions.ts",
+    "test:ltx-ab": "tsx test/ltx-ab-build.ts",
+    "test:ltx25": "tsx test/ltx25-build.ts",
     "test:minimax-h3": "tsx test/minimax-h3-build.ts",
     "test:minimax-h3-eta": "tsx test/minimax-h3-eta.ts",
     "test:ltx-vae-fallback": "tsx test/ltx-vae-fallback.ts",

@@ -7,8 +7,6 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $StandardImage = 'sogni/comfy-worker:latest'
-$Cuda13Image = 'sogni/comfy-worker-cu13:latest'
-$Cuda13MinimumDriverMajor = 580
 
 function Write-SelectorInfo([string]$Message) {
     [Console]::Error.WriteLine("[INFO] $Message")
@@ -18,74 +16,11 @@ function Write-SelectorWarning([string]$Message) {
     [Console]::Error.WriteLine("[WARN] $Message")
 }
 
-function Get-HostArchitecture {
-    if (-not [string]::IsNullOrWhiteSpace($env:PROCESSOR_ARCHITEW6432)) {
-        return $env:PROCESSOR_ARCHITEW6432
-    }
-    if (-not [string]::IsNullOrWhiteSpace($env:PROCESSOR_ARCHITECTURE)) {
-        return $env:PROCESSOR_ARCHITECTURE
-    }
-    return [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
-}
-
-function Test-Cuda13WorkerHost {
-    return (Get-HostArchitecture) -match '(?i)^(AMD64|X86_64|X64)$'
-}
-
-function Test-Cuda13WorkerGpu([string]$GpuName) {
-    # GB-prefixed products pair Blackwell GPUs with Grace ARM CPUs. They require
-    # the separate ARM64 Spark/Grace image even when the name says Blackwell.
-    if ($GpuName -match '(?i)(?:^|\s)GB\d+(?:\s|$)|Grace\s+Blackwell|DGX\s+Spark') {
-        return $false
-    }
-    return $GpuName -match '(?i)(RTX\s+4090(?:\s|$)|GeForce\s+RTX\s+50\d{2}(?:\s|$)|Blackwell|(?:^|\s)B(?:100|200|300)(?:\s|$))'
-}
-
 function Get-Recommendation {
-    try {
-        if (-not (Test-Cuda13WorkerHost)) {
-            Write-SelectorWarning "Host architecture '$(Get-HostArchitecture)' cannot run the x86-64 CUDA 13 image. Keeping the standard image."
-            return $StandardImage
-        }
-        $inventory = @(& nvidia-smi '--query-gpu=name,driver_version' '--format=csv,noheader' 2>$null)
-        if ($LASTEXITCODE -ne 0 -or $inventory.Count -eq 0) {
-            Write-SelectorWarning 'Could not read the NVIDIA GPU/driver inventory; keeping the standard Comfy worker image.'
-            return $StandardImage
-        }
-
-        $gpuCount = 0
-        foreach ($rawLine in $inventory) {
-            $line = ([string]$rawLine).Trim()
-            if ([string]::IsNullOrWhiteSpace($line)) { continue }
-            $separator = $line.LastIndexOf(',')
-            if ($separator -lt 1) {
-                Write-SelectorWarning 'The NVIDIA GPU/driver inventory was malformed; keeping the standard Comfy worker image.'
-                return $StandardImage
-            }
-            $gpuName = $line.Substring(0, $separator).Trim()
-            $driverVersion = $line.Substring($separator + 1).Trim()
-            $majorText = $driverVersion.Split('.')[0]
-            $driverMajor = 0
-            $gpuCount++
-            if (-not [int]::TryParse($majorText, [ref]$driverMajor) -or $driverMajor -lt $Cuda13MinimumDriverMajor) {
-                Write-SelectorWarning "GPU '$gpuName' uses driver $driverVersion; R580 or newer is required for the CUDA 13 image. Keeping the standard image."
-                return $StandardImage
-            }
-            if (-not (Test-Cuda13WorkerGpu $gpuName)) {
-                Write-SelectorWarning "GPU '$gpuName' is not in the CUDA 13 optimized Comfy worker hardware set. Keeping the standard image."
-                return $StandardImage
-            }
-        }
-        if ($gpuCount -eq 0) {
-            Write-SelectorWarning 'No NVIDIA GPUs were reported; keeping the standard Comfy worker image.'
-            return $StandardImage
-        }
-        Write-SelectorInfo 'Detected R580+ on compatible x86 Ada/Blackwell GPU hardware; selecting the CUDA 13 Comfy worker image.'
-        return $Cuda13Image
-    } catch {
-        Write-SelectorWarning "GPU detection failed; keeping the standard Comfy worker image. $($_.Exception.Message)"
-        return $StandardImage
-    }
+    # The CUDA 12.8 image is the single x86 release across Ampere, Ada, Hopper,
+    # and Blackwell. Update-ManagedComposeImage still recognizes the historical
+    # CUDA 13 latest reference so managed installations migrate safely.
+    return $StandardImage
 }
 
 function Resolve-ComposeFile([string]$Requested, [string]$Root) {
