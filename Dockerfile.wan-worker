@@ -355,7 +355,7 @@ ARG RTX_VSR_COMMIT=49733df7a02446cf1c1fac4af6f6181682522303
 RUN git clone --depth 20 https://github.com/Sogni-AI/ComfyUI-NVIDIA-RTX-VSR-Pro.git custom_nodes/ComfyUI-NVIDIA-RTX-VSR-Pro && \
     cd custom_nodes/ComfyUI-NVIDIA-RTX-VSR-Pro && git checkout $RTX_VSR_COMMIT && \
     rm -rf .git && \
-    pip install --no-cache-dir --extra-index-url https://pypi.nvidia.com nvidia-vfx && \
+    pip install --no-cache-dir --extra-index-url https://pypi.nvidia.com nvidia-vfx==0.1.0.1 && \
     rm -rf /root/.cache/pip
 
 # --- LAYER: ComfyUI core Python code (changes more often) ---

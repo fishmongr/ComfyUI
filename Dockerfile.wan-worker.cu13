@@ -239,7 +239,7 @@ RUN git clone --depth 20 https://github.com/Sogni-AI/ComfyUI-NVIDIA-RTX-VSR-Pro.
     pip install --no-cache-dir \
         --extra-index-url https://pypi.nvidia.com \
         --extra-index-url https://download.pytorch.org/whl/cu130 \
-        nvidia-vfx && \
+        nvidia-vfx==0.1.0.1 && \
     rm -rf /root/.cache/pip
 
 # --- ComfyUI core ---
