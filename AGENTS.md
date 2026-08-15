@@ -188,6 +188,14 @@ release. Increment only when the local version has already been published. Do
 not treat the mutable `latest` alias as a distinct release; record its digest
 alongside the concrete tag when checking.
 
+Both worker Dockerfiles are ordered volatile-last; an edit early in the
+runtime stage (ENV/ARG/apt/base image) invalidates every later layer and
+forces a multi-hour full rebuild of BOTH tracks (a one-line ENV,
+`CUDA_CACHE_PATH` e93937c7, did this to 1.0.171). Put runtime-only ENV at the
+stage bottom or in `scripts/wan_worker_boot.sh`; touch early layers only when
+the build itself needs them, and flag the rebuild cost up front when
+unavoidable.
+
 Do not put a self-verification trust decision inside the worker image. Runtime
 startup and job execution must not depend on expected values supplied by that
 same image. Verification is external; validate both the fingerprint path and
