@@ -41,8 +41,6 @@ KNOWN_REPOS: dict[str, tuple[str, str]] = {
     "gemma_3_12B": ("Comfy-Org/ltx-2", "split_files/text_encoders/"),
     # Flux models
     "flux1-": ("black-forest-labs/FLUX.1-schnell", ""),
-    "flux2_": ("Comfy-Org/flux2-dev", "split_files/"),
-    "mistral_3_small": ("Comfy-Org/flux2-dev", "split_files/text_encoders/"),
     # Qwen Image models
     "qwen_image_": ("Comfy-Org/Qwen-Image_ComfyUI", "split_files/"),
     "qwen_2.5_vl": ("Comfy-Org/Qwen-Image_ComfyUI", "split_files/text_encoders/"),

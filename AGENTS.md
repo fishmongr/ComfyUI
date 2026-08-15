@@ -122,12 +122,33 @@ follow it with the exact deploy configuration. Abort the validation when
 production parity cannot be established; never substitute a convenient
 configuration.
 
+Image-track parity is part of parity. On the cu12 track (`sogni/comfy-worker`,
+torch cu12x) comfy-kitchen disables its CUDA/Triton backends and every
+int8/fp8 quant kernel runs eager Python — the boot log says
+`backend cuda: {'disabled': True}` with a "need pytorch with cu130+" warning.
+The cu13 track (`sogni/comfy-worker-cu13`) runs the optimized kernels and also
+carries a different comfy-kitchen version than cu12's pin. Never benchmark or
+price a quantized model on the cu12 image, always check which track the target
+worker actually runs, and confirm the backend-enabled line in the startup log
+before trusting any quant timing (first observed 2026-08-14: MiniMax Music 3
+int8 ConvRot measured 4x too slow on cu12).
+
 ## Persistent worker data
 
 Treat worker model/data storage as irreplaceable production state. This includes
 `installer/data`, `installer/data-models`, their bind-mounted targets, and model
 folders such as `checkpoints`, `diffusion_models`, `text_encoders`, `vae`, and
 `loras`.
+
+Before downloading any model asset, resolve and inventory the target host's
+persistent Comfy model volume and search it for the exact filename, byte count,
+and hash. Never redownload an already verified asset or place a large model in
+a disposable container layer, temporary validation directory, or on the Mac.
+If the exact asset is genuinely absent, download it resumably to a partial file
+inside its final persistent model folder, verify size and hash, then atomically
+rename it to the authoritative filename. An interrupted or initially missing
+download is a reason to resume that persistent transfer, not to abandon it or
+start another copy elsewhere.
 
 Never delete, truncate, overwrite, relocate, prune, reset, or use
 delete-synchronizing tools against those paths without explicit authorization
@@ -204,6 +225,12 @@ that exact model (at minimum p50, p95, p99, maximum, and sample interval). Sogni
 production logs are available for this purpose; do not guess thresholds or use
 test renders as a substitute for production latency data. Preserve wider video
 allowances only where the model's production distribution requires them.
+
+When reporting benchmark timings, label model state explicitly: cold means the
+weights were loaded from disk into VRAM for that run, while hot means the
+weights were already resident in VRAM. Whether the files had previously been
+downloaded to host storage is a separate cache/download axis and does not make
+a model load hot.
 
 For multi-GPU installer changes, test dry-run and real existing-install paths,
 including repeated invocation. Preserve existing configuration and persistent

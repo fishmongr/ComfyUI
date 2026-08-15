@@ -16,7 +16,6 @@ This document provides a comprehensive list of all properties supported by each 
    - [Animate Replace](#animate-replace)
 2. [Z-Image Turbo BF16](#z-image-turbo-bf16)
 3. [Qwen Image Edit Plus FP8](#qwen-image-edit-plus-fp8)
-4. [Flux.2 Dev FP8](#flux2-dev-fp8)
 
 ---
 
@@ -471,143 +470,10 @@ This document provides a comprehensive list of all properties supported by each 
 
 ---
 
-## Flux.2 Dev FP8
-
-### `flux2_dev_fp8` (Text-to-Image)
-
-**Description**: High-quality text-to-image generation. Best-in-class prompt adherence and image quality. Uses variant `t2i` for text-to-image.
-
-**Properties**:
-
-| Property | Type | Required | Default | Min | Max | Step | Description |
-|----------|------|----------|---------|-----|-----|------|-------------|
-| `positivePrompt` | string | Yes | - | - | - | - | Text description of what to generate |
-| `width` | integer | Yes | 1248 | 512 | 2560 | 16 | Output image width in pixels |
-| `height` | integer | Yes | 832 | 512 | 2560 | 16 | Output image height in pixels |
-| `seed` | integer | No | 0 | 0 | 2^48 | 1 | Random seed for reproducibility |
-| `steps` | integer | No | 25 | 15 | 50 | 1 | Number of denoising steps |
-| `guidance` | float | No | 4.0 | 2.0 | 10.0 | 0.5 | Guidance scale (Flux uses "guidance" instead of "cfg") |
-| `filenamePrefix` | string | No | - | - | - | - | Prefix for output filename |
-
-**Assets**: None required
-
-**Notes**:
-- Flux uses `guidance` instead of `cfg` for classifier-free guidance
-- Guidance 3.5-5.0 works best for most prompts
-- Higher guidance (6-8) for more literal prompt following
-- Flux excels at text rendering, complex scenes, and photorealism
-
----
-
-### `flux2_dev_fp8` (Context Single Reference)
-
-**Description**: Flux.2 Dev with 1 reference image to guide generation. Uses variant `context-1ref` for single reference image.
-
-**Properties**: Same as text-to-image above.
-
-**Assets**:
-
-| Asset | Job Key | Required | Description |
-|-------|---------|----------|-------------|
-| `contextImage1` | `contextImage1` | Yes | Reference image to guide generation |
-
----
-
-### `flux2_dev_fp8` (Context Dual Reference)
-
-**Description**: Flux.2 Dev with 2 reference images to guide generation. Uses variant `context-2ref` for two reference images.
-
-**Properties**:
-
-| Property | Type | Required | Default | Min | Max | Step | Description |
-|----------|------|----------|---------|-----|-----|------|-------------|
-| `positivePrompt` | string | Yes | - | - | - | - | Text description of what to generate |
-| `width` | integer | Yes | 1248 | 512 | 2560 | 16 | Output image width in pixels |
-| `height` | integer | Yes | 832 | 512 | 2560 | 16 | Output image height in pixels |
-| `seed` | integer | No | 0 | 0 | 2^48 | 1 | Random seed for reproducibility |
-| `steps` | integer | No | 25 | 15 | 50 | 1 | Number of denoising steps |
-| `guidance` | float | No | 4.0 | 2.0 | 10.0 | 0.5 | Guidance scale (Flux uses "guidance" instead of "cfg") |
-| `contextMethod` | string | No | `offset` | - | - | - | Multi-reference blending method (see allowed values below) |
-| `filenamePrefix` | string | No | - | - | - | - | Prefix for output filename |
-
-**Allowed Values**:
-- `contextMethod`: `["offset", "index", "uxo/uno"]`
-
-**Assets**:
-
-| Asset | Job Key | Required | Description |
-|-------|---------|----------|-------------|
-| `contextImage1` | `contextImage1` | Yes | First reference image |
-| `contextImage2` | `contextImage2` | Yes | Second reference image |
-
-**Notes**:
-- `contextMethod` "offset" works well for most use cases
-- Use "uxo/uno" method for style transfer between subjects
-
----
-
-### `flux2_dev_fp8` (Context Triple Reference)
-
-**Description**: Flux.2 Dev with 3 reference images to guide generation. Uses variant `context-3ref` for three reference images.
-
-**Properties**:
-
-| Property | Type | Required | Default | Min | Max | Step | Description |
-|----------|------|----------|---------|-----|-----|------|-------------|
-| `positivePrompt` | string | Yes | - | - | - | - | Text description of what to generate |
-| `width` | integer | Yes | 1248 | 512 | 2560 | 16 | Output image width in pixels |
-| `height` | integer | Yes | 832 | 512 | 2560 | 16 | Output image height in pixels |
-| `seed` | integer | No | 0 | 0 | 2^48 | 1 | Random seed for reproducibility |
-| `steps` | integer | No | 25 | 15 | 50 | 1 | Number of denoising steps |
-| `guidance` | float | No | 4.0 | 2.0 | 10.0 | 0.5 | Guidance scale (Flux uses "guidance" instead of "cfg") |
-| `contextMethod` | string | No | `index` | - | - | - | Multi-reference blending method (see allowed values below) |
-| `filenamePrefix` | string | No | - | - | - | - | Prefix for output filename |
-
-**Allowed Values**:
-- `contextMethod`: `["offset", "index", "uxo/uno"]`
-
-**Assets**:
-
-| Asset | Job Key | Required | Description |
-|-------|---------|----------|-------------|
-| `contextImage1` | `contextImage1` | Yes | First reference image |
-| `contextImage2` | `contextImage2` | Yes | Second reference image |
-| `contextImage3` | `["contextImage3"]` | Yes | Third reference image |
-
-**Notes**:
-- Uses "index" method for multi-reference by default
-- Works best with complementary reference images
-
----
-
-### `flux2_dev_fp8` (Context 4/5/6 Reference)
-
-**Description**: Flux.2 Dev with 4, 5, or 6 reference images to guide generation. Uses variants `context-4ref`, `context-5ref`, `context-6ref`.
-
-**Properties**: Same as Triple Reference above.
-
-**Assets**:
-
-| Asset | Job Key | Required | Description |
-|-------|---------|----------|-------------|
-| `contextImage1` | `contextImage1` | Yes | First reference image |
-| `contextImage2` | `contextImage2` | Yes | Second reference image |
-| `contextImage3` | `contextImage3` | Yes | Third reference image |
-| `contextImage4` | `contextImage4` | Yes (4ref+) | Fourth reference image |
-| `contextImage5` | `contextImage5` | Yes (5ref+) | Fifth reference image |
-| `contextImage6` | `contextImage6` | Yes (6ref) | Sixth reference image |
-
-**Notes**:
-- Uses "index" method for multi-reference by default
-- Additional context images are dynamically injected
-
----
-
 ## Common Notes
 
 ### Guidance vs CFG
 - **WAN models** and **Z-Image Turbo** use `cfg` (Classifier-Free Guidance)
-- **Flux.2 Dev** uses `guidance` (same concept, different parameter name)
 - **Qwen Image Edit** uses `cfg` plus `cfgNormStrength` for additional control
 
 ### Shift Parameter
@@ -620,7 +486,6 @@ This document provides a comprehensive list of all properties supported by each 
 - Lightning/LightX2V variants use fewer steps (4-6) for faster generation
 - Full variants use more steps (20) for higher quality
 - Z-Image Turbo uses 9 steps by default (optimal speed/quality balance)
-- Flux.2 Dev uses 25 steps by default (high quality)
 
 ### Seed
 - Range: 0 to 2^48 (281,474,976,710,656)
@@ -658,10 +523,8 @@ All properties listed above are fully integrated and supported.
 
 ### Partially Integrated Properties
 The following properties may be supported but may not be fully exposed in all interfaces:
-- `guidance` (Flux.2 Dev) - fully integrated
 - `shift` (all WAN models) - fully integrated
 - `cfgNormStrength` (Qwen Image Edit) - fully integrated
-- `contextMethod` (Flux.2 Dev multi-reference) - fully integrated
 - `sam2Coordinates` (Animate Replace) - fully integrated
 
 ### Future Properties
@@ -676,4 +539,3 @@ Properties that may be added in the future but are not yet fully integrated:
 
 - **2025-01-XX**: Initial documentation created
 - Based on workflow manifests and API definitions from ComfyUI repository
-

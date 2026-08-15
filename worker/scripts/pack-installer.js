@@ -6,8 +6,8 @@
  * Creates distributable zip files for end users.
  *
  * This installer supports all Sogni Fast Worker variants:
- *   - Sogni Comfy Worker (Wan 2.2 video, Flux.2, Z-image Turbo)
- *   - Sogni Flux Worker (Flux Schnell, Flux.1 Krea, Chroma)
+ *   - Sogni Comfy Worker (Wan 2.2 video, Qwen Image Edit, Z-image Turbo)
+ *   - Sogni Flux Worker (Flux Schnell, Chroma)
  *   - Sogni Stable Diffusion Worker (95+ SD models, Controlnets)
  *
  * Usage:

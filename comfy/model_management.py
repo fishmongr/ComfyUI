@@ -1360,6 +1360,12 @@ stream_counters = {}
 
 STREAM_CAST_BUFFERS = {}
 LARGEST_CASTED_WEIGHT = (None, 0)
+CROSS_STEP_STATE = weakref.WeakSet()
+
+
+# NOTE: devs/agents: this is temporary and will be removed in a future comfy. Not supported for custom node use.
+def _register_cross_step(module):
+    CROSS_STEP_STATE.add(module)
 
 
 def get_cast_buffer(offload_stream, device, size, ref):
@@ -1401,6 +1407,12 @@ def reset_cast_buffers():
     for offload_stream in STREAM_CAST_BUFFERS:
         offload_stream.synchronize()
     STREAM_CAST_BUFFERS.clear()
+
+    for module in CROSS_STEP_STATE:
+        if hasattr(module, "_comfy_cross_step_state"):
+            del module._comfy_cross_step_state
+    CROSS_STEP_STATE.clear()
+
     soft_empty_cache()
 
 

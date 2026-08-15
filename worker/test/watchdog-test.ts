@@ -139,16 +139,6 @@ assert(
     'Krea2 identity editing stays below its production-derived cold-load bound',
   );
 
-  const flux = getWatchdogProfile('flux2_dev_fp8');
-  assert(flux.name === 'flux2-dev', 'Flux.2 Dev selects the heavy-image profile');
-  assert(
-    evaluateWatchdog(
-      snap({ sampleCount: 0, ewmaStepDurationMs: 0, lastActivityMs: T0 - 539_000, inferenceStartMs: T0 - 539_000 }),
-      flux.config,
-    ) === null,
-    'Flux.2 Dev stays below its production-derived nine-minute bound',
-  );
-  assert(flux.config.overrunFloorSec === 540, 'Flux.2 Dev overrun floor is nine minutes, not a video-scale timeout');
 }
 
 console.log('=== watchdog tests: ALL PASSED ===');

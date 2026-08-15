@@ -108,6 +108,11 @@ const RETIRED_MODEL_FILES = [
   'models/loras/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors',
   'models/loras/krea2_identity_edit_sogni_v0_1_alpha.safetensors',
   'models/loras/krea2_identity_edit_sogni_v0_2_alpha.safetensors',
+  // Paid-license image models removed from the Supernet catalog.
+  'models/diffusion_models/flux2_dev_fp8mixed.safetensors',
+  'models/text_encoders/mistral_3_small_flux2_fp8.safetensors',
+  'models/vae/flux2-vae.safetensors',
+  'models/diffusion_models/flux1-krea-dev_fp8_scaled.safetensors',
   // Wan Animate 2 dependency packs withdrawn from the default model catalog.
   // These are the packs' only exclusive files; all pre-existing Wan 2.2 and
   // Wan Animate assets remain supported and must be preserved.
@@ -160,9 +165,6 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   { pattern: /10eros/i, minVramGB: 30, label: 'LTX-2.3 10Eros' },
   { pattern: /6b/i, minVramGB: 16, label: '6B' },
   // Image models (workflow IDs use underscore format from Sogni API)
-  // Flux.2 Dev FP8 requires 32GB+ VRAM in production (RTX 5090 level)
-  // In non-production environments, allow 24GB GPUs (RTX 4090) for testing
-  { pattern: /^flux2_dev_fp8$/i, minVramGB: process.env.SOGNI_ENV === 'production' ? 32 : 23, label: 'Flux.2 [dev] FP8' },
   // Qwen Image Edit 2511 - 24GB VRAM
   { pattern: /^qwen_image_edit_2511_fp8/i, minVramGB: 24, label: 'Qwen Image Edit 2511 FP8' },
   { pattern: /^z_image_turbo_bf16$/i, minVramGB: 16, label: 'Z-Image Turbo BF16' },
@@ -175,6 +177,7 @@ const MODEL_VRAM_REQUIREMENTS: { pattern: RegExp; minVramGB: number; label: stri
   { pattern: /^dark_beast_krea2_fp8$/i, minVramGB: 16, label: 'Dark Beast KREA 2 黑兽 FP8' },
   { pattern: /^one_obsession_v22_fp16$/i, minVramGB: 16, label: 'One Obsession v22 FP16' },
   { pattern: /^ace_step_1\.5_xl_/i, minVramGB: 20, label: 'ACE-Step 1.5 XL' },
+  { pattern: /^minimax_music3$/i, minVramGB: 24, label: 'MiniMax Music 3' },
 ];
 
 /**

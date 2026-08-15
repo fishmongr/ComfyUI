@@ -39,13 +39,13 @@ There are currently **four versions** of the Sogni Fast Worker:
 1. **Sogni Comfy Worker** (18.93GB image)
    For running Wan 2.2 and LTX-2.3 video generation and the most recent image generation models
    - Supports Wan 2.2 and LTX-2.3 (Text-to-Video, Image-to-Video, Sound-to-Video, Animation workflows)
-   - Supports Z-Image Turbo, Qwen Image Edit, Flux.2 [dev] image generation, with more cutting-edge models on the way
+   - Supports Z-Image Turbo and Qwen Image Edit, with more cutting-edge models on the way
    - Automatic model downloading (100-200GB total models)
    - Best for: Users wanting the latest state-of-the-art video and image models and have very high end GPUs (RTX 5090+)
    - There are a limited number of models that can run on <4090 / 24GB vram in this worker, namely Z-Image Turbo
 
 2. **Sogni Flux Worker** (17.29GB image)
-   For running popular Flux Schnell, Flux.1 Krea, Chroma image generation models
+   For running popular Flux Schnell and Chroma image generation models
    - Best for: Users wanting fast setup with a popular image models
 
 3. **Sogni Stable Diffusion Worker** (16.45GB image)

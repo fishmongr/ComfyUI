@@ -6,13 +6,38 @@ import math
 from tqdm import tqdm
 import comfy.utils
 
+try:
+    import comfy_kitchen
+except Exception:
+    # comfy_kitchen import can fail on GPU-less environments (triton probes the
+    # driver at import time); the flash_attention_decode availability check below
+    # falls back to the tuple KV path when kitchen is absent.
+    comfy_kitchen = None
+
 from comfy.ldm.modules.attention import optimized_attention_for_device
 import comfy.model_management
+import comfy.model_prefetch
 import comfy.ops
 import comfy.ldm.common_dit
 import comfy.clip_model
 
 from . import qwen_vl
+
+
+@dataclass
+class FixedKV:
+    key: torch.Tensor
+    value: torch.Tensor
+    index: int
+    position: torch.Tensor
+    seqlen: torch.Tensor
+
+    def prepare(self, num_tokens):
+        self.position.fill_(self.index)
+        self.seqlen.fill_(self.index + num_tokens)
+
+    def advance(self, num_tokens):
+        self.index += num_tokens
 
 
 @dataclass
@@ -234,6 +259,9 @@ class Qwen3_8BConfig:
     rope_scale = None
     final_norm: bool = True
     lm_head: bool = False
+    fixed_kv: bool = False
+    merged_qkv: bool = False
+    merged_mlp: bool = False
     stop_tokens = [151643, 151645]
 
 
@@ -522,27 +550,38 @@ class Attention(nn.Module):
         self.inner_size = self.num_heads * self.head_dim
 
         ops = ops or nn
-        self.q_proj = ops.Linear(
-            config.hidden_size,
-            self.inner_size,
-            bias=config.qkv_bias,
-            device=device,
-            dtype=dtype,
-        )
-        self.k_proj = ops.Linear(
-            config.hidden_size,
-            self.num_kv_heads * self.head_dim,
-            bias=config.qkv_bias,
-            device=device,
-            dtype=dtype,
-        )
-        self.v_proj = ops.Linear(
-            config.hidden_size,
-            self.num_kv_heads * self.head_dim,
-            bias=config.qkv_bias,
-            device=device,
-            dtype=dtype,
-        )
+        self.kv_size = self.num_kv_heads * self.head_dim
+        self.merged_qkv = getattr(config, "merged_qkv", False)
+        if self.merged_qkv:
+            self.qkv_proj = ops.Linear(
+                config.hidden_size,
+                self.inner_size + self.kv_size * 2,
+                bias=config.qkv_bias,
+                device=device,
+                dtype=dtype,
+            )
+        else:
+            self.q_proj = ops.Linear(
+                config.hidden_size,
+                self.inner_size,
+                bias=config.qkv_bias,
+                device=device,
+                dtype=dtype,
+            )
+            self.k_proj = ops.Linear(
+                config.hidden_size,
+                self.kv_size,
+                bias=config.qkv_bias,
+                device=device,
+                dtype=dtype,
+            )
+            self.v_proj = ops.Linear(
+                config.hidden_size,
+                self.kv_size,
+                bias=config.qkv_bias,
+                device=device,
+                dtype=dtype,
+            )
         self.o_proj = ops.Linear(
             self.inner_size, config.hidden_size, bias=False, device=device, dtype=dtype
         )
@@ -578,9 +617,14 @@ class Attention(nn.Module):
     ):
         batch_size, seq_length, _ = hidden_states.shape
 
-        xq = self.q_proj(hidden_states)
-        xk = self.k_proj(hidden_states)
-        xv = self.v_proj(hidden_states)
+        if self.merged_qkv:
+            xq, xk, xv = self.qkv_proj(hidden_states).split(
+                (self.inner_size, self.kv_size, self.kv_size), dim=-1
+            )
+        else:
+            xq = self.q_proj(hidden_states)
+            xk = self.k_proj(hidden_states)
+            xv = self.v_proj(hidden_states)
 
         xq = xq.view(batch_size, seq_length, self.num_heads, self.head_dim).transpose(
             1, 2
@@ -599,8 +643,37 @@ class Attention(nn.Module):
 
         xq, xk = apply_rope(xq, xk, freqs_cis=freqs_cis)
 
-        present_key_value = None
-        if past_key_value is not None:
+        fixed_cache = past_key_value if isinstance(past_key_value, FixedKV) else None
+        if fixed_cache is not None:
+            xq = xq.transpose(1, 2)
+            xk = xk.transpose(1, 2)
+            xv = xv.transpose(1, 2)
+            if seq_length == 1:
+                # CUDA-graphable decode path.
+                fixed_cache.key.index_copy_(1, fixed_cache.position, xk)
+                fixed_cache.value.index_copy_(1, fixed_cache.position, xv)
+                output = comfy_kitchen.flash_attention_decode(
+                    xq, fixed_cache.key, fixed_cache.value, fixed_cache.seqlen
+                )
+                return self.o_proj(
+                    output.view(batch_size, seq_length, self.inner_size)
+                ), fixed_cache
+
+            fixed_cache.key[
+                :, fixed_cache.index : fixed_cache.index + seq_length
+            ].copy_(xk)
+            fixed_cache.value[
+                :, fixed_cache.index : fixed_cache.index + seq_length
+            ].copy_(xv)
+            xk = fixed_cache.key[:, : fixed_cache.index + seq_length]
+            xv = fixed_cache.value[:, : fixed_cache.index + seq_length]
+
+            xq = xq.transpose(1, 2)
+            xk = xk.transpose(1, 2)
+            xv = xv.transpose(1, 2)
+
+        present_key_value = fixed_cache
+        if fixed_cache is None and past_key_value is not None:
             index = 0
             num_tokens = xk.shape[2]
             if len(past_key_value) > 0:
@@ -648,20 +721,30 @@ class MLP(nn.Module):
         super().__init__()
         ops = ops or nn
         intermediate_size = intermediate_size or config.intermediate_size
-        self.gate_proj = ops.Linear(
-            config.hidden_size,
-            intermediate_size,
-            bias=False,
-            device=device,
-            dtype=dtype,
-        )
-        self.up_proj = ops.Linear(
-            config.hidden_size,
-            intermediate_size,
-            bias=False,
-            device=device,
-            dtype=dtype,
-        )
+        self.merged_mlp = getattr(config, "merged_mlp", False)
+        if self.merged_mlp:
+            self.gate_up_proj = ops.Linear(
+                config.hidden_size,
+                intermediate_size * 2,
+                bias=False,
+                device=device,
+                dtype=dtype,
+            )
+        else:
+            self.gate_proj = ops.Linear(
+                config.hidden_size,
+                intermediate_size,
+                bias=False,
+                device=device,
+                dtype=dtype,
+            )
+            self.up_proj = ops.Linear(
+                config.hidden_size,
+                intermediate_size,
+                bias=False,
+                device=device,
+                dtype=dtype,
+            )
         self.down_proj = ops.Linear(
             intermediate_size,
             config.hidden_size,
@@ -671,10 +754,20 @@ class MLP(nn.Module):
         )
         if config.mlp_activation == "silu":
             self.activation = torch.nn.functional.silu
+            self.merged_input_act = "swiglu"
         elif config.mlp_activation == "gelu_pytorch_tanh":
             self.activation = lambda a: torch.nn.functional.gelu(a, approximate="tanh")
+            self.merged_input_act = None
 
     def forward(self, x):
+        if self.merged_mlp:
+            x = self.gate_up_proj(x)
+            if self.merged_input_act is not None:
+                return comfy.ops.linear_input_act(
+                    self.down_proj, x, self.merged_input_act
+                )
+            gate, up = x.chunk(2, dim=-1)
+            return self.down_proj(self.activation(gate) * up)
         return self.down_proj(self.activation(self.gate_proj(x)) * self.up_proj(x))
 
 
@@ -828,9 +921,14 @@ class TransformerBlockGemma2(nn.Module):
 
 
 class Llama2_(nn.Module):
+    fixed_kv = False
+    graph_dynamic_vbar_blocks = False
+
     def __init__(self, config, device=None, dtype=None, ops=None):
         super().__init__()
         self.config = config
+        self.fixed_kv = getattr(config, "fixed_kv", False)
+        self.graph_dynamic_vbar_blocks = False
         self.vocab_size = config.vocab_size
 
         self.embed_tokens = ops.Embedding(
@@ -873,6 +971,48 @@ class Llama2_(nn.Module):
                 dtype=dtype,
             )
 
+    def get_dynamic_vram__units(self):
+        return (list(self.layers), []) if self.graph_dynamic_vbar_blocks else ([], [])
+
+    def get_past_len(self, past_key_values):
+        first = past_key_values[0]
+        return first.index if isinstance(first, FixedKV) else first[2]
+
+    def init_kv_cache(self, batch, capacity, device, dtype):
+        caches = []
+        fixed_kv = self.fixed_kv and getattr(
+            comfy_kitchen, "flash_attention_decode_is_available", lambda device: False
+        )(device)
+        for _ in range(self.config.num_hidden_layers):
+            if fixed_kv:
+                key = torch.empty(
+                    (
+                        batch,
+                        capacity,
+                        self.config.num_key_value_heads,
+                        self.config.head_dim,
+                    ),
+                    device=device,
+                    dtype=dtype,
+                )
+                value = torch.empty_like(key)
+                position = torch.empty((1,), device=device, dtype=torch.int64)
+                seqlen = torch.empty((batch,), device=device, dtype=torch.int32)
+                caches.append(FixedKV(key, value, 0, position, seqlen))
+            else:
+                key = torch.empty(
+                    (
+                        batch,
+                        self.config.num_key_value_heads,
+                        capacity,
+                        self.config.head_dim,
+                    ),
+                    device=device,
+                    dtype=dtype,
+                )
+                caches.append((key, torch.empty_like(key), 0))
+        return caches
+
     def forward(
         self,
         x,
@@ -899,7 +1039,7 @@ class Llama2_(nn.Module):
         seq_len = x.shape[1]
         past_len = 0
         if past_key_values is not None and len(past_key_values) > 0:
-            past_len = past_key_values[0][2]
+            past_len = self.get_past_len(past_key_values)
 
         if position_ids is None:
             position_ids = torch.arange(
@@ -956,7 +1096,21 @@ class Llama2_(nn.Module):
             elif intermediate_output < 0:
                 intermediate_output = len(self.layers) + intermediate_output
 
-        next_key_values = []
+        fixed_kv = (
+            past_key_values is not None
+            and len(past_key_values) > 0
+            and isinstance(past_key_values[0], FixedKV)
+        )
+        # NOTE(sogni backport): the upstream CUDA-graph cross-step static-buffer
+        # capture is omitted here — comfy.model_prefetch is the fallback-only
+        # backport, so graphs never engage and the static copies would be dead
+        # overhead. Restore it together with a full model_prefetch backport.
+        prefetch_queue = comfy.model_prefetch.make_prefetch_queue(
+            list(self.layers),
+            x.device,
+            {"prefetch_dynamic_vbars": getattr(self, "prefetch_dynamic_vbars", False)},
+        )
+        next_key_values = list(past_key_values) if past_key_values is not None else []
         for i, layer in enumerate(self.layers):
             if all_intermediate is not None:
                 if only_layers is None or (i in only_layers):
@@ -966,22 +1120,35 @@ class Llama2_(nn.Module):
             if past_key_values is not None:
                 past_kv = past_key_values[i] if len(past_key_values) > 0 else []
 
-            x, current_kv = layer(
-                x=x,
-                attention_mask=mask,
-                freqs_cis=freqs_cis,
-                optimized_attention=optimized_attention,
-                past_key_value=past_kv,
-            )
+            if fixed_kv:
+                past_kv.prepare(seq_len)
 
-            if current_kv is not None:
-                next_key_values.append(current_kv)
+            def core():
+                nonlocal x
+                x, current_kv = layer(
+                    x=x,
+                    attention_mask=mask,
+                    freqs_cis=freqs_cis,
+                    optimized_attention=optimized_attention,
+                    past_key_value=past_kv,
+                )
+                if next_key_values:
+                    next_key_values[i] = current_kv
+
+            comfy.model_prefetch.prefetch_queue_pop(
+                prefetch_queue, x.device, layer, x.dtype, core=core
+            )
+            if fixed_kv:
+                next_key_values[i].advance(seq_len)
 
             if deepstack_embeds is not None and i < len(deepstack_embeds):
                 x[visual_pos_masks] = x[visual_pos_masks] + deepstack_embeds[i].to(x)
 
             if i == intermediate_output:
                 intermediate = x.clone()
+
+        if prefetch_queue is not None:
+            comfy.model_prefetch.prefetch_queue_pop(prefetch_queue, x.device, None)
 
         if self.norm is not None:
             x = self.norm(x)

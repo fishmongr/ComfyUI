@@ -10,7 +10,7 @@
  * 6. Continuous 1-second ETA logging
  * 7. Accuracy tracking and benchmarking
  *
- * Supports both video workflows (Wan 2.2) and image workflows (Z-Image, Flux.2).
+ * Supports both video workflows (Wan 2.2) and image workflows (Z-Image, Qwen).
  * Image workflows use frames=1 and skip video-specific post-processing.
  */
 
@@ -144,6 +144,7 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'minimax-h3-fl2va-fp8_i2v_turbo': 1,
   'minimax-h3-fl2va-fp8_flf2v_turbo': 1,
   'minimax-h3-ref2va-fp8_r2v': 1,
+  'minimax-h3-ref2va-fp8_r2v_turbo': 1,
 
   // Image workflows: 1 phase (single diffusion pass)
   // Z-Image Turbo: Fast 6B param model (16GB+ VRAM)
@@ -158,8 +159,6 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'dark_beast_z_image_turbo_v9_bf16': 1,
   'dark_beast_krea2_fp8': 1,
   'one_obsession_v22_fp16': 1,
-  // Flux.2 Dev FP8: High-quality 32B param model (32GB+ VRAM)
-  'flux2_dev_fp8': 1,
   // Qwen Image Edit 2511 FP8: 20-step full quality (24GB+ VRAM)
   'qwen_image_edit_2511_fp8': 1,
   'qwen_image_edit_2511_fp8_lightning': 1,
@@ -172,7 +171,6 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'chroma-v.46-flash_fp8': 1,
   'chroma-v48-detail-svd_fp8': 1,
   'chroma1-hd_fp8_scaled': 1,
-  'flux1-krea-dev_fp8_scaled': 1,
 
   // ACE-Step audio workflows: 2 phases (LM text encoding + KSampler diffusion)
   // Phase 1: LM generates audio codes (variable steps based on duration, typically 100-300+)
@@ -181,6 +179,12 @@ const BASE_WORKFLOW_PHASES: Record<string, number> = {
   'ace_step_1.5_turbo': 2,  // Turbo: 8 steps default
   'ace_step_1.5_xl_sft': 2,    // XL SFT: 50 steps default
   'ace_step_1.5_xl_turbo': 2,  // XL Turbo: 8 steps default
+
+  // MiniMax Music 3: 2 phases (AR planner + KSampler diffusion)
+  // Phase 1: the 8B planner emits one progress tick per audio frame (25/s of
+  // requested duration, so 60s => ~1500 steps) and may stop early
+  // Phase 2: KSampler diffusion (30 steps default)
+  'minimax_music3': 2,
 };
 
 /**
@@ -246,6 +250,7 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'minimax-h3-fl2va-fp8_t2v_turbo': 4,
   'minimax-h3-fl2va-fp8_i2v_turbo': 4,
   'minimax-h3-fl2va-fp8_flf2v_turbo': 4,
+  'minimax-h3-ref2va-fp8_r2v_turbo': 4,
 
   // Image workflows
   'z_image_turbo_bf16': 4,  // Turbo model uses fewer steps
@@ -256,7 +261,6 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'dark_beast_z_image_turbo_v9_bf16': 8,  // Author default: 8 steps
   'dark_beast_krea2_fp8': 16,  // Embedded workflow default: 16 steps
   'one_obsession_v22_fp16': 28,  // Author range: 25-35 steps
-  'flux2_dev_fp8': 20,      // Full quality
   // Qwen Image Edit 2511
   'qwen_image_edit_2511_fp8': 20,  // Full quality
   'qwen_image_edit_2511_fp8_lightning': 4,  // Lightning LoRA uses 4 steps
@@ -269,13 +273,13 @@ const WORKFLOW_DEFAULT_STEPS: Record<string, number> = {
   'chroma-v.46-flash_fp8': 10,      // Fast 10-step model
   'chroma-v48-detail-svd_fp8': 20,  // High-detail 20-step model
   'chroma1-hd_fp8_scaled': 26,      // Chroma1-HD official workflow default
-  'flux1-krea-dev_fp8_scaled': 20,  // Premium 20-step model
 
   // ACE-Step audio workflows
   'ace_step_1.5_sft': 50,           // SFT split: 50-step high quality
   'ace_step_1.5_turbo': 8,          // Turbo: 8-step fast generation
   'ace_step_1.5_xl_sft': 50,        // XL SFT: 50-step high quality
   'ace_step_1.5_xl_turbo': 8,       // XL Turbo: 8-step fast generation
+  'minimax_music3': 30,             // Official ComfyUI recipe: 30-step euler/simple
 };
 
 /**
@@ -325,7 +329,10 @@ export function isLtx25DistilledWorkflow(workflowId: WorkflowId): boolean {
  * NOT be filtered as frame processors.
  */
 export function isAceStepWorkflow(workflowId: WorkflowId): boolean {
-  return workflowId.startsWith('ace_step_');
+  // MiniMax Music 3 shares the two-phase audio shape: an AR planner phase that
+  // reports high step counts (one tick per 1/25s audio frame) followed by a
+  // short KSampler diffusion phase, so it needs the same ETA handling.
+  return workflowId.startsWith('ace_step_') || workflowId === 'minimax_music3';
 }
 
 /**
@@ -529,8 +536,10 @@ export function createETAState(
     : params.steps || getWorkflowDefaultSteps(workflowId);
   const sampler = typeof params.sampler === 'string' && params.sampler.trim()
     ? params.sampler.trim().toLowerCase().replace(/[\s-]+/g, '_')
-    : workflowId.startsWith('minimax-h3-') && workflowId.endsWith('_turbo')
-      ? 'er_sde'
+    : workflowId === 'minimax-h3-ref2va-fp8_r2v_turbo'
+      ? 'euler'
+      : workflowId.startsWith('minimax-h3-') && workflowId.endsWith('_turbo')
+        ? 'er_sde'
       : undefined;
   // Interpolation only applies to video workflows
   const interpolation = isImageWorkflow(workflowId)

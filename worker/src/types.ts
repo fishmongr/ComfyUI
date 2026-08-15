@@ -14,7 +14,6 @@
  * - dark_beast_krea2_fp8: Dark Beast KREA 2 黑兽 community fine-tune (16GB+ VRAM)
  * - dark_beast_krea2_identity_edit_v1_2: Dark Beast KREA 2 identity edit with Krea2 Identity LoRA (16GB+ VRAM)
  * - one_obsession_v22_fp16: One Obsession v22 Illustrious checkpoint (16GB+ VRAM)
- * - flux2_dev_fp8: High-quality text/image-to-image (FP8 quantized, 24GB+ VRAM)
  * - qwen_image_edit_2511_fp8: Image editing with natural language (24GB+ VRAM)
  * - qwen_image_edit_2511_fp8_lightning: Fast 4-step image editing with LoRA (24GB+ VRAM)
  * - qwen_image_2512_fp8: High-quality T2I with enhanced realism (16GB+ VRAM)
@@ -28,7 +27,6 @@
  * - chroma-v.46-flash_fp8: Fast 10-step high-quality text-to-image (16GB+ VRAM)
  * - chroma-v48-detail-svd_fp8: High-detail 20-step text-to-image (16GB+ VRAM)
  * - chroma1-hd_fp8_scaled: Final Chroma1-HD high-resolution text-to-image (16GB+ VRAM)
- * - flux1-krea-dev_fp8_scaled: Premium high-quality text-to-image (16GB+ VRAM)
  */
 export type WorkflowId =
   // Video: Wan 2.2 LightX2V (4-step LoRA distillation)
@@ -79,6 +77,9 @@ export type WorkflowId =
   // Reference-to-video: 1-9 reference images guide identity/style/setting.
   // References are guidance, not keyframes - nothing is pinned to a frame index.
   | 'minimax-h3-ref2va-fp8_r2v'
+  // MiniMax H3 Ref2VA Turbo v0.1: the REF2VA checkpoint plus LightX2V's
+  // dedicated four-step R2V LoRA, using the upstream Euler/simple recipe.
+  | 'minimax-h3-ref2va-fp8_r2v_turbo'
   // Image: Z-Image BF16 models (16GB+ VRAM)
   // Uses templateVariant='i2i' for image-to-image, default is t2i
   | 'z_image_bf16'
@@ -96,9 +97,6 @@ export type WorkflowId =
   | 'dark_beast_z_image_turbo_v9_bf16'
   | 'dark_beast_krea2_fp8'
   | 'one_obsession_v22_fp16'
-  // Image: Flux.2 Dev FP8 (24GB+ VRAM, FP8 quantized)
-  // Uses templateVariant='context-1ref', 'context-2ref', 'context-3ref' for context images
-  | 'flux2_dev_fp8'
   // Image: Qwen Image Edit 2511 FP8 (24GB+ VRAM)
   // Image editing with natural language prompts
   // Full version uses 20 steps, lightning uses 4-step LoRA for fast switching
@@ -115,7 +113,6 @@ export type WorkflowId =
   | 'chroma-v.46-flash_fp8'
   | 'chroma-v48-detail-svd_fp8'
   | 'chroma1-hd_fp8_scaled'
-  | 'flux1-krea-dev_fp8_scaled'
   // Image: NVIDIA RTX Video Super Resolution (any RTX GPU, ~2.4GB VRAM at 8K)
   // Pure upscaler - no weights, no prompt, no diffusion. Requires the `ngx`
   // driver capability and the nvidia-vfx SDK baked into the worker image.
@@ -129,7 +126,10 @@ export type WorkflowId =
   // Audio: ACE-Step 1.5 XL (20GB+ VRAM)
   // 4B DiT variants using the same 4B LM composer
   | 'ace_step_1.5_xl_sft'
-  | 'ace_step_1.5_xl_turbo';
+  | 'ace_step_1.5_xl_turbo'
+  // Audio: MiniMax Music 3 (24GB+ VRAM)
+  // Hierarchical AR planner (8B) + RVQ depth decoder + 2.4B flow-matching DiT
+  | 'minimax_music3';
 
 export interface AssetReference {
   type: 'image' | 'video' | 'audio';
@@ -169,7 +169,7 @@ export interface WorkflowParameters {
   strength?: number; // Denoising strength for img2img (0.0-1.0, default 1.0 = full regeneration)
   // Guide image parameters (startingImage)
   hasStartingImage?: boolean; // Whether a starting image is provided for img2img
-  // Context/reference image parameters (for Flux.2 Dev and Qwen Image Edit)
+  // Context/reference image parameters (for Qwen Image Edit and Krea 2 Identity Edit)
   hasContextImage1?: boolean; // Whether first context image is provided
   hasContextImage2?: boolean; // Whether second context image is provided
   hasContextImage3?: boolean; // Whether third context image is provided
@@ -319,7 +319,6 @@ export function isImageWorkflow(workflowId: WorkflowId): boolean {
     workflowId === 'dark_beast_z_image_turbo_v9_bf16' ||
     workflowId === 'dark_beast_krea2_fp8' ||
     workflowId === 'one_obsession_v22_fp16' ||
-    workflowId === 'flux2_dev_fp8' ||
     // Qwen Image Edit 2511 (also handles multi-angle variants)
     workflowId === 'qwen_image_edit_2511_fp8' ||
     workflowId === 'qwen_image_edit_2511_fp8_lightning' ||
@@ -331,7 +330,6 @@ export function isImageWorkflow(workflowId: WorkflowId): boolean {
     workflowId === 'chroma-v.46-flash_fp8' ||
     workflowId === 'chroma-v48-detail-svd_fp8' ||
     workflowId === 'chroma1-hd_fp8_scaled' ||
-    workflowId === 'flux1-krea-dev_fp8_scaled' ||
     // NVIDIA RTX Video Super Resolution (upscaler)
     workflowId === 'rtx_vsr_pro';
 }
@@ -359,7 +357,7 @@ export function isKrea2IdentityEditWorkflow(workflowId: WorkflowId): boolean {
  * Checks if a workflow produces audio output.
  */
 export function isAudioWorkflow(workflowId: WorkflowId): boolean {
-  return workflowId.startsWith('ace_step_');
+  return workflowId.startsWith('ace_step_') || workflowId === 'minimax_music3';
 }
 
 /**

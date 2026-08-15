@@ -1,5 +1,5 @@
 /**
- * Test 2-image context workflows for Qwen Image Edit and Flux.2 Dev
+ * Test 2-image context workflows for Qwen Image Edit
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -71,17 +71,6 @@ const TEST_CONFIGS: TestConfig[] = [
     width: 1024,
     height: 1024,
     shift: 3.0,
-  },
-  {
-    name: 'Flux.2 Dev Context - 2 Images',
-    workflowId: 'flux2_dev_fp8',
-    templateVariant: 'context-2ref',
-    prompt: 'Merge the pink sloth and woman with bow into one cohesive scene',
-    steps: 25,
-    cfg: 4.0,
-    width: 1024,
-    height: 1024,
-    guidance: 4.0,
   },
 ];
 
@@ -202,7 +191,7 @@ async function main() {
   console.log('╔══════════════════════════════════════════════════════════════════════╗');
   console.log('║           2-IMAGE CONTEXT WORKFLOW TEST SUITE                        ║');
   console.log('╠══════════════════════════════════════════════════════════════════════╣');
-  console.log('║  Testing Qwen Image Edit (Full), Qwen Lightning, and Flux.2 Dev      ║');
+  console.log('║  Testing Qwen Image Edit (Full and Lightning)                       ║');
   console.log('╚══════════════════════════════════════════════════════════════════════╝');
   console.log('');
 
@@ -283,6 +272,3 @@ main().catch((err) => {
   console.error('\n❌ Test suite failed:', err.message);
   process.exit(1);
 });
-
-
-

@@ -54,7 +54,7 @@ export const DEFAULT_WATCHDOG_CONFIG: Readonly<WatchdogConfig> = Object.freeze({
 });
 
 export interface WatchdogProfile {
-  name: 'video-default' | 'krea2-fast' | 'krea2-community' | 'krea2-identity' | 'flux2-dev';
+  name: 'video-default' | 'krea2-fast' | 'krea2-community' | 'krea2-identity';
   config: Readonly<WatchdogConfig>;
 }
 
@@ -87,17 +87,6 @@ const KREA2_IDENTITY_WATCHDOG_CONFIG: Readonly<WatchdogConfig> = Object.freeze({
   overrunFloorSec: 360,
 });
 
-// Flux.2 Dev production distribution: p50 60s, p95 182s, p99 434s,
-// max 490s (999 most recent jobs). The 9-minute bound clears that observed
-// maximum by one watchdog interval plus margin without inheriting video limits.
-const FLUX2_DEV_WATCHDOG_CONFIG: Readonly<WatchdogConfig> = Object.freeze({
-  stepCliffRatio: 20,
-  stallFloorSec: 300,
-  coldStartFloorSec: 540,
-  overrunMultiplier: 4,
-  overrunFloorSec: 540,
-});
-
 const KREA2_IDENTITY_WORKFLOWS = new Set([
   'krea2_identity_edit_v1_2',
   'krea2_identity_edit_sogni_v0_3_alpha',
@@ -121,9 +110,6 @@ export function getWatchdogProfile(
   }
   if (workflowId === 'dark_beast_krea2_fp8') {
     return { name: 'krea2-community', config: KREA2_COMMUNITY_WATCHDOG_CONFIG };
-  }
-  if (workflowId === 'flux2_dev_fp8') {
-    return { name: 'flux2-dev', config: FLUX2_DEV_WATCHDOG_CONFIG };
   }
   return { name: 'video-default', config: defaultConfig };
 }

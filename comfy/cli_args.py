@@ -405,6 +405,11 @@ parser.add_argument(
     action="store_true",
     help="Enable dynamic VRAM on systems where it's not enabled by default.",
 )
+parser.add_argument(
+    "--disable-cuda-graphs",
+    action="store_true",
+    help="Disable CUDA graphs.",
+)
 
 parser.add_argument(
     "--force-non-blocking",

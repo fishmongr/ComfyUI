@@ -9,7 +9,6 @@ This script downloads models for:
 - Dark Beast Z-Image Turbo v9 (community fine-tune, 16GB+ VRAM)
 - Dark Beast KREA 2 黑兽 (community fine-tune, 16GB+ VRAM)
 - One Obsession v22 (Illustrious checkpoint, 16GB+ VRAM)
-- Flux.2 Dev (high-quality text/image-to-image, 32GB+ VRAM)
 - Chroma1-HD (final high-resolution Chroma image model, 16GB+ VRAM)
 - Qwen Image 2512 (text-to-image, 16GB+ VRAM)
 - Qwen Image Edit 2511 (image editing, 16GB+ VRAM)
@@ -38,7 +37,6 @@ Usage:
     python scripts/download_models.py --workflow dark-beast-z-image-turbo
     python scripts/download_models.py --workflow dark-beast-krea2
     python scripts/download_models.py --workflow one-obsession-v22
-    python scripts/download_models.py --workflow flux2-dev
     python scripts/download_models.py --workflow chroma1-hd
     python scripts/download_models.py --workflow qwen-image-2512
     python scripts/download_models.py --workflow qwen-image-edit-2511
@@ -46,12 +44,12 @@ Usage:
     python scripts/download_models.py --workflow ace-step-1.5-turbo
     python scripts/download_models.py --workflow ace-step-1.5-xl-sft
     python scripts/download_models.py --workflow ace-step-1.5-xl-turbo
+    python scripts/download_models.py --workflow minimax-music3
 
     # Download to custom directory
     python scripts/download_models.py --models-dir /path/to/models
 
     # Ignore VRAM requirements (force download even if GPU doesn't meet requirements)
-    python scripts/download_models.py --workflow flux2-dev --ignore-vram
 """
 
 import argparse
@@ -79,7 +77,6 @@ except ImportError:
 # Workflows not listed here use the default minimum of 16GB
 # Note: Use 23GB instead of 24GB since ~1GB is typically reserved by the OS/driver
 WORKFLOW_VRAM_REQUIREMENTS: Dict[str, int] = {
-    "flux2-dev": 32,  # Flux.2 Dev requires 32GB+ VRAM (RTX 5090 level)
     "ltx23": 23,  # LTX-2.3 22B requires 24GB GPU (23GB usable)
     "ltx23-all": 23,  # LTX-2.3 all workflows require 24GB GPU (23GB usable)
     "ltx23-dev": 32,  # LTX-2.3 22B Dev requires 32GB+ VRAM (5090+)
@@ -99,6 +96,7 @@ WORKFLOW_VRAM_REQUIREMENTS: Dict[str, int] = {
     "ace-step-1.5-xl-sft": 23,  # ACE-Step XL full-quality path requires a 24GB-class GPU
     "ace-step-1.5-xl-turbo": 23,  # ACE-Step XL full-quality path requires a 24GB-class GPU
     "ace-step-1.5-xl": 23,
+    "minimax-music3": 23,  # int8_convrot planner (9.2GB) + fp16 DiT need a 24GB-class GPU
 }
 
 DEFAULT_MIN_VRAM_GB = 16
@@ -830,36 +828,6 @@ MODELS = {
             "sha256": "f8df6efac8f9c4e778ec07b9c9362d43612cd6874271d602df90b34f72552931",
         },
     ],
-    # Flux.2 Dev models (high-quality text/image-to-image, 32GB+ VRAM)
-    "flux2-dev": [
-        {
-            "name": "Flux.2 Dev Diffusion Model (FP8 Mixed)",
-            "repo": "Comfy-Org/flux2-dev",
-            "filename": "split_files/diffusion_models/flux2_dev_fp8mixed.safetensors",
-            "local_path": "models/diffusion_models/flux2_dev_fp8mixed.safetensors",
-            "size": "35.5 GB",
-            "size_bytes": 38117244928,
-            "sha256": "863a82e4ff950a42a6b0e80bea824828f129eb1a8fbbdbd9e8cb29859127b486",
-        },
-        {
-            "name": "Flux.2 Dev Text Encoder (Mistral 3 Small FP8)",
-            "repo": "Comfy-Org/flux2-dev",
-            "filename": "split_files/text_encoders/mistral_3_small_flux2_fp8.safetensors",
-            "local_path": "models/text_encoders/mistral_3_small_flux2_fp8.safetensors",
-            "size": "18 GB",
-            "size_bytes": 19327352832,
-            "sha256": "e3467b7d912a234fb929cdf215dc08efdb011810b44bc21081c4234cc75b370e",
-        },
-        {
-            "name": "Flux.2 Dev VAE",
-            "repo": "Comfy-Org/flux2-dev",
-            "filename": "split_files/vae/flux2-vae.safetensors",
-            "local_path": "models/vae/flux2-vae.safetensors",
-            "size": "336 MB",
-            "size_bytes": 352321536,
-            "sha256": "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5",
-        },
-    ],
     # Qwen Image Edit 2511 models (image editing, 24GB+ VRAM)
     "qwen-image-edit-2511": [
         {
@@ -970,6 +938,18 @@ MODELS = {
             "size": "1.82 GiB",
             "size_bytes": 1956193000,
             "sha256": "2339acdf19bfe123f46b971ea35d367a84adb85de43627e1eceafa5a5b2b111e",
+        },
+        {
+            # Dedicated Ref2VA/R2V v0.1 Turbo LoRA. Keep this separate from
+            # the FL2VA LoRA: the target transformer checkpoint and tensors differ.
+            "name": "MiniMax H3 LightX2V Ref2VA Turbo 4-Step LoRA v0.1",
+            "repo": "lightx2v/Minimax-h3-Turbo",
+            "revision": "fca60accbee65193a4f6aeeb3fb9d87fd62d6b99",
+            "filename": "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+            "local_path": "models/loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+            "size": "1.82 GiB",
+            "size_bytes": 1956193000,
+            "sha256": "5b9ab5ade15d0775676d01a907268a69a1468dc6033b3b0d3ded5502f3ebb84c",
         },
     ],
     # LTX-2 shared models (VAE, text encoder, and embeddings connectors)
@@ -1349,6 +1329,40 @@ MODELS = {
             "sha256": "86a1afb0a1f711f0e3304ff65d874df3ae6783db683dcf982513fb9b6d14ae71",
         },
     ],
+    # MiniMax Music 3 - hierarchical AR music model (8B planner + RVQ depth decoder
+    # + 2.4B flow-matching DiT + Flow-VAE "DAV" decoder), 32kHz stereo, up to 5 min.
+    # Files: https://huggingface.co/Comfy-Org/MiniMax-Music-3
+    # Official template: https://github.com/Comfy-Org/workflow_templates/blob/main/templates/audio_minimax_music_3.json
+    # Workflow template: workflows/audio/minimax_music3_t2a.json
+    "minimax-music3": [
+        {
+            "name": "MiniMax Music 3 DiT (FP16 Diffusion Model)",
+            "repo": "Comfy-Org/MiniMax-Music-3",
+            "filename": "diffusion_models/minimax_music3_dit_fp16.safetensors",
+            "local_path": "models/diffusion_models/minimax_music3_dit_fp16.safetensors",
+            "size": "4.91 GB",
+            "size_bytes": 4914197682,
+            "sha256": "45494a2b6b69af115902ff28eaf54118d19067aa54da01000f3e3efce7ba0e34",
+        },
+        {
+            "name": "MiniMax Music 3 Text Encoder (Pruned INT8 ConvRot - 8B planner + RVQ decoder)",
+            "repo": "Comfy-Org/MiniMax-Music-3",
+            "filename": "text_encoders/minimax_music3_text_encoder_pruned_int8_convrot.safetensors",
+            "local_path": "models/text_encoders/minimax_music3_text_encoder_pruned_int8_convrot.safetensors",
+            "size": "9.20 GB",
+            "size_bytes": 9196611886,
+            "sha256": "010b7416d2336a08c711bc22ee65849c9623069ddb7d89bec011a75699e52014",
+        },
+        {
+            "name": "MiniMax Music 3 DAV (Flow-VAE Audio Decoder)",
+            "repo": "Comfy-Org/MiniMax-Music-3",
+            "filename": "vae/minimax_music3_dav.safetensors",
+            "local_path": "models/vae/minimax_music3_dav.safetensors",
+            "size": "217 MB",
+            "size_bytes": 216696128,
+            "sha256": "2a32155b769be01445fcc2a8663b910fc9e1751e18dc1c3ec528064512d9ef0c",
+        },
+    ],
     # ==========================================================================
     # QWEN IMAGE EDIT 2511 ADDITIONAL LORAS
     # ==========================================================================
@@ -1502,7 +1516,6 @@ WORKFLOW_MODELS = {
     # Image workflows
     "z-image-turbo": ["z-image-turbo"],
     "z-image": ["z-image-shared", "z-image"],  # Shares text encoder and VAE with turbo
-    "flux2-dev": ["flux2-dev"],
     "krea2-turbo": [
         "krea2-turbo"
     ],  # Self-contained: diffusion + Qwen3-VL-4B encoder + Qwen-Image VAE
@@ -1565,6 +1578,7 @@ WORKFLOW_MODELS = {
         "qwen-image-edit-2511-loras",
     ],
     # Audio workflows
+    "minimax-music3": ["minimax-music3"],
     "ace-step-1.5": ["ace-step-1.5-shared", "ace-step-1.5"],
     "ace-step-1.5-turbo": ["ace-step-1.5-shared", "ace-step-1.5-turbo"],
     "ace-step-1.5-xl-sft": ["ace-step-1.5-shared", "ace-step-1.5-xl-sft"],
@@ -1603,7 +1617,6 @@ WORKFLOW_MODELS = {
         "z-image-turbo",
         "z-image-shared",
         "z-image",
-        "flux2-dev",
         "krea2-turbo",
         "krea2-identity-edit",
         "sogni-krea2-identity-edit-v0-3-alpha",
@@ -1627,6 +1640,7 @@ WORKFLOW_MODELS = {
         "ace-step-1.5-turbo",
         "ace-step-1.5-xl-sft",
         "ace-step-1.5-xl-turbo",
+        "minimax-music3",
     ],
     "all": [
         "shared",
@@ -1651,7 +1665,6 @@ WORKFLOW_MODELS = {
         "z-image-turbo",
         "z-image-shared",
         "z-image",
-        "flux2-dev",
         "krea2-turbo",
         "krea2-identity-edit",
         "sogni-krea2-identity-edit-v0-3-alpha",
@@ -1673,6 +1686,7 @@ WORKFLOW_MODELS = {
         "ace-step-1.5-turbo",
         "ace-step-1.5-xl-sft",
         "ace-step-1.5-xl-turbo",
+        "minimax-music3",
     ],
 }
 
@@ -1681,7 +1695,6 @@ AUTO_DOWNLOAD_WORKFLOWS = ["z-image-turbo"]
 
 # Workflows that require explicit opt-in or sufficient VRAM
 VRAM_GATED_WORKFLOWS = [
-    "flux2-dev",
     "ltx23",
     "ltx23-all",
     "ltx23-dev",
@@ -1701,6 +1714,7 @@ VRAM_GATED_WORKFLOWS = [
     "ace-step-1.5-xl",
     "ace-step-1.5-xl-sft",
     "ace-step-1.5-xl-turbo",
+    "minimax-music3",
 ]
 
 
@@ -1902,7 +1916,6 @@ Examples:
     python scripts/download_models.py                           # Download all models (VRAM-aware)
     python scripts/download_models.py --workflow t2v            # Wan 2.2 T2V models
     python scripts/download_models.py --workflow z-image-turbo  # Z-Image Turbo models
-    python scripts/download_models.py --workflow flux2-dev      # Flux.2 Dev (32GB+ VRAM)
     python scripts/download_models.py --workflow krea2-identity-edit  # Krea 2 Identity Edit v1.2
     python scripts/download_models.py --workflow chroma1-hd     # Chroma1-HD final release
     python scripts/download_models.py --workflow dark-beast-z-image-turbo  # Dark Beast Z-Image Turbo v9
@@ -1914,6 +1927,7 @@ Examples:
     python scripts/download_models.py --workflow qwen-image-edit-2511-all  # With all LoRAs
     python scripts/download_models.py --workflow ace-step-1.5-xl-sft       # ACE-Step XL SFT (24GB+)
     python scripts/download_models.py --workflow ace-step-1.5-xl-turbo     # ACE-Step XL Turbo (24GB+)
+    python scripts/download_models.py --workflow minimax-music3            # MiniMax Music 3 (24GB+)
     python scripts/download_models.py --workflow qwen-all       # All Qwen models (shared deps)
     python scripts/download_models.py --workflow all-video      # All video models
     python scripts/download_models.py --workflow all-image      # All image models

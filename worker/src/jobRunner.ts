@@ -122,10 +122,10 @@ export interface TestJobDetectionResult {
 /**
  * Detect if an image workflow job is a test job based on missing required assets.
  *
- * For image workflows (Flux2 Dev, Z-Image Turbo i2i, Qwen Image Edit, Krea 2 Identity Edit),
+ * For image workflows (Z-Image Turbo i2i, Qwen Image Edit, Krea 2 Identity Edit),
  * explicit socket test jobs can omit required assets and use placeholders.
  *
- * For Flux.2 Dev, Qwen Image Edit, and Krea 2 Identity Edit workflows, contextImage1 is implicitly
+ * For Qwen Image Edit and Krea 2 Identity Edit workflows, contextImage1 is implicitly
  * required even if hasContextImage1 isn't explicitly set. This enables test job
  * detection for these workflows without requiring the flag to be passed.
  * Set hasContextImage1=false explicitly to use text-to-image mode.
@@ -148,17 +148,17 @@ function detectImageWorkflowTestJob(job: SogniJobPayload): TestJobDetectionResul
       .filter((field): field is string => !!field)
   );
 
-  // Check for context images (used by Flux2 Dev context, Qwen Image Edit, and Krea 2 Identity Edit workflows)
-  // For Flux.2 Dev, Qwen Image Edit, and Krea 2 Identity Edit, contextImage1 is implicitly required
+  // Check for context images (used by Qwen Image Edit and Krea 2 Identity Edit workflows)
+  // contextImage1 is implicitly required
   // unless explicitly disabled via hasContextImage1 === false (explicit t2i mode)
   const isKrea2IdentityEdit = isKrea2IdentityEditWorkflow(workflowId);
-  const isContextImageWorkflow = workflowId === 'flux2_dev_fp8' || isQwenImageEditWorkflow(workflowId) || isKrea2IdentityEdit;
+  const isContextImageWorkflow = isQwenImageEditWorkflow(workflowId) || isKrea2IdentityEdit;
   const isQwenWorkflow = isQwenImageEditWorkflow(workflowId);
   const expectsContextImage1 = clientParams.hasContextImage1 === true ||
     (isContextImageWorkflow && clientParams.hasContextImage1 !== false);
   const expectsContextImage2 = clientParams.hasContextImage2 === true;
   const expectsContextImage3 = !isKrea2IdentityEdit && clientParams.hasContextImage3 === true;
-  // Context images 4-6 are only supported for Flux.2 Dev.
+  // Context images 4-6 are reserved for workflows that opt in explicitly.
   const expectsContextImage4 = !isQwenWorkflow && !isKrea2IdentityEdit && clientParams.hasContextImage4 === true;
   const expectsContextImage5 = !isQwenWorkflow && !isKrea2IdentityEdit && clientParams.hasContextImage5 === true;
   const expectsContextImage6 = !isQwenWorkflow && !isKrea2IdentityEdit && clientParams.hasContextImage6 === true;
@@ -278,7 +278,7 @@ function detectImageWorkflowTestJob(job: SogniJobPayload): TestJobDetectionResul
  * Test jobs use baked-in placeholder assets to allow validation/warmup without
  * requiring actual user-uploaded assets.
  *
- * Supports both video workflows (Wan 2.2) and image workflows (Flux2 Dev, Z-Image Turbo, Qwen).
+ * Supports both video workflows (Wan 2.2) and image workflows (Z-Image Turbo, Qwen).
  *
  * @param job - The job payload from Sogni Socket
  * @returns Detection result with isTestJob flag, substitute assets, or validation error
@@ -287,7 +287,7 @@ export function detectTestJob(job: SogniJobPayload): TestJobDetectionResult {
   const workflowType = getVideoWorkflowType(job.workflowId);
   const clientParams = job.clientParams;
 
-  // Handle image workflows (Flux2 Dev, Z-Image Turbo, Qwen Image Edit)
+  // Handle image workflows (Z-Image Turbo, Qwen Image Edit)
   if (!workflowType) {
     // Check if this is an image workflow that might need test job detection
     if (isImageWorkflow(job.workflowId)) {
@@ -983,7 +983,6 @@ export class JobRunner {
    * This matches the automatic-query worker's behavior for reference images.
    *
    * Context images (hasContextImage1/2/3) are used for:
-   * - Flux.2 Dev: Style/content reference generation → 'context-1ref', 'context-2ref', 'context-3ref'
    *   (Only selected when explicitly requested with hasContextImage1: true)
    * - Qwen Image Edit: Image editing → 'edit', 'edit-2ref', 'edit-3ref'
    *   (Assumes context image by default unless hasContextImage1: false)
@@ -1006,33 +1005,28 @@ export class JobRunner {
     );
 
     // Determine variant prefix based on workflow type.
-    // Qwen and Krea identity edit use 'edit' variants; Flux.2 uses 'context' variants.
+    // Qwen and Krea identity edit use 'edit' variants.
     const isQwenEditWorkflow = isQwenImageEditWorkflow(workflowId);
     const isKrea2IdentityEdit = isKrea2IdentityEditWorkflow(workflowId);
     const isEditWorkflow = isQwenEditWorkflow || isKrea2IdentityEdit;
 
-    // Context image expectations differ by workflow type:
-    // - Flux.2 Dev: Only use context variant if explicitly requested (hasContextImage1 === true)
-    // - Qwen/Krea Image Edit: Assume context image by default unless explicitly disabled (hasContextImage1 !== false)
+    // Qwen/Krea Image Edit assume a context image unless explicitly disabled.
     let expectsContextImage1: boolean;
     if (isEditWorkflow) {
       // Qwen/Krea: expects context image unless explicitly disabled
       expectsContextImage1 = clientParams.hasContextImage1 !== false;
-    } else if (workflowId === 'flux2_dev_fp8') {
-      // Flux.2 Dev: only use context if explicitly true
-      expectsContextImage1 = clientParams.hasContextImage1 === true;
     } else {
       expectsContextImage1 = false;
     }
 
     const expectsContextImage2 = clientParams.hasContextImage2 === true;
     const expectsContextImage3 = !isKrea2IdentityEdit && clientParams.hasContextImage3 === true;
-    // Context images 4-6 are only supported for Flux.2 Dev (not Qwen Image Edit)
+    // Context images 4-6 are reserved for future non-edit workflows.
     const expectsContextImage4 = !isEditWorkflow && clientParams.hasContextImage4 === true;
     const expectsContextImage5 = !isEditWorkflow && clientParams.hasContextImage5 === true;
     const expectsContextImage6 = !isEditWorkflow && clientParams.hasContextImage6 === true;
 
-    // Check for context/edit images (1-6 for Flux.2, 1-3 for Qwen)
+    // Check for context/edit images.
     // Count how many context images are expected
     const contextImageCount = [
       expectsContextImage1,
@@ -1047,7 +1041,7 @@ export class JobRunner {
       return expectsContextImage2 ? 'edit-2ref' : 'edit';
     }
 
-    // 4-6 ref variants are only available for Flux.2 Dev (not Qwen Image Edit)
+    // Future context workflows may expose 4-6 reference variants.
     if (!isEditWorkflow && contextImageCount >= 6 && expectsContextImage1 && expectsContextImage2 && expectsContextImage3 && expectsContextImage4 && expectsContextImage5 && expectsContextImage6) {
       // logger.info(`Auto-selecting context-6ref variant for job ${job.jobID} (6 context images)`);
       return 'context-6ref';
@@ -1076,8 +1070,8 @@ export class JobRunner {
     }
 
     if (expectsContextImage1) {
-      // For Qwen edit with 1 image, use 'edit' (not 'edit-1ref')
-      // For Flux.2 context with 1 image, use 'context-1ref'
+      // Edit workflows use 'edit' (not 'edit-1ref'); other context workflows
+      // use 'context-1ref'.
       const variant = isEditWorkflow ? 'edit' : 'context-1ref';
       // logger.info(`Auto-selecting ${variant} variant for job ${job.jobID} (1 context image)`);
       return variant;
@@ -1118,7 +1112,6 @@ export class JobRunner {
     // - chroma-v.46-flash_fp8: Chroma Flash
     // - chroma-v48-detail-svd_fp8: Chroma Detail
     // - chroma1-hd_fp8_scaled: Chroma1-HD
-    // - flux1-krea-dev_fp8_scaled: Flux.1 Krea Dev
     // - qwen_image_2512_fp8: Qwen Image 2512
     // - qwen_image_2512_fp8_lightning: Qwen Image 2512 Lightning
     const i2iWorkflows = [
@@ -1131,7 +1124,6 @@ export class JobRunner {
       'chroma-v.46-flash_fp8',
       'chroma-v48-detail-svd_fp8',
       'chroma1-hd_fp8_scaled',
-      'flux1-krea-dev_fp8_scaled',
       'qwen_image_2512_fp8',
       'qwen_image_2512_fp8_lightning',
     ];
