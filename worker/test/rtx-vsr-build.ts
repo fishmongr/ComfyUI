@@ -85,8 +85,13 @@ async function main() {
   assert(wide['resize_type.width'] === 7680, `8K width passes through (got ${wide['resize_type.width']})`);
   assert(wide['resize_type.height'] === 4320, `8K height passes through (got ${wide['resize_type.height']})`);
 
+  const maxEdge = buildWorkflowPrompt(baseJob(15360, 15360), tpl!, ASSETS).prompt[VSR_NODE].inputs as any;
+  assert(maxEdge['resize_type.width'] === 15360, `16K UHD max width passes through (got ${maxEdge['resize_type.width']})`);
+  assert(maxEdge['resize_type.height'] === 15360, `16K UHD max height passes through (got ${maxEdge['resize_type.height']})`);
+
   const clamped = buildWorkflowPrompt(baseJob(99999, 99999), tpl!, ASSETS).prompt[VSR_NODE].inputs as any;
-  assert(clamped['resize_type.width'] === 8192, `oversize request clamps to 8192 (got ${clamped['resize_type.width']})`);
+  assert(clamped['resize_type.width'] === 15360, `oversize width clamps to 15360 (got ${clamped['resize_type.width']})`);
+  assert(clamped['resize_type.height'] === 15360, `oversize height clamps to 15360 (got ${clamped['resize_type.height']})`);
 
   console.log('\n[asset wiring]');
   assert(

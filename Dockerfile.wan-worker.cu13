@@ -338,6 +338,9 @@ PY
 #    fields arrive as dotted keys (resize_type.width / .height). An upstream
 #    rename would not fail the build, it would silently stop resizing, so
 #    parse the source and pin the literals.
+# 3. The node retains its 16,384px protected ceiling while the dimension
+#    planner preserves the 15,360px native-VSR boundary promised by the worker
+#    manifest.
 RUN python - <<'PY'
 import ast
 import importlib.metadata as md
@@ -356,6 +359,11 @@ literals = {
     for node in ast.walk(ast.parse(source))
     if isinstance(node, ast.Constant) and isinstance(node.value, str)
 }
+numeric_literals = {
+    node.value
+    for node in ast.walk(ast.parse(source))
+    if isinstance(node, ast.Constant) and isinstance(node.value, int)
+}
 required = {
     "RTXVideoSuperResolution",
     "target dimensions",
@@ -367,6 +375,27 @@ required = {
 missing = sorted(required.difference(literals))
 if missing:
     raise SystemExit(f"RTX VSR node no longer declares: {missing}")
+if 16384 not in numeric_literals:
+    raise SystemExit("RTX VSR node schema no longer declares a 16384px maximum edge")
+
+planner_source = Path("/opt/comfy/custom_nodes/ComfyUI-NVIDIA-RTX-VSR-Pro/vsr_pro.py").read_text()
+planner_constants = {
+    target.id: node.value.value
+    for node in ast.walk(ast.parse(planner_source))
+    if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant)
+    for target in node.targets
+    if isinstance(target, ast.Name)
+}
+if planner_constants.get("MAX_OUTPUT_EDGE") != 16384:
+    raise SystemExit(
+        "RTX VSR planner MAX_OUTPUT_EDGE drifted: "
+        f"expected 16384, got {planner_constants.get('MAX_OUTPUT_EDGE')}"
+    )
+if planner_constants.get("VERIFIED_VSR_MAX_EDGE") != 15360:
+    raise SystemExit(
+        "RTX VSR planner VERIFIED_VSR_MAX_EDGE drifted: "
+        f"expected 15360, got {planner_constants.get('VERIFIED_VSR_MAX_EDGE')}"
+    )
 
 print(f"RTX VSR guard OK (nvidia-vfx {version})")
 PY

@@ -113,7 +113,7 @@ export type WorkflowId =
   | 'chroma-v.46-flash_fp8'
   | 'chroma-v48-detail-svd_fp8'
   | 'chroma1-hd_fp8_scaled'
-  // Image: NVIDIA RTX Video Super Resolution (any RTX GPU, ~2.4GB VRAM at 8K)
+  // Image: NVIDIA RTX Video Super Resolution (any RTX GPU, 15,360px max edge)
   // Pure upscaler - no weights, no prompt, no diffusion. Requires the `ngx`
   // driver capability and the nvidia-vfx SDK baked into the worker image.
   | 'rtx_vsr_pro'

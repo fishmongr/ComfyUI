@@ -5001,7 +5001,7 @@
       "workflowId": "rtx_vsr_pro",
       "isDefault": true,
       "path": "rtx_vsr_upscale.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "width": {
           "node": "50",
@@ -5027,19 +5027,19 @@
       "limits": {
         "width": {
           "min": 512,
-          "max": 8192,
+          "max": 15360,
           "step": 8,
           "default": 2048
         },
         "height": {
           "min": 512,
-          "max": 8192,
+          "max": 15360,
           "step": 8,
           "default": 2048
         }
       },
       "metadata": {
-        "description": "NVIDIA RTX Video Super Resolution. GPU-accelerated AI upscaling of an existing image to a target size, up to 8K. No prompt, no diffusion - the source image is enlarged and detail-reconstructed by NVIDIA's RTX VSR model.",
+        "description": "NVIDIA RTX Video Super Resolution. GPU-accelerated AI upscaling of an existing image to a target size, up to a 15,360px maximum edge (16K UHD). No prompt, no diffusion - the source image is enlarged and detail-reconstructed by NVIDIA's RTX VSR model.",
         "tips": [
           "Send the desired OUTPUT dimensions in width/height; the source is fitted inside that box without cropping or stretching",
           "Requires an RTX GPU and a worker started with the ngx driver capability",
