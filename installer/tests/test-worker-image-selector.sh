@@ -31,11 +31,11 @@ chmod +x "$TEST_ROOT/bin/"*
 export MOCK_DOCKER_LOG="$TEST_ROOT/docker.log"
 : > "$MOCK_DOCKER_LOG"
 
-assert_recommendation 'NVIDIA GeForce RTX 4090, 580.95' 'sogni/comfy-worker:latest'
-assert_recommendation 'NVIDIA GeForce RTX 4090 D, 580.95' 'sogni/comfy-worker:latest'
-assert_recommendation 'NVIDIA GeForce RTX 5090, 580.95' 'sogni/comfy-worker:latest'
-assert_recommendation 'NVIDIA RTX PRO 6000 Blackwell Server Edition, 580.95' 'sogni/comfy-worker:latest'
-assert_recommendation 'NVIDIA B200, 580.95' 'sogni/comfy-worker:latest'
+assert_recommendation 'NVIDIA GeForce RTX 4090, 580.95' 'sogni/comfy-worker-cu13:latest'
+assert_recommendation 'NVIDIA GeForce RTX 4090 D, 580.95' 'sogni/comfy-worker-cu13:latest'
+assert_recommendation 'NVIDIA GeForce RTX 5090, 580.95' 'sogni/comfy-worker-cu13:latest'
+assert_recommendation 'NVIDIA RTX PRO 6000 Blackwell Server Edition, 580.95' 'sogni/comfy-worker-cu13:latest'
+assert_recommendation 'NVIDIA B200, 580.95' 'sogni/comfy-worker-cu13:latest'
 assert_recommendation 'NVIDIA GB10, 580.95' 'sogni/comfy-worker:latest'
 assert_recommendation 'NVIDIA GB10 Blackwell, 580.95' 'sogni/comfy-worker:latest'
 assert_recommendation 'NVIDIA GB200 NVL72, 580.95' 'sogni/comfy-worker:latest'
@@ -59,17 +59,23 @@ PATH="$TEST_ROOT/bin:$PATH" MOCK_NVIDIA_INVENTORY='NVIDIA GeForce RTX 5090, 580.
   source "$1"
   sogni_worker_reconcile_compose_image "$2"
 ' _ "$INSTALLER_DIR/worker-image-selector.sh" "$CASE_DIR/docker-compose.yaml"
-grep -Fq 'image: "sogni/comfy-worker:latest" # managed' "$CASE_DIR/docker-compose.yaml" || \
-  fail 'managed worker Compose image did not remain on the universal repository'
+grep -Fq 'image: "sogni/comfy-worker-cu13:latest" # managed' "$CASE_DIR/docker-compose.yaml" || \
+  fail 'eligible worker Compose image was not upgraded to the CUDA 13 repository'
 
-sed -i.bak 's|sogni/comfy-worker:latest|sogni/comfy-worker-cu13:latest|' "$CASE_DIR/docker-compose.yaml"
-rm -f "$CASE_DIR/docker-compose.yaml.bak"
-PATH="$TEST_ROOT/bin:$PATH" MOCK_NVIDIA_INVENTORY='NVIDIA GeForce RTX 5090, 580.95' bash -c '
+# Reconciliation is bidirectional: a host that stops qualifying (here, an
+# ineligible driver) must migrate an existing CUDA 13 reference back.
+PATH="$TEST_ROOT/bin:$PATH" MOCK_NVIDIA_INVENTORY='NVIDIA GeForce RTX 5090, 570.95' bash -c '
   source "$1"
   sogni_worker_reconcile_compose_image "$2"
 ' _ "$INSTALLER_DIR/worker-image-selector.sh" "$CASE_DIR/docker-compose.yaml"
 grep -Fq 'image: "sogni/comfy-worker:latest" # managed' "$CASE_DIR/docker-compose.yaml" || \
-  fail 'historical CUDA 13 latest reference was not migrated to the universal image'
+  fail 'CUDA 13 reference was not migrated back after the host stopped qualifying'
+
+# restore the eligible state for the idempotency check below
+PATH="$TEST_ROOT/bin:$PATH" MOCK_NVIDIA_INVENTORY='NVIDIA GeForce RTX 5090, 580.95' bash -c '
+  source "$1"
+  sogni_worker_reconcile_compose_image "$2"
+' _ "$INSTALLER_DIR/worker-image-selector.sh" "$CASE_DIR/docker-compose.yaml"
 
 before_hash="$(sha256sum "$CASE_DIR/docker-compose.yaml")"
 PATH="$TEST_ROOT/bin:$PATH" MOCK_NVIDIA_INVENTORY='NVIDIA GeForce RTX 5090, 580.95' bash -c '
@@ -93,7 +99,7 @@ PATH="$TEST_ROOT/bin:$PATH" MOCK_NVIDIA_INVENTORY='NVIDIA GeForce RTX 5090, 580.
 cat > "$CASE_DIR/rollback.yaml" <<'COMPOSE'
 services:
   server:
-    image: sogni/comfy-worker-cu13:latest
+    image: sogni/comfy-worker:latest
 COMPOSE
 rollback_hash="$(sha256sum "$CASE_DIR/rollback.yaml")"
 if PATH="$TEST_ROOT/bin:$PATH" MOCK_STAGED_CONFIG_FAIL=1 \
@@ -105,4 +111,4 @@ if PATH="$TEST_ROOT/bin:$PATH" MOCK_STAGED_CONFIG_FAIL=1 \
 fi
 [ "$rollback_hash" = "$(sha256sum "$CASE_DIR/rollback.yaml")" ] || fail 'failed validation changed Compose'
 
-echo 'PASS: universal worker image selection and safe Compose reconciliation'
+echo 'PASS: CUDA 13 worker image selection and safe Compose reconciliation'
