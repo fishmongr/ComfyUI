@@ -34,7 +34,7 @@ function Get-RecommendedImage([string[]]$Inventory) {
 
 try {
     New-Item -ItemType Directory -Path $BinDir -Force | Out-Null
-    [System.IO.File]::WriteAllLines((Join-Path $BinDir 'docker.cmd'), @('@echo off', 'exit /b 0'), [System.Text.Encoding]::ASCII)
+    [System.IO.File]::WriteAllLines((Join-Path $BinDir 'docker.cmd'), @('@echo off', 'if "%MOCK_DOCKER_CONFIG_FAIL%"=="1" exit /b 1', 'exit /b 0'), [System.Text.Encoding]::ASCII)
     $oldPath = $env:PATH
     $oldProcessorArchitecture = $env:PROCESSOR_ARCHITECTURE
     $oldProcessorArchitecture6432 = $env:PROCESSOR_ARCHITEW6432
@@ -77,11 +77,75 @@ try {
     }
     Set-NvidiaInventory @('NVIDIA GeForce RTX 5090, 580.95')
 
-    [System.IO.File]::WriteAllText($compose, "services:`r`n  server:`r`n    image: sogni/comfy-worker:1.0.166`r`n")
+    [System.IO.File]::WriteAllText($compose, "services:`r`n  server:`r`n    image: sogni/comfy-worker:1.0.166`r`n    environment:`r`n      - NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx`r`n")
     $before = [System.IO.File]::ReadAllText($compose)
     $result = Invoke-Selector @('-Action', 'Reconcile', '-ComposeFile', $compose, '-InstallerDir', $TestRoot)
     if ($result.exitCode -ne 0) { throw 'Pinned-image reconciliation command failed' }
     Assert-Equal $before ([System.IO.File]::ReadAllText($compose)) 'Version-pinned Compose image changed'
+
+    # --- Managed NGX capability migration ---
+    # A standard single-GPU file without an environment block gains the managed
+    # capability while installation-specific settings survive; repeat runs are
+    # byte-identical.
+    [System.IO.File]::WriteAllText($compose, "services:`r`n  server:`r`n    image: sogni/comfy-worker-cu13:latest`r`n    restart: `"no`"`r`n    volumes:`r`n      - ./custom-data:/data`r`n")
+    $result = Invoke-Selector @('-Action', 'Reconcile', '-ComposeFile', $compose, '-InstallerDir', $TestRoot)
+    if ($result.exitCode -ne 0) { throw 'NGX migration reconciliation command failed' }
+    $migrated = [System.IO.File]::ReadAllText($compose)
+    if ($migrated -notmatch '- NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx') { throw 'Standard Compose file did not gain the NGX capability' }
+    if ($migrated -notmatch 'restart: "no"') { throw 'NGX migration dropped installation-specific restart policy' }
+    if ($migrated -notmatch '- \./custom-data:/data') { throw 'NGX migration dropped installation-specific volumes' }
+    $result = Invoke-Selector @('-Action', 'Reconcile', '-ComposeFile', $compose, '-InstallerDir', $TestRoot)
+    if ($result.exitCode -ne 0) { throw 'Repeated NGX reconciliation command failed' }
+    Assert-Equal $migrated ([System.IO.File]::ReadAllText($compose)) 'Repeated reconcile changed an already-migrated Compose file'
+
+    # A generated multi-GPU file: list-style entries are appended in place,
+    # mapping-style services get a mapping-style entry, custom environment
+    # values survive, and non-worker services are untouched.
+    $generated = Join-Path $TestRoot 'docker-compose-generated.yml'
+    $generatedBody = "x-worker-base: &worker-base`r`n  image: sogni/comfy-worker-cu13:latest`r`nservices:`r`n  worker0:`r`n    <<: *worker-base`r`n    environment:`r`n      - CUDA_VISIBLE_DEVICES=0`r`n      - NVIDIA_DRIVER_CAPABILITIES=compute,utility`r`n  worker1:`r`n    <<: *worker-base`r`n    environment:`r`n      CUDA_VISIBLE_DEVICES: `"1`"`r`n      CUSTOM_ENV: keep-me`r`n  update_checker:`r`n    image: alpine:latest`r`n"
+    [System.IO.File]::WriteAllText($generated, $generatedBody)
+    $result = Invoke-Selector @('-Action', 'Reconcile', '-InstallerDir', $TestRoot)
+    if ($result.exitCode -ne 0) { throw 'Generated-file NGX reconciliation command failed' }
+    $generatedText = [System.IO.File]::ReadAllText($generated)
+    if (([regex]::Matches($generatedText, 'NVIDIA_DRIVER_CAPABILITIES(=|: )compute,utility,ngx')).Count -ne 2) { throw 'Generated Compose file did not grant ngx to exactly both GPU workers' }
+    if ($generatedText -notmatch '- NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx') { throw 'List-style capability entry was not appended in place' }
+    if ($generatedText -notmatch 'NVIDIA_DRIVER_CAPABILITIES: compute,utility,ngx') { throw 'Mapping-style capability entry was not inserted' }
+    if ($generatedText -notmatch 'CUSTOM_ENV: keep-me') { throw 'Custom environment value was dropped' }
+    if ($generatedText.Substring($generatedText.IndexOf('update_checker')) -match 'NVIDIA') { throw 'Non-worker service was granted the capability' }
+    $result = Invoke-Selector @('-Action', 'Reconcile', '-InstallerDir', $TestRoot)
+    if ($result.exitCode -ne 0) { throw 'Repeated generated-file reconciliation command failed' }
+    Assert-Equal $generatedText ([System.IO.File]::ReadAllText($generated)) 'Repeated reconcile changed an already-migrated generated file'
+
+    # Variable interpolation cannot be migrated safely: the file is preserved
+    # byte-for-byte and reconciliation still succeeds (never blocks a start).
+    $interpolated = "services:`r`n  worker0:`r`n    image: sogni/comfy-worker:1.0.166`r`n    environment:`r`n      - NVIDIA_DRIVER_CAPABILITIES=`${SOGNI_CAPS}`r`n"
+    [System.IO.File]::WriteAllText($generated, $interpolated)
+    $result = Invoke-Selector @('-Action', 'Reconcile', '-InstallerDir', $TestRoot)
+    if ($result.exitCode -ne 0) { throw 'Reconciliation failed outright on an unsupported Compose file' }
+    Assert-Equal $interpolated ([System.IO.File]::ReadAllText($generated)) 'Interpolated capability value was rewritten'
+    Remove-Item -LiteralPath $generated -Force
+
+    # A non-managed image is never migrated.
+    $foreign = "services:`r`n  server:`r`n    image: other/image:latest`r`n"
+    [System.IO.File]::WriteAllText($compose, $foreign)
+    $result = Invoke-Selector @('-Action', 'Reconcile', '-ComposeFile', $compose, '-InstallerDir', $TestRoot)
+    if ($result.exitCode -ne 0) { throw 'Reconciliation command failed on a non-managed Compose file' }
+    Assert-Equal $foreign ([System.IO.File]::ReadAllText($compose)) 'Non-managed Compose file was modified'
+
+    # A staged migration rejected by docker compose config is rolled back,
+    # leaves no staging files behind, and does not fail the reconcile.
+    $rollbackBody = "services:`r`n  server:`r`n    image: sogni/comfy-worker:1.0.166`r`n"
+    [System.IO.File]::WriteAllText($compose, $rollbackBody)
+    $env:MOCK_DOCKER_CONFIG_FAIL = '1'
+    try {
+        $result = Invoke-Selector @('-Action', 'Reconcile', '-ComposeFile', $compose, '-InstallerDir', $TestRoot)
+    } finally {
+        $env:MOCK_DOCKER_CONFIG_FAIL = $null
+    }
+    if ($result.exitCode -ne 0) { throw 'Reconciliation failed outright when staged validation was rejected' }
+    Assert-Equal $rollbackBody ([System.IO.File]::ReadAllText($compose)) 'Rejected staged migration modified the Compose file'
+    $leftovers = @(Get-ChildItem -Path $TestRoot -Filter '.sogni-compose-*' -Force -ErrorAction SilentlyContinue)
+    if ($leftovers.Count -ne 0) { throw 'Staged Compose files were left behind after rejection' }
 
     Write-Host 'PASS: Windows CUDA 13 worker image selection and Compose reconciliation'
 } finally {

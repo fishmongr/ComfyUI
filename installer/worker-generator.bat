@@ -179,6 +179,10 @@ for /l %%i in (0,1,%NUM_GPUS%) do (
         echo     environment:
         echo       - CUDA_VISIBLE_DEVICES=%%i
         echo       - STARTUP_DELAY=!STARTUP_DELAY!
+        REM Docker Desktop's WSL2 backend honors NVIDIA_DRIVER_CAPABILITIES the
+        REM same way native Linux does: `ngx` is what mounts libnvidia-ngx.so.1
+        REM into the container, and RTX VSR cannot initialize without it.
+        echo       - NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx
         echo     runtime: nvidia
         echo     healthcheck:
         echo       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]

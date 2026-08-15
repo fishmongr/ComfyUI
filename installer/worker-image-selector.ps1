@@ -118,23 +118,15 @@ function Resolve-ComposeFile([string]$Requested, [string]$Root) {
     return $standard[0]
 }
 
-function Update-ManagedComposeImage([string]$Path, [string]$TargetImage) {
-    $original = [System.IO.File]::ReadAllText($Path)
-    $pattern = '(?m)^(?<prefix>\s*image:\s*)(?<quote>["'']?)(?:sogni/comfy-worker:latest|sogni/comfy-worker-cu13:latest)\k<quote>(?<suffix>\s*(?:#.*)?)$'
-    $updated = [regex]::Replace($original, $pattern, {
-        param($match)
-        return $match.Groups['prefix'].Value + $match.Groups['quote'].Value + $TargetImage + $match.Groups['quote'].Value + $match.Groups['suffix'].Value
-    })
-    if ($updated -ceq $original) { return $false }
-
+function Install-ValidatedComposeText([string]$Path, [string]$Content, [string]$StagePrefix, [string]$RejectionMessage) {
     $directory = Split-Path -Parent $Path
-    $temporary = Join-Path $directory ('.sogni-compose-image.' + [Guid]::NewGuid().ToString('N') + '.yaml')
-    $backup = Join-Path $directory ('.sogni-compose-image-backup.' + [Guid]::NewGuid().ToString('N') + '.yaml')
+    $temporary = Join-Path $directory ($StagePrefix + '.' + [Guid]::NewGuid().ToString('N') + '.yaml')
+    $backup = Join-Path $directory ($StagePrefix + '-backup.' + [Guid]::NewGuid().ToString('N') + '.yaml')
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     try {
-        [System.IO.File]::WriteAllText($temporary, $updated, $utf8NoBom)
+        [System.IO.File]::WriteAllText($temporary, $Content, $utf8NoBom)
         & docker compose --project-directory $directory -f $temporary config *> $null
-        if ($LASTEXITCODE -ne 0) { throw 'Docker Compose rejected the staged image update' }
+        if ($LASTEXITCODE -ne 0) { throw $RejectionMessage }
         try {
             [System.IO.File]::Replace($temporary, $Path, $backup, $true)
         } catch {
@@ -147,8 +139,251 @@ function Update-ManagedComposeImage([string]$Path, [string]$TargetImage) {
         Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
     }
+}
+
+function Update-ManagedComposeImage([string]$Path, [string]$TargetImage) {
+    $original = [System.IO.File]::ReadAllText($Path)
+    $pattern = '(?m)^(?<prefix>\s*image:\s*)(?<quote>["'']?)(?:sogni/comfy-worker:latest|sogni/comfy-worker-cu13:latest)\k<quote>(?<suffix>\s*(?:#.*)?)$'
+    $updated = [regex]::Replace($original, $pattern, {
+        param($match)
+        return $match.Groups['prefix'].Value + $match.Groups['quote'].Value + $TargetImage + $match.Groups['quote'].Value + $match.Groups['suffix'].Value
+    })
+    if ($updated -ceq $original) { return $false }
+
+    Install-ValidatedComposeText $Path $updated '.sogni-compose-image' 'Docker Compose rejected the staged image update'
     Write-SelectorInfo "Updated $([System.IO.Path]::GetFileName($Path)) to $TargetImage."
     return $true
+}
+
+# ------------------------------------------------------------------------------
+# Managed NGX capability migration. RTX VSR needs NVIDIA_DRIVER_CAPABILITIES to
+# include `ngx` before libnvidia-container mounts libnvidia-ngx.so.1 into the
+# container; compose files written before the capability was added would keep
+# compute,utility forever because updates preserve them. Mirrors the Linux
+# migration in check-installer-update.sh.
+# ------------------------------------------------------------------------------
+function Test-CapabilityListHasNgx([string]$Value) {
+    $normalized = $Value.ToLowerInvariant() -creplace '[ \t]+#.*$', ''
+    $normalized = $normalized -creplace "[ \t`"']", ''
+    foreach ($item in $normalized.Split(',')) {
+        if ($item -ceq 'ngx' -or $item -ceq 'all') { return $true }
+    }
+    return $false
+}
+
+function Get-CapabilityValuePart([string]$Raw) {
+    $value = $Raw
+    $comment = [regex]::Match($value, '[ \t]+#')
+    if ($comment.Success) { $value = $value.Substring(0, $comment.Index) }
+    return $value.Trim(' ', "`t", '"', "'")
+}
+
+function Get-CapabilityCommentPart([string]$Raw) {
+    $comment = [regex]::Match($Raw, '[ \t]+#')
+    if ($comment.Success) { return $Raw.Substring($comment.Index) }
+    return ''
+}
+
+function Test-ManagedComposeImageLines([string[]]$Lines) {
+    foreach ($line in $Lines) {
+        if ($line -cmatch '^[ \t]*image[ \t]*:[ \t]*(.+)$') {
+            $value = $Matches[1] -creplace '[ \t]+#.*$', ''
+            $value = $value.Trim(' ', "`t", '"', "'")
+            if ($value -cmatch '^sogni/comfy-worker(-cu13)?:[^ \t]+$') { return $true }
+        }
+    }
+    return $false
+}
+
+function Convert-ComposeLinesToNgxCapability([string[]]$Lines, [string]$ComposeKind) {
+    $output = New-Object 'System.Collections.Generic.List[string]'
+    $inServices = $false
+    $targetService = $false
+    $serviceIndent = 0
+    $environmentSeen = $false
+    $environmentStyle = ''
+    $environmentIndent = 0
+    $inEnvironment = $false
+    $capabilitySeen = $false
+    $changed = $false
+    $unsupported = $false
+
+    # Dot-sourced so assignments mutate this function's state, matching the
+    # awk implementation's helper functions.
+    $emitMissingCapability = {
+        if ($targetService -and -not $capabilitySeen) {
+            if ($environmentStyle -ceq 'mapping') {
+                $output.Add((' ' * ($environmentIndent + 2)) + 'NVIDIA_DRIVER_CAPABILITIES: compute,utility,ngx')
+            } else {
+                $output.Add((' ' * ($environmentIndent + 2)) + '- NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx')
+            }
+            $capabilitySeen = $true
+            $changed = $true
+        }
+    }
+    $finishEnvironment = {
+        if ($inEnvironment) {
+            . $emitMissingCapability
+            $inEnvironment = $false
+        }
+    }
+    $finishService = {
+        if ($targetService) {
+            . $finishEnvironment
+            if (-not $environmentSeen) {
+                $output.Add((' ' * ($serviceIndent + 2)) + 'environment:')
+                $output.Add((' ' * ($serviceIndent + 4)) + '- NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx')
+                $changed = $true
+            }
+            $targetService = $false
+        }
+    }
+
+    foreach ($line in $Lines) {
+        $current = $line
+        $trimmed = $current.TrimStart(' ', "`t")
+        $indent = 0
+        while ($indent -lt $current.Length -and $current[$indent] -eq ' ') { $indent++ }
+        $significant = ($trimmed -cne '' -and -not $trimmed.StartsWith('#'))
+        $serviceHeader = ($inServices -and $indent -eq 2 -and $trimmed -cmatch '^[A-Za-z0-9_.-]+:[ \t]*([^#].*)?$')
+        $leavingServices = ($inServices -and $significant -and $indent -eq 0 -and $trimmed -cnotmatch '^services:[ \t]*(#.*)?$')
+
+        if ($targetService -and $inEnvironment -and $significant -and $indent -le $environmentIndent) {
+            . $finishEnvironment
+        }
+        if ($targetService -and ($serviceHeader -or $leavingServices)) {
+            . $finishService
+        }
+
+        if ($indent -eq 0 -and $trimmed -cmatch '^services:[ \t]*(#.*)?$') {
+            $inServices = $true
+        } elseif ($leavingServices) {
+            $inServices = $false
+        }
+
+        if ($serviceHeader) {
+            $serviceName = $trimmed -creplace ':.*$', ''
+            if ($ComposeKind -ceq 'standard') {
+                $targetService = ($serviceName -ceq 'server')
+            } else {
+                $targetService = ($serviceName -cmatch '^worker[0-9]+$')
+            }
+            $serviceIndent = $indent
+            $environmentSeen = $false
+            $environmentStyle = ''
+            $capabilitySeen = $false
+        }
+
+        if ($targetService -and $indent -eq ($serviceIndent + 2) -and $trimmed -cmatch '^environment[ \t]*:') {
+            $environmentSeen = $true
+            $environmentIndent = $indent
+            $environmentValue = $trimmed -creplace '^environment[ \t]*:[ \t]*', ''
+            $environmentValue = $environmentValue -creplace '[ \t]+#.*$', ''
+            if ($environmentValue -ceq '[]' -or $environmentValue -ceq '{}') {
+                $output.Add((' ' * $environmentIndent) + 'environment:')
+                $environmentStyle = 'list'
+                . $emitMissingCapability
+                continue
+            }
+            if ($environmentValue -cne '') {
+                $unsupported = $true
+                $output.Add($current)
+                continue
+            }
+            $inEnvironment = $true
+            $output.Add($current)
+            continue
+        }
+
+        if ($targetService -and $inEnvironment -and $significant -and $indent -gt $environmentIndent) {
+            if ($environmentStyle -ceq '') {
+                if ($trimmed.StartsWith('-')) { $environmentStyle = 'list' } else { $environmentStyle = 'mapping' }
+            }
+
+            if ($trimmed -cmatch '^-[ \t]*["'']?NVIDIA_DRIVER_CAPABILITIES=') {
+                $raw = $trimmed -creplace '^-[ \t]*["'']?NVIDIA_DRIVER_CAPABILITIES=', ''
+                if (-not (Test-CapabilityListHasNgx $raw)) {
+                    $value = Get-CapabilityValuePart $raw
+                    if ($value.Contains('$')) {
+                        $unsupported = $true
+                    } else {
+                        if ($value -ceq '') { $value = 'compute,utility' }
+                        $current = (' ' * $indent) + '- NVIDIA_DRIVER_CAPABILITIES=' + $value + ',ngx' + (Get-CapabilityCommentPart $raw)
+                        $changed = $true
+                    }
+                }
+                $capabilitySeen = $true
+            } elseif ($trimmed -cmatch '^NVIDIA_DRIVER_CAPABILITIES[ \t]*:') {
+                $raw = $trimmed -creplace '^NVIDIA_DRIVER_CAPABILITIES[ \t]*:[ \t]*', ''
+                if (-not (Test-CapabilityListHasNgx $raw)) {
+                    $value = Get-CapabilityValuePart $raw
+                    if ($value.Contains('$')) {
+                        $unsupported = $true
+                    } else {
+                        if ($value -ceq '') { $value = 'compute,utility' }
+                        $current = (' ' * $indent) + 'NVIDIA_DRIVER_CAPABILITIES: ' + $value + ',ngx' + (Get-CapabilityCommentPart $raw)
+                        $changed = $true
+                    }
+                }
+                $capabilitySeen = $true
+            }
+        }
+
+        $output.Add($current)
+    }
+    . $finishService
+
+    return @{ Lines = $output; Changed = $changed; Unsupported = $unsupported }
+}
+
+function Update-ManagedComposeNgxCapability([string]$Path, [string]$ComposeKind) {
+    $item = Get-Item -LiteralPath $Path -Force
+    if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        throw "Refusing to migrate non-regular Compose target: $Path"
+    }
+    $original = [System.IO.File]::ReadAllText($Path)
+    $newline = "`n"
+    if ($original.Contains("`r`n")) { $newline = "`r`n" }
+    $lines = [regex]::Split($original, "\r\n|\r|\n")
+    $hadTrailingNewline = ($original.EndsWith("`n") -or $original.EndsWith("`r"))
+    if ($hadTrailingNewline -and $lines.Count -gt 1) {
+        $lines = $lines[0..($lines.Count - 2)]
+    }
+
+    if (-not (Test-ManagedComposeImageLines $lines)) { return $false }
+    $result = Convert-ComposeLinesToNgxCapability $lines $ComposeKind
+    if ($result.Unsupported) {
+        throw "Could not safely migrate NVIDIA_DRIVER_CAPABILITIES in $([System.IO.Path]::GetFileName($Path))"
+    }
+    if (-not $result.Changed) { return $false }
+
+    $updated = ($result.Lines -join $newline)
+    if ($hadTrailingNewline) { $updated += $newline }
+    if ($updated -ceq $original) { return $false }
+
+    Install-ValidatedComposeText $Path $updated '.sogni-compose-ngx' 'Docker Compose rejected the staged NGX capability migration'
+    Write-SelectorInfo "Added the NGX driver capability to $([System.IO.Path]::GetFileName($Path))."
+    return $true
+}
+
+function Invoke-ManagedComposeNgxMigration([string]$Root) {
+    $candidates = @(
+        @{ Name = 'docker-compose.yaml'; Kind = 'standard' },
+        @{ Name = 'docker-compose.yml'; Kind = 'standard' },
+        @{ Name = 'docker-compose-generated.yml'; Kind = 'generated' },
+        @{ Name = 'docker-compose-generated.yaml'; Kind = 'generated' }
+    )
+    foreach ($candidate in $candidates) {
+        $path = Join-Path $Root $candidate.Name
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        try {
+            $null = Update-ManagedComposeNgxCapability $path $candidate.Kind
+        } catch {
+            # Never block worker start over the capability migration; without it
+            # the worker only stops advertising RTX VSR.
+            Write-SelectorWarning "NGX capability migration skipped for $($candidate.Name); the existing file was preserved. $($_.Exception.Message)"
+        }
+    }
 }
 
 try {
@@ -157,6 +392,7 @@ try {
         Write-Output $recommendation
         exit 0
     }
+    Invoke-ManagedComposeNgxMigration ([System.IO.Path]::GetFullPath($InstallerDir))
     $resolvedCompose = Resolve-ComposeFile $ComposeFile $InstallerDir
     if ($null -ne $resolvedCompose) {
         $null = Update-ManagedComposeImage $resolvedCompose $recommendation
