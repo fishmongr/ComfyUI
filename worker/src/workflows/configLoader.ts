@@ -65,10 +65,6 @@ export interface WorkflowConfig {
 const WORKFLOW_VRAM_REQUIREMENTS: Record<string, { minVramGB: number; label: string }> = {
   // LightX2V T2V uses 4-step LoRA distillation - can run on 16GB GPUs
   // 'wan_v2.2-14b-fp8_t2v_lightx2v': { minVramGB: 16, label: '14B T2V LightX2V' },
-  // RTX VSR loads no weights. Measured peak on a 4090: 372MB at 2048x2048 and
-  // 2388MB at 8192x8192, so the 16GB default floor would exclude cards that run
-  // it comfortably.
-  rtx_vsr_pro: { minVramGB: 8, label: 'RTX Video Super Resolution' },
   'ltx25-22b-int8_t2v_distilled': { minVramGB: 23, label: 'LTX-2.5 22B Distilled' },
   'ltx25-22b-int8_i2v_distilled': { minVramGB: 23, label: 'LTX-2.5 22B Distilled' },
   'ltx25-22b-int8_a2v_distilled': { minVramGB: 23, label: 'LTX-2.5 22B Distilled' },
@@ -287,16 +283,10 @@ export class WorkflowConfigLoader {
         `larger than ${limitDescription}`;
     }
 
-    // Exact workflow ID matches are authoritative: an entry states that
-    // workflow's real floor, so it both excludes below that floor and admits
-    // above it. Without the early return the DEFAULT_MIN_VRAM_GB check below
-    // would still veto anything declaring a requirement under 16GB, which made
-    // such entries inert (rtx_vsr_pro loads no weights and peaks at ~2.4GB).
+    // Check exact workflow ID match first
     const exactMatch = WORKFLOW_VRAM_REQUIREMENTS[workflowId];
-    if (exactMatch) {
-      return this.vramGB < exactMatch.minVramGB
-        ? `${exactMatch.label} requires ${exactMatch.minVramGB}GB VRAM (have ${this.vramGB}GB)`
-        : null;
+    if (exactMatch && this.vramGB < exactMatch.minVramGB) {
+      return `${exactMatch.label} requires ${exactMatch.minVramGB}GB VRAM (have ${this.vramGB}GB)`;
     }
 
     // Check each model size pattern
