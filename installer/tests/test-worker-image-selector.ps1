@@ -132,6 +132,27 @@ try {
     if ($result.exitCode -ne 0) { throw 'Reconciliation command failed on a non-managed Compose file' }
     Assert-Equal $foreign ([System.IO.File]::ReadAllText($compose)) 'Non-managed Compose file was modified'
 
+    # The migration must be purely ADDITIVE at the byte level: on a file with
+    # mixed CRLF/LF endings, untouched lines keep their original terminator
+    # rather than being normalized. Regression from the 1.0.165 validation
+    # against a real production Compose file that had one stray bare-LF line.
+    $mixed = "services:`r`n  server:`r`n    image: sogni/comfy-worker-cu13:latest`n    restart: unless-stopped`r`n    volumes:`r`n      - ./data:/data`r`n"
+    [System.IO.File]::WriteAllText($compose, $mixed)
+    $result = Invoke-Selector @('-Action', 'Reconcile', '-ComposeFile', $compose, '-InstallerDir', $TestRoot)
+    if ($result.exitCode -ne 0) { throw 'Mixed-line-ending reconciliation command failed' }
+    $mixedAfter = [System.IO.File]::ReadAllText($compose)
+    $expected = $mixed + "    environment:`r`n      - NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx`r`n"
+    Assert-Equal $expected $mixedAfter 'Migration was not byte-exact additive on a mixed-line-ending file'
+
+    # A file with no trailing newline must not gain or lose one beyond the
+    # separator the appended lines require.
+    $noTrailing = "services:`n  server:`n    image: sogni/comfy-worker-cu13:latest"
+    [System.IO.File]::WriteAllText($compose, $noTrailing)
+    $result = Invoke-Selector @('-Action', 'Reconcile', '-ComposeFile', $compose, '-InstallerDir', $TestRoot)
+    if ($result.exitCode -ne 0) { throw 'No-trailing-newline reconciliation command failed' }
+    $expectedNoTrailing = $noTrailing + "`n    environment:`n      - NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx"
+    Assert-Equal $expectedNoTrailing ([System.IO.File]::ReadAllText($compose)) 'Migration mishandled a file without a trailing newline'
+
     # A staged migration rejected by docker compose config is rolled back,
     # leaves no staging files behind, and does not fail the reconcile.
     $rollbackBody = "services:`r`n  server:`r`n    image: sogni/comfy-worker:1.0.166`r`n"

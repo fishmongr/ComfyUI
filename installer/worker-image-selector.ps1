@@ -162,6 +162,35 @@ function Update-ManagedComposeImage([string]$Path, [string]$TargetImage) {
 # compute,utility forever because updates preserve them. Mirrors the Linux
 # migration in check-installer-update.sh.
 # ------------------------------------------------------------------------------
+function New-ComposeLine([string]$Text, [string]$Eol) {
+    return [pscustomobject]@{ Text = $Text; Eol = $Eol }
+}
+
+# Splits into lines that each retain their own terminator, so rewriting a file
+# with mixed CRLF/LF endings stays purely additive instead of normalizing every
+# untouched line.
+function Split-ComposeLines([string]$Content) {
+    $entries = New-Object 'System.Collections.Generic.List[object]'
+    $parts = [regex]::Split($Content, '(\r\n|\r|\n)')
+    for ($i = 0; $i -lt $parts.Count; $i += 2) {
+        $eol = ''
+        if (($i + 1) -lt $parts.Count) { $eol = $parts[$i + 1] }
+        # A trailing terminator produces a final empty remainder that is not a line.
+        if ($i -eq ($parts.Count - 1) -and $parts[$i] -ceq '' -and $entries.Count -gt 0) { break }
+        $entries.Add((New-ComposeLine $parts[$i] $eol))
+    }
+    return $entries
+}
+
+function Join-ComposeLines([object[]]$Entries) {
+    $builder = New-Object System.Text.StringBuilder
+    foreach ($entry in $Entries) {
+        $null = $builder.Append($entry.Text)
+        $null = $builder.Append($entry.Eol)
+    }
+    return $builder.ToString()
+}
+
 function Test-CapabilityListHasNgx([string]$Value) {
     $normalized = $Value.ToLowerInvariant() -creplace '[ \t]+#.*$', ''
     $normalized = $normalized -creplace "[ \t`"']", ''
@@ -195,8 +224,8 @@ function Test-ManagedComposeImageLines([string[]]$Lines) {
     return $false
 }
 
-function Convert-ComposeLinesToNgxCapability([string[]]$Lines, [string]$ComposeKind) {
-    $output = New-Object 'System.Collections.Generic.List[string]'
+function Convert-ComposeLinesToNgxCapability([object[]]$Entries, [string]$ComposeKind, [string]$DefaultEol) {
+    $output = New-Object 'System.Collections.Generic.List[object]'
     $inServices = $false
     $targetService = $false
     $serviceIndent = 0
@@ -212,10 +241,19 @@ function Convert-ComposeLinesToNgxCapability([string[]]$Lines, [string]$ComposeK
     # awk implementation's helper functions.
     $emitMissingCapability = {
         if ($targetService -and -not $capabilitySeen) {
-            if ($environmentStyle -ceq 'mapping') {
-                $output.Add((' ' * ($environmentIndent + 2)) + 'NVIDIA_DRIVER_CAPABILITIES: compute,utility,ngx')
+            # Appending past a final line that carries no terminator: that line
+            # needs one before anything can follow it, and the new last line
+            # inherits the file's original lack of a trailing newline.
+            if ($output.Count -gt 0 -and $output[$output.Count - 1].Eol -ceq '') {
+                $output[$output.Count - 1].Eol = $DefaultEol
+                $insertedEol = ''
             } else {
-                $output.Add((' ' * ($environmentIndent + 2)) + '- NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx')
+                $insertedEol = $DefaultEol
+            }
+            if ($environmentStyle -ceq 'mapping') {
+                $output.Add((New-ComposeLine ((' ' * ($environmentIndent + 2)) + 'NVIDIA_DRIVER_CAPABILITIES: compute,utility,ngx') $insertedEol))
+            } else {
+                $output.Add((New-ComposeLine ((' ' * ($environmentIndent + 2)) + '- NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx') $insertedEol))
             }
             $capabilitySeen = $true
             $changed = $true
@@ -231,16 +269,25 @@ function Convert-ComposeLinesToNgxCapability([string[]]$Lines, [string]$ComposeK
         if ($targetService) {
             . $finishEnvironment
             if (-not $environmentSeen) {
-                $output.Add((' ' * ($serviceIndent + 2)) + 'environment:')
-                $output.Add((' ' * ($serviceIndent + 4)) + '- NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx')
+                # Appending past the end of a file whose last line has no
+                # terminator: that line needs one before anything follows it.
+                if ($output.Count -gt 0 -and $output[$output.Count - 1].Eol -ceq '') {
+                    $output[$output.Count - 1].Eol = $DefaultEol
+                    $trailingEol = ''
+                } else {
+                    $trailingEol = $DefaultEol
+                }
+                $output.Add((New-ComposeLine ((' ' * ($serviceIndent + 2)) + 'environment:') $DefaultEol))
+                $output.Add((New-ComposeLine ((' ' * ($serviceIndent + 4)) + '- NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx') $trailingEol))
                 $changed = $true
             }
             $targetService = $false
         }
     }
 
-    foreach ($line in $Lines) {
-        $current = $line
+    foreach ($entry in $Entries) {
+        $current = $entry.Text
+        $currentEol = $entry.Eol
         $trimmed = $current.TrimStart(' ', "`t")
         $indent = 0
         while ($indent -lt $current.Length -and $current[$indent] -eq ' ') { $indent++ }
@@ -280,18 +327,18 @@ function Convert-ComposeLinesToNgxCapability([string[]]$Lines, [string]$ComposeK
             $environmentValue = $trimmed -creplace '^environment[ \t]*:[ \t]*', ''
             $environmentValue = $environmentValue -creplace '[ \t]+#.*$', ''
             if ($environmentValue -ceq '[]' -or $environmentValue -ceq '{}') {
-                $output.Add((' ' * $environmentIndent) + 'environment:')
+                $output.Add((New-ComposeLine ((' ' * $environmentIndent) + 'environment:') $currentEol))
                 $environmentStyle = 'list'
                 . $emitMissingCapability
                 continue
             }
             if ($environmentValue -cne '') {
                 $unsupported = $true
-                $output.Add($current)
+                $output.Add((New-ComposeLine $current $currentEol))
                 continue
             }
             $inEnvironment = $true
-            $output.Add($current)
+            $output.Add((New-ComposeLine $current $currentEol))
             continue
         }
 
@@ -329,7 +376,7 @@ function Convert-ComposeLinesToNgxCapability([string[]]$Lines, [string]$ComposeK
             }
         }
 
-        $output.Add($current)
+        $output.Add((New-ComposeLine $current $currentEol))
     }
     . $finishService
 
@@ -342,23 +389,18 @@ function Update-ManagedComposeNgxCapability([string]$Path, [string]$ComposeKind)
         throw "Refusing to migrate non-regular Compose target: $Path"
     }
     $original = [System.IO.File]::ReadAllText($Path)
-    $newline = "`n"
-    if ($original.Contains("`r`n")) { $newline = "`r`n" }
-    $lines = [regex]::Split($original, "\r\n|\r|\n")
-    $hadTrailingNewline = ($original.EndsWith("`n") -or $original.EndsWith("`r"))
-    if ($hadTrailingNewline -and $lines.Count -gt 1) {
-        $lines = $lines[0..($lines.Count - 2)]
-    }
+    $defaultEol = "`n"
+    if ($original.Contains("`r`n")) { $defaultEol = "`r`n" }
+    $entries = Split-ComposeLines $original
 
-    if (-not (Test-ManagedComposeImageLines $lines)) { return $false }
-    $result = Convert-ComposeLinesToNgxCapability $lines $ComposeKind
+    if (-not (Test-ManagedComposeImageLines @($entries | ForEach-Object { $_.Text }))) { return $false }
+    $result = Convert-ComposeLinesToNgxCapability $entries $ComposeKind $defaultEol
     if ($result.Unsupported) {
         throw "Could not safely migrate NVIDIA_DRIVER_CAPABILITIES in $([System.IO.Path]::GetFileName($Path))"
     }
     if (-not $result.Changed) { return $false }
 
-    $updated = ($result.Lines -join $newline)
-    if ($hadTrailingNewline) { $updated += $newline }
+    $updated = Join-ComposeLines $result.Lines
     if ($updated -ceq $original) { return $false }
 
     Install-ValidatedComposeText $Path $updated '.sogni-compose-ngx' 'Docker Compose rejected the staged NGX capability migration'
