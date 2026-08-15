@@ -24,6 +24,8 @@ services:
     - ./data-models:/data-models
     # replace above with the path to your existing manual install of Automatic1111's models folder if you have one you would like to use
     # - /c/Users/you/yourmodelsfolder:/data-models
+    environment:
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx
     stop_signal: SIGTERM
     # tty: true
     logging:

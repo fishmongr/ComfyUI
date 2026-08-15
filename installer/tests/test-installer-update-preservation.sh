@@ -68,6 +68,70 @@ for run in 1 2; do
   [ "$BEFORE_PROTECTED" = "$(protected_hashes)" ] || fail "update run $run changed protected installation state"
 done
 
+# A supported single-GPU Comfy Compose file receives the same managed NGX
+# capability without replacing its installation-specific settings.
+NGX_TARGET="$TEST_ROOT/existing-single-ngx"
+NGX_BIN="$TEST_ROOT/ngx-bin"
+mkdir -p "$NGX_TARGET" "$NGX_BIN"
+cp "$INSTALLER_DIR/check-installer-update.sh" "$NGX_TARGET/"
+cp "$INSTALLER_DIR/tests/fixtures/docker" "$NGX_BIN/"
+chmod +x "$NGX_TARGET/check-installer-update.sh" "$NGX_BIN/docker"
+cat > "$NGX_TARGET/docker-compose.yaml" <<'COMPOSE'
+services:
+  server:
+    image: sogni/comfy-worker:latest
+    restart: "no"
+    volumes:
+      - ./custom-data:/data
+COMPOSE
+printf 'API_KEY=single-key\nNFT_TOKEN_ID=single-token\n' > "$NGX_TARGET/.env"
+for run in 1 2; do
+  PATH="$NGX_BIN:$PATH" MOCK_DOCKER_LOG="$TEST_ROOT/ngx-docker.log" \
+    bash "$NGX_TARGET/check-installer-update.sh" --apply-archive "$TEST_ROOT/installer.tar.gz" \
+    > "$TEST_ROOT/ngx-update-$run.log"
+  assert_contains "$NGX_TARGET/docker-compose.yaml" "- NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx"
+  assert_contains "$NGX_TARGET/docker-compose.yaml" "restart: \"no\""
+  assert_contains "$NGX_TARGET/docker-compose.yaml" "- ./custom-data:/data"
+  if [ "$run" -eq 1 ]; then
+    ngx_after_first="$(sha256sum "$NGX_TARGET/docker-compose.yaml")"
+  else
+    [ "$ngx_after_first" = "$(sha256sum "$NGX_TARGET/docker-compose.yaml")" ] || \
+      fail "repeated update changed the already-migrated single-GPU Compose file"
+  fi
+done
+
+
+# An updater newly installed by an older release cannot migrate within the old
+# process. The mandatory command re-run must therefore migrate before reporting
+# that the newly installed version is current.
+BOOTSTRAP_TARGET="$TEST_ROOT/bootstrap-multi-ngx"
+mkdir -p "$BOOTSTRAP_TARGET"
+cp "$INSTALLER_DIR/check-installer-update.sh" "$INSTALLER_DIR/VERSION" "$BOOTSTRAP_TARGET/"
+cat > "$BOOTSTRAP_TARGET/docker-compose-generated.yml" <<'COMPOSE'
+x-worker-base: &worker-base
+  image: sogni/comfy-worker:latest
+services:
+  worker0:
+    <<: *worker-base
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+  worker1:
+    <<: *worker-base
+    environment:
+      - CUDA_VISIBLE_DEVICES=1
+COMPOSE
+cat > "$NGX_BIN/curl" <<'MOCK_CURL'
+#!/bin/bash
+printf '{"downloadSogniWorker":"%s"}\n' "${MOCK_REMOTE_VERSION:?}"
+MOCK_CURL
+chmod +x "$NGX_BIN/curl"
+PATH="$NGX_BIN:$PATH" MOCK_DOCKER_LOG="$TEST_ROOT/bootstrap-docker.log" \
+  MOCK_REMOTE_VERSION="$(tr -d '[:space:]' < "$INSTALLER_DIR/VERSION")" \
+  bash "$BOOTSTRAP_TARGET/check-installer-update.sh" > "$TEST_ROOT/bootstrap-update.log"
+assert_contains "$TEST_ROOT/bootstrap-update.log" "Installer is up to date"
+[ "$(grep -Fc -- '- NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx' "$BOOTSTRAP_TARGET/docker-compose-generated.yml")" -eq 2 ] || \
+  fail "the post-update command re-run did not migrate both GPU workers"
+
 cmp "$PACKAGE_ROOT/worker-start.sh" "$TARGET_DIR/worker-start.sh" || fail "worker-start.sh was not updated"
 cmp "$PACKAGE_ROOT/worker-compose.sh" "$TARGET_DIR/worker-compose.sh" || fail "worker-compose.sh was not installed"
 [ ! -e "$TARGET_DIR/worker-image-selector.sh" ] || fail "Linux update introduced a file rejected by legacy updaters"

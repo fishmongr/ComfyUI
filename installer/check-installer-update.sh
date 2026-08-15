@@ -212,6 +212,355 @@ validate_staged_installer() {
   done
 }
 
+# ------------------------------------------------------------------------------
+# Migrate managed Compose services that predate the RTX VSR NGX requirement.
+# ------------------------------------------------------------------------------
+compose_with_ngx_capability() {
+  local compose_file="$1"
+  local compose_kind="$2"
+  local output_file="$3"
+
+  awk -v compose_kind="$compose_kind" '
+    function indentation(line, stripped) {
+      stripped=line
+      sub(/[^ ].*$/, "", stripped)
+      return length(stripped)
+    }
+
+    function spaces(count, result) {
+      result=""
+      while (length(result) < count) result=result " "
+      return result
+    }
+
+    function is_target_service(name) {
+      if (compose_kind == "standard") return name == "server"
+      return name ~ /^worker[0-9]+$/
+    }
+
+    function capability_is_present(value, count, values, item_index, normalized) {
+      normalized=tolower(value)
+      sub(/[[:space:]]+#.*$/, "", normalized)
+      gsub(/[[:space:]"\047]/, "", normalized)
+      count=split(normalized, values, ",")
+      for (item_index=1; item_index <= count; item_index++) {
+        if (values[item_index] == "ngx" || values[item_index] == "all") return 1
+      }
+      return 0
+    }
+
+    function capability_value(value, comment_at) {
+      comment_at=match(value, /[[:space:]]+#/)
+      if (comment_at) value=substr(value, 1, comment_at - 1)
+      gsub(/^[[:space:]"\047]+|[[:space:]"\047]+$/, "", value)
+      return value
+    }
+
+    function capability_comment(value, comment_at) {
+      comment_at=match(value, /[[:space:]]+#/)
+      if (comment_at) return substr(value, comment_at)
+      return ""
+    }
+
+    function emit_missing_capability() {
+      if (!target_service || capability_seen) return
+      if (environment_style == "mapping") {
+        print spaces(environment_indent + 2) "NVIDIA_DRIVER_CAPABILITIES: compute,utility,ngx"
+      } else {
+        print spaces(environment_indent + 2) "- NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx"
+      }
+      capability_seen=1
+      changed=1
+    }
+
+    function finish_environment() {
+      if (!in_environment) return
+      emit_missing_capability()
+      in_environment=0
+    }
+
+    function finish_service() {
+      if (!target_service) return
+      finish_environment()
+      if (!environment_seen) {
+        print spaces(service_indent + 2) "environment:"
+        print spaces(service_indent + 4) "- NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx"
+        changed=1
+      }
+      target_service=0
+    }
+
+    {
+      line=$0
+      trimmed=line
+      sub(/^[[:space:]]*/, "", trimmed)
+      indent=indentation(line)
+      significant=(trimmed != "" && trimmed !~ /^#/)
+      service_header=(in_services && indent == 2 && trimmed ~ /^[A-Za-z0-9_.-]+:[[:space:]]*([^#].*)?$/)
+      leaving_services=(in_services && significant && indent == 0 && trimmed !~ /^services:[[:space:]]*(#.*)?$/)
+
+      if (target_service && in_environment && significant && indent <= environment_indent) {
+        finish_environment()
+      }
+      if (target_service && (service_header || leaving_services)) {
+        finish_service()
+      }
+
+      if (trimmed ~ /^services:[[:space:]]*(#.*)?$/ && indent == 0) {
+        in_services=1
+      } else if (leaving_services) {
+        in_services=0
+      }
+
+      if (service_header) {
+        service_name=trimmed
+        sub(/:.*/, "", service_name)
+        target_service=is_target_service(service_name)
+        service_indent=indent
+        environment_seen=0
+        environment_style=""
+        capability_seen=0
+      }
+
+      if (target_service && indent == service_indent + 2 && trimmed ~ /^environment[[:space:]]*:/) {
+        environment_seen=1
+        environment_indent=indent
+        environment_value=trimmed
+        sub(/^environment[[:space:]]*:[[:space:]]*/, "", environment_value)
+        sub(/[[:space:]]+#.*$/, "", environment_value)
+        if (environment_value == "[]" || environment_value == "{}") {
+          print spaces(environment_indent) "environment:"
+          environment_style="list"
+          emit_missing_capability()
+          next
+        }
+        if (environment_value != "") {
+          unsupported=1
+          print line
+          next
+        }
+        in_environment=1
+        print line
+        next
+      }
+
+      if (target_service && in_environment && significant && indent > environment_indent) {
+        if (environment_style == "") {
+          if (trimmed ~ /^-/) environment_style="list"
+          else environment_style="mapping"
+        }
+
+        if (trimmed ~ /^-[[:space:]]*["\047]?NVIDIA_DRIVER_CAPABILITIES=/) {
+          raw_value=trimmed
+          sub(/^-[[:space:]]*["\047]?NVIDIA_DRIVER_CAPABILITIES=/, "", raw_value)
+          if (!capability_is_present(raw_value)) {
+            value=capability_value(raw_value)
+            if (value ~ /\$/) {
+              unsupported=1
+            } else {
+              if (value == "") value="compute,utility"
+              line=spaces(indent) "- NVIDIA_DRIVER_CAPABILITIES=" value ",ngx" capability_comment(raw_value)
+              changed=1
+            }
+          }
+          capability_seen=1
+        } else if (trimmed ~ /^NVIDIA_DRIVER_CAPABILITIES[[:space:]]*:/) {
+          raw_value=trimmed
+          sub(/^NVIDIA_DRIVER_CAPABILITIES[[:space:]]*:[[:space:]]*/, "", raw_value)
+          if (!capability_is_present(raw_value)) {
+            value=capability_value(raw_value)
+            if (value ~ /\$/) {
+              unsupported=1
+            } else {
+              if (value == "") value="compute,utility"
+              line=spaces(indent) "NVIDIA_DRIVER_CAPABILITIES: " value ",ngx" capability_comment(raw_value)
+              changed=1
+            }
+          }
+          capability_seen=1
+        }
+      }
+
+      print line
+    }
+
+    END {
+      finish_service()
+      if (unsupported) exit 42
+    }
+  ' "$compose_file" > "$output_file"
+}
+
+compose_uses_managed_comfy_image() {
+  local compose_file="$1"
+
+  awk '
+    {
+      line=$0
+      sub(/^[[:space:]]*image[[:space:]]*:[[:space:]]*/, "", line)
+      sub(/[[:space:]]+#.*$/, "", line)
+      gsub(/^[[:space:]"\047]+|[[:space:]"\047]+$/, "", line)
+      if (line ~ /^sogni\/comfy-worker(-cu13)?:[^[:space:]]+$/) found=1
+    }
+    END { exit found ? 0 : 1 }
+  ' "$compose_file"
+}
+
+COMPOSE_MIGRATION_ACTIVE=false
+COMPOSE_MIGRATION_ROLLBACK_FAILED=false
+COMPOSE_MIGRATION_ROLLBACK_DIR=""
+declare -a COMPOSE_MIGRATION_TARGETS=()
+declare -a COMPOSE_MIGRATION_STAGED=()
+declare -a COMPOSE_MIGRATION_APPLIED=()
+
+cleanup_staged_compose_migrations() {
+  local staged_file
+
+  for staged_file in "${COMPOSE_MIGRATION_STAGED[@]}"; do
+    rm -f "$staged_file" 2>/dev/null || true
+  done
+  COMPOSE_MIGRATION_STAGED=()
+}
+
+rollback_active_compose_migration() {
+  local index target backup
+
+  [ "$COMPOSE_MIGRATION_ACTIVE" = true ] || return 0
+  COMPOSE_MIGRATION_ACTIVE=false
+  log_error "Compose migration was interrupted; restoring the previous configuration."
+  for ((index=${#COMPOSE_MIGRATION_APPLIED[@]}-1; index>=0; index--)); do
+    target="${COMPOSE_MIGRATION_APPLIED[$index]}"
+    backup="$COMPOSE_MIGRATION_ROLLBACK_DIR/$(basename "$target")"
+    if ! cp -a "$backup" "$target" 2>/dev/null; then
+      log_error "Compose rollback failed for $target"
+      COMPOSE_MIGRATION_ROLLBACK_FAILED=true
+    fi
+  done
+}
+
+compose_migration_exit() {
+  local status="$1"
+
+  rollback_active_compose_migration
+  cleanup_staged_compose_migrations
+  if [ "$COMPOSE_MIGRATION_ROLLBACK_FAILED" = true ]; then
+    status=1
+    log_error "Compose rollback was incomplete. Restore the affected Compose files from $COMPOSE_MIGRATION_ROLLBACK_DIR before starting workers."
+  else
+    rm -rf "$COMPOSE_MIGRATION_ROLLBACK_DIR" 2>/dev/null || true
+  fi
+  trap - EXIT HUP INT QUIT PIPE TERM
+  exit "$status"
+}
+
+migrate_existing_compose_ngx() {
+  local candidate compose_file compose_kind staged_file rollback_dir index target backup
+  local -a compose_candidates=(
+    "docker-compose.yaml:standard"
+    "docker-compose.yml:standard"
+    "docker-compose-generated.yml:generated"
+    "docker-compose-generated.yaml:generated"
+  )
+
+  COMPOSE_MIGRATION_TARGETS=()
+  COMPOSE_MIGRATION_STAGED=()
+  COMPOSE_MIGRATION_APPLIED=()
+  COMPOSE_MIGRATION_ROLLBACK_FAILED=false
+
+  for candidate in "${compose_candidates[@]}"; do
+    compose_file="$SCRIPT_DIR/${candidate%%:*}"
+    compose_kind="${candidate##*:}"
+    [ -e "$compose_file" ] || continue
+    if [ -L "$compose_file" ] || [ ! -f "$compose_file" ]; then
+      log_error "Refusing to migrate non-regular Compose target: $compose_file"
+      cleanup_staged_compose_migrations
+      return 1
+    fi
+    if ! compose_uses_managed_comfy_image "$compose_file"; then
+      continue
+    fi
+    if ! staged_file=$(mktemp "$SCRIPT_DIR/.$(basename "$compose_file").ngx.XXXXXX"); then
+      log_error "Could not stage the NGX migration for $compose_file"
+      cleanup_staged_compose_migrations
+      return 1
+    fi
+    if ! compose_with_ngx_capability "$compose_file" "$compose_kind" "$staged_file"; then
+      log_error "Could not safely migrate NVIDIA_DRIVER_CAPABILITIES in $compose_file"
+      rm -f "$staged_file"
+      cleanup_staged_compose_migrations
+      return 1
+    fi
+    if cmp -s "$compose_file" "$staged_file"; then
+      rm -f "$staged_file"
+      continue
+    fi
+    if ! chmod --reference="$compose_file" "$staged_file" 2>/dev/null; then
+      chmod 644 "$staged_file" 2>/dev/null || true
+    fi
+    if ! command -v docker >/dev/null 2>&1 || \
+       ! docker compose --project-directory "$SCRIPT_DIR" -f "$staged_file" config >/dev/null; then
+      log_error "NGX migration produced an invalid Compose configuration for $compose_file"
+      rm -f "$staged_file"
+      cleanup_staged_compose_migrations
+      return 1
+    fi
+    COMPOSE_MIGRATION_TARGETS+=("$compose_file")
+    COMPOSE_MIGRATION_STAGED+=("$staged_file")
+  done
+
+  if [ "${#COMPOSE_MIGRATION_TARGETS[@]}" -eq 0 ]; then
+    cleanup_staged_compose_migrations
+    return 0
+  fi
+
+  if ! rollback_dir=$(mktemp -d "${TMPDIR:-/tmp}/sogni-compose-ngx-rollback.XXXXXX"); then
+    log_error "Could not create a Compose migration rollback directory."
+    cleanup_staged_compose_migrations
+    return 1
+  fi
+  COMPOSE_MIGRATION_ROLLBACK_DIR="$rollback_dir"
+  for target in "${COMPOSE_MIGRATION_TARGETS[@]}"; do
+    backup="$rollback_dir/$(basename "$target")"
+    if ! cp -a "$target" "$backup"; then
+      log_error "Could not back up $target before the NGX migration."
+      rm -rf "$rollback_dir"
+      cleanup_staged_compose_migrations
+      return 1
+    fi
+  done
+
+  COMPOSE_MIGRATION_ACTIVE=true
+  trap 'compose_migration_exit $?' EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT TERM
+  trap 'exit 131' QUIT
+  trap 'exit 141' PIPE
+
+  for ((index=0; index<${#COMPOSE_MIGRATION_TARGETS[@]}; index++)); do
+    target="${COMPOSE_MIGRATION_TARGETS[$index]}"
+    staged_file="${COMPOSE_MIGRATION_STAGED[$index]}"
+    if ! mv -f "$staged_file" "$target"; then
+      log_error "Failed to install the NGX migration for $target"
+      rollback_active_compose_migration
+      cleanup_staged_compose_migrations
+      trap - EXIT HUP INT QUIT PIPE TERM
+      if [ "$COMPOSE_MIGRATION_ROLLBACK_FAILED" = true ]; then
+        log_error "Compose rollback was incomplete. Restore the affected Compose files from $rollback_dir before starting workers."
+      else
+        rm -rf "$rollback_dir"
+      fi
+      return 1
+    fi
+    COMPOSE_MIGRATION_APPLIED+=("$target")
+    log_success "Added the NGX driver capability to $(basename "$target")"
+  done
+
+  COMPOSE_MIGRATION_ACTIVE=false
+  COMPOSE_MIGRATION_STAGED=()
+  trap - EXIT HUP INT QUIT PIPE TERM
+  rm -rf "$rollback_dir"
+}
+
 INSTALLER_APPLY_ACTIVE=false
 INSTALLER_APPLY_ROLLBACK_FAILED=false
 INSTALLER_APPLY_ROLLBACK_DIR=""
@@ -314,10 +663,11 @@ apply_staged_installer() {
 
   # docker-compose.yaml contains installation-specific image, volume, port, and
   # restart settings. It is a template for new installs only and must never
-  # replace an existing installation's Compose file.
+  # replace an existing installation's Compose file. Narrow, validated managed
+  # migrations are applied separately after the installer files are updated.
   if [ -f "$SCRIPT_DIR/docker-compose.yaml" ] || [ -f "$SCRIPT_DIR/docker-compose.yml" ] || \
      [ -f "$SCRIPT_DIR/docker-compose-generated.yml" ] || [ -f "$SCRIPT_DIR/docker-compose-generated.yaml" ]; then
-    log_info "Preserving your existing Compose configuration (not installing the template)"
+    log_info "Preserving your existing Compose configuration (not installing the template; managed migrations may still apply)"
     if ! rm -f "$temp_dir/docker-compose.yaml" || [ -e "$temp_dir/docker-compose.yaml" ]; then
       log_error "Could not remove the staged Compose template."
       rm -rf "$rollback_dir"
@@ -442,6 +792,11 @@ perform_update() {
   fi
   rm -rf "$temp_dir"
 
+  if ! migrate_existing_compose_ngx; then
+    log_error "Installer files were updated, but the managed Compose migration failed."
+    return 1
+  fi
+
   log_success "Update applied successfully!"
   return 0
 }
@@ -456,6 +811,13 @@ main() {
   if [ -n "${LOCAL_ARCHIVE:-}" ]; then
     perform_update "$LOCAL_ARCHIVE" "$LOCAL_ARCHIVE_DRY_RUN"
     return $?
+  fi
+
+  # This also runs when the installer is already current. That is required for
+  # one-release bootstrap compatibility: an older updater installs this script,
+  # and the requested re-run then performs the new managed migration.
+  if ! migrate_existing_compose_ngx; then
+    return 1
   fi
 
   local_version=$(get_local_version)

@@ -34,7 +34,14 @@ cp "$INSTALLER_DIR/tests/fixtures/nvidia-smi" "$BIN_DIR/"
 chmod +x "$TARGET_DIR/check-installer-update.sh" "$BIN_DIR/"*
 
 printf 'legacy-version\n' > "$TARGET_DIR/VERSION"
-printf 'existing-default-compose\n' > "$TARGET_DIR/docker-compose.yaml"
+cat > "$TARGET_DIR/docker-compose.yaml" <<'COMPOSE'
+services:
+  server:
+    image: sogni/comfy-worker:latest
+    restart: "no"
+    volumes:
+      - ./single-gpu-data:/data
+COMPOSE
 cat > "$TARGET_DIR/docker-compose-generated.yml" <<'COMPOSE'
 x-worker-base: &worker-base
   image: sogni/comfy-worker:latest
@@ -54,7 +61,8 @@ services:
       - ./comfy-data1:/data
       - ./data-models:/data-models
     environment:
-      - CUDA_VISIBLE_DEVICES=1
+      CUDA_VISIBLE_DEVICES: "1"
+      CUSTOM_ENV: keep-me
   update_checker:
     image: alpine:latest
 COMPOSE
@@ -71,8 +79,8 @@ printf '438gb-model-store-sentinel\n' > "$TARGET_DIR/data-models/sentinel"
 protected_snapshot() {
   (
     cd "$TARGET_DIR"
-    for path in docker-compose.yaml docker-compose-generated.yml .env .env0 .env1 \
-      comfy-data0/sentinel comfy-data1/sentinel data-models/sentinel; do
+    for path in .env .env0 .env1 comfy-data0/sentinel comfy-data1/sentinel \
+      data-models/sentinel; do
       stat -c '%n|%F|%a' "$path"
       sha256sum "$path"
     done
@@ -80,13 +88,32 @@ protected_snapshot() {
 }
 
 before="$(protected_snapshot)"
+generated_after_first=""
+standard_after_first=""
 for run in 1 2; do
   (
     cd "$TEST_ROOT"
-    bash "$TARGET_DIR/check-installer-update.sh" --apply-archive "$TEST_ROOT/installer.tar.gz"
+    PATH="$BIN_DIR:$PATH" MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+      bash "$TARGET_DIR/check-installer-update.sh" --apply-archive "$TEST_ROOT/installer.tar.gz"
   ) > "$TEST_ROOT/update-$run.log"
   assert_contains "$TEST_ROOT/update-$run.log" "Update applied successfully"
   [ "$before" = "$(protected_snapshot)" ] || fail "archive apply $run changed protected 2-GPU state"
+  [ "$(grep -c 'NVIDIA_DRIVER_CAPABILITIES.*compute,utility,ngx' "$TARGET_DIR/docker-compose-generated.yml")" -eq 2 ] || \
+    fail "archive apply $run did not grant ngx to both GPU workers"
+  [ "$(grep -c 'NVIDIA_DRIVER_CAPABILITIES.*compute,utility,ngx' "$TARGET_DIR/docker-compose.yaml")" -eq 1 ] || \
+    fail "archive apply $run did not migrate the preserved standard Compose file"
+  assert_contains "$TARGET_DIR/docker-compose-generated.yml" "CUSTOM_ENV: keep-me"
+  assert_contains "$TARGET_DIR/docker-compose.yaml" "restart: \"no\""
+  assert_contains "$TARGET_DIR/docker-compose.yaml" "- ./single-gpu-data:/data"
+  if [ "$run" -eq 1 ]; then
+    generated_after_first="$(sha256sum "$TARGET_DIR/docker-compose-generated.yml")"
+    standard_after_first="$(sha256sum "$TARGET_DIR/docker-compose.yaml")"
+  else
+    [ "$generated_after_first" = "$(sha256sum "$TARGET_DIR/docker-compose-generated.yml")" ] || \
+      fail "repeated archive apply changed the already-migrated multi-GPU Compose file"
+    [ "$standard_after_first" = "$(sha256sum "$TARGET_DIR/docker-compose.yaml")" ] || \
+      fail "repeated archive apply changed the already-migrated standard Compose file"
+  fi
 done
 
 : > "$TEST_ROOT/docker.log"
@@ -109,6 +136,10 @@ for run in 1 2; do
 done
 
 [ "$before" = "$(protected_snapshot)" ] || fail "newly installed worker-install changed protected 2-GPU state"
+[ "$generated_after_first" = "$(sha256sum "$TARGET_DIR/docker-compose-generated.yml")" ] || \
+  fail "existing-install validation changed the migrated multi-GPU Compose file"
+[ "$standard_after_first" = "$(sha256sum "$TARGET_DIR/docker-compose.yaml")" ] || \
+  fail "existing-install validation changed the migrated standard Compose file"
 if grep -Eq '(^| )up -d|(^| )down( |$)' "$TEST_ROOT/docker.log"; then
   fail "validation-only installer flow started or stopped worker containers"
 fi
