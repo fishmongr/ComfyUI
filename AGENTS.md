@@ -245,6 +245,14 @@ including repeated invocation. Preserve existing configuration and persistent
 volumes; generated lifecycle commands should remain the same operator interface
 for single- and multi-GPU installs.
 
+Installer changes ship on both OS paths in the same release. Migrations of
+preserved installation files live in `check-installer-update.sh` (Linux) and
+`worker-image-selector.ps1` (Windows, run by every lifecycle reconcile); the
+`.bat` updater only xcopies and cannot migrate. Such a migration must be
+byte-exact additive — carry each line's own terminator through, never
+normalize — and must be validated against a real installation's Compose file,
+not just a synthetic one.
+
 ## Cross-repo model/workflow changes
 
 Model additions usually span this repo, `sogni-api`, and `sogni-socket`; use the
