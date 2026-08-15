@@ -79,6 +79,11 @@ init_volumes() {
   # Cleaned up after each download completes
   mkdir -p /data/.tmp-downloads
 
+  # CUDA JIT cache. The rootfs is read-only, so without this on the volume
+  # every kernel recompiles on each job (RTX 5090: 0.79s -> 8.1s per upscale)
+  # and nothing is retained across restarts.
+  mkdir -p /data/.cache/nv-compute
+
   # Sync baked config data to volume (adds new files, preserves existing)
   if [ -d "/baked-data/config" ]; then
     rsync -a --ignore-existing /baked-data/config/ /data/config/ 2>/dev/null || true
