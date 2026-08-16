@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ModelDownloadManager } from '../src/models/downloadManager.js';
+import type { WorkerConfig } from '../src/config.js';
 import {
   integrityMarkerPath,
   verifyFileIntegrity,
@@ -13,6 +14,11 @@ import {
   verifyFileIntegritySync,
   writeIntegrityMarkerSync,
 } from '../src/utils/fileIntegrity.js';
+import {
+  WorkflowConfigLoader,
+  type ModelFileDescriptor,
+  type WorkflowConfig,
+} from '../src/workflows/configLoader.js';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`ASSERT FAILED: ${message}`);
@@ -232,6 +238,90 @@ async function main(): Promise<void> {
     assert(fs.readFileSync(existingWrong).equals(wrongBefore), 'invalid persistent file is not overwritten');
     assert(!fs.existsSync(integrityMarkerPath(existingWrong)), 'invalid existing file gets no marker');
 
+    const inventoryValid = path.join(models, 'inventory-valid.safetensors');
+    const inventoryCorrupt = path.join(models, 'inventory-corrupt.safetensors');
+    const inventoryMissing = path.join(models, 'inventory-missing.safetensors');
+    const inventoryFile = (localPath: string): ModelFileDescriptor => ({
+      tensorFile: path.basename(localPath),
+      destinationFolder: 'models',
+      tensorDownload: `${baseUrl}/good`,
+      bytes: payload.length,
+      bytesExact: true,
+      sha256: sha256(payload),
+    });
+    const inventoryValidFile = inventoryFile(inventoryValid);
+    const inventoryCorruptFile = inventoryFile(inventoryCorrupt);
+    const inventoryMissingFile = inventoryFile(inventoryMissing);
+
+    fs.writeFileSync(inventoryValid, payload);
+    const validIdentity = verifyFileIntegritySync(inventoryValid, {
+      expectedSize: payload.length,
+      expectedSizeExact: true,
+      expectedSha256: sha256(payload),
+    });
+    assert(validIdentity.valid && validIdentity.verifiedFile, 'inventory valid fixture is hash-verified');
+    writeIntegrityMarkerSync(inventoryValid, sha256(payload), validIdentity.verifiedFile);
+
+    fs.writeFileSync(inventoryCorrupt, payload);
+    const corruptOriginalIdentity = verifyFileIntegritySync(inventoryCorrupt, {
+      expectedSize: payload.length,
+      expectedSizeExact: true,
+      expectedSha256: sha256(payload),
+    });
+    assert(
+      corruptOriginalIdentity.valid && corruptOriginalIdentity.verifiedFile,
+      'inventory corruption fixture begins verified',
+    );
+    writeIntegrityMarkerSync(
+      inventoryCorrupt,
+      sha256(payload),
+      corruptOriginalIdentity.verifiedFile,
+    );
+    const corruptReplacementPath = `${inventoryCorrupt}.replacement`;
+    fs.writeFileSync(corruptReplacementPath, wrongPayload);
+    fs.renameSync(corruptReplacementPath, inventoryCorrupt);
+
+    const corruptVerification = await manager.verifyExistingModelsDetailed(
+      root,
+      [inventoryCorruptFile],
+    );
+    assert(!corruptVerification.success, 'full verification identifies the corrupt catalog file');
+
+    const inventoryLoader = new WorkflowConfigLoader({
+      defaultWorkflowId: null,
+      sogniEnv: 'production',
+      hostSpicyModels: true,
+    } as unknown as WorkerConfig);
+    const inventoryConfig: WorkflowConfig = {
+      lastUpdated: 'test',
+      downloads: {
+        test: {
+          description: 'test inventory',
+          files: [inventoryValidFile, inventoryCorruptFile, inventoryMissingFile],
+        },
+      },
+      workflowDependencies: { 'test-workflow': ['test'] },
+    };
+    (inventoryLoader as unknown as { config: WorkflowConfig }).config = inventoryConfig;
+    const inventory = inventoryLoader.getLocalModelInventory(root);
+    assert(inventory.installedFiles.length === 2, 'inventory counts only installed catalog files');
+    assert(inventory.verifiedFiles.length === 1, 'inventory counts the current verified catalog file');
+    assert(
+      inventory.unverifiedFiles.length === 1 &&
+        inventory.unverifiedFiles[0].tensorFile === path.basename(inventoryCorrupt),
+      'inventory isolates the installed catalog file that failed full verification',
+    );
+
+    const cleanup = manager.deleteCorruptModels(root, inventory.unverifiedFiles);
+    assert(cleanup.deleted === 1 && cleanup.failed === 0, 'Nosana recovery deletes the exact corrupt file');
+    assert(cleanup.freedBytes === wrongPayload.length, 'corrupt cleanup reports the reclaimed bytes');
+    assert(!fs.existsSync(inventoryCorrupt), 'corrupt catalog bytes are removed before recovery download');
+    assert(
+      !fs.existsSync(integrityMarkerPath(inventoryCorrupt)),
+      'corrupt cleanup also removes its stale integrity marker',
+    );
+    assert(fs.existsSync(inventoryValid), 'corrupt cleanup preserves verified catalog files');
+
     const wrongDownload = path.join(models, 'wrong-download.safetensors');
     const wrongDownloadResult = await manager.downloadFile(`${baseUrl}/wrong-hash`, wrongDownload, {
       expectedSize: payload.length,
@@ -277,6 +367,28 @@ async function main(): Promise<void> {
     const healthStart = mainSource.indexOf('startHealthServer(getHealthStatus)');
     const startupComplete = mainSource.indexOf('startupComplete = true');
     const cachedVerificationActivity = mainSource.indexOf("'startup-model-integrity-verification'");
+    const cachedVerificationReason = mainSource.indexOf(
+      'without current integrity verification',
+    );
+    const cachedVerificationSuccess = mainSource.indexOf(
+      'Cached model integrity verification completed successfully:',
+    );
+    const cachedVerificationFailure = mainSource.indexOf(
+      'Cached model integrity verification completed with failures:',
+    );
+    const cachedVerificationAbort = mainSource.indexOf(
+      'Cached model integrity verification aborted unexpectedly after',
+    );
+    const nosanaRecoveryDefinition = mainSource.indexOf(
+      'const enableNosanaEmptyInventoryRecovery',
+    );
+    const nosanaRecoveryAfterVerification = mainSource.indexOf(
+      'mustResolveNosanaModelRecovery &&',
+      cachedVerificationActivity,
+    );
+    const zeroDependencyRecoveryGuard = mainSource.indexOf(
+      'verified catalog files, never from the workflow count',
+    );
     assert(healthStart >= 0, 'worker main starts the health server');
     assert(
       startupComplete > healthStart && cachedVerificationActivity > startupComplete,
@@ -285,6 +397,31 @@ async function main(): Promise<void> {
     assert(
       !mainSource.slice(0, healthStart).includes('getUnverifiedExistingFiles'),
       'worker startup performs no blocking full-volume integrity migration before health binds',
+    );
+    assert(
+      cachedVerificationReason > cachedVerificationActivity,
+      'cached verification explains that existing files were selected because their integrity verification is not current',
+    );
+    assert(
+      cachedVerificationSuccess > cachedVerificationReason &&
+        cachedVerificationFailure > cachedVerificationReason &&
+        cachedVerificationAbort > cachedVerificationReason,
+      'every cached verification outcome has an explicit result log after its start log',
+    );
+    assert(
+      nosanaRecoveryDefinition > startupComplete &&
+        nosanaRecoveryAfterVerification > cachedVerificationFailure,
+      'Nosana corrupt-cache recovery is decided after health startup and full cached verification',
+    );
+    assert(
+      zeroDependencyRecoveryGuard > startupComplete &&
+        zeroDependencyRecoveryGuard < cachedVerificationActivity,
+      'zero-dependency workflows cannot bypass the Nosana model-inventory recovery decision',
+    );
+    assert(
+      mainSource.indexOf('continue startupModelRouting', nosanaRecoveryAfterVerification) >
+        nosanaRecoveryAfterVerification,
+      'Nosana empty-cache recovery re-enters the normal startup model-download route',
     );
 
     console.log('Model integrity checks passed.');

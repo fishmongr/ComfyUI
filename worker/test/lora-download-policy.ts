@@ -8,10 +8,15 @@ import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 
-import { loadConfig, type WorkerConfig } from '../src/config.js';
+import {
+  loadConfig,
+  shouldRecoverNosanaModelInventory,
+  type WorkerConfig,
+} from '../src/config.js';
 import { LoraManager, type LoraConfig } from '../src/loras/loraManager.js';
 import type { ModelDownloadManager } from '../src/models/downloadManager.js';
 import { SogniClient } from '../src/sogni/client.js';
+import { getWorkflowConfigurationUrl } from '../src/workflows/configLoader.js';
 import {
   verifyFileIntegritySync,
   writeIntegrityMarkerSync,
@@ -120,12 +125,40 @@ async function main(): Promise<void> {
     const defaults = configFor(root);
     assert(!defaults.disableAutomaticDownloads, 'automatic model downloads default to enabled');
     assert(defaults.enableLoraDownloads, 'runtime LoRA downloads default to enabled');
+    assert(!defaults.isNosanaWorker, 'ordinary workers are not classified as Nosana');
 
     const nosanaDefaults = configFor(root, { NOSANA_GROUP_ID: 'test-nosana-group' });
     assert(nosanaDefaults.disableAutomaticDownloads, 'Nosana disables automatic downloads by default');
     assert(!nosanaDefaults.enableLoraDownloads, 'Nosana disables runtime LoRA downloads by default');
+    assert(nosanaDefaults.isNosanaWorker, 'NOSANA_GROUP_ID classifies the worker as Nosana');
+    assert(
+      nosanaDefaults.nosanaDownloadOptOutWasDefaulted,
+      'Nosana records when its cached-only workflow-model policy was implicit',
+    );
     assert(process.env.DISABLE_AUTOMATIC_DOWNLOADS === '1', 'Nosana sets the automatic-download opt-out env default');
     assert(process.env.DISABLE_LORA_DOWNLOADS === '1', 'Nosana sets the LoRA-download opt-out env default');
+    assert(
+      shouldRecoverNosanaModelInventory(nosanaDefaults, 0),
+      'default-cached Nosana workers recover when zero catalog files are verified',
+    );
+    assert(
+      !shouldRecoverNosanaModelInventory(nosanaDefaults, 1),
+      'Nosana keeps automatic downloads disabled when any catalog file is verified',
+    );
+    const generalConfigUrl = `${nosanaDefaults.sogniHosts.api}/v1/worker/config/comfy`;
+    assert(
+      getWorkflowConfigurationUrl(nosanaDefaults.sogniHosts.api, true, 31) ===
+        `${generalConfigUrl}?filter=minimax`,
+      '31GB and larger Nosana GPUs use the reduced MiniMax workflow catalog',
+    );
+    assert(
+      getWorkflowConfigurationUrl(nosanaDefaults.sogniHosts.api, true, 30) === generalConfigUrl,
+      'Nosana GPUs below 31GB retain the general workflow catalog',
+    );
+    assert(
+      getWorkflowConfigurationUrl(nosanaDefaults.sogniHosts.api, false, 32) === generalConfigUrl,
+      'non-Nosana workers retain the general workflow catalog regardless of VRAM',
+    );
 
     const nosanaOverrides = configFor(root, {
       NOSANA_GROUP_ID: 'test-nosana-group',
@@ -134,8 +167,21 @@ async function main(): Promise<void> {
     });
     assert(!nosanaOverrides.disableAutomaticDownloads, 'Nosana preserves an explicit automatic-download override');
     assert(nosanaOverrides.enableLoraDownloads, 'Nosana preserves an explicit LoRA-download override');
+    assert(
+      !nosanaOverrides.nosanaDownloadOptOutWasDefaulted,
+      'Nosana distinguishes an explicit workflow-model download policy',
+    );
     assert(process.env.DISABLE_AUTOMATIC_DOWNLOADS === '0', 'Nosana does not replace the incoming automatic-download env value');
     assert(process.env.DISABLE_LORA_DOWNLOADS === 'false', 'Nosana does not replace the incoming LoRA-download env value');
+
+    const explicitNosanaOptOut = configFor(root, {
+      NOSANA_GROUP_ID: 'test-nosana-group',
+      DISABLE_AUTOMATIC_DOWNLOADS: '1',
+    });
+    assert(
+      !shouldRecoverNosanaModelInventory(explicitNosanaOptOut, 0),
+      'empty-cache recovery preserves an explicit Nosana automatic-download opt-out',
+    );
 
     const broadOptOut = configFor(root, { DISABLE_AUTOMATIC_DOWNLOADS: 'yes' });
     assert(broadOptOut.disableAutomaticDownloads, 'broad opt-out accepts yes');
@@ -154,6 +200,14 @@ async function main(): Promise<void> {
     const negativeCap = configFor(root, { MAX_MODEL_FOLDER_SIZE_GB: '-1' });
     assert(negativeCap.disableAutomaticDownloads, 'negative model-folder cap fails closed instead of advertising downloads');
     assert(!negativeCap.enableLoraDownloads, 'negative model-folder cap also disables runtime LoRA downloads');
+    const cappedNosana = configFor(root, {
+      NOSANA_GROUP_ID: 'test-nosana-group',
+      MAX_MODEL_FOLDER_SIZE_GB: '0',
+    });
+    assert(
+      !shouldRecoverNosanaModelInventory(cappedNosana, 0),
+      'Nosana recovery preserves a non-positive model-folder cap',
+    );
     console.log('✓ environment flags produce one consistent download policy');
 
     const cachedPath = path.join(root, 'models', 'loras', 'realism_engine_krea2_v3.1.safetensors');

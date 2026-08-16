@@ -12,6 +12,25 @@ import {
 } from '../utils/vramDownloadLimit.js';
 import { verifyFileIntegrityMarkerSync } from '../utils/fileIntegrity.js';
 
+export const NOSANA_MINIMAX_CONFIG_MIN_VRAM_GB = 31;
+
+/**
+ * High-VRAM Nosana nodes use the reduced MiniMax catalog instead of filling
+ * ephemeral storage with every model in the general worker catalog.
+ */
+export function getWorkflowConfigurationUrl(
+  apiBaseUrl: string,
+  isNosanaWorker: boolean,
+  vramGB: number | null,
+): string {
+  const baseUrl = `${apiBaseUrl}/v1/worker/config/comfy`;
+  return isNosanaWorker &&
+    vramGB !== null &&
+    vramGB >= NOSANA_MINIMAX_CONFIG_MIN_VRAM_GB
+    ? `${baseUrl}?filter=minimax`
+    : baseUrl;
+}
+
 /**
  * Model file descriptor from the Sogni API config.
  */
@@ -56,6 +75,12 @@ export interface WorkflowConfig {
   lastUpdated: string;
   downloads: Record<string, DownloadGroup>;
   workflowDependencies: Record<string, string[]>;
+}
+
+export interface LocalModelInventory {
+  installedFiles: ModelFileDescriptor[];
+  verifiedFiles: ModelFileDescriptor[];
+  unverifiedFiles: ModelFileDescriptor[];
 }
 
 /**
@@ -376,7 +401,11 @@ export class WorkflowConfigLoader {
    * Load workflow configuration from the Sogni API.
    */
   async loadConfiguration(retryCount = 0): Promise<WorkflowConfig> {
-    const configUrl = `${this.workerConfig.sogniHosts.api}/v1/worker/config/comfy`;
+    const configUrl = getWorkflowConfigurationUrl(
+      this.workerConfig.sogniHosts.api,
+      this.workerConfig.isNosanaWorker,
+      this.vramGB,
+    );
 
     try {
       logger.info(`Loading workflow configuration from: ${configUrl}`);
@@ -579,6 +608,43 @@ export class WorkflowConfigLoader {
     }
 
     return status;
+  }
+
+  /**
+   * Inventory unique catalog files on the local worker. A file is verified only
+   * when its integrity marker still identifies the exact expected bytes. Call
+   * this after full verification when deciding whether an unmarked file is
+   * actually corrupt rather than merely inherited from an older worker image.
+   */
+  getLocalModelInventory(comfyRoot: string): LocalModelInventory {
+    if (!this.config) {
+      throw new Error('Configuration not loaded');
+    }
+
+    const installedFiles: ModelFileDescriptor[] = [];
+    const verifiedFiles: ModelFileDescriptor[] = [];
+    const unverifiedFiles: ModelFileDescriptor[] = [];
+    const seenPaths = new Set<string>();
+
+    for (const workflowId of this.getTargetWorkflows()) {
+      for (const file of this.getRequiredFilesForWorkflow(workflowId)) {
+        const localPath = this.getLocalPath(comfyRoot, file);
+        if (seenPaths.has(localPath) || !fs.existsSync(localPath)) {
+          continue;
+        }
+        seenPaths.add(localPath);
+        installedFiles.push(file);
+
+        const integrity = verifyFileIntegrityMarkerSync(localPath, {
+          expectedSize: file.bytes,
+          expectedSizeExact: file.bytesExact,
+          expectedSha256: file.sha256,
+        });
+        (integrity.valid ? verifiedFiles : unverifiedFiles).push(file);
+      }
+    }
+
+    return { installedFiles, verifiedFiles, unverifiedFiles };
   }
 
   /**

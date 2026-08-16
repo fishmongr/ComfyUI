@@ -75,6 +75,14 @@ export interface WorkerConfig {
    */
   enablePreviewStreaming: boolean;
   disableAutomaticDownloads: boolean;
+  /** True when the worker is running under a Nosana job group. */
+  isNosanaWorker: boolean;
+  /**
+   * True only when Nosana's implicit cached-only default supplied the workflow
+   * model download opt-out. An explicit operator opt-out must never be relaxed
+   * by empty-cache recovery.
+   */
+  nosanaDownloadOptOutWasDefaulted: boolean;
   /** True when connecting to a remote ComfyUI instance (non-localhost) */
   isRemoteComfy: boolean;
   /** Skip model verification for remote instances - trust all models exist */
@@ -167,17 +175,54 @@ const numeric = (value: string | undefined, fallback: number) => {
  * default. Preserve any explicitly supplied value, including false-like values
  * such as 0, false, and no.
  */
-function applyNosanaDownloadDefaults(): void {
+function applyNosanaDownloadDefaults(): {
+  isNosanaWorker: boolean;
+  automaticDownloadOptOutWasDefaulted: boolean;
+} {
   if (process.env.NOSANA_GROUP_ID === undefined) {
-    return;
+    return {
+      isNosanaWorker: false,
+      automaticDownloadOptOutWasDefaulted: false,
+    };
   }
 
+  const automaticDownloadOptOutWasDefaulted =
+    process.env.DISABLE_AUTOMATIC_DOWNLOADS === undefined;
   if (process.env.DISABLE_AUTOMATIC_DOWNLOADS === undefined) {
     process.env.DISABLE_AUTOMATIC_DOWNLOADS = '1';
   }
   if (process.env.DISABLE_LORA_DOWNLOADS === undefined) {
     process.env.DISABLE_LORA_DOWNLOADS = '1';
   }
+
+  return {
+    isNosanaWorker: true,
+    automaticDownloadOptOutWasDefaulted,
+  };
+}
+
+/**
+ * Nosana's cached-only default may be relaxed when the node cannot serve even
+ * one verified catalog model. Explicit download opt-outs and non-positive
+ * storage caps remain authoritative.
+ */
+export function shouldRecoverNosanaModelInventory(
+  config: Pick<
+    WorkerConfig,
+    | 'isNosanaWorker'
+    | 'nosanaDownloadOptOutWasDefaulted'
+    | 'disableAutomaticDownloads'
+    | 'maxModelFolderSizeGB'
+  >,
+  verifiedModelFileCount: number,
+): boolean {
+  return (
+    verifiedModelFileCount === 0 &&
+    config.isNosanaWorker &&
+    config.nosanaDownloadOptOutWasDefaulted &&
+    config.disableAutomaticDownloads &&
+    (config.maxModelFolderSizeGB === undefined || config.maxModelFolderSizeGB > 0)
+  );
 }
 
 /**
@@ -195,7 +240,7 @@ function isLocalHost(host: string): boolean {
 }
 
 export function loadConfig(): WorkerConfig {
-  applyNosanaDownloadDefaults();
+  const nosanaDefaults = applyNosanaDownloadDefaults();
 
   const apiKey = process.env.API_KEY;
   if (!apiKey) {
@@ -333,6 +378,9 @@ export function loadConfig(): WorkerConfig {
     purgeSpicyModels,
     enablePreviewStreaming: false, // Controlled by job.previews, not environment
     disableAutomaticDownloads,
+    isNosanaWorker: nosanaDefaults.isNosanaWorker,
+    nosanaDownloadOptOutWasDefaulted:
+      nosanaDefaults.automaticDownloadOptOutWasDefaulted,
     isRemoteComfy,
     trustRemoteModels,
     defaultWorkflowId,

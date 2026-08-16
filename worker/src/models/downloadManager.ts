@@ -24,6 +24,7 @@ import {
   getVramDownloadFileLimitGB,
 } from '../utils/vramDownloadLimit.js';
 import {
+  integrityMarkerPath,
   normalizeExpectedSha256,
   verifyFileIntegrity,
   verifyFileIntegrityMarkerSync,
@@ -1164,6 +1165,70 @@ export class ModelDownloadManager {
       };
     }
     return { success: true };
+  }
+
+  /**
+   * Delete exact catalog files that already failed full integrity verification.
+   * This is intentionally opt-in and best-effort: normal downloads never
+   * overwrite persistent model data, while Nosana empty-cache recovery calls
+   * this only after proving that the node has zero verified catalog files.
+   */
+  deleteCorruptModels(
+    comfyRoot: string,
+    files: ModelFileDescriptor[],
+  ): { deleted: number; failed: number; freedBytes: number } {
+    let deleted = 0;
+    let failed = 0;
+    let freedBytes = 0;
+    const seenPaths = new Set<string>();
+    const resolvedComfyRoot = path.resolve(comfyRoot);
+
+    for (const file of files) {
+      const destinationPath = path.resolve(
+        comfyRoot,
+        normalizeDestinationFolder(file.destinationFolder),
+        file.tensorFile,
+      );
+      if (seenPaths.has(destinationPath)) continue;
+      seenPaths.add(destinationPath);
+      if (
+        destinationPath !== resolvedComfyRoot &&
+        !destinationPath.startsWith(`${resolvedComfyRoot}${path.sep}`)
+      ) {
+        failed++;
+        logger.warn(`Refusing corrupt-model cleanup outside ComfyUI root: ${destinationPath}`);
+        continue;
+      }
+
+      try {
+        const stat = fs.lstatSync(destinationPath);
+        if (!stat.isFile() || stat.isSymbolicLink()) {
+          logger.warn(`Skipping corrupt-model cleanup for non-regular path: ${destinationPath}`);
+          failed++;
+          continue;
+        }
+
+        fs.unlinkSync(destinationPath);
+        freedBytes += stat.size;
+        deleted++;
+        try {
+          fs.unlinkSync(integrityMarkerPath(destinationPath));
+        } catch (error: any) {
+          if (error?.code !== 'ENOENT') {
+            logger.warn(
+              `Could not remove stale integrity marker for ${destinationPath}: ${error?.message}`,
+            );
+          }
+        }
+        logger.warn(`Deleted corrupt model before Nosana recovery: ${destinationPath}`);
+      } catch (error: any) {
+        if (error?.code === 'ENOENT') continue;
+        failed++;
+        logger.warn(`Could not delete corrupt model ${destinationPath}: ${error?.message}`);
+      }
+    }
+
+    return { deleted, failed, freedBytes };
   }
 
   /**

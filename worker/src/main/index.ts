@@ -2,7 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
-import { loadConfig } from '../config.js';
+import { loadConfig, shouldRecoverNosanaModelInventory } from '../config.js';
 import { logger, registerAdditionalEventMetadata, logErrorAndExit, gracefulExit } from '../logger.js';
 import { WorkflowTemplateManager } from '../workflows/templateManager.js';
 import { WorkflowConfigLoader } from '../workflows/configLoader.js';
@@ -206,6 +206,9 @@ async function main() {
 
   // Load workflow configuration from Sogni API
   const configLoader = new WorkflowConfigLoader(config);
+  // Set VRAM before loading the catalog because high-VRAM Nosana nodes use a
+  // reduced MiniMax configuration endpoint as well as VRAM workflow filtering.
+  configLoader.setVRAM(hardwareInfo.vram);
   await configLoader.loadConfiguration();
   // Prompt-safety vocabulary is served from its dedicated endpoint. initializeNSFWTextTerms
   // throws when it comes up empty: a worker must never run unfiltered.
@@ -214,11 +217,6 @@ async function main() {
 
   // Initialize NSFW image model (prompt text terms are loaded from API config above)
   await initializeNSFWModel();
-
-  // Set VRAM constraint for workflow filtering
-  // This filters out workflows that require more VRAM than available
-  // (e.g., 14B models require 24GB, 6B models require 16GB)
-  configLoader.setVRAM(hardwareInfo.vram);
 
   logger.info(`ComfyUI root: ${config.comfyRoot}`);
 
@@ -1064,6 +1062,34 @@ async function main() {
     localInventoryScanTimer.unref();
   }
 
+  /**
+   * Relax only Nosana's implicit cached-only model policy when the node has no
+   * verified catalog files after full verification. Explicit operator opt-outs
+   * and storage caps remain authoritative. LoRA downloads stay cached-only.
+   */
+  const enableNosanaEmptyInventoryRecovery = (): boolean => {
+    const inventory = configLoader.getLocalModelInventory(config.comfyRoot);
+    if (!shouldRecoverNosanaModelInventory(config, inventory.verifiedFiles.length)) {
+      return false;
+    }
+
+    const cleanup = downloadManager.deleteCorruptModels(
+      config.comfyRoot,
+      inventory.unverifiedFiles,
+    );
+    config.disableAutomaticDownloads = false;
+    logger.warn(
+      inventory.installedFiles.length === 0
+        ? 'Nosana model recovery enabled: no catalog models are installed; ' +
+          'workflow model downloads are enabled for this worker session'
+        : `Nosana model recovery enabled: all ${inventory.installedFiles.length} installed catalog ` +
+          `model file(s) failed integrity verification; deleted ${cleanup.deleted}, ` +
+          `${cleanup.failed} could not be deleted; workflow model downloads are enabled for this worker session`,
+    );
+    return true;
+  };
+
+  startupModelRouting: while (true) {
   // REMOTE COMFY MODE: Check models via API (or trust), no downloads
   if (config.isRemoteComfy) {
     if (config.trustRemoteModels) {
@@ -1284,6 +1310,14 @@ async function main() {
   }
   // DISABLED DOWNLOADS (primary but no auto-download)
   else {
+    // A zero-dependency workflow (for example RTX VSR) can be available even
+    // when the node has no model weights at all. Decide Nosana recovery from
+    // verified catalog files, never from the workflow count.
+    const initialModelInventory = configLoader.getLocalModelInventory(config.comfyRoot);
+    const mustResolveNosanaModelRecovery = shouldRecoverNosanaModelInventory(
+      config,
+      initialModelInventory.verifiedFiles.length,
+    );
     const unverifiedExistingFiles = configLoader.getUnverifiedExistingFiles(config.comfyRoot);
     if (unverifiedExistingFiles.length > 0) {
       const verificationActivity = activityGate.tryAcquireBackgroundDownload(
@@ -1293,10 +1327,6 @@ async function main() {
         throw new Error('Worker lifecycle drain began before cached model verification could be admitted');
       }
 
-      logger.info(
-        `Verifying ${unverifiedExistingFiles.length} cached model file(s) after health startup; ` +
-        'network acquisition remains disabled',
-      );
       sogniSocket.setDownloadingModel('verifying-cached-models');
       let hasConnected = false;
 
@@ -1315,26 +1345,48 @@ async function main() {
       };
 
       const verifyCachedFiles = async () => {
-        const verification = await downloadManager.verifyExistingModelsDetailed(
-          config.comfyRoot,
-          unverifiedExistingFiles,
-          {
-            onFileComplete: async (result) => {
-              if (result.success) {
-                await reconcileVerifiedInventory();
-              }
+        const totalFiles = unverifiedExistingFiles.length;
+        let passedFiles = 0;
+        let failedFiles = 0;
+        logger.info(
+          `Found ${totalFiles} existing cached model file(s) without current integrity verification ` +
+          '(integrity marker missing, stale, or invalid); verifying file contents after health startup; ' +
+          'network acquisition remains disabled',
+        );
+
+        try {
+          const verification = await downloadManager.verifyExistingModelsDetailed(
+            config.comfyRoot,
+            unverifiedExistingFiles,
+            {
+              onFileComplete: async (result) => {
+                if (result.success) {
+                  passedFiles++;
+                  await reconcileVerifiedInventory();
+                } else {
+                  failedFiles++;
+                }
+              },
             },
-          },
-        );
-        logger[verification.success ? 'info' : 'warn'](
-          verification.success
-            ? 'Cached model integrity verification completed'
-            : 'One or more cached model files failed integrity verification and remain unavailable',
-          verification.success ? undefined : { error: verification.error },
-        );
+          );
+          logger[verification.success ? 'info' : 'warn'](
+            verification.success
+              ? `Cached model integrity verification completed successfully: ${passedFiles}/${totalFiles} file(s) passed`
+              : `Cached model integrity verification completed with failures: ${passedFiles} passed, ` +
+                `${failedFiles} failed; failed files remain unavailable`,
+            verification.success ? undefined : { error: verification.error },
+          );
+        } catch (error) {
+          logger.error(
+            `Cached model integrity verification aborted unexpectedly after ` +
+            `${passedFiles + failedFiles}/${totalFiles} file(s): ${passedFiles} passed, ${failedFiles} failed`,
+            { error: (error as Error).message },
+          );
+          throw error;
+        }
       };
 
-      if (availableWorkflows.length > 0) {
+      if (availableWorkflows.length > 0 && !mustResolveNosanaModelRecovery) {
         // Advertise only workflows that were already verified, then verify the
         // remaining cached files incrementally without blocking health/startup.
         configLoader.updateAvailableWorkflows(config.comfyRoot, false);
@@ -1349,10 +1401,8 @@ async function main() {
         void (async () => {
           try {
             await verifyCachedFiles();
-          } catch (error) {
-            logger.error('Cached model integrity verification failed unexpectedly', {
-              error: (error as Error).message,
-            });
+          } catch {
+            // verifyCachedFiles logs the partial result before rethrowing.
           } finally {
             sogniSocket.setDownloadingModel(false);
             try {
@@ -1369,24 +1419,39 @@ async function main() {
       } else {
         // No verified workflow exists yet. Stay health-visible while the local
         // bytes are checked, connect as soon as one workflow becomes valid, and
-        // never turn a disappearing/missing file into a network download.
+        // turn on network recovery only if a default-cached Nosana node proves
+        // that it has zero verified catalog files.
+        let retryWithNosanaRecovery = false;
         try {
           await verifyCachedFiles();
           sogniSocket.setDownloadingModel(false);
-          await reconcileVerifiedInventory();
-
-          if (!hasConnected) {
-            await logErrorAndExit(
-              'No verified workflows available and automatic downloads disabled. Exiting...',
-              3,
-            );
+          if (
+            mustResolveNosanaModelRecovery &&
+            enableNosanaEmptyInventoryRecovery()
+          ) {
+            retryWithNosanaRecovery = true;
+          } else {
+            await reconcileVerifiedInventory();
+            if (!hasConnected) {
+              await logErrorAndExit(
+                'No verified workflows available and automatic downloads disabled. Exiting...',
+                3,
+              );
+            }
           }
         } finally {
           sogniSocket.setDownloadingModel(false);
           verificationActivity.settle();
         }
+        if (retryWithNosanaRecovery) {
+          continue startupModelRouting;
+        }
       }
     } else {
+      if (enableNosanaEmptyInventoryRecovery()) {
+        continue startupModelRouting;
+      }
+
       configLoader.updateAvailableWorkflows(config.comfyRoot);
       const readyWorkflows = getReadyWorkflows();
 
@@ -1397,6 +1462,8 @@ async function main() {
       logger.info(`Ready workflows (${readyWorkflows.length}):\n  - ${readyWorkflows.join('\n  - ')}`);
       await connectAndSetupSogni();
     }
+  }
+  break;
   }
 }
 
