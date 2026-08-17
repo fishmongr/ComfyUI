@@ -188,6 +188,23 @@ release. Increment only when the local version has already been published. Do
 not treat the mutable `latest` alias as a distinct release; record its digest
 alongside the concrete tag when checking.
 
+Tag every worker release in git as `comfy-worker-v<version>` on the exact commit
+both images were built from, and push the tag as part of the release. Docker Hub
+remains the authority for whether a version shipped; the tag is the authority for
+*what source* shipped. Also stamp that commit into both images at build time as
+`org.opencontainers.image.revision`, so a pulled image is self-describing without
+needing the tag.
+
+This is not bookkeeping for its own sake. Tagging lapsed after
+`comfy-worker-v1.0.152`, so roughly twenty releases shipped with no ref to diff a
+build against (as of 2026-08). Reconstructing the 1.0.172 contents afterwards was
+not possible from the artifacts: the images carry no revision label, the shipped
+`worker/dist/worker.js` is string-obfuscated so content matching fails, and two
+commits landed roughly half an hour before the build finished, which left them
+unplaceable on either side of the cut. Do not try to backfill tags for
+1.0.153-1.0.172 by guessing a commit — a wrong tag is worse than a missing one.
+Start the practice at the next release.
+
 Both worker Dockerfiles are ordered volatile-last; an edit early in the
 runtime stage (ENV/ARG/apt/base image) invalidates every later layer and
 forces a multi-hour full rebuild of BOTH tracks (a one-line ENV,
