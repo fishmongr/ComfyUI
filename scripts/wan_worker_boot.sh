@@ -44,6 +44,16 @@ die() {
   exit 1
 }
 
+# Detect WSL2. The WSL2 kernel release always carries a "microsoft"/"WSL" tag
+# (e.g. 6.18.33.2-microsoft-standard-WSL2) and containers share the host kernel,
+# so this is readable from inside Docker Desktop. Mirrors isRunningOnWSL2() in
+# worker/src/hardware.ts, which drives the reported userAgent.
+is_wsl2() {
+  local release
+  release=$(uname -r 2>/dev/null | tr '[:upper:]' '[:lower:]')
+  [[ "${release}" == *microsoft* || "${release}" == *wsl* ]]
+}
+
 # ==============================================================================
 # Volume and Data Initialization
 # ==============================================================================
@@ -491,6 +501,32 @@ ensure_gpu() {
       export PYTORCH_CUDA_ALLOC_CONF="max_split_size_mb:256,expandable_segments:True"
       ;;
   esac
+
+  # WSL2 override — platform trumps GPU class.
+  #
+  # expandable_segments relies on the CUDA virtual-memory (VMM) APIs, which WSL2
+  # does not properly support. When it is enabled there, PyTorch aborts mid-job
+  # with:
+  #   !handles_.at(i) INTERNAL ASSERT FAILED at
+  #   "/pytorch/c10/cuda/CUDACachingAllocator.cpp":396
+  #
+  # Production evidence (Datadog, 15d window ending 2026-08-16): 1,151 such
+  # aborts across exactly three workers — nftTokenId 68, 3 and 48 — every one of
+  # them a WSL2 RTX 4090 (ada_high). Twelve-plus Linux RTX 4090 workers on the
+  # same GPU class and the same allocator string produced none. The table above
+  # only guards the Blackwell classes, because the failure was first diagnosed on
+  # Blackwell; the real axis is the platform, so force it off for every WSL2
+  # worker regardless of GPU class.
+  if is_wsl2; then
+    local alloc_before="${PYTORCH_CUDA_ALLOC_CONF}"
+    export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF//expandable_segments:True/expandable_segments:False}"
+    if [[ "${PYTORCH_CUDA_ALLOC_CONF}" != "${alloc_before}" ]]; then
+      log "WSL2 detected: forced expandable_segments:False (CUDA VMM unsupported on WSL2)"
+    else
+      log "WSL2 detected: expandable_segments already disabled for class ${gpu_class}"
+    fi
+  fi
+
   log "GPU-optimized PYTORCH_CUDA_ALLOC_CONF: ${PYTORCH_CUDA_ALLOC_CONF}"
 
   # MANDATORY auto-configuration of OMP_NUM_THREADS

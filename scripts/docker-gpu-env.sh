@@ -40,6 +40,16 @@ fi
 
 echo "# GPU-optimized environment for: ${GPU_TYPE}"
 
+# Detect WSL2. Mirrors is_wsl2() in scripts/wan_worker_boot.sh, which is the
+# runtime authority; kept in sync so this helper never emits a value the boot
+# script would immediately override.
+is_wsl2() {
+  local release
+  release=$(uname -r 2>/dev/null | tr '[:upper:]' '[:lower:]')
+  [[ "${release}" == *microsoft* || "${release}" == *wsl* ]]
+}
+
+emit_gpu_env() {
 case "${GPU_TYPE}" in
   # ===========================================================================
   # BLACKWELL ARCHITECTURE (SM100) - RTX 5090
@@ -458,3 +468,15 @@ COMFY_FP8_COMPUTE=0
 EOF
     ;;
 esac
+}
+
+# WSL2 override — platform trumps GPU class. expandable_segments depends on the
+# CUDA VMM APIs, which WSL2 does not properly support; leaving it on there aborts
+# jobs with an INTERNAL ASSERT in CUDACachingAllocator.cpp. See the longer note
+# in scripts/wan_worker_boot.sh.
+if is_wsl2; then
+  echo "# WSL2 detected: expandable_segments forced off (CUDA VMM unsupported)"
+  emit_gpu_env | sed 's/expandable_segments:True/expandable_segments:False/'
+else
+  emit_gpu_env
+fi
