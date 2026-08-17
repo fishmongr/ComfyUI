@@ -21,7 +21,8 @@
  *    floor is raised to coldStartFloorSec to allow slow cold model loads.
  *    Long tiled VAE decodes emit no websocket events, so the floor must stay
  *    comfortably above the slowest legitimate decode (~5-8 min on 24GB cards
- *    for 505-frame clips).
+ *    for 505-frame clips). The same raised floor applies in the gap between
+ *    phases of a multi-phase workflow — see `betweenPhases` below.
  *
  * 2. OVERRUN: total inference wall time exceeds
  *    max(overrunFloorSec, overrunMultiplier x initial ETA estimate). Catches
@@ -127,6 +128,14 @@ export interface WatchdogSnapshot {
   sampleCount: number;
   /** Initial full-job ETA estimate in seconds (etaState.initialETASeconds). */
   initialETASeconds: number;
+  /** Phase currently being rendered, 1-based (etaState.currentPhase). */
+  currentPhase?: number;
+  /** Phases expected for this workflow (etaState.totalPhases). */
+  totalPhases?: number;
+  /** Progress steps completed within the current phase (etaState.stepsInPhase). */
+  stepsInPhase?: number;
+  /** Steps the current phase reports in total (etaState.maxStepsInPhase). */
+  maxStepsInPhase?: number;
 }
 
 export interface WatchdogVerdict {
@@ -154,19 +163,51 @@ export function evaluateWatchdog(
 
   // Rule 1: stall — no liveness signal for far longer than a step should take.
   const beforeFirstProgress = snapshot.sampleCount === 0;
-  const floorSec = beforeFirstProgress
-    ? Math.max(config.stallFloorSec, config.coldStartFloorSec)
-    : config.stallFloorSec;
+
+  // A multi-phase workflow goes quiet in the gap between phases. LTX-2 renders a
+  // half-resolution sampler pass (phase 1) and then a full-resolution upsampler
+  // pass (phase 2); phase 2's first iteration is already running but emits no
+  // websocket event until it completes, and the phase transition itself is only
+  // observed when that event finally arrives. For the whole gap the ETA state
+  // still reads "phase 1, all its steps done", so the stall rule saw a normal
+  // mid-render silence and charged it against stallFloorSec.
+  //
+  // That killed healthy renders: at 1088x1920 a first stage-2 iteration
+  // legitimately runs past 10 minutes, and in production every high-resolution
+  // LTX-2 abort on nftTokenId 19 had this exact shape (8/8 phase-1 steps, then
+  // ~620s of silence against a 600s floor) while the job was still progressing.
+  //
+  // Treat the gap like a cold start. The previous phase's EWMA is measured at a
+  // different resolution and says nothing about the new phase's step cost, so
+  // the adaptive term is not meaningful here either — the raised floor governs.
+  const betweenPhases =
+    snapshot.totalPhases !== undefined &&
+    snapshot.currentPhase !== undefined &&
+    snapshot.maxStepsInPhase !== undefined &&
+    snapshot.stepsInPhase !== undefined &&
+    snapshot.totalPhases > snapshot.currentPhase &&
+    snapshot.maxStepsInPhase > 0 &&
+    snapshot.stepsInPhase >= snapshot.maxStepsInPhase;
+
+  const floorSec =
+    beforeFirstProgress || betweenPhases
+      ? Math.max(config.stallFloorSec, config.coldStartFloorSec)
+      : config.stallFloorSec;
   const adaptiveSec = (config.stepCliffRatio * snapshot.ewmaStepDurationMs) / 1000;
   const stallThresholdSec = Math.max(floorSec, adaptiveSec);
   if (gapSec > stallThresholdSec) {
+    const progressNote = beforeFirstProgress
+      ? 'no progress received yet'
+      : betweenPhases
+        ? `phase ${snapshot.currentPhase}/${snapshot.totalPhases} complete, awaiting first step of next phase`
+        : `${snapshot.sampleCount} steps completed`;
     return {
       rule: 'stall',
       reason:
         `no render activity for ${Math.round(gapSec)}s ` +
         `(threshold ${Math.round(stallThresholdSec)}s = max(floor ${floorSec}s, ` +
         `${config.stepCliffRatio}x EWMA step ${Math.round(snapshot.ewmaStepDurationMs)}ms); ` +
-        `${beforeFirstProgress ? 'no progress received yet' : `${snapshot.sampleCount} steps completed`})`,
+        `${progressNote})`,
     };
   }
 

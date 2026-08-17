@@ -141,4 +141,87 @@ assert(
 
 }
 
+// --- multi-phase gap: LTX-2 stage 1 -> stage 2 (regression, nftTokenId 19) ---
+{
+  // The exact production shape: an 8-step phase-1 pass at 544x960 averaging
+  // ~2.8s/step completes, then phase 2 (the 1088x1920 upsampler) runs its first
+  // iteration silently. Observed aborts fired at ~620s against the 600s floor.
+  const phaseGap = {
+    sampleCount: 8,
+    ewmaStepDurationMs: 2_800,
+    currentPhase: 1,
+    totalPhases: 2,
+    stepsInPhase: 8,
+    maxStepsInPhase: 8,
+  };
+
+  assert(
+    evaluateWatchdog(
+      snap({ ...phaseGap, lastActivityMs: T0 - 628_000, inferenceStartMs: T0 - 700_000 }),
+    ) === null,
+    'a 628s gap awaiting the next phase is not a stall (was the false abort)',
+  );
+
+  // The cold-start floor still bounds it — a genuinely hung phase 2 is caught.
+  {
+    const v = evaluateWatchdog(
+      snap({ ...phaseGap, lastActivityMs: T0 - 1_600_000, inferenceStartMs: T0 - 1_700_000 }),
+    );
+    assert(v?.rule === 'stall', 'a phase gap past the cold-start floor still trips');
+    assert(
+      v.reason.includes('phase 1/2 complete'),
+      `phase-gap reason names the phase state, got: ${v?.reason}`,
+    );
+  }
+
+  // Mid-phase silence is unaffected: same timings, but phase 1 still has steps
+  // left, so this is an ordinary stall and must still fire at the 600s floor.
+  assert(
+    evaluateWatchdog(
+      snap({
+        ...phaseGap,
+        stepsInPhase: 5,
+        lastActivityMs: T0 - 628_000,
+        inferenceStartMs: T0 - 700_000,
+      }),
+    )?.rule === 'stall',
+    'silence mid-phase is still a stall',
+  );
+
+  // The final phase has no successor to wait for, so its silence is a stall.
+  assert(
+    evaluateWatchdog(
+      snap({
+        ...phaseGap,
+        currentPhase: 2,
+        lastActivityMs: T0 - 628_000,
+        inferenceStartMs: T0 - 700_000,
+      }),
+    )?.rule === 'stall',
+    'silence after the last phase is still a stall',
+  );
+
+  // Single-phase workflows keep the old behavior exactly.
+  assert(
+    evaluateWatchdog(
+      snap({
+        ...phaseGap,
+        currentPhase: 1,
+        totalPhases: 1,
+        lastActivityMs: T0 - 628_000,
+        inferenceStartMs: T0 - 700_000,
+      }),
+    )?.rule === 'stall',
+    'single-phase workflows are unaffected by the phase-gap allowance',
+  );
+
+  // Snapshots without phase fields (any caller that omits them) behave as before.
+  assert(
+    evaluateWatchdog(
+      snap({ lastActivityMs: T0 - 628_000, inferenceStartMs: T0 - 700_000 }),
+    )?.rule === 'stall',
+    'omitting phase fields preserves the previous stall behavior',
+  );
+}
+
 console.log('=== watchdog tests: ALL PASSED ===');

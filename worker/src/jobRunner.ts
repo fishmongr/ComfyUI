@@ -902,6 +902,12 @@ export class JobRunner {
           ewmaStepDurationMs: eta.ewmaStepDurationMs,
           sampleCount: eta.sampleCount,
           initialETASeconds: eta.initialETASeconds,
+          // Multi-phase workflows go silent between phases; the watchdog needs
+          // these to tell that gap apart from a genuinely hung render.
+          currentPhase: eta.currentPhase,
+          totalPhases: eta.totalPhases,
+          stepsInPhase: eta.stepsInPhase,
+          maxStepsInPhase: eta.maxStepsInPhase,
         },
         wdConfig,
       );
