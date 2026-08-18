@@ -124,7 +124,9 @@ def _validate_sort_field(requested: str | None) -> str:
     return "created_at"
 
 
-def _build_preview_url_from_view(tags: list[str], user_metadata: dict[str, Any] | None) -> str | None:
+def _build_preview_url_from_view(
+    tags: list[str], user_metadata: dict[str, Any] | None
+) -> str | None:
     """Build a /api/view preview URL from asset tags and user_metadata filename."""
     if not user_metadata:
         return None
@@ -150,16 +152,22 @@ def _build_preview_url_from_view(tags: list[str], user_metadata: dict[str, Any] 
     return url
 
 
-def _build_asset_response(result: schemas.AssetDetailResult | schemas.UploadResult) -> schemas_out.Asset:
+def _build_asset_response(
+    result: schemas.AssetDetailResult | schemas.UploadResult,
+) -> schemas_out.Asset:
     """Build an Asset response from a service result."""
     if result.ref.preview_id:
         preview_detail = get_asset_detail(result.ref.preview_id)
         if preview_detail:
-            preview_url = _build_preview_url_from_view(preview_detail.tags, preview_detail.ref.user_metadata)
+            preview_url = _build_preview_url_from_view(
+                preview_detail.tags, preview_detail.ref.user_metadata
+            )
         else:
             preview_url = None
     else:
-        preview_url = _build_preview_url_from_view(result.tags, result.ref.user_metadata)
+        preview_url = _build_preview_url_from_view(
+            result.tags, result.ref.user_metadata
+        )
     return schemas_out.Asset(
         id=result.ref.id,
         name=result.ref.name,
@@ -263,7 +271,9 @@ async def get_asset_route(request: web.Request) -> web.Response:
             USER_MANAGER.get_request_user_id(request),
         )
         return _build_error_response(500, "INTERNAL", "Unexpected server error.")
-    return web.json_response(payload.model_dump(mode="json", exclude_none=True), status=200)
+    return web.json_response(
+        payload.model_dump(mode="json", exclude_none=True), status=200
+    )
 
 
 @ROUTES.get(f"/api/assets/{{id:{UUID_RE}}}/content")
@@ -290,12 +300,15 @@ async def download_asset_content(request: web.Request) -> web.Response:
             404, "FILE_NOT_FOUND", "Underlying file not found on disk."
         )
 
-    _DANGEROUS_MIME_TYPES = {
-        "text/html", "text/html-sandboxed", "application/xhtml+xml",
-        "text/javascript", "text/css",
-    }
-    if content_type in _DANGEROUS_MIME_TYPES:
+    # User-controlled asset content must never render inline in the app origin
+    # (stored XSS via SVG/HTML/XML). Force dangerous types to download and
+    # override any requested inline disposition. Centralised through
+    # folder_paths.is_dangerous_content_type so this can't drift from /view and
+    # /userdata (the previous inline set here omitted image/svg+xml and missed
+    # the charset/casing/+xml-dialect bypasses).
+    if folder_paths.is_dangerous_content_type(content_type):
         content_type = "application/octet-stream"
+        disposition = "attachment"
 
     safe_name = (filename or "").replace("\r", "").replace("\n", "")
     encoded = urllib.parse.quote(safe_name)
@@ -369,7 +382,9 @@ async def create_asset_from_hash_route(request: web.Request) -> web.Response:
         **asset.model_dump(),
         created_new=result.created_new,
     )
-    return web.json_response(payload_out.model_dump(mode="json", exclude_none=True), status=201)
+    return web.json_response(
+        payload_out.model_dump(mode="json", exclude_none=True), status=201
+    )
 
 
 @ROUTES.post("/api/assets")
@@ -472,7 +487,9 @@ async def upload_asset(request: web.Request) -> web.Response:
         created_new=result.created_new,
     )
     status = 201 if result.created_new else 200
-    return web.json_response(payload_out.model_dump(mode="json", exclude_none=True), status=status)
+    return web.json_response(
+        payload_out.model_dump(mode="json", exclude_none=True), status=status
+    )
 
 
 @ROUTES.put(f"/api/assets/{{id:{UUID_RE}}}")
@@ -510,7 +527,9 @@ async def update_asset_route(request: web.Request) -> web.Response:
             USER_MANAGER.get_request_user_id(request),
         )
         return _build_error_response(500, "INTERNAL", "Unexpected server error.")
-    return web.json_response(payload.model_dump(mode="json", exclude_none=True), status=200)
+    return web.json_response(
+        payload.model_dump(mode="json", exclude_none=True), status=200
+    )
 
 
 @ROUTES.delete(f"/api/assets/{{id:{UUID_RE}}}")
@@ -627,7 +646,9 @@ async def add_asset_tags(request: web.Request) -> web.Response:
         )
         return _build_error_response(500, "INTERNAL", "Unexpected server error.")
 
-    return web.json_response(payload.model_dump(mode="json", exclude_none=True), status=200)
+    return web.json_response(
+        payload.model_dump(mode="json", exclude_none=True), status=200
+    )
 
 
 @ROUTES.delete(f"/api/assets/{{id:{UUID_RE}}}/tags")
@@ -674,7 +695,9 @@ async def delete_asset_tags(request: web.Request) -> web.Response:
         )
         return _build_error_response(500, "INTERNAL", "Unexpected server error.")
 
-    return web.json_response(payload.model_dump(mode="json", exclude_none=True), status=200)
+    return web.json_response(
+        payload.model_dump(mode="json", exclude_none=True), status=200
+    )
 
 
 @ROUTES.get("/api/assets/tags/refine")
@@ -696,7 +719,9 @@ async def get_tags_refine(request: web.Request) -> web.Response:
         limit=q.limit,
     )
     payload = schemas_out.TagHistogram(tag_counts=tag_counts)
-    return web.json_response(payload.model_dump(mode="json", exclude_none=True), status=200)
+    return web.json_response(
+        payload.model_dump(mode="json", exclude_none=True), status=200
+    )
 
 
 @ROUTES.post("/api/assets/seed")
