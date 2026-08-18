@@ -23,7 +23,7 @@ import { logger, logErrorAndExit } from './logger.js';
 import { evaluateWatchdog, getWatchdogProfile, WATCHDOG_CHECK_INTERVAL_MS, WATCHDOG_EXIT_CODE, WatchdogVerdict } from './watchdog.js';
 import { PhysicalGpuSnapshot, readPhysicalGpuSnapshot, waitForGpuDrain } from './gpuDrain.js';
 import { checkIfPromptIsNSFW, detectNSFW } from './services/safety.js';
-import { validateMetadata, validateVideoSize, validateImageSize, MIN_VALID_IMAGE_SIZE } from './services/metadata.js';
+import { validateMetadata, validateVideoSize, validateImageSize, maxChannelMean, BLACK_IMAGE_MAX_MEAN, IMAGE_SIGNAL_MIN_MEAN, MIN_VALID_IMAGE_SIZE } from './services/metadata.js';
 import { convertImageFormat } from './services/imageConvert.js';
 import { trimVideoFrames, getVideoMetadata, interpolateVideoToFps, convertAudioFormat, stripAudioFromVideo, normalizeMiniMaxH3ReferenceVideo, getMediaDuration, validateMiniMaxH3ReferenceDurations } from './utils/video.js';
 import {
@@ -471,6 +471,12 @@ interface ActiveJob {
   nsfwFailure: boolean;
   seed: number;
   steps: number; // Validated and defaulted steps value from buildWorkflowPrompt
+  /**
+   * Brightest channel mean (0-255) of an upscale job's source image, when it
+   * could be measured. Left undefined for every other workflow, and when the
+   * source could not be decoded, so the black-result check fails open.
+   */
+  upscaleSourceMean?: number;
   // Preview tracking (time-based, not step-based)
   previewsEnabled: boolean;
   lastPreviewUploadTime: number; // Timestamp of last preview upload
@@ -1554,6 +1560,23 @@ export class JobRunner {
           audioDurations.push(await getMediaDuration(sourcePath, `reference audio '${key}'`));
         }
         validateMiniMaxH3ReferenceDurations('audio', audioDurations);
+      }
+
+      // Measure the upscaler's source while its path is still a local file:
+      // the remote upload below replaces paths with ComfyUI input filenames.
+      // publishArtifacts compares this against the result to catch a silently
+      // black upscale, which the file-size gate cannot see at these sizes.
+      // This measurement is an optional safety net, never a gate: if the source
+      // cannot be read or decoded the value stays undefined and the result
+      // check below is skipped, exactly as it behaved before this existed.
+      if (isUpscaleWorkflow(job.workflowId) && assets.startingImage?.path) {
+        try {
+          activeJob.upscaleSourceMean = await maxChannelMean(
+            await fs.readFile(assets.startingImage.path),
+          ) ?? undefined;
+        } catch (error) {
+          logger.warn(`Could not measure upscale source brightness: ${(error as Error).message}`);
+        }
       }
 
       // For remote ComfyUI, upload assets after local preprocessing and replace paths
@@ -2819,6 +2842,27 @@ export class JobRunner {
         const sizeKB = (buffer.length / 1024).toFixed(1);
         logger.warn(`Corrupt image detected: file size too small (${sizeKB}KB)`);
         throw new Error('Corrupt image: file size too small');
+      }
+
+      // RTX VSR can return an entirely black frame with no error on some
+      // cards, and the size gate above cannot see it: a black upscale is far
+      // larger than MIN_VALID_IMAGE_SIZE at every resolution this workflow
+      // produces. Only reject when the source carried real picture data, so a
+      // deliberately black source is still upscaled normally.
+      if (
+        resource === 'image' &&
+        isUpscaleWorkflow(job.workflowId) &&
+        activeJob.upscaleSourceMean !== undefined &&
+        activeJob.upscaleSourceMean >= IMAGE_SIGNAL_MIN_MEAN
+      ) {
+        const outputMean = await maxChannelMean(buffer);
+        if (outputMean !== null && outputMean <= BLACK_IMAGE_MAX_MEAN) {
+          logger.warn(
+            `Black upscale detected: source mean ${activeJob.upscaleSourceMean.toFixed(2)} ` +
+            `became ${outputMean.toFixed(2)}`,
+          );
+          throw new Error('Corrupt image: upscaler returned a black frame');
+        }
       }
 
       if (resource === 'media' && !validateVideoSize(buffer, job.clientParams.frames)) {

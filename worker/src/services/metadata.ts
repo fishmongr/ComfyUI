@@ -1,5 +1,6 @@
 import extractChunks from 'png-chunks-extract';
 import { decode as decodeText } from 'png-chunk-text';
+import sharp from 'sharp';
 import { logger } from '../logger.js';
 import { isVideoWorkflow, WorkflowId } from '../types.js';
 
@@ -479,4 +480,52 @@ export function validateVideoSize(buffer: Buffer, requestedFrames?: number): boo
  */
 export function validateImageSize(buffer: Buffer): boolean {
   return buffer.length >= MIN_VALID_IMAGE_SIZE;
+}
+
+// Channel means on the 0-255 scale. An image whose brightest channel averages
+// at or below BLACK_IMAGE_MAX_MEAN is indistinguishable from a black frame; a
+// source whose brightest channel averages at least IMAGE_SIGNAL_MIN_MEAN
+// carried real picture information. The gap between the two keeps a merely
+// dark-but-valid image out of both buckets.
+export const BLACK_IMAGE_MAX_MEAN = 1.0;
+export const IMAGE_SIGNAL_MIN_MEAN = 5.0;
+
+/**
+ * Largest per-channel mean brightness (0-255) in an image, or null when the
+ * buffer could not be decoded.
+ *
+ * MIN_VALID_IMAGE_SIZE only catches a black frame while the file stays tiny,
+ * which stops being true as resolution grows: a solid-black PNG measures ~12KB
+ * at 2048px square but ~48KB at 4096px and ~671KB at 15360px, and the JPEG we
+ * emit above 7680px is larger still. Upscaler output is large by definition, so
+ * detecting a black result there needs the pixels, not the file size.
+ *
+ * The image is shrunk to a 32px box first, so the cost is a decode plus a few
+ * thousand bytes of arithmetic rather than a full-resolution scan.
+ */
+export async function maxChannelMean(buffer: Buffer): Promise<number | null> {
+  try {
+    // limitInputPixels is disabled because a 16K square exceeds sharp's default
+    // ceiling, and this only ever reads an artifact the worker just produced.
+    const { data, info } = await sharp(buffer, {
+      sequentialRead: true,
+      limitInputPixels: false,
+    })
+      .resize(32, 32, { fit: 'inside' })
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+
+    if (info.channels < 1 || data.length === 0) return null;
+
+    const totals = new Array<number>(info.channels).fill(0);
+    for (let i = 0; i < data.length; i += info.channels) {
+      for (let c = 0; c < info.channels; c += 1) totals[c] += data[i + c];
+    }
+    const pixels = data.length / info.channels;
+    return Math.max(...totals.map(total => total / pixels));
+  } catch (error) {
+    logger.warn(`Could not measure image brightness: ${(error as Error).message}`);
+    return null;
+  }
 }

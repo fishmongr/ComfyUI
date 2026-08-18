@@ -12,6 +12,7 @@
     "test:workflows": "tsx src/test-workflows.ts",
     "test:10eros": "tsx test/10eros-build.ts",
     "test:rtx-vsr": "tsx test/rtx-vsr-build.ts",
+    "test:black-upscale": "tsx test/black-upscale-detection.ts",
     "test:ltx-dimensions": "tsx test/ltx-dimensions.ts",
     "test:ltx-ab": "tsx test/ltx-ab-build.ts",
     "test:ltx25": "tsx test/ltx25-build.ts",
