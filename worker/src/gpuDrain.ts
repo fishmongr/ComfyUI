@@ -73,12 +73,37 @@ export function parseNvidiaSmiSnapshot(output: string): PhysicalGpuSnapshot | nu
   return { memoryUsedMiB, memoryTotalMiB, utilizationPercent };
 }
 
+/**
+ * The device this worker renders on, as an `nvidia-smi --id` selector.
+ *
+ * A multi-GPU host hands every card to each worker container and pins the worker
+ * to one of them with CUDA_VISIBLE_DEVICES. That pinning binds torch, but not
+ * nvidia-smi, so an unscoped query also reports the cards sibling workers are
+ * rendering on: their VRAM lands in the aggregated total and their load becomes
+ * this snapshot's utilization, which no amount of local cleanup can bring down.
+ *
+ * Returns null when the variable is unset or names several devices, leaving the
+ * aggregate reading in place — that is the correct view when the worker really
+ * does own more than one GPU.
+ */
+export function resolveAssignedGpuSelector(
+  env: NodeJS.ProcessEnv = process.env,
+): string | null {
+  const devices = (env.CUDA_VISIBLE_DEVICES ?? '')
+    .split(',')
+    .map(entry => entry.trim())
+    .filter(Boolean);
+  return devices.length === 1 ? devices[0] : null;
+}
+
 /** Read physical VRAM and utilization instead of relying on ComfyUI queue state. */
 export async function readPhysicalGpuSnapshot(): Promise<PhysicalGpuSnapshot | null> {
+  const selector = resolveAssignedGpuSelector();
   try {
     const { stdout } = await execFileAsync(
       'nvidia-smi',
       [
+        ...(selector === null ? [] : [`--id=${selector}`]),
         '--query-gpu=memory.used,memory.total,utilization.gpu',
         '--format=csv,noheader,nounits',
       ],
@@ -114,14 +139,33 @@ export function getGpuDrainThresholds(
   };
 }
 
+/**
+ * Drained means no CUDA work is still running, which is what makes it safe to
+ * start the next job. It deliberately does not mean VRAM was returned to the
+ * driver.
+ *
+ * PyTorch's caching allocator keeps freed blocks in a process-local pool instead
+ * of returning them to the driver — true of the native backend and of
+ * cudaMallocAsync alike — and nvidia-smi goes on counting that pool as used
+ * memory for as long as the worker process lives. Gating on device memory
+ * therefore cannot clear after a cancelled render. Measured in production on a
+ * single-GPU host: 42 of 42 post-interrupt drains held 11-19 GiB with
+ * utilization pinned at 0 for the full 45s window (stableSamples 0, so it never
+ * once dipped under), and the worker self-terminated every time, turning one
+ * artist pressing cancel into a full worker restart. The pooled VRAM is this
+ * worker's own to reuse, so it cannot starve the job that follows, and genuine
+ * exhaustion still arrives as an OOM that attemptOOMRecovery handles.
+ *
+ * Memory is still measured and reported through getGpuDrainThresholds so a real
+ * leak stays visible in the logs; only utilization decides the verdict.
+ */
 export function isGpuDrained(
   snapshot: PhysicalGpuSnapshot,
   baseline: PhysicalGpuSnapshot | null,
   config: Readonly<GpuDrainConfig> = DEFAULT_GPU_DRAIN_CONFIG,
 ): boolean {
   const thresholds = getGpuDrainThresholds(snapshot, baseline, config);
-  return snapshot.memoryUsedMiB <= thresholds.memoryUsedMiB
-    && snapshot.utilizationPercent <= thresholds.utilizationPercent;
+  return snapshot.utilizationPercent <= thresholds.utilizationPercent;
 }
 
 export async function waitForGpuDrain(

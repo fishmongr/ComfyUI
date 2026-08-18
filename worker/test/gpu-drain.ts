@@ -3,6 +3,7 @@ import {
   getGpuDrainThresholds,
   isGpuDrained,
   parseNvidiaSmiSnapshot,
+  resolveAssignedGpuSelector,
   waitForGpuDrain,
   PhysicalGpuSnapshot,
 } from '../src/gpuDrain.js';
@@ -27,6 +28,27 @@ assert(aggregate?.memoryTotalMiB === 48_000, 'visible GPU capacity is aggregated
 assert(aggregate?.utilizationPercent === 7, 'highest visible GPU utilization wins');
 assert(parseNvidiaSmiSnapshot('N/A, 32000, 0') === null, 'unsupported physical metrics fail closed');
 
+assert(
+  resolveAssignedGpuSelector({ CUDA_VISIBLE_DEVICES: '1' }) === '1',
+  'a pinned worker scopes the query to its own GPU',
+);
+assert(
+  resolveAssignedGpuSelector({ CUDA_VISIBLE_DEVICES: ' 0 ' }) === '0',
+  'the device selector tolerates surrounding whitespace',
+);
+assert(
+  resolveAssignedGpuSelector({ CUDA_VISIBLE_DEVICES: '0,1' }) === null,
+  'a worker owning several GPUs keeps the aggregate reading',
+);
+assert(
+  resolveAssignedGpuSelector({}) === null,
+  'an unpinned worker keeps the aggregate reading',
+);
+assert(
+  resolveAssignedGpuSelector({ CUDA_VISIBLE_DEVICES: '' }) === null,
+  'an empty pin keeps the aggregate reading',
+);
+
 const thresholds = getGpuDrainThresholds(baseline, baseline);
 assert(thresholds.memoryUsedMiB === 2_824, 'pre-job memory baseline receives a 1 GiB tolerance');
 assert(thresholds.utilizationPercent === 10, 'idle utilization ceiling applies');
@@ -35,12 +57,16 @@ assert(
   'low stable memory and utilization count as drained',
 );
 assert(
-  !isGpuDrained({ ...baseline, memoryUsedMiB: 31_000, utilizationPercent: 0 }, baseline),
-  'full VRAM never counts as drained even when utilization is zero',
+  isGpuDrained({ ...baseline, memoryUsedMiB: 31_000, utilizationPercent: 0 }, baseline),
+  'VRAM still held by the cudaMallocAsync pool counts as drained once the GPU is idle',
 );
 assert(
   !isGpuDrained({ ...baseline, memoryUsedMiB: 2_000, utilizationPercent: 100 }, baseline),
   'active GPU never counts as drained even when memory is low',
+);
+assert(
+  getGpuDrainThresholds({ ...baseline, memoryUsedMiB: 31_000 }, baseline).memoryUsedMiB === 2_824,
+  'memory thresholds are still reported for diagnosis after the gate stopped using them',
 );
 
 const pollutedBaseline: PhysicalGpuSnapshot = {
