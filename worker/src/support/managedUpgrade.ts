@@ -261,6 +261,7 @@ export class ManagedUpgradeCoordinator {
   private ignoredCommandNonce: string | null = null;
   private lastReportedAvailability: boolean | null = null;
   private stopped = false;
+  private upgradeRequested = false;
 
   constructor(options: ManagedUpgradeCoordinatorOptions) {
     this.activityGate = options.activityGate;
@@ -304,9 +305,19 @@ export class ManagedUpgradeCoordinator {
     }
 
     this.requestFile = request;
+    this.upgradeRequested = true;
     this.ignoredCommandNonce = null;
     this.poll();
     return true;
+  }
+
+  /**
+   * True once an upgrade has been requested and not cancelled. Survives stop()
+   * on purpose so the shutdown path can tell an installer-driven upgrade restart
+   * apart from an operator stopping the worker.
+   */
+  upgradeInProgress(): boolean {
+    return this.upgradeRequested;
   }
 
   isAvailable(): boolean {
@@ -370,6 +381,7 @@ export class ManagedUpgradeCoordinator {
         expiresAt: standalone.expiresAt,
       };
       this.requestFile = request;
+      this.upgradeRequested = true;
     }
 
     const command = parseCommand(
@@ -452,6 +464,7 @@ export class ManagedUpgradeCoordinator {
     this.releaseDrain('managed upgrade cancelled');
     unlinkMatchingRequest(path.join(this.controlDir, REQUEST_FILE), request);
     this.requestFile = null;
+    this.upgradeRequested = false;
     this.drainedAckWritten = false;
     this.drainSettled = false;
     this.reportAvailabilityTransition();

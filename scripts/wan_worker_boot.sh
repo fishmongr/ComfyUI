@@ -13,6 +13,12 @@
 
 set -Eeuo pipefail
 
+# Stamp when this container actually began booting, before the startup delay and
+# before any GPU work. The supervisor reports boot duration from here, so the
+# figure covers volume init, ComfyUI startup, and model checks rather than only
+# the few seconds of Node startup it can observe by itself.
+export COMFY_BOOT_STARTED_AT_MS="$(($(date +%s) * 1000))"
+
 # Apply startup delay to prevent race conditions when multiple workers start simultaneously
 if [ -n "${STARTUP_DELAY:-}" ] && [ "${STARTUP_DELAY}" -gt 0 ]; then
     echo "🕐 Applying startup delay of ${STARTUP_DELAY} seconds..."
@@ -748,6 +754,7 @@ wait_for_comfy() {
       die "ComfyUI process exited unexpectedly"
     fi
   done
+  export COMFY_READY_AT_MS="$(($(date +%s) * 1000))"
   log "ComfyUI is ready"
 }
 
