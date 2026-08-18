@@ -195,6 +195,27 @@ remains the authority for whether a version shipped; the tag is the authority fo
 `org.opencontainers.image.revision`, so a pulled image is self-describing without
 needing the tag.
 
+A release is NOT finished when the images are pushed. Set the published version
+in the Sogni variables store as the final step: field `worker-images.comfy.version`
+in the Redis hash `variables`. One field serves both tracks — `sogni-api`'s
+`WorkerImagesController` picks the base image from the request
+(`sogni/comfy-worker`, or `sogni/comfy-worker-cu13` when `?cuda=13`) and appends
+that shared version. Verify both afterwards:
+
+    curl https://api.sogni.ai/v1/worker-images/comfy
+    curl https://api.sogni.ai/v1/worker-images/comfy?cuda=13
+
+Deployments that cannot follow the mutable `latest` tag poll that endpoint to
+learn the current version and decide whether to pull and restart, so skipping
+this step leaves them pinned to the previous release indefinitely while Docker
+Hub looks correct. The failure is silent in both directions: `getImagePath`
+falls back to `latest` when the field is unset, and a *stale* value returns a
+real, resolvable, wrong image. Nothing errors, so only an explicit check catches
+it (missed on the 1.0.173 release, which shipped with the field still on
+1.0.172). The sibling fields `worker-images.{stable-diffusion,
+stable-diffusion-no-models,flux,flux-no-models,llm}.version` work the same way
+for their own release flows.
+
 This is not bookkeeping for its own sake. Tagging lapsed after
 `comfy-worker-v1.0.152`, so roughly twenty releases shipped with no ref to diff a
 build against (as of 2026-08). Reconstructing the 1.0.172 contents afterwards was
