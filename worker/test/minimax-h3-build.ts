@@ -111,7 +111,7 @@ async function main() {
     );
     assert(
       !JSON.stringify(standard).includes(
-        'minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors',
+        'minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors',
       ),
       `${workflowId} contains no LightX2V Turbo asset`,
     );
@@ -139,8 +139,8 @@ async function main() {
   }
 
   // ---------------------------------------------------------------------------
-  // Turbo: the same FL2VA checkpoint plus LightX2V's official v1.0 8-step
-  // distillation LoRA, run at the user-approved 4 NFE design point. The LoRA
+  // Turbo: the same FL2VA checkpoint plus LightX2V's official v1.0 4-step 768p
+  // distillation LoRA, run at its native 1344x768 training resolution. The LoRA
   // contains only FL2VA transformer targets, so the stock model-only loader is
   // the one path.
   // ---------------------------------------------------------------------------
@@ -164,8 +164,8 @@ async function main() {
     );
     assert(
       (turbo['15'].inputs as any).lora_name ===
-        'minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors',
-      `${workflowId} uses the pinned official LightX2V v1.0 8-step LoRA`,
+        'minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors',
+      `${workflowId} uses the pinned official LightX2V v1.0 4-step 768p LoRA`,
     );
     assert(
       (turbo['15'].inputs as any).strength_model === 1,
@@ -174,9 +174,9 @@ async function main() {
     assert(
       (turbo['16'] as any).class_type === 'MiniMaxH3SigmaShift' &&
         (turbo['16'].inputs as any).model[0] === '15' &&
-        (turbo['16'].inputs as any).shift_video === 12 &&
+        (turbo['16'].inputs as any).shift_video === 6 &&
         (turbo['16'].inputs as any).shift_audio === 3,
-      `${workflowId} pins the approved LightX2V video/audio sigma shifts`,
+      `${workflowId} pins the 768p LoRA's 6/3 video/audio sigma shifts`,
     );
     assert(
       (turbo['30'].inputs as any).model[0] === '16' && (turbo['33'].inputs as any).model[0] === '16',
@@ -217,9 +217,20 @@ async function main() {
         turboSamplers.every((sampler) => error.message.includes(sampler));
     }
     assert(unsupportedRejected, `${workflowId} rejects an unsupported sampler override`);
-    // job() asks for 20 steps: the manifest pins the 8-step LoRA to 4 NFE,
+    // job() asks for 20 steps: the manifest pins the 768p LoRA to 4 NFE,
     // which is also what the tier is priced and the ETA is measured at.
     assert((turbo['30'].inputs as any).steps === 4, `${workflowId} pins the 4 NFE turbo schedule`);
+    // The 768p LoRA is distilled at 1344x768; the tier must publish that as its
+    // native size so Turbo output is no longer generated above the LoRA's
+    // training resolution.
+    assert(
+      descriptorDefaults.width === 1344 && descriptorDefaults.height === 768,
+      `${workflowId} publishes the LoRA's native 1344x768 defaults`,
+    );
+    assert(
+      (template.descriptor.metadata?.maxPixels as number) === 1344 * 768,
+      `${workflowId} keeps the 1344x768 pixel budget`,
+    );
     assert((turbo['50'].inputs as any).fps === 24, `${workflowId} keeps native 24fps`);
     assert((turbo['50'].inputs as any).audio[0] === '41', `${workflowId} muxes the generated stereo audio`);
   }
@@ -267,7 +278,7 @@ async function main() {
   assert((r2vTurbo['5'].inputs as any).image === 'identity.png', 'r2v Turbo injects the reference image');
   assert(
     !JSON.stringify(r2vTurbo).includes(
-      'minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors',
+      'minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors',
     ),
     'r2v Turbo never loads the incompatible FL2VA Turbo LoRA',
   );

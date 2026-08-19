@@ -36,16 +36,28 @@ class DownloadModelIntegrityTests(unittest.TestCase):
             model
             for model in download_models.MODELS["minimax-h3"]
             if model.get("filename")
-            == "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"
+            == "minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors"
         ]
         self.assertEqual(len(entries), 1)
         model = entries[0]
-        self.assertEqual(model["revision"], "e6346777701aa2b64d42ed058cdd71ae00e7cd52")
+        self.assertEqual(model["revision"], "56961dfe1e808ff02cbda58e61157141bff3938d")
         self.assertEqual(
             model["sha256"],
-            "2339acdf19bfe123f46b971ea35d367a84adb85de43627e1eceafa5a5b2b111e",
+            "c396a9a06f58399e9df9754b18299818d84a2ddd371724ba48fe4a41221437dc",
         )
-        self.assertEqual(model["size_bytes"], 1956193000)
+        self.assertEqual(model["size_bytes"], 1956192992)
+
+    def test_superseded_minimax_h3_turbo_lora_is_not_downloaded(self) -> None:
+        """The 544p 8-step LoRA is retired; nothing may re-add it to the catalog."""
+        filenames = {
+            model.get("filename") for model in download_models.MODELS["minimax-h3"]
+        }
+        self.assertNotIn(
+            "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors", filenames
+        )
+        self.assertNotIn(
+            "minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors", filenames
+        )
 
     def test_qwen_image_edit_diffusion_metadata_matches_published_artifact(
         self,
