@@ -782,6 +782,33 @@ MODELS = {
             "sha256": "6df1ae992e4ac7ae2e5576b01074f31cc6ba20c442711d9b87e920996c24c30d",
             "source": "civitai",
         },
+        # Photographic grade rather than a slider: film grain, edge blur, and the
+        # muted moody color grading the author would otherwise apply in post.
+        {
+            "name": "Krea 2 Purple Grainy Photography v1.0 LoRA (purplelady)",
+            "url": "https://civitai.com/api/download/models/3110766",
+            "local_path": "models/loras/Purple_Grainy_Kr2_AM.safetensors",
+            "size": "218.0 MB",
+            "size_bytes": 228588856,
+            "sha256": "ce0672fe6e44c2aecb1acedd89150d8490e27ba279b9392257bdf4a6853952e4",
+            "source": "civitai",
+        },
+        # Realism finetune for polished lifestyle/influencer output, trigger
+        # word "bl00m". Civitai only offers an fp32 file, but the metadata
+        # records bf16 mixed-precision training, so the extra 234 MB carries no
+        # trained precision. We host the bf16 cast produced by
+        # scripts/cast_safetensors_bf16.py from
+        # krea2-bloomgirls-realism-step00004000.safetensors
+        # (civitai version 3191538,
+        # sha256 7ff5ed79d0350c7360b1861829257cbd82b7ca0a75adb97c8716dd1327516c72).
+        {
+            "name": "Krea 2 BloomGirls UltraRealism v1.0 LoRA (coolstrad, bf16 cast)",
+            "url": "https://cdn.sogni.ai/ComfyUI/models/loras/krea2-bloomgirls-realism-step00004000-bf16.safetensors",
+            "local_path": "models/loras/krea2-bloomgirls-realism-step00004000-bf16.safetensors",
+            "size": "223.8 MB",
+            "size_bytes": 234701304,
+            "sha256": "557682cc2c1566e097b34619ca99ceb2b5511a8374b4f7ebc59c447c99bda360",
+        },
     ],
     # One Obsession v22 (Illustrious/SDXL-style fp16 checkpoint).
     "one-obsession-v22": [

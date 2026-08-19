@@ -443,12 +443,13 @@ sync_ltx23_transition_lora() {
 # Available on all four Krea 2 workflows. Most are small bipolar sliders, with
 # a few larger positive-only concept LoRAs. Keep them as one target so a partial
 # upload is obvious. krea2filterbypass3.safetensors is already in R2 and is not
-# re-synced.
+# re-synced. The BloomGirls file is our bf16 cast of the author's fp32-only
+# release (see scripts/cast_safetensors_bf16.py), so R2 is its only source.
 # =============================================================================
 sync_krea2_loras() {
     echo ""
     echo "=========================================="
-    echo "Syncing Krea 2 LoRAs (22 files, ~2.4 GB)"
+    echo "Syncing Krea 2 LoRAs (24 files, ~2.8 GB)"
     echo "=========================================="
 
     echo_skip "krea2filterbypass3.safetensors - already in R2"
@@ -475,6 +476,8 @@ sync_krea2_loras() {
     sync_file "models/loras/krea2filterbypass.safetensors" "models/loras"
     sync_file "models/loras/realism_engine_krea2_v3.1.safetensors" "models/loras"
     sync_file "models/loras/pawg_krea2.safetensors" "models/loras"
+    sync_file "models/loras/Purple_Grainy_Kr2_AM.safetensors" "models/loras"
+    sync_file "models/loras/krea2-bloomgirls-realism-step00004000-bf16.safetensors" "models/loras"
 }
 # =============================================================================
 # LTX-2.3 DR34ML4Y v3 LoRA (community NSFW action LoRA)
