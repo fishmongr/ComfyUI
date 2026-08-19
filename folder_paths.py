@@ -125,6 +125,17 @@ output_directory = os.path.join(base_path, "output")
 temp_directory = os.path.join(base_path, "temp")
 input_directory = os.path.join(base_path, "input")
 user_directory = os.path.join(base_path, "user")
+# Directories of prompt media the distributed worker owns and references by
+# ABSOLUTE path: per-job downloads (reference images, videos, audio) and the
+# placeholder media a socket test job renders against. The worker writes or
+# ships these itself and injects the path into LoadImage/LoadVideo/LoadAudio, so
+# they are Comfy-managed locations in the same trust class as input/output/temp,
+# not user-supplied ones. Kept out of `input_directory` because the first is
+# tmpfs-mounted and neither belongs in the input picker.
+job_asset_directories = [
+    os.path.join(base_path, "downloads", "comfy-assets"),
+    os.path.join(base_path, "worker", "test-assets"),
+]
 
 filename_list_cache: dict[str, tuple[list[str], dict[str, float], float]] = {}
 
@@ -194,6 +205,17 @@ def set_input_directory(input_dir: str) -> None:
     input_directory = input_dir
 
 
+def set_job_asset_directories(directories: list[str]) -> None:
+    global job_asset_directories
+    job_asset_directories = list(directories)
+
+
+def add_job_asset_directory(directory: str) -> None:
+    global job_asset_directories
+    if directory not in job_asset_directories:
+        job_asset_directories = job_asset_directories + [directory]
+
+
 def get_output_directory() -> str:
     global output_directory
     return output_directory
@@ -207,6 +229,11 @@ def get_temp_directory() -> str:
 def get_input_directory() -> str:
     global input_directory
     return input_directory
+
+
+def get_job_asset_directories() -> list[str]:
+    global job_asset_directories
+    return job_asset_directories
 
 
 def get_user_directory() -> str:
@@ -401,10 +428,33 @@ def is_within_directory(directory: str, target: str) -> bool:
         return False
 
 
+def job_assets_filepath(name: str) -> str | None:
+    """Resolve an absolute worker-asset path, or None if `name` is not one.
+
+    The distributed worker downloads a prompt's reference media into a job
+    directory (and ships placeholder media for socket test jobs) and injects the
+    absolute path into the loader node, so an unannotated absolute name that
+    resolves inside one of those directories is a legitimate reference rather
+    than a traversal attempt. Containment is still enforced against each root,
+    so this widens nothing beyond files the worker itself put there: `../`
+    escapes, escaping symlinks, and absolute paths anywhere else stay rejected.
+    """
+    if not os.path.isabs(name):
+        return None
+    filepath = os.path.abspath(name)
+    for directory in get_job_asset_directories():
+        if is_within_directory(directory, filepath):
+            return filepath
+    return None
+
+
 def get_annotated_filepath(name: str, default_dir: str | None = None) -> str:
     name, base_dir = annotated_filepath(name)
 
     if base_dir is None:
+        job_asset = job_assets_filepath(name)
+        if job_asset is not None:
+            return job_asset
         if default_dir is not None:
             base_dir = default_dir
         else:
@@ -422,6 +472,9 @@ def exists_annotated_filepath(name) -> bool:
     name, base_dir = annotated_filepath(name)
 
     if base_dir is None:
+        job_asset = job_assets_filepath(name)
+        if job_asset is not None:
+            return os.path.exists(job_asset)
         base_dir = get_input_directory()  # fallback path
 
     filepath = os.path.abspath(os.path.join(base_dir, name))

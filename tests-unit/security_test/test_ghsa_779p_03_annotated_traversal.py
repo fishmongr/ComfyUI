@@ -35,24 +35,34 @@ def sandbox(tmp_path):
     for d in (input_dir, output_dir, temp_dir):
         os.makedirs(d, exist_ok=True)
 
+    assets_dir = os.path.join(base, "downloads", "comfy-assets")
+    test_assets_dir = os.path.join(base, "worker", "test-assets")
+    for d in (assets_dir, test_assets_dir):
+        os.makedirs(d, exist_ok=True)
+
     orig_input = folder_paths.get_input_directory()
     orig_output = folder_paths.get_output_directory()
     orig_temp = folder_paths.get_temp_directory()
+    orig_assets = folder_paths.get_job_asset_directories()
 
     folder_paths.set_input_directory(input_dir)
     folder_paths.set_output_directory(output_dir)
     folder_paths.set_temp_directory(temp_dir)
+    folder_paths.set_job_asset_directories([assets_dir, test_assets_dir])
 
     yield {
         "base": base,
         "input": input_dir,
         "output": output_dir,
         "temp": temp_dir,
+        "assets": assets_dir,
+        "test_assets": test_assets_dir,
     }
 
     folder_paths.set_input_directory(orig_input)
     folder_paths.set_output_directory(orig_output)
     folder_paths.set_temp_directory(orig_temp)
+    folder_paths.set_job_asset_directories(orig_assets)
 
 
 # ---------------------------------------------------------------------------
@@ -170,3 +180,93 @@ def test_exists_annotated_filepath_traversal_returns_false(sandbox):
 
 def test_exists_annotated_filepath_absolute_returns_false(sandbox):
     assert folder_paths.exists_annotated_filepath("/etc/passwd") is False
+
+
+# ---------------------------------------------------------------------------
+# Job assets — the distributed worker's absolute reference-media paths
+#
+# The worker downloads a prompt's reference media into the job-assets directory
+# and injects the ABSOLUTE path into LoadImage/LoadVideo/LoadAudio. Containment
+# must admit those while still rejecting everything else, or every asset-bearing
+# job fails validation with "Invalid video file" (regression shipped in worker
+# 1.0.173).
+# ---------------------------------------------------------------------------
+
+
+def _write_job_asset(sandbox, relative_name):
+    path = os.path.join(sandbox["assets"], relative_name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as handle:
+        handle.write(b"asset")
+    return path
+
+
+def test_job_asset_absolute_path_exists(sandbox):
+    path = _write_job_asset(sandbox, "JOB-1/referenceVideo1_h3ref.mp4")
+
+    assert folder_paths.exists_annotated_filepath(path) is True
+    assert folder_paths.get_annotated_filepath(path) == os.path.abspath(path)
+
+
+def test_job_asset_missing_file_reports_absent_not_invalid(sandbox):
+    missing = os.path.join(sandbox["assets"], "JOB-1", "never-downloaded.mp4")
+
+    assert folder_paths.exists_annotated_filepath(missing) is False
+
+
+def test_absolute_path_outside_job_assets_still_rejected(sandbox):
+    outside = os.path.join(sandbox["base"], "elsewhere", "secret.mp4")
+    os.makedirs(os.path.dirname(outside), exist_ok=True)
+    with open(outside, "wb") as handle:
+        handle.write(b"nope")
+
+    assert folder_paths.exists_annotated_filepath(outside) is False
+    assert folder_paths.exists_annotated_filepath("/etc/passwd") is False
+
+
+def test_traversal_out_of_job_assets_rejected(sandbox):
+    escape = os.path.join(sandbox["assets"], "..", "..", "etc", "passwd")
+
+    assert folder_paths.exists_annotated_filepath(escape) is False
+    with pytest.raises(ValueError):
+        folder_paths.get_annotated_filepath(escape)
+
+
+def test_symlink_out_of_job_assets_rejected(sandbox):
+    outside = os.path.join(sandbox["base"], "outside.mp4")
+    with open(outside, "wb") as handle:
+        handle.write(b"nope")
+    link = os.path.join(sandbox["assets"], "linked.mp4")
+    os.symlink(outside, link)
+
+    assert folder_paths.exists_annotated_filepath(link) is False
+
+
+def test_annotated_names_are_not_treated_as_job_assets(sandbox):
+    """An explicit [input]/[output]/[temp] annotation stays base-dir relative."""
+    _write_job_asset(sandbox, "JOB-1/ref.png")
+    absolute = os.path.join(sandbox["assets"], "JOB-1", "ref.png")
+
+    # Annotated absolute names resolve under the annotation's base dir, where
+    # the file does not exist — the job-assets shortcut must not hijack them.
+    assert folder_paths.exists_annotated_filepath(absolute + " [input]") is False
+
+
+def test_relative_names_are_unaffected(sandbox):
+    with open(os.path.join(sandbox["input"], "real.png"), "wb") as handle:
+        handle.write(b"png")
+
+    assert folder_paths.exists_annotated_filepath("real.png") is True
+    assert folder_paths.exists_annotated_filepath("../../../../etc/passwd") is False
+
+
+def test_placeholder_test_asset_absolute_path_exists(sandbox):
+    """Socket test jobs render against shipped placeholder media by absolute path."""
+    placeholder = os.path.join(sandbox["test_assets"], "placeholder.jpg")
+    with open(placeholder, "wb") as handle:
+        handle.write(b"jpg")
+
+    assert folder_paths.exists_annotated_filepath(placeholder) is True
+    assert folder_paths.get_annotated_filepath(placeholder) == os.path.abspath(
+        placeholder
+    )
