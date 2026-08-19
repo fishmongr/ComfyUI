@@ -39,6 +39,30 @@ SCENES = {
         "tall grass, distant treeline, overcast sky with a soft gradient, "
         "natural light, full body, documentary style"
     ),
+    # Two grade-led scenes that ask for exactly what a film/grain LoRA changes,
+    # so a slider has something to act on. Used for the published catalog strips.
+    "cat-bath": (
+        "film grain, faded color tones, artistic framing, almost cinematic feel, "
+        "moody photography, dramatic composition, A close-up, mysterious photo of "
+        "a black cat taking a bubble bath. The thick white bath bubbles cover the "
+        "entire frame, with only the cat's nose and a little fur around the mouth "
+        "poking out. Soft lighting, minimal background, dreamy and surreal "
+        "atmosphere. The focus is sharp on the cat's nose while the rest fades "
+        "into the foamy texture of the bubbles."
+    ),
+    "red-portrait": (
+        "film grain, faded color tones, low contrast, long shadows, artistic "
+        "framing, almost cinematic feel, a photograph of a young woman with dark "
+        "makeup and elegant styling, slender petite build, short straight black "
+        "hair with bangs framing her face, delicate angular face with high "
+        "cheekbones, neutral contemplative expression, head tilted slightly to "
+        "the side, wearing a smooth shiny black leather jacket. The background is "
+        "a solid deep red, a stark contrast with her black clothing. Long-exposure "
+        "technique blurs her figure while her face and shoulders stay relatively "
+        "sharp and her body fades into the background, a dreamy ethereal quality. "
+        "Small gold hoop earrings. Minimalist composition, moody and artistic, "
+        "introspection and quiet strength."
+    ),
 }
 
 
