@@ -1,5 +1,5 @@
 {
-  "version": "2026-08-14",
+  "version": "2026-08-18",
   "defaultAssets": {
     "image": "../../worker/test-assets/placeholder.jpg"
   },
@@ -957,7 +957,7 @@
       "variant": "t2v",
       "isDefault": true,
       "path": "t2v_turbo.json",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "parameters": {
         "positivePrompt": {
           "node": "20",
@@ -1066,7 +1066,7 @@
               "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
             },
             {
-              "name": "LightX2V MiniMax H3 Turbo v1.0 8-step LoRA, official ComfyUI BF16 release",
+              "name": "LightX2V MiniMax H3 Turbo v1.0 4-step 768p LoRA, official ComfyUI BF16 release",
               "license": "Apache-2.0",
               "url": "https://github.com/ModelTC/Minimax-H3-Turbo/blob/main/LICENSE"
             }
@@ -1080,8 +1080,9 @@
           "There is no negative-prompt branch; put requested exclusions in the positive prompt",
           "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
           "Fixed 24 fps and 4 NFE; valid frame counts are 124-362 on a 17-frame grid",
-          "The LightX2V v1.0 8-step LoRA runs at 4 NFE with strength 1.0 in Turbo templates only; standard H3 workflows remain unchanged",
-          "Official pruned FP8-scaled FL2VA checkpoint with LightX2V's official full-rank v1.0 8-step ComfyUI BF16 LoRA (Apache-2.0), explicit 12/3 video/audio sigma shifts, and 4 NFE ER-SDE sampling"
+          "The LightX2V v1.0 4-step 768p LoRA runs at 4 NFE with strength 1.0 in Turbo templates only; standard H3 workflows remain unchanged",
+          "This LoRA was distilled at native 1344x768 and requires 6/3 video/audio sigma shifts; the 544p 8-step LoRA it replaces was driven above its training resolution",
+          "Official pruned FP8-scaled FL2VA checkpoint with LightX2V's official full-rank v1.0 4-step 768p ComfyUI BF16 LoRA (Apache-2.0), explicit 6/3 video/audio sigma shifts, and 4 NFE ER-SDE sampling"
         ]
       }
     },
@@ -1091,7 +1092,7 @@
       "variant": "i2v",
       "isDefault": true,
       "path": "i2v_turbo.json",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "parameters": {
         "positivePrompt": {
           "node": "20",
@@ -1209,7 +1210,7 @@
               "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
             },
             {
-              "name": "LightX2V MiniMax H3 Turbo v1.0 8-step LoRA, official ComfyUI BF16 release",
+              "name": "LightX2V MiniMax H3 Turbo v1.0 4-step 768p LoRA, official ComfyUI BF16 release",
               "license": "Apache-2.0",
               "url": "https://github.com/ModelTC/Minimax-H3-Turbo/blob/main/LICENSE"
             }
@@ -1224,8 +1225,9 @@
           "There is no negative-prompt branch; put requested exclusions in the positive prompt",
           "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
           "Fixed 24 fps and 4 NFE; valid frame counts are 124-362 on a 17-frame grid",
-          "The LightX2V v1.0 8-step LoRA runs at 4 NFE with strength 1.0 in Turbo templates only; standard H3 workflows remain unchanged",
-          "Official pruned FP8-scaled FL2VA checkpoint with LightX2V's official full-rank v1.0 8-step ComfyUI BF16 LoRA (Apache-2.0), explicit 12/3 video/audio sigma shifts, and 4 NFE ER-SDE sampling"
+          "The LightX2V v1.0 4-step 768p LoRA runs at 4 NFE with strength 1.0 in Turbo templates only; standard H3 workflows remain unchanged",
+          "This LoRA was distilled at native 1344x768 and requires 6/3 video/audio sigma shifts; the 544p 8-step LoRA it replaces was driven above its training resolution",
+          "Official pruned FP8-scaled FL2VA checkpoint with LightX2V's official full-rank v1.0 4-step 768p ComfyUI BF16 LoRA (Apache-2.0), explicit 6/3 video/audio sigma shifts, and 4 NFE ER-SDE sampling"
         ]
       }
     },
@@ -1234,7 +1236,7 @@
       "workflowId": "minimax-h3-fl2va-fp8_i2v_turbo",
       "variant": "lastframe",
       "path": "i2v_lastframe_turbo.json",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "parameters": {
         "positivePrompt": {
           "node": "20",
@@ -1352,7 +1354,7 @@
               "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
             },
             {
-              "name": "LightX2V MiniMax H3 Turbo v1.0 8-step LoRA, official ComfyUI BF16 release",
+              "name": "LightX2V MiniMax H3 Turbo v1.0 4-step 768p LoRA, official ComfyUI BF16 release",
               "license": "Apache-2.0",
               "url": "https://github.com/ModelTC/Minimax-H3-Turbo/blob/main/LICENSE"
             }
@@ -1367,8 +1369,9 @@
           "There is no negative-prompt branch; put requested exclusions in the positive prompt",
           "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
           "Fixed 24 fps and 4 NFE; valid frame counts are 124-362 on a 17-frame grid",
-          "The LightX2V v1.0 8-step LoRA runs at 4 NFE with strength 1.0 in Turbo templates only; standard H3 workflows remain unchanged",
-          "Official pruned FP8-scaled FL2VA checkpoint with LightX2V's official full-rank v1.0 8-step ComfyUI BF16 LoRA (Apache-2.0), explicit 12/3 video/audio sigma shifts, and 4 NFE ER-SDE sampling"
+          "The LightX2V v1.0 4-step 768p LoRA runs at 4 NFE with strength 1.0 in Turbo templates only; standard H3 workflows remain unchanged",
+          "This LoRA was distilled at native 1344x768 and requires 6/3 video/audio sigma shifts; the 544p 8-step LoRA it replaces was driven above its training resolution",
+          "Official pruned FP8-scaled FL2VA checkpoint with LightX2V's official full-rank v1.0 4-step 768p ComfyUI BF16 LoRA (Apache-2.0), explicit 6/3 video/audio sigma shifts, and 4 NFE ER-SDE sampling"
         ]
       }
     },
@@ -1377,7 +1380,7 @@
       "workflowId": "minimax-h3-fl2va-fp8_i2v_turbo",
       "variant": "keyframes",
       "path": "i2v_keyframes_turbo.json",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "parameters": {
         "positivePrompt": {
           "node": "20",
@@ -1502,7 +1505,7 @@
               "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
             },
             {
-              "name": "LightX2V MiniMax H3 Turbo v1.0 8-step LoRA, official ComfyUI BF16 release",
+              "name": "LightX2V MiniMax H3 Turbo v1.0 4-step 768p LoRA, official ComfyUI BF16 release",
               "license": "Apache-2.0",
               "url": "https://github.com/ModelTC/Minimax-H3-Turbo/blob/main/LICENSE"
             }
@@ -1517,8 +1520,9 @@
           "There is no negative-prompt branch; put requested exclusions in the positive prompt",
           "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
           "Fixed 24 fps and 4 NFE; valid frame counts are 124-362 on a 17-frame grid",
-          "The LightX2V v1.0 8-step LoRA runs at 4 NFE with strength 1.0 in Turbo templates only; standard H3 workflows remain unchanged",
-          "Official pruned FP8-scaled FL2VA checkpoint with LightX2V's official full-rank v1.0 8-step ComfyUI BF16 LoRA (Apache-2.0), explicit 12/3 video/audio sigma shifts, and 4 NFE ER-SDE sampling"
+          "The LightX2V v1.0 4-step 768p LoRA runs at 4 NFE with strength 1.0 in Turbo templates only; standard H3 workflows remain unchanged",
+          "This LoRA was distilled at native 1344x768 and requires 6/3 video/audio sigma shifts; the 544p 8-step LoRA it replaces was driven above its training resolution",
+          "Official pruned FP8-scaled FL2VA checkpoint with LightX2V's official full-rank v1.0 4-step 768p ComfyUI BF16 LoRA (Apache-2.0), explicit 6/3 video/audio sigma shifts, and 4 NFE ER-SDE sampling"
         ]
       }
     },
@@ -1528,7 +1532,7 @@
       "variant": "flf2v",
       "isDefault": true,
       "path": "flf2v_turbo.json",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "parameters": {
         "positivePrompt": {
           "node": "20",
@@ -1653,7 +1657,7 @@
               "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"
             },
             {
-              "name": "LightX2V MiniMax H3 Turbo v1.0 8-step LoRA, official ComfyUI BF16 release",
+              "name": "LightX2V MiniMax H3 Turbo v1.0 4-step 768p LoRA, official ComfyUI BF16 release",
               "license": "Apache-2.0",
               "url": "https://github.com/ModelTC/Minimax-H3-Turbo/blob/main/LICENSE"
             }
@@ -1668,8 +1672,9 @@
           "There is no negative-prompt branch; put requested exclusions in the positive prompt",
           "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
           "Fixed 24 fps and 4 NFE; valid frame counts are 124-362 on a 17-frame grid",
-          "The LightX2V v1.0 8-step LoRA runs at 4 NFE with strength 1.0 in Turbo templates only; standard H3 workflows remain unchanged",
-          "Official pruned FP8-scaled FL2VA checkpoint with LightX2V's official full-rank v1.0 8-step ComfyUI BF16 LoRA (Apache-2.0), explicit 12/3 video/audio sigma shifts, and 4 NFE ER-SDE sampling"
+          "The LightX2V v1.0 4-step 768p LoRA runs at 4 NFE with strength 1.0 in Turbo templates only; standard H3 workflows remain unchanged",
+          "This LoRA was distilled at native 1344x768 and requires 6/3 video/audio sigma shifts; the 544p 8-step LoRA it replaces was driven above its training resolution",
+          "Official pruned FP8-scaled FL2VA checkpoint with LightX2V's official full-rank v1.0 4-step 768p ComfyUI BF16 LoRA (Apache-2.0), explicit 6/3 video/audio sigma shifts, and 4 NFE ER-SDE sampling"
         ]
       }
     },

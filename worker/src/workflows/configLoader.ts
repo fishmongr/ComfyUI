@@ -131,6 +131,9 @@ const RETIRED_MODEL_FILES = [
   // LightX2V v0.1 remains in the API group temporarily so pre-1.0.167 workers
   // can still boot, but this release must neither retain nor download it.
   'models/loras/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors',
+  // The 544p 8-step LoRA is superseded by the 768p 4-step LoRA. It stays in the
+  // API group for pre-1.0.175 workers; this release must not download it.
+  'models/loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors',
   'models/loras/krea2_identity_edit_sogni_v0_1_alpha.safetensors',
   'models/loras/krea2_identity_edit_sogni_v0_2_alpha.safetensors',
   // Paid-license image models removed from the Supernet catalog.

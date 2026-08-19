@@ -7,6 +7,7 @@ function assert(condition: unknown, message: string): asserts condition {
 function main() {
   const retiredFiles = [
     ['models/loras', 'minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors'],
+    ['models/loras', 'minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors'],
     ['models/loras', 'krea2_identity_edit_sogni_v0_1_alpha.safetensors'],
     ['models/loras', 'krea2_identity_edit_sogni_v0_2_alpha.safetensors'],
     ['models/diffusion_models', 'flux2_dev_fp8mixed.safetensors'],
@@ -18,7 +19,8 @@ function main() {
     ['models/vae', 'Wan2_1_VAE_bf16.safetensors'],
   ] as const;
   const retainedFiles = [
-    ['models/loras', 'minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors'],
+    ['models/loras', 'minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors'],
+    ['models/loras', 'minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors'],
     ['models/diffusion_models', 'flux2_dev_fp8mixed.keep.safetensors'],
     ['models/vae', 'Wan2_1_VAE_bf16_copy.safetensors'],
   ] as const;
