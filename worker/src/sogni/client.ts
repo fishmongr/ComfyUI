@@ -18,6 +18,8 @@ import {
 import { getModelDownloadCapacity, type ModelDownloadCapacity } from '../utils/disk.js';
 import type { WorkerActivitySnapshot } from '../support/activityGate.js';
 import type { ManagedUpgradeTarget } from '../support/managedUpgrade.js';
+import type { BootMetricsTracker } from '../support/bootMetrics.js';
+import type { GpuTelemetryRecorder } from '../support/gpuTelemetry.js';
 
 // Package version - injected at bundle time or read from package.json in dev
 const __filename = fileURLToPath(import.meta.url);
@@ -99,6 +101,9 @@ export class SogniClient extends EventEmitter {
   private readonly readinessSessionId = randomUUID();
   private readonly readinessHolds = new Map<number, string>();
   private nextReadinessHoldId = 1;
+  private bootMetrics: BootMetricsTracker | null = null;
+  private gpuTelemetry: GpuTelemetryRecorder | null = null;
+  private bootCompleteAnnounced = false;
 
   private modelDownloadsEnabled(): boolean {
     return (
@@ -381,6 +386,12 @@ export class SogniClient extends EventEmitter {
     // logger.info(`Sending readyToAcceptJobs: ${ready}${reason ? ` (${reason})` : ''}`);
     const holdReason = this.readinessHolds.values().next().value as string | undefined;
     const effectiveReady = ready && this.readinessHolds.size === 0;
+    if (effectiveReady) {
+      // First unheld readiness is the end of boot: everything a job needs -
+      // ComfyUI, models, socket auth - is in place.
+      this.bootMetrics?.markReady();
+      this.announceBootComplete();
+    }
     this.send('readyToAcceptJobs', {
       ready: effectiveReady,
       reason: effectiveReady ? reason || '' : holdReason || reason || 'worker readiness held',
@@ -549,6 +560,10 @@ export class SogniClient extends EventEmitter {
       // disconnect cleanup, and postDisconnectCleanupComplete is authoritative.
       postDisconnectCleanupReadinessProtocol: 1,
       readinessSessionId: this.readinessSessionId,
+      // Debug telemetry for the worker dashboard. bootDurationMs is null here on
+      // a first connect (readiness has not been signalled yet) and is followed by
+      // a workerModelsChange carrying the completed value.
+      ...(this.bootMetrics ? { bootMetrics: this.bootMetrics.snapshot() } : {}),
     };
     logger.info('Sending worker info', {
       workflows: this.availableWorkflows.length,
@@ -600,6 +615,36 @@ export class SogniClient extends EventEmitter {
 
   setShutdownHandler(handler: (reason: string, exitCode: number) => Promise<void>): void {
     this.shutdownHandler = handler;
+  }
+
+  /**
+   * Attach the debug telemetry sources broadcast to the Supernet: how long this
+   * boot took, how often the worker has restarted today, and the rolling GPU
+   * temperature/VRAM window.
+   */
+  setTelemetrySources(sources: {
+    bootMetrics?: BootMetricsTracker;
+    gpuTelemetry?: GpuTelemetryRecorder;
+  }): void {
+    this.bootMetrics = sources.bootMetrics ?? this.bootMetrics;
+    this.gpuTelemetry = sources.gpuTelemetry ?? this.gpuTelemetry;
+  }
+
+  /**
+   * Publish the finished boot duration as soon as the worker is serving.
+   * workerInfo is sent at authentication, before readiness, so its bootDurationMs
+   * is still null; rather than resend the whole worker info, ride the additive
+   * workerModelsChange channel the same way managed-upgrade availability does.
+   */
+  private announceBootComplete(): void {
+    if (this.bootCompleteAnnounced || !this.bootMetrics) return;
+    // A dropped send would otherwise burn the one announcement; the next
+    // workerInfo carries the same value, but only on a reconnect.
+    if (this.ws?.readyState !== WebSocket.OPEN) return;
+    const snapshot = this.bootMetrics.snapshot();
+    if (snapshot.bootDurationMs === null) return;
+    this.bootCompleteAnnounced = true;
+    this.send('workerModelsChange', { bootMetrics: snapshot });
   }
 
   /**
@@ -932,6 +977,10 @@ export class SogniClient extends EventEmitter {
           { ...this.getHealthStatus() },
           this.getActivitySnapshot(),
           this.managedUpgradeAvailableProvider?.() === true,
+          {
+            bootMetrics: this.bootMetrics?.snapshot(),
+            gpuHistory: this.gpuTelemetry?.history(),
+          },
         );
         const managedUpgradeAvailable = this.managedUpgradeAvailableProvider?.() === true;
         supportHealth.managedUpgradeAvailable = managedUpgradeAvailable;

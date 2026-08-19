@@ -26,6 +26,8 @@ import { initializeETASystem, shutdownETASystem, getLastCompletedWorkflow } from
 import { JobAssetManager } from '../assets/manager.js';
 import { WorkerActivityGate } from '../support/activityGate.js';
 import { ManagedUpgradeCoordinator } from '../support/managedUpgrade.js';
+import { initBootMetrics, type BootEndReason, type BootMetricsTracker } from '../support/bootMetrics.js';
+import { GpuTelemetryRecorder } from '../support/gpuTelemetry.js';
 
 // Get version - injected at bundle time or read from package.json in dev
 const __filename = fileURLToPath(import.meta.url);
@@ -77,6 +79,13 @@ let sogniSocket: SogniClient;
 // Guards gracefulShutdown() against re-entry if SIGINT/SIGTERM fires more than once
 let isShuttingDown = false;
 let shutdownExitCode = 0;
+// Persistent boot/restart ledger and rolling GPU telemetry, both reported to
+// the Supernet for worker debugging
+let bootMetrics: BootMetricsTracker | undefined;
+let gpuTelemetry: GpuTelemetryRecorder | undefined;
+// Set when a shutdown path knows why the worker is going away, so the next boot
+// can attribute the restart instead of inferring an unclean kill
+let managedUpgradeInProgress: () => boolean = () => false;
 
 function exitCodePriority(exitCode: number): number {
   if (exitCode === 102) return 3;
@@ -115,6 +124,9 @@ function getBaseModelIdFromWorkflow(workflowId: string): string {
 }
 
 async function main() {
+  // First, so a boot that dies in config or identity loading is still counted
+  // as a start and still closes out the previous run's record.
+  bootMetrics = initBootMetrics({ workerVersion: WORKER_VERSION });
   const config = loadConfig();
   const workerId = loadOrCreateWorkerId();
 
@@ -367,7 +379,13 @@ async function main() {
     (target) => managedUpgrade.request(target),
     () => managedUpgrade.isAvailable(),
   );
+  managedUpgradeInProgress = () => managedUpgrade.upgradeInProgress();
   sogniSocket.setShutdownHandler((reason, exitCode) => gracefulShutdown(reason, exitCode));
+
+  // Rolling GPU temperature/VRAM window for the worker dashboard
+  gpuTelemetry = new GpuTelemetryRecorder();
+  gpuTelemetry.start();
+  sogniSocket.setTelemetrySources({ bootMetrics, gpuTelemetry });
 
   // Start health check server with both Sogni and ComfyUI status
   const getHealthStatus = (): HealthStatus => {
@@ -394,6 +412,7 @@ async function main() {
 
     // Exit with error code to trigger container restart
     // Use a specific exit code (5) to indicate ComfyUI crash vs other errors
+    bootMetrics?.noteExitIntent('comfyCrash');
     await logErrorAndExit('Exiting process due to ComfyUI crash (exit code 5)', 5);
   });
 
@@ -1467,6 +1486,20 @@ async function main() {
   }
 }
 
+/**
+ * Classify why this process is going away, for the persistent restart ledger.
+ *
+ * A managed upgrade reaches the worker as an ordinary SIGTERM - the installer's
+ * updater stops the container, the worker never exits itself - so the only way
+ * to tell it apart from an operator stop is the coordinator's own request state.
+ */
+function classifyShutdown(exitCode: number): BootEndReason {
+  if (managedUpgradeInProgress()) return 'managedUpgrade';
+  if (exitCode === 5) return 'comfyCrash';
+  if (exitCode !== 0) return 'error';
+  return 'clean';
+}
+
 // Graceful shutdown handler
 async function gracefulShutdown(reason: string, exitCode = 0) {
   if (exitCodePriority(exitCode) > exitCodePriority(shutdownExitCode)) {
@@ -1477,6 +1510,12 @@ async function gracefulShutdown(reason: string, exitCode = 0) {
     return;
   }
   isShuttingDown = true;
+
+  // Recorded before any teardown: the coordinator state that distinguishes a
+  // managed upgrade from an operator stop is torn down along with everything
+  // else below.
+  bootMetrics?.noteExitIntent(classifyShutdown(shutdownExitCode));
+  gpuTelemetry?.stop();
 
   logger.info(`Graceful shutdown initiated: ${reason}`);
 

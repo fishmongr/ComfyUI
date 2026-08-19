@@ -1,16 +1,14 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
-import { promisify } from 'node:util';
 
 import type { HardwareInfo } from '../hardware.js';
 import type { WorkerActivitySnapshot } from './activityGate.js';
+import { collectGpu, type GpuTelemetryHistory } from './gpuTelemetry.js';
+import type { BootMetricsPayload } from './bootMetrics.js';
 import {
   isManagedUpgradeTarget,
   type ManagedUpgradeTarget,
 } from './managedUpgrade.js';
-
-const execFileAsync = promisify(execFile);
 
 export const REMOTE_SUPPORT_PROTOCOL_VERSION = 2;
 export const REMOTE_SUPPORT_LOG_FILES = [
@@ -24,7 +22,6 @@ const MAX_LOG_LINES = 200;
 const MAX_LOG_LINE_CHARS = 8 * 1024;
 const MAX_LOG_RESPONSE_BYTES = 192 * 1024;
 const MAX_LOG_SCAN_BYTES = 2 * 1024 * 1024;
-const NVIDIA_SMI_TIMEOUT_MS = 5_000;
 const MAX_REPLAY_RESPONSES = 256;
 const REPLAY_RESPONSE_TTL_MS = 5 * 60_000;
 
@@ -203,44 +200,22 @@ function collectDisk(path: string): Record<string, unknown> {
   }
 }
 
-async function collectGpu(): Promise<Record<string, unknown>> {
-  try {
-    const { stdout } = await execFileAsync('nvidia-smi', [
-      '--query-gpu=index,name,driver_version,temperature.gpu,utilization.gpu,memory.used,memory.free,memory.total,power.draw',
-      '--format=csv,noheader,nounits',
-    ], {
-      encoding: 'utf8',
-      timeout: NVIDIA_SMI_TIMEOUT_MS,
-      maxBuffer: 64 * 1024,
-    });
-
-    const gpus = stdout.trim().split(/\r?\n/).filter(Boolean).map((line) => {
-      const [index, name, driverVersion, temperatureC, utilizationPercent, memoryUsedMiB, memoryFreeMiB, memoryTotalMiB, powerDrawW] = line.split(',').map((part) => part.trim());
-      return {
-        index: Number(index),
-        name,
-        driverVersion,
-        temperatureC: Number(temperatureC),
-        utilizationPercent: Number(utilizationPercent),
-        memoryUsedMiB: Number(memoryUsedMiB),
-        memoryFreeMiB: Number(memoryFreeMiB),
-        memoryTotalMiB: Number(memoryTotalMiB),
-        powerDrawW: Number(powerDrawW),
-      };
-    });
-    return { available: true, gpus };
-  } catch (error) {
-    return {
-      available: false,
-      error: error instanceof Error ? error.message.slice(0, 200) : 'nvidia-smi unavailable',
-    };
-  }
+/**
+ * Additive debug telemetry carried alongside the health snapshot. Both fields
+ * are optional so a caller without a tracker still reports normal health, and
+ * the protocol version is deliberately unchanged: a socket that predates them
+ * ignores the extra keys instead of rejecting the whole report.
+ */
+export interface RemoteSupportHealthExtras {
+  bootMetrics?: BootMetricsPayload;
+  gpuHistory?: GpuTelemetryHistory;
 }
 
 export async function collectRemoteSupportHealth(
   health: Record<string, boolean | string>,
   activity: WorkerActivitySnapshot,
   managedUpgradeAvailable: boolean,
+  extras: RemoteSupportHealthExtras = {},
 ): Promise<Record<string, unknown>> {
   const memory = process.memoryUsage();
   return {
@@ -255,6 +230,8 @@ export async function collectRemoteSupportHealth(
     systemFreeMemoryBytes: os.freemem(),
     gpu: await collectGpu(),
     disks: ['/data', '/data-models'].map(collectDisk),
+    ...(extras.bootMetrics ? { bootMetrics: extras.bootMetrics } : {}),
+    ...(extras.gpuHistory ? { gpuHistory: extras.gpuHistory } : {}),
   };
 }
 
