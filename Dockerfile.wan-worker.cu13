@@ -575,4 +575,11 @@ RUN echo "" && \
     echo "" && \
     echo "========================================"
 
+# Stamp the source commit LAST so a pulled image is self-describing without
+# needing the git tag. Placed at the very bottom on purpose: an ARG/LABEL added
+# earlier in the runtime stage invalidates every layer after it and forces a
+# multi-hour rebuild of both tracks.
+ARG GIT_REVISION=unknown
+LABEL org.opencontainers.image.revision="${GIT_REVISION}"
+
 ENTRYPOINT ["./scripts/wan_worker_boot.sh"]
