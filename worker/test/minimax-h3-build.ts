@@ -1,5 +1,5 @@
 import { WorkflowTemplateManager } from '../src/workflows/templateManager.js';
-import { buildWorkflowPrompt, injectMiniMaxH3References } from '../src/workflows/builder.js';
+import { buildWorkflowPrompt, injectMiniMaxH3References, validateLoras } from '../src/workflows/builder.js';
 import type { AssetMap } from '../src/workflows/builder.js';
 import {
   planMiniMaxH3ReferenceVideo,
@@ -45,6 +45,16 @@ async function build(
 ) {
   const template = await manager.getTemplate(workflowId);
   return buildWorkflowPrompt(job(workflowId, 125), template, assets).prompt;
+}
+
+/** The minimum asset set each H3 task needs to build, keyed off the workflow id. */
+function defaultAssets(workflowId: string): AssetMap {
+  if (workflowId.includes('_r2v')) return { referenceImage1: { path: 'identity.png' } };
+  if (workflowId.includes('_flf2v')) {
+    return { referenceImage: { path: 'first.png' }, referenceImageEnd: { path: 'last.png' } };
+  }
+  if (workflowId.includes('_i2v')) return { referenceImage: { path: 'first.png' } };
+  return {};
 }
 
 /** Dotted Autogrow keys of one reference kind currently wired on the ref2va node. */
@@ -1075,6 +1085,119 @@ async function main() {
     const loraNodes = Object.values(lastframe).filter((node: any) => node.class_type === 'LoraLoaderModelOnly');
     assert(loraNodes.length === (isTurbo ? 1 : 0), `${workflowId} lastframe keeps the turbo LoRA split correct`);
   }
+
+  // ---------------------------------------------------------------------------
+  // User-attachable LoRAs (first shipped for the fal Realism People LoRA).
+  // The same file applies to every mode, so the check runs across all eight
+  // workflow ids rather than a representative one.
+  // ---------------------------------------------------------------------------
+  // The worker resolves loraId -> filename before the builder runs
+  // (main/index.ts), so what arrives here is a filename. The extension is
+  // optional on the wire, which is what the bare id below exercises.
+  const LORA_FILE = 'h3-realism-people-t2v-i2v-r2v.safetensors';
+  const LORA_NAME = 'h3-realism-people-t2v-i2v-r2v';
+
+  for (const workflowId of ids) {
+    const template = await manager.getTemplate(workflowId);
+    const isTurbo = workflowId.endsWith('_turbo');
+
+    const plain = buildWorkflowPrompt(job(workflowId, 125), template, defaultAssets(workflowId)).prompt;
+    const bakedLoras = Object.values(plain).filter((node: any) => node.class_type === 'LoraLoaderModelOnly');
+    assert(bakedLoras.length === (isTurbo ? 1 : 0), `${workflowId} baseline LoRA count is unchanged`);
+
+    const withLora = job(workflowId, 125);
+    withLora.clientParams.loras = [LORA_NAME];
+    withLora.clientParams.loraStrengths = [0.8];
+    const graph = buildWorkflowPrompt(withLora, template, defaultAssets(workflowId)).prompt as Record<string, any>;
+
+    const injected = Object.entries(graph).filter(
+      ([, node]: [string, any]) => node.class_type === 'LoraLoaderModelOnly' && node.inputs.lora_name === LORA_FILE,
+    );
+    assert(injected.length === 1, `${workflowId} injects exactly one realism LoRA node`);
+    const [injectedId, injectedNode] = injected[0] as [string, any];
+    assert(injectedNode.inputs.strength_model === 0.8, `${workflowId} carries the requested strength`);
+    assert(
+      injectedNode.inputs.lora_name === LORA_FILE,
+      `${workflowId} appends the .safetensors suffix to a bare LoRA id`,
+    );
+
+    // The transformer still reaches the sampler through the new node, and the
+    // Turbo templates keep their step-distill LoRA ahead of it.
+    const unetId = Object.keys(graph).find((id) => graph[id].class_type === 'UNETLoader');
+    assert(unetId, `${workflowId} still loads the transformer through UNETLoader`);
+    if (isTurbo) {
+      const distill = Object.entries(graph).find(
+        ([, node]: [string, any]) =>
+          node.class_type === 'LoraLoaderModelOnly' && node.inputs.lora_name !== LORA_FILE,
+      ) as [string, any];
+      assert(distill[1].inputs.model[0] === unetId, `${workflowId} keeps the distill LoRA on the checkpoint`);
+      assert(
+        injectedNode.inputs.model[0] === distill[0],
+        `${workflowId} appends the artist LoRA after the distill LoRA`,
+      );
+      assert(
+        graph['16'].inputs.model[0] === injectedId,
+        `${workflowId} feeds the sigma shift from the end of the LoRA chain`,
+      );
+    } else {
+      assert(injectedNode.inputs.model[0] === unetId, `${workflowId} chains the LoRA straight off the checkpoint`);
+      assert(graph['30'].inputs.model[0] === injectedId, `${workflowId} reschedules sigmas through the LoRA`);
+      assert(graph['33'].inputs.model[0] === injectedId, `${workflowId} guides sampling through the LoRA`);
+    }
+
+    // Nothing else on the graph may be re-pointed at the injected node.
+    const strayConsumers = Object.entries(graph).filter(
+      ([id, node]: [string, any]) =>
+        id !== injectedId &&
+        node.inputs?.model?.[0] === injectedId &&
+        !(isTurbo ? ['16'] : ['30', '33']).includes(id),
+    );
+    assert(strayConsumers.length === 0, `${workflowId} rewires only the transformer's model consumers`);
+
+    // Multiple LoRAs chain in request order.
+    const stacked = job(workflowId, 125);
+    stacked.clientParams.loras = [LORA_NAME, 'second-lora'];
+    stacked.clientParams.loraStrengths = [1, 0.5];
+    const stackedGraph = buildWorkflowPrompt(stacked, template, defaultAssets(workflowId)).prompt as Record<string, any>;
+    const second = Object.entries(stackedGraph).find(
+      ([, node]: [string, any]) => node.inputs?.lora_name === 'second-lora.safetensors',
+    ) as [string, any];
+    const first = Object.entries(stackedGraph).find(
+      ([, node]: [string, any]) => node.inputs?.lora_name === LORA_FILE,
+    ) as [string, any];
+    assert(second[1].inputs.model[0] === first[0], `${workflowId} chains stacked LoRAs in request order`);
+
+    // Strength is clamped to the node's own accepted range. H3 LoRAs are
+    // positive-only, unlike the bipolar Krea 2 sliders.
+    const clamped = job(workflowId, 125);
+    clamped.clientParams.loras = [LORA_NAME];
+    clamped.clientParams.loraStrengths = [9];
+    const clampedGraph = buildWorkflowPrompt(clamped, template, defaultAssets(workflowId)).prompt as Record<string, any>;
+    const clampedNode = Object.values(clampedGraph).find(
+      (node: any) => node.inputs?.lora_name === LORA_FILE,
+    ) as any;
+    assert(clampedNode.inputs.strength_model === 2, `${workflowId} clamps an over-range strength to 2`);
+
+    // An empty array must not touch the graph at all.
+    const empty = job(workflowId, 125);
+    empty.clientParams.loras = [];
+    const emptyGraph = buildWorkflowPrompt(empty, template, defaultAssets(workflowId)).prompt as Record<string, any>;
+    assert(
+      Object.values(emptyGraph).filter((node: any) => node.class_type === 'LoraLoaderModelOnly').length ===
+        (isTurbo ? 1 : 0),
+      `${workflowId} leaves the graph alone when no LoRA is attached`,
+    );
+  }
+
+  // The gate itself: H3 is allowed, an unrelated video family still is not.
+  validateLoras([LORA_FILE], 'minimax-h3-fl2va-fp8_i2v' as WorkflowId);
+  let unsupportedRejected = false;
+  try {
+    validateLoras([LORA_FILE], 'wan2.2-i2v' as WorkflowId);
+  } catch (error) {
+    unsupportedRejected = error instanceof Error && error.message.includes('not supported');
+  }
+  assert(unsupportedRejected, 'LoRA injection stays rejected for workflows that do not support it');
 
   console.log('MiniMax H3 workflow build tests passed.');
 }

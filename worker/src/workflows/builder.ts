@@ -532,6 +532,7 @@ export function validateLoras(loras: string[], workflowId: string): void {
   const supportsLoraInjection =
     workflowId.startsWith('qwen_image_edit_') ||
     workflowId.startsWith('ltx23-') ||
+    isMiniMaxH3Workflow(workflowId) ||
     isKrea2LoraWorkflow(workflowId);
   if (!supportsLoraInjection) {
     if (loras.length > 0) {
@@ -1222,6 +1223,34 @@ export function buildWorkflowPrompt(
     const decodeMode = optimizeLtxDecode(graph, frames, outputWidth);
     if (decodeMode !== 'none') {
       console.log(`[LTX] VAE decode: ${decodeMode} (frames=${frames})`);
+    }
+  }
+
+  // Inject LoRAs from clientParams arrays for MiniMax H3 workflows.
+  // Example: loras: ['h3-realism-people'], loraStrengths: [1.0]. The same LoRA
+  // file applies to every H3 mode — t2v, i2v (incl. the end-frame variants),
+  // flf2v and r2v all patch the same attention modules, and the fl2va and ref2va
+  // checkpoints share a tensor layout — so this is keyed off the family, not the
+  // task. injectMiniMaxH3Loras appends to the tail of the template's own chain so
+  // the Turbo step-distill LoRA is preserved.
+  if (isMiniMaxH3Workflow(job.workflowId)) {
+    const loraNames = job.clientParams.loras as string[] | undefined;
+    const loraStrengths = job.clientParams.loraStrengths as number[] | undefined;
+    if (loraNames && loraNames.length > 0) {
+      console.log(`[LoRA] MiniMax H3 clientParams.loras=${JSON.stringify(loraNames)}, loraStrengths=${JSON.stringify(loraStrengths)}`);
+      validateLoras(loraNames, job.workflowId);
+      const loras: LoraSpec[] = loraNames.map((name, i) => {
+        const filename = name.endsWith('.safetensors') ? name : `${name}.safetensors`;
+        const strength = loraStrengths?.[i] ?? 1.0;
+        const clampedStrength = Math.max(0, Math.min(2, strength));
+        return { name: filename, strength: clampedStrength };
+      });
+      const injected = injectMiniMaxH3Loras(graph, loras);
+      if (injected) {
+        console.log(`Injected MiniMax H3 LoRA(s): ${loras.map(l => `${l.name}@${l.strength}`).join(', ')}`);
+      } else {
+        throw new Error('Failed to inject LoRAs into MiniMax H3 workflow graph');
+      }
     }
   }
 
@@ -2712,6 +2741,98 @@ export function injectLtxLoras(
   }
 
   // Rewire all original model consumers to the end of the LoRA chain.
+  for (const { nodeId, inputKey } of modelConsumers) {
+    const inputs = (graph[nodeId] as Record<string, unknown>).inputs as Record<string, unknown>;
+    inputs[inputKey] = currentModelSource;
+  }
+
+  return true;
+}
+
+/**
+ * Inject one or more LoRAs into a MiniMax H3 workflow.
+ *
+ * Every H3 template loads its transformer through UNETLoader, and H3 LoRAs are
+ * model-only (they patch `blocks.*.attn.{qkv,out}_proj`, never the text encoder),
+ * so only `model` connections move.
+ *
+ * The Turbo templates already chain a step-distill LoraLoaderModelOnly off the
+ * UNETLoader before MiniMaxH3SigmaShift. We walk past that baked chain and append
+ * the artist's LoRAs at its tail, so the distill LoRA stays adjacent to the
+ * checkpoint it belongs to and the graph still reads top-down. The patches are
+ * additive, so the rendered result is the same either way — this is about the
+ * graph staying legible in logs and in the Comfy UI.
+ *
+ * @param graph - The workflow graph to modify
+ * @param loras - Array of LoRA specifications with name and strength
+ * @returns true if injection was successful
+ */
+export function injectMiniMaxH3Loras(
+  graph: Record<string, unknown>,
+  loras: LoraSpec[],
+): boolean {
+  if (loras.length === 0) {
+    return true;
+  }
+
+  const unetLoaderEntry = Object.entries(graph).find(([, node]) => {
+    return (node as Record<string, unknown>).class_type === 'UNETLoader';
+  });
+  if (!unetLoaderEntry) {
+    console.warn('Cannot inject MiniMax H3 LoRA: no UNETLoader node found');
+    return false;
+  }
+
+  // Walk to the tail of any LoRA chain the template itself ships (Turbo).
+  // Bounded so a malformed graph cannot spin here.
+  let chainTailId = unetLoaderEntry[0];
+  for (let hop = 0; hop < 16; hop++) {
+    const next = Object.entries(graph).find(([, node]) => {
+      const n = node as Record<string, unknown>;
+      if (n.class_type !== 'LoraLoaderModelOnly') return false;
+      const model = (n.inputs as Record<string, unknown> | undefined)?.model;
+      return Array.isArray(model) && model[0] === chainTailId;
+    });
+    if (!next) break;
+    chainTailId = next[0];
+  }
+
+  // Collect every consumer of the chain tail BEFORE adding nodes, otherwise the
+  // first injected LoRA would be treated as a consumer of itself.
+  const modelConsumers: { nodeId: string; inputKey: string }[] = [];
+  for (const [nodeId, node] of Object.entries(graph)) {
+    const inputs = (node as Record<string, unknown>).inputs as Record<string, unknown> | undefined;
+    if (!inputs) continue;
+    for (const [key, value] of Object.entries(inputs)) {
+      if (key === 'model' && Array.isArray(value) && value[0] === chainTailId) {
+        modelConsumers.push({ nodeId, inputKey: key });
+      }
+    }
+  }
+  if (modelConsumers.length === 0) {
+    console.warn('Cannot inject MiniMax H3 LoRA: no model consumers found on the transformer chain');
+    return false;
+  }
+
+  const existingIds = Object.keys(graph).map((id) => parseInt(id, 10)).filter((id) => !isNaN(id));
+  let nextNodeId = Math.max(...existingIds) + 1;
+
+  let currentModelSource: [string, number] = [chainTailId, 0];
+  for (const lora of loras) {
+    const loraLoaderNodeId = String(nextNodeId++);
+    graph[loraLoaderNodeId] = {
+      _meta: { title: `LoRA: ${lora.name}` },
+      class_type: 'LoraLoaderModelOnly',
+      inputs: {
+        model: currentModelSource,
+        lora_name: lora.name,
+        strength_model: lora.strength,
+      },
+    };
+    currentModelSource = [loraLoaderNodeId, 0];
+    console.log(`Injected MiniMax H3 LoRA '${lora.name}' (model-only) with strength ${lora.strength}`);
+  }
+
   for (const { nodeId, inputKey } of modelConsumers) {
     const inputs = (graph[nodeId] as Record<string, unknown>).inputs as Record<string, unknown>;
     inputs[inputKey] = currentModelSource;

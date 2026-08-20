@@ -20,6 +20,7 @@
 # Examples:
 #   ./scripts/sync_models_to_r2.sh --all              # Sync all new models
 #   ./scripts/sync_models_to_r2.sh --minimax-h3      # Sync only MiniMax H3 models
+#   ./scripts/sync_models_to_r2.sh --minimax-h3-loras # Sync only the MiniMax H3 LoRA suite
 #   ./scripts/sync_models_to_r2.sh --ltx23            # Sync only LTX-2.3 models
 #   ./scripts/sync_models_to_r2.sh --ltx25            # Sync official LTX-2.5 distilled models
 #   ./scripts/sync_models_to_r2.sh --qwen-image-2512  # Sync only Qwen Image 2512 models
@@ -125,6 +126,21 @@ sync_minimax_h3() {
     sync_file "models/loras/minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors" "models/loras"
     # Dedicated LightX2V Ref2VA/R2V Turbo v0.1 4-step LoRA
     sync_file "models/loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors" "models/loras"
+}
+
+# =============================================================================
+# MiniMax H3 user-attachable LoRAs
+# Independent of the base checkpoints so a worker can seed just the LoRAs.
+# =============================================================================
+sync_minimax_h3_loras() {
+    echo ""
+    echo "=========================================="
+    echo "Syncing MiniMax H3 user-attachable LoRAs"
+    echo "=========================================="
+
+    # fal Realism People LoRA (~125 MiB). One file covers t2v/i2v/flf2v/r2v.
+    # Trigger: r34l1sm.
+    sync_file "models/loras/h3-realism-people-t2v-i2v-r2v.safetensors" "models/loras"
 }
 
 # =============================================================================
@@ -602,6 +618,7 @@ print_usage() {
     echo "  --all                  Sync all new models"
     echo "  --ltx23                Sync LTX-2.3 22B models (distilled fp8, text proj, VAE, upscaler)"
     echo "  --minimax-h3            Sync MiniMax H3 FL2VA models"
+    echo "  --minimax-h3-loras      Sync MiniMax H3 user-attachable LoRAs"
     echo "  --ltx23-ic-lora-union  Sync LTX-2.3 IC-LoRA Union Control (canny+depth+pose)"
     echo "  --ltx23-ic-lora-outpaint  Sync LTX-2.3 IC-LoRA Outpaint (video canvas expansion)"
     echo "  --ltx23-id-lora        Sync LTX-2.3 ID-LoRA TalkVid-3K (speaker identity transfer)"
@@ -648,6 +665,7 @@ fi
 case "$1" in
     --all)
         sync_minimax_h3
+        sync_minimax_h3_loras
         sync_ltx23
         sync_ltx23_dev
         sync_ltx23_10eros
@@ -678,6 +696,9 @@ case "$1" in
         ;;
     --minimax-h3)
         sync_minimax_h3
+        ;;
+    --minimax-h3-loras)
+        sync_minimax_h3_loras
         ;;
     --ltx23-ic-lora-union)
         sync_ltx23_ic_lora_union

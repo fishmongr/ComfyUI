@@ -981,6 +981,28 @@ MODELS = {
             "sha256": "5b9ab5ade15d0775676d01a907268a69a1468dc6033b3b0d3ded5502f3ebb84c",
         },
     ],
+    # User-attachable MiniMax H3 LoRAs, shared by every H3 mode. Kept as its own
+    # target so a worker or dev box can seed just the LoRAs without re-downloading
+    # the 19.5 GB transformers. Per-LoRA usable ranges live in sogni-api
+    # comfy-lora-catalog.json ("ui" block); production workers fetch these from our
+    # CDN at job time via the API LoRA config, not from here.
+    "minimax-h3-loras": [
+        {
+            # fal's Realism People LoRA: rank 32, 1500 steps, 176 live-action
+            # people clips at the high-resolution bucket. Patches only
+            # blocks.*.attn.{qkv_proj,out_proj} (104 modules), which both the
+            # fl2va and ref2va checkpoints carry, so one file covers t2v, i2v,
+            # flf2v and r2v. Trigger word: r34l1sm.
+            "name": "MiniMax H3 Realism People LoRA (fal)",
+            "repo": "fal/MiniMax-H3-Realism-People-LoRA",
+            "revision": "039cc8579d7aa357a882d7f4111b25da4f72dccc",
+            "filename": "h3-realism-people-t2v-i2v-r2v.safetensors",
+            "local_path": "models/loras/h3-realism-people-t2v-i2v-r2v.safetensors",
+            "size": "125 MiB",
+            "size_bytes": 131229656,
+            "sha256": "acc529601d2da117fb81179e76c56e488a3beab1171659d305f04fa3655b787e",
+        },
+    ],
     # LTX-2 shared models (VAE, text encoder, and embeddings connectors)
     # NOTE: The original ltx-video-2b-v0.9.1.safetensors VAE was INCORRECT for LTX-2.
     # The correct VAE is LTX2_video_vae_bf16.safetensors from Kijai's repo.
@@ -1418,6 +1440,8 @@ WORKFLOW_MODELS = {
     "s2v": ["shared", "s2v"],
     "animate": ["shared", "animate", "dwpose"],
     "minimax-h3": ["minimax-h3"],
+    # User-attachable H3 LoRAs, independent of the base checkpoints.
+    "minimax-h3-loras": ["minimax-h3-loras"],
     # Video workflows (LTX-2.3 22B)
     "ltx23": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
     "ltx23-a2v": ["ltx23-shared", "ltx23", "ltx23-upscaler"],
@@ -1740,6 +1764,7 @@ VRAM_GATED_WORKFLOWS = [
     "ltx25-dev-v2v",
     "ltx25-dev-all",
     "minimax-h3",
+    "minimax-h3-loras",
     "ace-step-1.5-xl",
     "ace-step-1.5-xl-sft",
     "ace-step-1.5-xl-turbo",

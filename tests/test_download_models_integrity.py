@@ -47,6 +47,34 @@ class DownloadModelIntegrityTests(unittest.TestCase):
         )
         self.assertEqual(model["size_bytes"], 1956192992)
 
+    def test_minimax_h3_realism_lora_is_revision_and_hash_pinned(self) -> None:
+        """The first user-attachable H3 LoRA. One file serves every H3 mode."""
+        entries = download_models.MODELS["minimax-h3-loras"]
+        self.assertEqual(len(entries), 1)
+        model = entries[0]
+        self.assertEqual(model["repo"], "fal/MiniMax-H3-Realism-People-LoRA")
+        self.assertEqual(model["revision"], "039cc8579d7aa357a882d7f4111b25da4f72dccc")
+        self.assertEqual(model["filename"], "h3-realism-people-t2v-i2v-r2v.safetensors")
+        self.assertEqual(
+            model["sha256"],
+            "acc529601d2da117fb81179e76c56e488a3beab1171659d305f04fa3655b787e",
+        )
+        self.assertEqual(model["size_bytes"], 131229656)
+        self.assertEqual(
+            model["local_path"],
+            "models/loras/h3-realism-people-t2v-i2v-r2v.safetensors",
+        )
+
+    def test_minimax_h3_loras_are_a_separate_download_target(self) -> None:
+        """Seeding the LoRAs must not drag in the two 19.5 GB transformers."""
+        self.assertEqual(
+            download_models.WORKFLOW_MODELS["minimax-h3-loras"], ["minimax-h3-loras"]
+        )
+        self.assertNotIn(
+            "h3-realism-people-t2v-i2v-r2v.safetensors",
+            {model.get("filename") for model in download_models.MODELS["minimax-h3"]},
+        )
+
     def test_superseded_minimax_h3_turbo_lora_is_not_downloaded(self) -> None:
         """The 544p 8-step LoRA is retired; nothing may re-add it to the catalog."""
         filenames = {
