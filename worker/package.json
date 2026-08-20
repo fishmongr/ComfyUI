@@ -48,7 +48,8 @@
     "test:lora-download-policy": "tsx test/lora-download-policy.ts",
     "test:lora-params": "tsx test/lora-params.ts",
     "test:gpu-allocator-config": "bash ../scripts/test-gpu-allocator-config.sh",
-    "test:metadata-empty-prompt": "tsx test/metadata-empty-prompt.ts"
+    "test:metadata-empty-prompt": "tsx test/metadata-empty-prompt.ts",
+    "test:pre-queue-stall": "tsx test/pre-queue-stall.ts"
   },
   "dependencies": {
     "@stable-canvas/comfyui-client": "^1.5.0",

@@ -1,7 +1,44 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { logger } from './logger.js';
 
 const execFileAsync = promisify(execFile);
+
+/** How long nvidia-smi may take before we ask the child to die. */
+const NVIDIA_SMI_TIMEOUT_MS = 5_000;
+
+/**
+ * How long we wait for that request to be honoured before abandoning the child.
+ *
+ * execFile's own `timeout` is not a bound on this call. It signals the child and
+ * then keeps waiting for it to exit, and a wedged GPU driver is exactly the case
+ * where it never will: nvidia-smi blocks in uninterruptible sleep, where signals
+ * are queued rather than delivered, so neither SIGTERM nor SIGKILL lands. The
+ * awaiting promise then never settles, and this is the first await after
+ * "Starting job" — the worker would sit there silently, holding a job it can
+ * never run, with the ComfyUI health monitor none the wiser because that probes
+ * /queue, which touches no CUDA.
+ *
+ * Racing a timer gives the call a real ceiling. The orphan is left to be reaped
+ * when the driver recovers or the container restarts; we only stop waiting on it.
+ */
+const NVIDIA_SMI_HARD_TIMEOUT_MS = 10_000;
+
+const HARD_TIMEOUT = Symbol('nvidia-smi-hard-timeout');
+
+async function withHardTimeout<T>(work: Promise<T>, timeoutMs: number): Promise<T | typeof HARD_TIMEOUT> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<typeof HARD_TIMEOUT>((resolve) => {
+        timer = setTimeout(() => resolve(HARD_TIMEOUT), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 export interface PhysicalGpuSnapshot {
   memoryUsedMiB: number;
@@ -100,16 +137,28 @@ export function resolveAssignedGpuSelector(
 export async function readPhysicalGpuSnapshot(): Promise<PhysicalGpuSnapshot | null> {
   const selector = resolveAssignedGpuSelector();
   try {
-    const { stdout } = await execFileAsync(
-      'nvidia-smi',
-      [
-        ...(selector === null ? [] : [`--id=${selector}`]),
-        '--query-gpu=memory.used,memory.total,utilization.gpu',
-        '--format=csv,noheader,nounits',
-      ],
-      { timeout: 5_000, maxBuffer: 64 * 1024 },
+    const result = await withHardTimeout(
+      execFileAsync(
+        'nvidia-smi',
+        [
+          ...(selector === null ? [] : [`--id=${selector}`]),
+          '--query-gpu=memory.used,memory.total,utilization.gpu',
+          '--format=csv,noheader,nounits',
+        ],
+        { timeout: NVIDIA_SMI_TIMEOUT_MS, killSignal: 'SIGKILL', maxBuffer: 64 * 1024 },
+      ),
+      NVIDIA_SMI_HARD_TIMEOUT_MS,
     );
-    return parseNvidiaSmiSnapshot(stdout);
+    if (result === HARD_TIMEOUT) {
+      // Worth its own line: every other failure here means nvidia-smi answered or
+      // is absent, while this one means the driver stopped answering at all.
+      logger.warn(
+        `nvidia-smi did not return within ${NVIDIA_SMI_HARD_TIMEOUT_MS}ms and did not respond to SIGKILL; `
+        + 'treating the GPU reading as unavailable. This usually means the driver is wedged.',
+      );
+      return null;
+    }
+    return parseNvidiaSmiSnapshot(result.stdout);
   } catch {
     return null;
   }

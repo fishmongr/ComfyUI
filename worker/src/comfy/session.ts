@@ -133,6 +133,17 @@ export interface RemoteModelInfo {
   folders: Map<string, string[]>;
 }
 
+/** Read-only status calls. Short: nothing here is allowed to be slow. */
+const COMFY_STATUS_TIMEOUT_MS = 30_000;
+
+/**
+ * /free unloads every model and empties the torch cache, which genuinely takes
+ * time on a full 32GB card, so it gets a wider budget than a status read. It is
+ * still bounded: it runs on the cancel path with readiness already withdrawn, so
+ * a stall there takes the worker off the network for as long as it lasts.
+ */
+const COMFY_FREE_TIMEOUT_MS = 120_000;
+
 export class ComfySession extends EventEmitter {
   private readonly client: Client;
   private connected = false;
@@ -937,6 +948,37 @@ export class ComfySession extends EventEmitter {
   }
 
   /**
+   * Bound a control-plane call to ComfyUI.
+   *
+   * This module uses node-fetch v3, which dropped the `timeout` option and applies
+   * no default of its own, so an unbounded call here waits forever rather than for
+   * some long-but-finite interval. /system_stats and /free reach into the CUDA
+   * driver (get_free_memory, get_cuda_health_status in server.py), which makes them
+   * exactly the calls a wedged GPU can park, and the health monitor cannot cover for
+   * them: it polls /queue, which touches no CUDA and keeps answering normally while
+   * the driver is stuck. getQueueStatus and unloadModels also sit on the cancel
+   * path, after readiness has been withdrawn — a hang there removes the worker from
+   * the network with no error, no log and no recovery short of a restart.
+   *
+   * Deliberately NOT applied to queuePrompt or artifact upload: /prompt legitimately
+   * blocks while a model loads, and an upload legitimately takes as long as the file
+   * needs. Only the short status/control calls are bounded here.
+   */
+  private async fetchComfyApi(
+    url: string,
+    timeoutMs: number,
+    init: Parameters<typeof fetch>[1] = {},
+  ): Promise<Awaited<ReturnType<typeof fetch>>> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...init, signal: controller.signal as AbortSignal });
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
+  /**
    * Get the current ComfyUI queue status.
    * Returns the count of running and pending prompts.
    */
@@ -946,7 +988,7 @@ export class ComfySession extends EventEmitter {
     const url = new URL(this.config.comfyUrl);
     const queueUrl = `${url.origin}${url.pathname.replace(/\/$/, '')}/queue`;
 
-    const response = await fetch(queueUrl);
+    const response = await this.fetchComfyApi(queueUrl, COMFY_STATUS_TIMEOUT_MS);
     if (!response.ok) {
       throw new Error(`Failed to get queue status: ${response.status} ${response.statusText}`);
     }
@@ -987,7 +1029,7 @@ export class ComfySession extends EventEmitter {
       const url = new URL(this.config.comfyUrl);
       const statsUrl = `${url.origin}${url.pathname.replace(/\/$/, '')}/system_stats`;
 
-      const response = await fetch(statsUrl);
+      const response = await this.fetchComfyApi(statsUrl, COMFY_STATUS_TIMEOUT_MS);
       if (!response.ok) {
         const text = await response.text().catch(() => 'unable to read response');
         logger.warn(`Failed to get system stats: ${response.status} - ${text.substring(0, 200)}`);
@@ -1051,7 +1093,7 @@ export class ComfySession extends EventEmitter {
       const url = new URL(this.config.comfyUrl);
       const statsUrl = `${url.origin}${url.pathname.replace(/\/$/, '')}/system_stats`;
 
-      const response = await fetch(statsUrl);
+      const response = await this.fetchComfyApi(statsUrl, COMFY_STATUS_TIMEOUT_MS);
       if (!response.ok) {
         return null;
       }
@@ -1106,11 +1148,22 @@ export class ComfySession extends EventEmitter {
     const url = new URL(this.config.comfyUrl);
     const freeUrl = `${url.origin}${url.pathname.replace(/\/$/, '')}/free`;
 
-    const response = await fetch(freeUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ unload_models: true, free_memory: true }),
-    });
+    let response: Awaited<ReturnType<typeof fetch>>;
+    try {
+      response = await this.fetchComfyApi(freeUrl, COMFY_FREE_TIMEOUT_MS, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ unload_models: true, free_memory: true }),
+      });
+    } catch (error) {
+      // Best-effort, same as the non-OK branch below. This matters most on the
+      // cancellation path, where the caller does not guard the call and the socket's
+      // cancel handler has no catch of its own: a rejection here would surface as an
+      // unhandled rejection rather than a failed cleanup. The drain check that
+      // follows is what actually decides whether the GPU came back.
+      logger.warn(`Failed to unload models: ${(error as Error).message}`);
+      return;
+    }
 
     if (!response.ok) {
       logger.warn(`Failed to unload models: ${response.status} ${response.statusText}`);

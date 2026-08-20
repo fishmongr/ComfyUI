@@ -21,6 +21,7 @@ import { JobAssetManager } from './assets/manager.js';
 import { ComfySession, PreviewData } from './comfy/session.js';
 import { logger, logErrorAndExit } from './logger.js';
 import { evaluateWatchdog, getWatchdogProfile, WATCHDOG_CHECK_INTERVAL_MS, WATCHDOG_EXIT_CODE, WatchdogVerdict } from './watchdog.js';
+import { watchPreQueuePhases, type PreQueuePhaseWatch } from './support/preQueueStall.js';
 import { PhysicalGpuSnapshot, readPhysicalGpuSnapshot, waitForGpuDrain } from './gpuDrain.js';
 import { checkIfPromptIsNSFW, detectNSFW } from './services/safety.js';
 import { validateMetadata, validateVideoSize, validateImageSize, maxChannelMean, BLACK_IMAGE_MAX_MEAN, IMAGE_SIGNAL_MIN_MEAN, MIN_VALID_IMAGE_SIZE } from './services/metadata.js';
@@ -491,6 +492,9 @@ interface ActiveJob {
   lastComfyActivityMs: number;
   watchdogInterval?: NodeJS.Timeout;
   watchdogTriggered?: boolean;
+  // Names the phase between "Starting job" and queuePrompt so a stall there can be
+  // attributed instead of being silent. Cleared once the prompt is queued.
+  preQueue?: PreQueuePhaseWatch;
   // Physical state before this attempt began. Cancellation also enforces an
   // absolute idle ceiling so a polluted baseline cannot be accepted as clean.
   gpuBaseline: PhysicalGpuSnapshot | null;
@@ -1394,8 +1398,15 @@ export class JobRunner {
 
     this.activeJobs.set(job.jobID, activeJob);
 
+    // Nothing between here and queuePrompt() logs on the happy path, and the render
+    // watchdog only starts after it, so a stall in this window is invisible. This
+    // stays silent unless a phase overruns.
+    const preQueue = watchPreQueuePhases(job.jobID);
+    activeJob.preQueue = preQueue;
+
     try {
       if (!this.config.isRemoteComfy) {
+        preQueue.enter('gpu-baseline');
         activeJob.gpuBaseline = await readPhysicalGpuSnapshot();
         if (activeJob.gpuBaseline) {
           logger.debug(`Job ${job.jobID}: captured physical GPU baseline`, {
@@ -1430,6 +1441,7 @@ export class JobRunner {
       }
 
       let assets: AssetMap;
+      preQueue.enter('asset-download');
       const assetDownloadStart = Date.now();
 
       if (testJobResult.isTestJob && testJobResult.substituteAssets) {
@@ -1592,6 +1604,7 @@ export class JobRunner {
       }
 
       // Build workflow
+      preQueue.enter('workflow-build');
       const template = await this.templates.getTemplate(
         job.workflowId,
         templateVariant,
@@ -1620,6 +1633,7 @@ export class JobRunner {
       }
 
       // Log GPU memory state at job start (helpful for troubleshooting OOM)
+      preQueue.enter('gpu-memory-probe');
       await this.sharedSession.logGPUMemoryState(`job ${job.jobID} start (workflow: ${job.workflowId}, needsModelInit: ${needsModelInit}, sentInitiatingModel: ${sentInitiatingModel})`);
 
       // Create ETA state with proper cold start detection
@@ -1720,7 +1734,9 @@ export class JobRunner {
         logger.info(`Job ${job.jobID}: cancelled before prompt submission; skipping ComfyUI queue`);
         return;
       }
+      preQueue.enter('queue-prompt');
       activeJob.promptId = await activeJob.session.queuePrompt(prompt, { enablePreviews });
+      preQueue.stop();
 
       // If we were doing model init, calculate that time now and start inference
       if (activeJob.modelInitStart) {
@@ -1857,6 +1873,9 @@ export class JobRunner {
           jobID: job.jobID,
           error: detailedMessage,
         };
+        // A job that never reached ComfyUI failed somewhere the logs are otherwise
+        // silent about, so say which phase it died in.
+        if (!activeJob.promptId) logData.preQueuePhase = preQueue.current();
         if (err.node_errors) logData.node_errors = err.node_errors;
         if (err.comfyError) logData.comfyError = err.comfyError;
         logger.error('Job failed', logData);
@@ -2072,7 +2091,8 @@ export class JobRunner {
       }
       // Don't re-throw - error has been fully handled (logged + sent to Sogni)
     } finally {
-      // Ensure ETA logging and the render watchdog are stopped
+      // Ensure ETA logging and both watchdogs are stopped
+      preQueue.stop();
       stopETALogging(activeJob.etaState);
       this.stopRenderWatchdog(activeJob);
 
@@ -2135,6 +2155,11 @@ export class JobRunner {
     if (userCanceled) logParts.push('type: artist cancelled');
     if (skipNotifications) logParts.push('notifications: skipped (socket disconnected)');
     logParts.push(`step: ${activeJob.lastStep}/${activeJob.steps}`);
+    // A job cancelled before it ever reached ComfyUI has no step to report, so say
+    // which setup phase it was in instead.
+    if (!activeJob.promptId && activeJob.preQueue) {
+      logParts.push(`pre-queue phase: ${activeJob.preQueue.current()}`);
+    }
     logger.info(logParts.join(', '));
 
     activeJob.cancelled = true;
