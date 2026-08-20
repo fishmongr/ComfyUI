@@ -214,8 +214,23 @@ function extractMetadataFromComfyUIWorkflow(workflow: ComfyUIWorkflow): PngMetad
     const defaultWidth = 512;
     const defaultHeight = 512;
 
-    // Validate we have the required fields
-    if (!positivePrompt || steps === null || seed === null) {
+    // Validate we have the required fields.
+    //
+    // An empty positive prompt is NOT a missing metadata block. Artists routinely
+    // submit edit and img2img renders with no prompt at all — the reference image
+    // carries the intent — and the builder writes that through as `text: ''`
+    // (workflows/builder.ts pickPrompt). Treating that as "no metadata found"
+    // discarded a fully rendered, already-paid-for image: 829 of them fleet-wide in
+    // the week to 2026-08-19, ~0.1-0.2% of image jobs, every model, every GPU.
+    // Because it is a property of the request, all four images of a 4-up project
+    // failed identically on four different workers.
+    //
+    // Steps and seed are what actually prove the block was read: they come from the
+    // sampler nodes and cannot be blank on a real render. A prompt that is missing
+    // when one was requested is still caught, one layer up — validateMetadata
+    // compares against the expected prompt, so '' vs a real prompt fails there and
+    // '' vs '' passes, which is the correct answer in both cases.
+    if (steps === null || seed === null) {
       return null;
     }
 

@@ -12,7 +12,12 @@ declare module 'png-chunk-text' {
     keyword: string;
     text: string;
   }
-  export function encode(keyword: string, text: string): Buffer;
+  /** What encode() actually returns: a named chunk, not a bare buffer. */
+  interface EncodedTextChunk {
+    name: string;
+    data: Uint8Array;
+  }
+  export function encode(keyword: string, text: string): EncodedTextChunk;
   export function decode(data: Buffer): TextChunk;
 }
 
@@ -33,4 +38,3 @@ declare module 'nsfwjs' {
 
   export function load(modelType?: string, options?: LoadOptions): Promise<NSFWModel>;
 }
-

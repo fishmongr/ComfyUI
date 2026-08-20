@@ -47,7 +47,8 @@
     "test:disconnect-readiness": "tsx test/socket-disconnect-readiness.ts",
     "test:lora-download-policy": "tsx test/lora-download-policy.ts",
     "test:lora-params": "tsx test/lora-params.ts",
-    "test:gpu-allocator-config": "bash ../scripts/test-gpu-allocator-config.sh"
+    "test:gpu-allocator-config": "bash ../scripts/test-gpu-allocator-config.sh",
+    "test:metadata-empty-prompt": "tsx test/metadata-empty-prompt.ts"
   },
   "dependencies": {
     "@stable-canvas/comfyui-client": "^1.5.0",
