@@ -164,20 +164,28 @@ Production uses one worker image across Ampere, Ada, Hopper, and Blackwell. Keep
 the base-image PyTorch/CUDA ABI compatible with SageAttention and
 FlashAttention. A release build must keep FlashAttention enabled;
 `BUILD_FLASH_ATTN=0` is only for local diagnostics. Run only one native Docker
-build at a time on a build host.
+build at a time on a build host. Build from a clean checkout of the exact
+release commit: a worker host's primary checkout routinely carries unrelated
+local modifications, including to the Dockerfiles and `comfy/`, which would
+silently ship a non-release image.
 
 Worker versioning lives in `worker/package.json` and is injected into the
 bundle. Changes to externally verified files require a new version and matching
 release fingerprint registration. Preserve the external fingerprint generator
 and its file contract when changing bundling, critical Python files, or Docker
-build wiring.
+build wiring. Both tracks built from one commit produce the *same* fingerprint,
+which is why `sogni.variables` holds one `comfy-worker-<version>` field and not
+one per track. Read it from the published image rather than a candidate build:
+`docker run --rm --entrypoint cat <image> /etc/comfy-redis-cmd`.
 
 Every ComfyUI worker release is a two-image release. Build, validate, register,
 and push both `sogni/comfy-worker:<version>` from `Dockerfile.wan-worker` and
 `sogni/comfy-worker-cu13:<version>` from `Dockerfile.wan-worker.cu13`, then move
-the `latest` tag in each repository to its matching versioned digest. A release
-is incomplete until the versioned and `latest` digests have been recorded and
-verified for both repositories; never publish only one image track.
+the `latest` tag in each repository to its matching versioned digest with
+`docker tag` + `docker push` (`buildx imagetools create` rewraps the manifest
+and publishes a *different* digest). A release is incomplete until the versioned
+and `latest` digests have been recorded and verified for both repositories;
+never publish only one image track.
 
 Before incrementing `worker/package.json`, check the concrete version tags in
 the `sogni/comfy-worker` Docker Hub repository. Docker Hub is the authority for
@@ -197,7 +205,9 @@ needing the tag.
 
 A release is NOT finished when the images are pushed. Set the published version
 in the Sogni variables store as the final step: field `worker-images.comfy.version`
-in the Redis hash `variables`. One field serves both tracks — `sogni-api`'s
+in the Redis hash `sogni.variables` — `RedisService` prepends
+`REDIS_KEY_ENV_PREFIX`, so the bare `variables` key does not exist and reads
+against it silently return nothing. One field serves both tracks — `sogni-api`'s
 `WorkerImagesController` picks the base image from the request
 (`sogni/comfy-worker`, or `sogni/comfy-worker-cu13` when `?cuda=13`) and appends
 that shared version. Verify both afterwards:
@@ -299,6 +309,15 @@ official filenames, parameters, workflow nodes, hashes, and R2 objects on the
 remote NVIDIA host. Preserve the author's versioned filename rather than
 inventing an unversioned local name. Keep workflow JSON, dependency config, and
 server model registration consistent.
+
+Retiring a model asset is two-sided and ordered. The worker prunes it from disk
+(`retire_replaced_models`) and filters it from its download plan
+(`RETIRED_MODEL_FILES`); the API catalog keeps serving it until no worker whose
+graphs still name it is reporting in. Confirm that against production logs
+before removing the catalog entry — a `required` asset that disappears while an
+older worker still names it fails that worker's jobs. Dropping the catalog entry
+never means dropping it from either worker list, which is what keeps pruning
+leftovers on machines that still hold them.
 
 ## Git discipline
 
