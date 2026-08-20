@@ -1,6 +1,6 @@
 {
   "name": "comfy-worker",
-  "version": "1.0.175",
+  "version": "1.0.176",
   "description": "Sogni ComfyUI worker - supports LTX-2.3/LTX-2.5, Wan video, MiniMax H3 video, MiniMax Music 3 audio, Flux, and other models",
   "private": true,
   "type": "module",
@@ -25,6 +25,7 @@
     "test:health-status": "tsx test/health-status.ts",
     "test:worker-identity": "tsx test/worker-identity.ts",
     "test:boot-metrics": "tsx test/boot-metrics.ts",
+    "test:restart-backoff": "tsx test/restart-backoff.ts",
     "test:gpu-telemetry": "tsx test/gpu-telemetry.ts",
     "test:hardware-vram": "tsx test/hardware-vram.ts",
     "lint": "eslint . --ext .ts",

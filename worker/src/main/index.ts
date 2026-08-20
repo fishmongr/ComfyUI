@@ -27,6 +27,7 @@ import { JobAssetManager } from '../assets/manager.js';
 import { WorkerActivityGate } from '../support/activityGate.js';
 import { ManagedUpgradeCoordinator } from '../support/managedUpgrade.js';
 import { initBootMetrics, type BootEndReason, type BootMetricsTracker } from '../support/bootMetrics.js';
+import { waitOutRestartBackoff } from '../support/restartBackoff.js';
 import { GpuTelemetryRecorder } from '../support/gpuTelemetry.js';
 
 // Get version - injected at bundle time or read from package.json in dev
@@ -441,6 +442,13 @@ async function main() {
 
   // Connect to Sogni and set up handlers
   const setupSogniConnection = async (): Promise<void> => {
+    // A worker that keeps dying seconds after boot restarts, reconnects, takes
+    // a test job, fails it, and exits again - forever, when the cause is a GPU
+    // holder this container does not own. Hold here, after the health server
+    // is answering /startup and before we rejoin the network, so the retry
+    // rate collapses without the container ever looking dead. Memoized by
+    // connectAndSetupSogni, so this runs once per process.
+    await waitOutRestartBackoff(bootMetrics?.snapshot() ?? null);
 
     // Set available workflows BEFORE connecting
     // These will be sent as part of workerInfo on authentication
