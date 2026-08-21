@@ -166,6 +166,24 @@ async function getGpuInfoFromNvidiaSmi(): Promise<NvidiaSmiInfo> {
 }
 
 /**
+ * Apple Silicon chip name (e.g. "Apple M3 Max"). sysctl is authoritative;
+ * si.graphics() is only a fallback because it reports the chip name with a
+ * null or meaningless vram figure for the integrated GPU.
+ */
+async function getAppleSiliconChipName(): Promise<string | null> {
+  try {
+    const { stdout } = await asyncExec('sysctl -n machdep.cpu.brand_string');
+    const brand = stdout.trim();
+    if (brand) {
+      return brand;
+    }
+  } catch (error: any) {
+    logger.debug(`sysctl machdep.cpu.brand_string not available: ${error?.message}`);
+  }
+  return null;
+}
+
+/**
  * Collect system hardware information.
  * Caches the result for subsequent calls.
  */
@@ -191,9 +209,22 @@ export async function getHardwareInfo(): Promise<HardwareInfo> {
     let nvidiaDriverVersion: string | null = null;
     let nvidiaCudaVersion: string | null = null;
 
-    // Try nvidia-smi for more accurate GPU info
-    const nvidiaSmiInfo = await getGpuInfoFromNvidiaSmi();
-    if (nvidiaSmiInfo.gpuBrand) {
+    const isDarwin = process.platform === 'darwin';
+
+    // Try nvidia-smi for more accurate GPU info (never present on macOS)
+    const nvidiaSmiInfo = isDarwin ? null : await getGpuInfoFromNvidiaSmi();
+    if (isDarwin) {
+      // Apple Silicon has no dedicated VRAM: the GPU and ANE draw from the
+      // same unified pool as the CPU, so, exactly like DGX Spark, system RAM
+      // is the effective VRAM. si.graphics() lists the chip with a null or
+      // meaningless vram figure here, so it is never trusted for capacity.
+      gpuBrand = (await getAppleSiliconChipName()) || gpuBrand;
+      vramGB = ram;
+      logger.info(
+        `Apple Silicon '${gpuBrand}' uses unified memory (no dedicated VRAM); ` +
+        `using system RAM ${ram}GB as effective VRAM`
+      );
+    } else if (nvidiaSmiInfo?.gpuBrand) {
       gpuBrand = nvidiaSmiInfo.gpuBrand;
       vramGB = resolveEffectiveNvidiaVramGB(gpuBrand, nvidiaSmiInfo.vramGB, ram);
       nvidiaDriverVersion = nvidiaSmiInfo.driverVersion;
@@ -215,14 +246,16 @@ export async function getHardwareInfo(): Promise<HardwareInfo> {
 
     // Build user agent string matching Sogni format
     const isWSL2 = isRunningOnWSL2();
-    const platform = process.platform === 'win32'
-      ? `Windows ${os.release()}`
-      : isWSL2
-        ? `WSL2: ${osInfo.distro} ${osInfo.release}`
-        : `${osInfo.distro} ${osInfo.release}`;
+    const platform = isDarwin
+      ? `macOS ${os.release()}`
+      : process.platform === 'win32'
+        ? `Windows ${os.release()}`
+        : isWSL2
+          ? `WSL2: ${osInfo.distro} ${osInfo.release}`
+          : `${osInfo.distro} ${osInfo.release}`;
 
     cachedHardwareInfo = {
-      hasANE: false,
+      hasANE: isDarwin,
       cpuBrand: `${cpuInfo.manufacturer} ${cpuInfo.brand}`,
       gpuBrand,
       vram: vramGB,

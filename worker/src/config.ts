@@ -1,10 +1,76 @@
+import os from 'node:os';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import { DEFAULT_WATCHDOG_CONFIG, type WatchdogConfig } from './watchdog.js';
+import { parseComfyPlatform, type ComfyPlatform } from './workflows/platformOverrides.js';
 
 dotenv.config();
 
 export type SogniEnv = 'local' | 'staging' | 'production';
+
+/**
+ * Which Supernet pool the worker joins. sogni-socket classifies a worker as
+ * Fast vs Relaxed purely by the reported hardwareRating (>= 70 is Fast,
+ * jobsController.js), so the network setting is what decides that number.
+ */
+export type WorkerNetwork = 'fast' | 'relaxed';
+
+export const WORKER_NETWORKS: readonly WorkerNetwork[] = ['fast', 'relaxed'];
+
+/** 70 is the Fast threshold; 16 is what the Sogni Studio Pro Mac app reports. */
+const WORKER_NETWORK_HARDWARE_RATING: Readonly<Record<WorkerNetwork, number>> = {
+  fast: 70,
+  relaxed: 16,
+};
+
+export function hardwareRatingForNetwork(network: WorkerNetwork): number {
+  return WORKER_NETWORK_HARDWARE_RATING[network];
+}
+
+export function defaultWorkerNetwork(platform: NodeJS.Platform = process.platform): WorkerNetwork {
+  return platform === 'darwin' ? 'relaxed' : 'fast';
+}
+
+/**
+ * Resolve SOGNI_WORKER_NETWORK. Empty/unset takes the host default (relaxed on
+ * macOS, fast elsewhere); any other value is rejected rather than silently
+ * placing the worker in the wrong pool.
+ */
+export function parseWorkerNetwork(
+  raw: string | undefined,
+  platform: NodeJS.Platform = process.platform,
+): WorkerNetwork {
+  const value = (raw ?? '').trim().toLowerCase();
+  if (value === '') {
+    return defaultWorkerNetwork(platform);
+  }
+  if ((WORKER_NETWORKS as readonly string[]).includes(value)) {
+    return value as WorkerNetwork;
+  }
+  throw new Error(
+    `Unsupported SOGNI_WORKER_NETWORK: "${raw}" (expected one of: ${WORKER_NETWORKS.join(', ')})`,
+  );
+}
+
+/**
+ * Directory for the worker's persistent state (worker identity, boot-metrics
+ * ledger). The Docker image mounts `/data`; a native macOS worker has no such
+ * volume, so it defaults to the user's Application Support folder there.
+ * WORKER_DATA_DIR overrides both.
+ */
+export function resolveWorkerDataDir(
+  raw: string | undefined = process.env.WORKER_DATA_DIR,
+  platform: NodeJS.Platform = process.platform,
+  homedir: string = os.homedir(),
+): string {
+  const value = (raw ?? '').trim();
+  if (value !== '') {
+    return path.resolve(value);
+  }
+  return platform === 'darwin'
+    ? path.join(homedir, 'Library', 'Application Support', 'sogni-comfy-worker')
+    : '/data';
+}
 
 const SOGNI_HOSTS: Record<SogniEnv, { socket: string; socketApi: string; api: string }> = {
   local: {
@@ -33,6 +99,17 @@ export interface WorkerConfig {
   comfyWsUrl: string;
   comfyClientIdPrefix: string;
   workerType: string;
+  /**
+   * Supernet pool this worker advertises itself into via hardwareRating.
+   * SOGNI_WORKER_NETWORK=fast|relaxed; defaults to relaxed on macOS, fast elsewhere.
+   */
+  workerNetwork: WorkerNetwork;
+  /**
+   * Compute backend ComfyUI runs on. Drives the template loader overrides and
+   * the matching model-catalog substitutions (fp8/nvfp4 -> GGUF/bf16 on mps).
+   * COMFY_PLATFORM=cuda|mps; defaults to mps on macOS, cuda elsewhere.
+   */
+  comfyPlatform: ComfyPlatform;
   gpuIndex: number;
   gpuCount: number;
   isPrimaryWorker: boolean;
@@ -276,6 +353,8 @@ export function loadConfig(): WorkerConfig {
   const hostSpicyModels = !disableSpicyModels;
 
   const workerType = process.env.SOGNI_WORKER_TYPE || 'Comfy.FastWorker';
+  const workerNetwork = parseWorkerNetwork(process.env.SOGNI_WORKER_NETWORK);
+  const comfyPlatform = parseComfyPlatform(process.env.COMFY_PLATFORM);
   const gpuIndex = numeric(process.env.GPU_INDEX, 0);
   const gpuCount = numeric(process.env.GPU_COUNT, 1);
   const isPrimaryWorker = gpuIndex === 0;
@@ -361,6 +440,8 @@ export function loadConfig(): WorkerConfig {
     comfyWsUrl,
     comfyClientIdPrefix,
     workerType,
+    workerNetwork,
+    comfyPlatform,
     gpuIndex,
     gpuCount,
     isPrimaryWorker,

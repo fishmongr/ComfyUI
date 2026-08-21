@@ -41,6 +41,7 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { ComfySession } from './comfy/session.js';
 import { WorkflowTemplateManager } from './workflows/templateManager.js';
+import { parseComfyPlatform } from './workflows/platformOverrides.js';
 import { buildWorkflowPrompt, AssetMap } from './workflows/builder.js';
 import { SogniJobPayload, WorkflowId } from './types.js';
 
@@ -624,7 +625,9 @@ async function main() {
   }
 
   // Load templates
-  const templates = await WorkflowTemplateManager.create(comfyConfig.workflowManifest);
+  const templates = await WorkflowTemplateManager.create(comfyConfig.workflowManifest, {
+    platform: parseComfyPlatform(process.env.COMFY_PLATFORM),
+  });
 
   const availableWorkflows = templates.listWorkflowIds();
   console.log(`\nAvailable workflows: ${availableWorkflows.join(', ')}`);

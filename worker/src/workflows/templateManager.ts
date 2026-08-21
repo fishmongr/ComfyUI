@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { WorkflowId } from '../types.js';
+import { logger } from '../logger.js';
+import { applyPlatformLoaderOverrides, type ComfyPlatform } from './platformOverrides.js';
 
 export interface NodeFieldRef {
   node: string;
@@ -69,6 +71,12 @@ export class WorkflowTemplateManager {
     private readonly manifest: WorkflowManifest,
     private readonly baseDir: string,
     private readonly cache: Map<string, Record<string, unknown>>,
+    /**
+     * Compute backend the graphs will run on. Platform loader overrides (fp8
+     * -> GGUF/bf16 on mps) are applied once, when a template is first parsed,
+     * so every consumer of getTemplate() sees the same rewritten graph.
+     */
+    private readonly platform: ComfyPlatform,
   ) {
     // Track the primary manifest
     this.manifestBaseDirs.set('primary', baseDir);
@@ -77,11 +85,24 @@ export class WorkflowTemplateManager {
     }
   }
 
-  static async create(manifestPath: string): Promise<WorkflowTemplateManager> {
+  static async create(
+    manifestPath: string,
+    options: { platform?: ComfyPlatform } = {},
+  ): Promise<WorkflowTemplateManager> {
     const absolutePath = path.resolve(manifestPath);
     const manifestBuffer = await fs.readFile(absolutePath, 'utf-8');
     const manifest = JSON.parse(manifestBuffer) as WorkflowManifest;
-    return new WorkflowTemplateManager(manifest, path.dirname(absolutePath), new Map());
+    return new WorkflowTemplateManager(
+      manifest,
+      path.dirname(absolutePath),
+      new Map(),
+      options.platform ?? 'cuda',
+    );
+  }
+
+  /** Compute backend whose loader overrides are applied to every template. */
+  get comfyPlatform(): ComfyPlatform {
+    return this.platform;
   }
 
   /**
@@ -231,6 +252,16 @@ export class WorkflowTemplateManager {
       const parsed = JSON.parse(buffer);
       if (typeof parsed !== 'object' || Array.isArray(parsed)) {
         throw new Error(`Workflow template ${templatePath} must be a JSON object of nodes`);
+      }
+      // Node ids are preserved, so manifest parameter paths still resolve.
+      // Logged once per template because the rewritten graph is what gets cached.
+      const applied = applyPlatformLoaderOverrides(parsed as Record<string, unknown>, this.platform);
+      for (const { nodeId, override } of applied) {
+        logger.info(
+          `Applied ${this.platform} loader override in ${path.basename(templatePath)}: ` +
+          `node ${nodeId} ${override.from.classType}(${override.from.file}) -> ` +
+          `${override.to.classType}(${override.to.file})`,
+        );
       }
       this.cache.set(templatePath, parsed);
     }

@@ -174,6 +174,7 @@ function extractMetadataFromComfyUIWorkflow(workflow: ComfyUIWorkflow): PngMetad
           break;
 
         case 'UNETLoader':
+        case 'UnetLoaderGGUF':
         case 'CheckpointLoaderSimple':
           // Extract model information (direct values)
           if (typeof inputs.unet_name === 'string') {

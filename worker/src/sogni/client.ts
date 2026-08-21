@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import WebSocket from 'ws';
-import { WorkerConfig } from '../config.js';
+import { WorkerConfig, hardwareRatingForNetwork } from '../config.js';
 import { logger, logErrorAndExit } from '../logger.js';
 import { SogniJobPayload, WorkflowId, JobTimings, JobResultPayload } from '../types.js';
 import { HardwareInfo, getHardwareInfo, getNetworkGroup, isRunningInDocker } from '../hardware.js';
@@ -543,7 +543,8 @@ export class SogniClient extends EventEmitter {
     const payload = {
       workerModels: this.availableWorkflows,
       loadedModelID: this.availableWorkflows[0] || null,
-      hardwareRating: 70,
+      // sogni-socket routes Fast vs Relaxed purely on this number (>= 70 is Fast).
+      hardwareRating: hardwareRatingForNetwork(this.config.workerNetwork),
       hardwareInfo: this.hardwareInfo,
       image: `comfy/${WORKER_VERSION}`,
       cooldownEveryXJobsCount: this.cooldownEveryXJobsCount,

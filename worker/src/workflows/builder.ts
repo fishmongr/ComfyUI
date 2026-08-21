@@ -520,6 +520,23 @@ export function clampKrea2LoraStrength(strength: number): number {
 }
 
 /**
+ * Loader classes that emit the base diffusion MODEL at output slot 0. CUDA
+ * templates use core UNETLoader; the mps platform override swaps fp8
+ * checkpoints for ComfyUI-GGUF's UnetLoaderGGUF, and LoRA chains hang off
+ * either one identically. CLIPLoaderGGUF likewise stands in for CLIPLoader.
+ */
+const UNET_LOADER_CLASS_TYPES: ReadonlySet<string> = new Set(['UNETLoader', 'UnetLoaderGGUF']);
+const CLIP_LOADER_CLASS_TYPES: ReadonlySet<string> = new Set(['CLIPLoader', 'CLIPLoaderGGUF']);
+
+function isUnetLoaderNode(node: unknown): boolean {
+  return UNET_LOADER_CLASS_TYPES.has(String((node as Record<string, unknown> | null)?.class_type));
+}
+
+function isClipLoaderNode(node: unknown): boolean {
+  return CLIP_LOADER_CLASS_TYPES.has(String((node as Record<string, unknown> | null)?.class_type));
+}
+
+/**
  * Validate that LoRA injection is supported for the given workflow.
  * LoRA availability is validated via the config API during download in main/index.ts,
  * so this function only checks workflow compatibility.
@@ -2397,7 +2414,7 @@ export function injectQwenLoras(
   // Find the UNETLoader node (typically node 37)
   const unetLoaderEntry = Object.entries(graph).find(([, node]) => {
     const n = node as Record<string, unknown>;
-    return n.class_type === 'UNETLoader';
+    return isUnetLoaderNode(n);
   });
 
   if (!unetLoaderEntry) {
@@ -2410,7 +2427,7 @@ export function injectQwenLoras(
   // Find the CLIPLoader node (typically node 38)
   const clipLoaderEntry = Object.entries(graph).find(([, node]) => {
     const n = node as Record<string, unknown>;
-    return n.class_type === 'CLIPLoader';
+    return isClipLoaderNode(n);
   });
 
   if (!clipLoaderEntry) {
@@ -2564,7 +2581,7 @@ function injectModelOnlyLoras(
   }
 
   const unetLoaderEntry = Object.entries(graph).find(([, node]) => {
-    return (node as Record<string, unknown>).class_type === 'UNETLoader';
+    return isUnetLoaderNode(node);
   });
   if (!unetLoaderEntry) {
     console.warn(`Cannot inject ${label} LoRA: UNETLoader node not found`);
@@ -2692,7 +2709,7 @@ export function injectLtxLoras(
   // transformer via UNETLoader; the 10Eros finetune loads a full checkpoint via
   // CheckpointLoaderSimple (MODEL is output 0 for both, so consumers look identical).
   const unetLoaderEntry = Object.entries(graph).find(([, node]) => {
-    return (node as Record<string, unknown>).class_type === 'UNETLoader';
+    return isUnetLoaderNode(node);
   }) ?? Object.entries(graph).find(([, node]) => {
     return (node as Record<string, unknown>).class_type === 'CheckpointLoaderSimple';
   });
@@ -2776,7 +2793,7 @@ export function injectMiniMaxH3Loras(
   }
 
   const unetLoaderEntry = Object.entries(graph).find(([, node]) => {
-    return (node as Record<string, unknown>).class_type === 'UNETLoader';
+    return isUnetLoaderNode(node);
   });
   if (!unetLoaderEntry) {
     console.warn('Cannot inject MiniMax H3 LoRA: no UNETLoader node found');

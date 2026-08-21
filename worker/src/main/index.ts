@@ -1,8 +1,9 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
-import { loadConfig, shouldRecoverNosanaModelInventory } from '../config.js';
+import { hardwareRatingForNetwork, loadConfig, resolveWorkerDataDir, shouldRecoverNosanaModelInventory } from '../config.js';
 import { logger, registerAdditionalEventMetadata, logErrorAndExit, gracefulExit } from '../logger.js';
 import { WorkflowTemplateManager } from '../workflows/templateManager.js';
 import { WorkflowConfigLoader } from '../workflows/configLoader.js';
@@ -127,9 +128,15 @@ function getBaseModelIdFromWorkflow(workflowId: string): string {
 async function main() {
   // First, so a boot that dies in config or identity loading is still counted
   // as a start and still closes out the previous run's record.
-  bootMetrics = initBootMetrics({ workerVersion: WORKER_VERSION });
+  const workerDataDir = resolveWorkerDataDir();
+  try {
+    fs.mkdirSync(workerDataDir, { recursive: true });
+  } catch (error: any) {
+    logger.warn(`Unable to create worker data directory ${workerDataDir}: ${error?.message}`);
+  }
+  bootMetrics = initBootMetrics({ workerVersion: WORKER_VERSION, ledgerPath: path.join(workerDataDir, 'bootMetrics.json') });
   const config = loadConfig();
-  const workerId = loadOrCreateWorkerId();
+  const workerId = loadOrCreateWorkerId(path.join(workerDataDir, 'serverConfig.json'));
 
   // Track startup state for health checks
   let startupComplete = false;
@@ -145,6 +152,10 @@ async function main() {
   // Print version banner at startup
   logger.info(`=== Node Supervisor v${WORKER_VERSION} ===`);
   logger.info(`Comfy Worker initializing (env: ${config.sogniEnv})`);
+  logger.info(
+    `Worker network: ${config.workerNetwork} (hardwareRating ${hardwareRatingForNetwork(config.workerNetwork)}); ` +
+    `ComfyUI platform: ${config.comfyPlatform}`
+  );
   logger.info(`GPU Configuration: GPU ${config.gpuIndex + 1} of ${config.gpuCount} (${config.isPrimaryWorker ? 'PRIMARY' : 'SECONDARY'} worker)`);
   logger.info(`ComfyUI endpoint: ${config.comfyUrl} (${config.isRemoteComfy ? 'REMOTE' : 'LOCAL'})`);
 
@@ -272,7 +283,9 @@ async function main() {
   }
 
   // Load local workflow templates
-  const templates = await WorkflowTemplateManager.create(config.workflowManifest);
+  const templates = await WorkflowTemplateManager.create(config.workflowManifest, {
+    platform: config.comfyPlatform,
+  });
 
   // Load additional workflow manifests (e.g., image workflows)
   if (config.additionalManifests.length > 0) {

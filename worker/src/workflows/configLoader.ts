@@ -11,6 +11,7 @@ import {
   getVramDownloadFileLimitGB,
 } from '../utils/vramDownloadLimit.js';
 import { verifyFileIntegrityMarkerSync } from '../utils/fileIntegrity.js';
+import { applyPlatformCatalogOverrides } from './platformOverrides.js';
 
 export const NOSANA_MINIMAX_CONFIG_MIN_VRAM_GB = 31;
 
@@ -423,6 +424,20 @@ export class WorkflowConfigLoader {
       const retiredFileCount = filterRetiredModelFiles(this.config);
       if (retiredFileCount > 0) {
         logger.info(`Ignored ${retiredFileCount} retired model file(s) from the API configuration`);
+      }
+      // Swap catalog files the compute platform cannot load (fp8/nvfp4 on mps)
+      // for the replacements the template loader overrides reference, so the
+      // download plan, availability scans and integrity checks all agree with
+      // the graphs that will actually be queued. No-op on cuda.
+      const platformOverrides = applyPlatformCatalogOverrides(this.config, this.workerConfig.comfyPlatform);
+      if (platformOverrides.length > 0) {
+        logger.info(`Applied ${platformOverrides.length} ${this.workerConfig.comfyPlatform} model catalog override(s):`);
+        for (const { groupKey, from, to } of platformOverrides) {
+          logger.info(
+            `  - ${groupKey}: ${from.tensorFile} -> ${to.tensorFile} ` +
+            `(${(to.bytes / BYTES_PER_GIB).toFixed(2)}GB, ${to.destinationFolder})`,
+          );
+        }
       }
       logger.info(`Workflow configuration loaded (lastUpdated: ${this.config.lastUpdated})`);
 
