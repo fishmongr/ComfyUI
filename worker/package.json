@@ -30,6 +30,8 @@
     "test:hardware-vram": "tsx test/hardware-vram.ts",
     "test:platform-overrides": "tsx test/platform-overrides.ts",
     "test:worker-network": "tsx test/worker-network.ts",
+    "test:keychain-credentials": "tsx test/keychain-credentials.ts",
+    "test:disk-reserve": "tsx test/disk-reserve.ts",
     "lint": "eslint . --ext .ts",
     "pack-installer": "node scripts/pack-installer.js",
     "pack-installer:windows": "node scripts/pack-installer.js windows",

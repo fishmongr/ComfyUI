@@ -38,6 +38,41 @@ async function testReadinessHoldFencesAuthentication(): Promise<void> {
   assert(sent.length === messageCount, 'readiness hold release is idempotent');
 }
 
+async function testHeldCleanupEvidenceIsCarriedToTheFinalRelease(): Promise<void> {
+  // A local control-API pause is a readiness hold that can outlive a socket
+  // (re)connect. The socket parks a worker until it sees cleanup evidence once
+  // per connection, so evidence suppressed by the pause must ride on whichever
+  // release finally publishes ready=true.
+  const sent: Array<{ type: string; payload: Record<string, unknown> }> = [];
+  const client = Object.create(SogniClient.prototype) as any;
+  client.readinessSessionId = '123e4567-e89b-42d3-a456-426614174000';
+  client.readinessHolds = new Map<number, string>();
+  client.nextReadinessHoldId = 1;
+  client.send = (type: string, payload: Record<string, unknown>) => sent.push({ type, payload });
+
+  const resume = client.holdJobReadiness('paused by local control API');
+  assert(sent.at(-1)?.payload.ready === false, 'pausing parks the worker');
+  assert(sent.at(-1)?.payload.reason === 'paused by local control API', 'the socket sees the pause reason');
+
+  client.readyToAcceptJobs(true, 'authenticated', { postDisconnectCleanupComplete: true });
+  assert(sent.at(-1)?.payload.ready === false, 'authentication cannot override a pause');
+  assert(sent.at(-1)?.payload.postDisconnectCleanupComplete === undefined, 'held readiness carries no cleanup proof');
+
+  const releaseCleanup = client.holdJobReadiness('post-disconnect cleanup in progress');
+  const beforeCleanupRelease = sent.length;
+  releaseCleanup('post-disconnect cleanup complete', { postDisconnectCleanupComplete: true });
+  assert(sent.length === beforeCleanupRelease, 'releasing the cleanup hold while paused publishes nothing');
+
+  resume('resumed by local control API');
+  assert(sent.at(-1)?.payload.ready === true, 'resume restores readiness');
+  assert(sent.at(-1)?.payload.postDisconnectCleanupComplete === true, 'resume carries the suppressed cleanup proof');
+  assert(sent.at(-1)?.payload.readinessSessionId === client.readinessSessionId, 'carried proof is bound to this session');
+
+  client.readyToAcceptJobs(true, 'abort complete');
+  assert(sent.at(-1)?.payload.ready === true);
+  assert(sent.at(-1)?.payload.postDisconnectCleanupComplete === undefined, 'carried proof is consumed by the first publish');
+}
+
 async function testConnectionGenerationInvalidatesPreRunWork(): Promise<void> {
   const fence = new ConnectionWorkFence();
   const oldWork = fence.accept();
@@ -186,6 +221,7 @@ async function testAvailabilityTransitionReusesHeavyHealthSnapshot(): Promise<vo
 }
 
 await testReadinessHoldFencesAuthentication();
+await testHeldCleanupEvidenceIsCarriedToTheFinalRelease();
 await testConnectionGenerationInvalidatesPreRunWork();
 await testDisconnectCancellationCoalescesAndUsesShortTimeout();
 await testSocketCloseDispositionMatrix();

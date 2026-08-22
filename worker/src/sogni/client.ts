@@ -101,6 +101,15 @@ export class SogniClient extends EventEmitter {
   private readonly readinessSessionId = randomUUID();
   private readonly readinessHolds = new Map<number, string>();
   private nextReadinessHoldId = 1;
+  /** Last `ready` value handed to the socket; reset on every socket close. */
+  private advertisedReady = false;
+  /**
+   * A readiness hold suppressed a ready=true claim that carried post-disconnect
+   * cleanup evidence. The socket parks a worker until it sees that evidence
+   * once per connection, so the release that finally publishes readiness must
+   * carry it forward or a worker paused across a (re)connect never gets work.
+   */
+  private pendingCleanupEvidence = false;
   private bootMetrics: BootMetricsTracker | null = null;
   private gpuTelemetry: GpuTelemetryRecorder | null = null;
   private bootCompleteAnnounced = false;
@@ -186,6 +195,7 @@ export class SogniClient extends EventEmitter {
       this.ws.close();
       this.ws = null;
     }
+    this.advertisedReady = false;
   }
 
   /**
@@ -391,17 +401,36 @@ export class SogniClient extends EventEmitter {
       // ComfyUI, models, socket auth - is in place.
       this.bootMetrics?.markReady();
       this.announceBootComplete();
+    } else if (evidence.postDisconnectCleanupComplete === true) {
+      this.pendingCleanupEvidence = true;
     }
+    const cleanupComplete = effectiveReady
+      && (evidence.postDisconnectCleanupComplete === true || this.pendingCleanupEvidence);
+    if (effectiveReady) this.pendingCleanupEvidence = false;
+    this.advertisedReady = effectiveReady;
     this.send('readyToAcceptJobs', {
       ready: effectiveReady,
       reason: effectiveReady ? reason || '' : holdReason || reason || 'worker readiness held',
-      ...(effectiveReady && evidence.postDisconnectCleanupComplete === true
+      ...(cleanupComplete
         ? {
             postDisconnectCleanupComplete: true,
             readinessSessionId: this.readinessSessionId,
           }
         : {}),
     });
+  }
+
+  /**
+   * Whether the Supernet currently considers this worker open for jobs: the
+   * socket is up and the last readiness message it received said ready=true.
+   */
+  isReadyToAcceptJobs(): boolean {
+    return this.ws?.readyState === WebSocket.OPEN && this.advertisedReady;
+  }
+
+  /** First active readiness hold reason, or null when none is held. */
+  getReadinessHoldReason(): string | null {
+    return (this.readinessHolds.values().next().value as string | undefined) ?? null;
   }
 
   /**
@@ -422,6 +451,10 @@ export class SogniClient extends EventEmitter {
       this.readinessHolds.delete(holdId);
       if (this.readinessHolds.size === 0) {
         this.readyToAcceptJobs(true, releaseReason, evidence);
+      } else if (evidence.postDisconnectCleanupComplete === true) {
+        // Another hold (e.g. a local pause) is still in force: keep the cleanup
+        // proof for whichever release ends up publishing readiness.
+        this.pendingCleanupEvidence = true;
       }
     };
   }
@@ -478,6 +511,11 @@ export class SogniClient extends EventEmitter {
    */
   getAvailableWorkflowsCount(): number {
     return this.availableWorkflows.length;
+  }
+
+  /** Workflows as last advertised to the Supernet (workerInfo / workerModelsChange). */
+  getAvailableWorkflows(): WorkflowId[] {
+    return [...this.availableWorkflows];
   }
 
   /**
@@ -781,6 +819,8 @@ export class SogniClient extends EventEmitter {
    */
   private handleSocketClose(code: number, reasonStr: string): void {
     logger.warn(`Sogni socket closed with code ${code}: "${reasonStr}"`);
+    // The next connection starts parked until it re-advertises readiness.
+    this.advertisedReady = false;
 
     if (this.pingTimer) {
       clearInterval(this.pingTimer);

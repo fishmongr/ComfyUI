@@ -25,6 +25,7 @@ import {
   checkDownloadAllowed,
   checkFreeSpaceFor,
   DEFAULT_MIN_FREE_DISK_GB,
+  defaultMinFreeDiskGB,
   gbToBytes,
   getAvailableDiskSpace,
   getDirectorySize,
@@ -119,16 +120,23 @@ async function main() {
     // ---------------------------------------------------------------------
     // 3. The free-space rule must scale with the size of the download.
     // ---------------------------------------------------------------------
+    // The platform default is the flat DEFAULT_MIN_FREE_DISK_GB everywhere
+    // except macOS, where it is max(20, RAM + 20); test/disk-reserve.ts pins
+    // that arithmetic with injected platform + RAM.
     delete process.env.MIN_FREE_DISK_GB;
     assert(
-      getMinFreeDiskBytes() === gbToBytes(DEFAULT_MIN_FREE_DISK_GB),
-      'reserve defaults to DEFAULT_MIN_FREE_DISK_GB'
+      getMinFreeDiskBytes() === gbToBytes(defaultMinFreeDiskGB()),
+      'reserve defaults to the platform default'
+    );
+    assert(
+      defaultMinFreeDiskGB() >= DEFAULT_MIN_FREE_DISK_GB,
+      'the platform default never drops below DEFAULT_MIN_FREE_DISK_GB'
     );
     process.env.MIN_FREE_DISK_GB = '1';
     assert(getMinFreeDiskBytes() === gbToBytes(1), 'MIN_FREE_DISK_GB overrides the reserve');
     process.env.MIN_FREE_DISK_GB = 'not-a-number';
     assert(
-      getMinFreeDiskBytes() === gbToBytes(DEFAULT_MIN_FREE_DISK_GB),
+      getMinFreeDiskBytes() === gbToBytes(defaultMinFreeDiskGB()),
       'a junk MIN_FREE_DISK_GB falls back to the default rather than NaN'
     );
 

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import { BYTES_PER_GIB } from './vramDownloadLimit.js';
@@ -15,6 +16,75 @@ import { BYTES_PER_GIB } from './vramDownloadLimit.js';
  */
 export const DEFAULT_MIN_FREE_DISK_GB = 20;
 
+export type MinFreeDiskReserveSource = 'env' | 'default' | 'unified-memory';
+
+export interface MinFreeDiskReserve {
+  gb: number;
+  source: MinFreeDiskReserveSource;
+  /** Host RAM the unified-memory default was derived from; null otherwise. */
+  totalRamGB: number | null;
+}
+
+/**
+ * Platform default for the reserve.
+ *
+ * Apple Silicon has no discrete VRAM: model weights that do not fit in unified
+ * memory are paged to swap files on the boot volume, the same volume the
+ * models live on. A full disk therefore takes swap down with it — a kernel
+ * panic with "LOW swap space" after model files filled the laptop (2026-08-20).
+ * Keeping a full RAM's worth of headroom on top of the flat reserve means the
+ * machine can always swap out everything it has resident.
+ */
+export function defaultMinFreeDiskGB(
+  platform: NodeJS.Platform = process.platform,
+  totalRamBytes: number = os.totalmem(),
+): number {
+  if (platform !== 'darwin') return DEFAULT_MIN_FREE_DISK_GB;
+  const totalRamGB = Number.isFinite(totalRamBytes) && totalRamBytes > 0
+    ? Math.ceil(totalRamBytes / BYTES_PER_GIB)
+    : 0;
+  return Math.max(DEFAULT_MIN_FREE_DISK_GB, totalRamGB + DEFAULT_MIN_FREE_DISK_GB);
+}
+
+/**
+ * Effective reserve and where it came from. MIN_FREE_DISK_GB (any finite
+ * non-negative number) overrides the platform default everywhere; a blank or
+ * junk value is treated as unset rather than as a zero reserve.
+ */
+export function resolveMinFreeDiskReserve(
+  raw: string | undefined = process.env.MIN_FREE_DISK_GB,
+  platform: NodeJS.Platform = process.platform,
+  totalRamBytes: number = os.totalmem(),
+): MinFreeDiskReserve {
+  const text = (raw ?? '').trim();
+  if (text !== '') {
+    const parsed = Number(text);
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      return { gb: parsed, source: 'env', totalRamGB: null };
+    }
+  }
+  if (platform === 'darwin') {
+    return {
+      gb: defaultMinFreeDiskGB(platform, totalRamBytes),
+      source: 'unified-memory',
+      totalRamGB: Math.ceil(totalRamBytes / BYTES_PER_GIB),
+    };
+  }
+  return { gb: DEFAULT_MIN_FREE_DISK_GB, source: 'default', totalRamGB: null };
+}
+
+/** One-line boot log for the reserve, e.g. "84GB (macOS unified-memory default: 64GB RAM + 20GB)". */
+export function describeMinFreeDiskReserve(reserve: MinFreeDiskReserve = resolveMinFreeDiskReserve()): string {
+  switch (reserve.source) {
+    case 'env':
+      return `${reserve.gb}GB (MIN_FREE_DISK_GB)`;
+    case 'unified-memory':
+      return `${reserve.gb}GB (macOS unified-memory default: ${reserve.totalRamGB}GB RAM + ${DEFAULT_MIN_FREE_DISK_GB}GB)`;
+    default:
+      return `${reserve.gb}GB (default)`;
+  }
+}
+
 /**
  * Stable machine-readable reason used when local storage policy or capacity
  * prevents a model/LoRA download. This is propagated to sogni-socket so it
@@ -28,9 +98,7 @@ export type ModelDownloadCapacityErrorCode = typeof MODEL_DOWNLOAD_CAPACITY_ERRO
  * model volume on a dedicated disk and want to run it closer to full.
  */
 export function getMinFreeDiskBytes(): number {
-  const raw = Number(process.env.MIN_FREE_DISK_GB);
-  const gb = Number.isFinite(raw) && raw >= 0 ? raw : DEFAULT_MIN_FREE_DISK_GB;
-  return gb * BYTES_PER_GIB;
+  return resolveMinFreeDiskReserve().gb * BYTES_PER_GIB;
 }
 
 /**

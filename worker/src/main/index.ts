@@ -8,7 +8,7 @@ import { logger, registerAdditionalEventMetadata, logErrorAndExit, gracefulExit 
 import { WorkflowTemplateManager } from '../workflows/templateManager.js';
 import { WorkflowConfigLoader } from '../workflows/configLoader.js';
 import { ModelDownloadManager } from '../models/downloadManager.js';
-import { MODEL_DOWNLOAD_CAPACITY_ERROR_CODE } from '../utils/disk.js';
+import { MODEL_DOWNLOAD_CAPACITY_ERROR_CODE, describeMinFreeDiskReserve } from '../utils/disk.js';
 import { hasNgxRuntime, workflowRequiresNgx } from '../utils/ngxCapability.js';
 import { LoraManager } from '../loras/loraManager.js';
 import { activeLoraParams } from '../loras/loraParams.js';
@@ -27,6 +27,7 @@ import { initializeETASystem, shutdownETASystem, getLastCompletedWorkflow } from
 import { JobAssetManager } from '../assets/manager.js';
 import { WorkerActivityGate } from '../support/activityGate.js';
 import { ManagedUpgradeCoordinator } from '../support/managedUpgrade.js';
+import { CONTROL_TOKEN_FILE, WorkerControl, loadOrCreateControlToken } from '../support/workerControl.js';
 import { initBootMetrics, type BootEndReason, type BootMetricsTracker } from '../support/bootMetrics.js';
 import { waitOutRestartBackoff } from '../support/restartBackoff.js';
 import { GpuTelemetryRecorder } from '../support/gpuTelemetry.js';
@@ -153,6 +154,10 @@ async function main() {
   logger.info(`=== Node Supervisor v${WORKER_VERSION} ===`);
   logger.info(`Comfy Worker initializing (env: ${config.sogniEnv})`);
   logger.info(
+    `Credentials: API key from ${config.apiKeySource}; NFT token id ` +
+    (config.nftTokenIdSource === 'none' ? 'not set' : `from ${config.nftTokenIdSource}`),
+  );
+  logger.info(
     `Worker network: ${config.workerNetwork} (hardwareRating ${hardwareRatingForNetwork(config.workerNetwork)}); ` +
     `ComfyUI platform: ${config.comfyPlatform}`
   );
@@ -186,6 +191,7 @@ async function main() {
     } else {
       logger.info('MAX_MODEL_FOLDER_SIZE_GB not set, model download space is not restricted');
     }
+    logger.info(`Model download free-disk reserve: ${describeMinFreeDiskReserve()}`);
   } else {
     logger.info('Secondary worker - will scan for models downloaded by primary');
   }
@@ -412,7 +418,36 @@ async function main() {
       startupComplete,
     };
   };
-  startHealthServer(getHealthStatus);
+
+  // Local control API (Sogni Studio Pro coordination). Pause is a plain
+  // SogniClient readiness hold, the same primitive the managed-upgrade and
+  // post-disconnect paths use, so an admitted job always runs to completion.
+  let controlToken: string | null = null;
+  try {
+    controlToken = loadOrCreateControlToken(path.join(workerDataDir, CONTROL_TOKEN_FILE));
+  } catch (error: any) {
+    logger.warn(
+      `Local control token unavailable; POST /control/pause and /control/resume are disabled: ${error?.message}`,
+    );
+  }
+  const workerControl = new WorkerControl({
+    version: WORKER_VERSION,
+    network: config.workerNetwork,
+    comfyPlatform: config.comfyPlatform,
+    token: controlToken,
+    holdReadiness: (reason) => sogniSocket.holdJobReadiness(reason),
+    snapshot: () => ({
+      busy: sogniSocket.hasActiveJob(),
+      currentJobId: sogniSocket.getActiveJobId(),
+      readyToAcceptJobs: sogniSocket.isReadyToAcceptJobs(),
+      // The advertised list is empty until the first connect; fall back to the
+      // same local inventory the connect path advertises.
+      workflows: sogniSocket.getAvailableWorkflowsCount() > 0
+        ? sogniSocket.getAvailableWorkflows()
+        : getReadyWorkflows(),
+    }),
+  });
+  startHealthServer(getHealthStatus, { control: workerControl });
 
   // Set up ComfyUI crash detection handlers
   const comfySession = runner.getComfySession();

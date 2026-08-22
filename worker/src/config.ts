@@ -3,8 +3,73 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 import { DEFAULT_WATCHDOG_CONFIG, type WatchdogConfig } from './watchdog.js';
 import { parseComfyPlatform, type ComfyPlatform } from './workflows/platformOverrides.js';
+import {
+  KEYCHAIN_ACCOUNTS,
+  KEYCHAIN_SERVICE,
+  createKeychainReader,
+  type KeychainReader,
+} from './utils/keychain.js';
 
 dotenv.config();
+
+/** Where a credential came from; `none` only applies to the optional NFT token id. */
+export type CredentialSource = 'env' | 'keychain' | 'none';
+
+export interface ResolvedCredentials {
+  apiKey: string;
+  apiKeySource: Exclude<CredentialSource, 'none'>;
+  nftTokenId: string;
+  nftTokenIdSource: CredentialSource;
+}
+
+/** `process.env`-shaped input; only API_KEY and NFT_TOKEN_ID are read. */
+export type CredentialEnv = Readonly<Record<string, string | undefined>>;
+
+export function missingApiKeyMessage(platform: NodeJS.Platform = process.platform): string {
+  return platform === 'darwin'
+    ? 'API_KEY is required: set API_KEY or run `sogni-worker login` to store your Sogni API key ' +
+      `in the macOS Keychain (service ${KEYCHAIN_SERVICE})`
+    : 'API_KEY is required';
+}
+
+/**
+ * Resolve API_KEY and NFT_TOKEN_ID. The environment always wins; on macOS an
+ * unset (or blank) variable falls back to the login Keychain entry written by
+ * `sogni-worker login`. Other platforms never consult the Keychain. The NFT
+ * token id stays optional everywhere: relaxed (Mac) workers never need one.
+ */
+export function resolveCredentials(
+  env: CredentialEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+  keychain: KeychainReader = createKeychainReader(platform),
+): ResolvedCredentials {
+  const fromKeychain = platform === 'darwin' ? keychain : () => undefined;
+  const clean = (value: string | undefined): string | undefined => {
+    const trimmed = (value ?? '').trim();
+    return trimmed === '' ? undefined : trimmed;
+  };
+
+  const envApiKey = clean(env.API_KEY);
+  const apiKey = envApiKey ?? fromKeychain(KEYCHAIN_ACCOUNTS.apiKey);
+  if (!apiKey) {
+    throw new Error(missingApiKeyMessage(platform));
+  }
+
+  const envNftTokenId = clean(env.NFT_TOKEN_ID);
+  const keychainNftTokenId = envNftTokenId === undefined
+    ? fromKeychain(KEYCHAIN_ACCOUNTS.nftTokenId)
+    : undefined;
+  const nftTokenId = envNftTokenId ?? keychainNftTokenId ?? '';
+
+  return {
+    apiKey,
+    apiKeySource: envApiKey !== undefined ? 'env' : 'keychain',
+    nftTokenId,
+    nftTokenIdSource: envNftTokenId !== undefined
+      ? 'env'
+      : keychainNftTokenId !== undefined ? 'keychain' : 'none',
+  };
+}
 
 export type SogniEnv = 'local' | 'staging' | 'production';
 
@@ -92,7 +157,10 @@ const SOGNI_HOSTS: Record<SogniEnv, { socket: string; socketApi: string; api: st
 
 export interface WorkerConfig {
   apiKey: string;
+  /** `env` or, on macOS when API_KEY is unset, `keychain` (`sogni-worker login`). */
+  apiKeySource: Exclude<CredentialSource, 'none'>;
   nftTokenId: string;
+  nftTokenIdSource: CredentialSource;
   sogniEnv: SogniEnv;
   sogniHosts: typeof SOGNI_HOSTS[SogniEnv];
   comfyUrl: string;
@@ -319,12 +387,7 @@ function isLocalHost(host: string): boolean {
 export function loadConfig(): WorkerConfig {
   const nosanaDefaults = applyNosanaDownloadDefaults();
 
-  const apiKey = process.env.API_KEY;
-  if (!apiKey) {
-    throw new Error('API_KEY is required');
-  }
-
-  const nftTokenId = process.env.NFT_TOKEN_ID || '';
+  const { apiKey, apiKeySource, nftTokenId, nftTokenIdSource } = resolveCredentials();
   const sogniEnv = (process.env.SOGNI_ENV as SogniEnv) || 'production';
   const sogniHosts = SOGNI_HOSTS[sogniEnv];
   if (!sogniHosts) {
@@ -433,7 +496,9 @@ export function loadConfig(): WorkerConfig {
 
   return {
     apiKey,
+    apiKeySource,
     nftTokenId,
+    nftTokenIdSource,
     sogniEnv,
     sogniHosts,
     comfyUrl,
