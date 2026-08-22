@@ -28,6 +28,7 @@ import { JobAssetManager } from '../assets/manager.js';
 import { WorkerActivityGate } from '../support/activityGate.js';
 import { ManagedUpgradeCoordinator } from '../support/managedUpgrade.js';
 import { CONTROL_TOKEN_FILE, WorkerControl, loadOrCreateControlToken } from '../support/workerControl.js';
+import { MacPowerPolicy } from '../support/macPowerPolicy.js';
 import { initBootMetrics, type BootEndReason, type BootMetricsTracker } from '../support/bootMetrics.js';
 import { waitOutRestartBackoff } from '../support/restartBackoff.js';
 import { GpuTelemetryRecorder } from '../support/gpuTelemetry.js';
@@ -81,6 +82,8 @@ let runner: JobRunner;
 let sogniSocket: SogniClient;
 // Guards gracefulShutdown() against re-entry if SIGINT/SIGTERM fires more than once
 let isShuttingDown = false;
+// macOS power/idle/thermal policy poller; null on every other platform.
+let macPowerPolicy: MacPowerPolicy | null = null;
 let shutdownExitCode = 0;
 // Persistent boot/restart ledger and rolling GPU telemetry, both reported to
 // the Supernet for worker debugging
@@ -430,16 +433,27 @@ async function main() {
       `Local control token unavailable; POST /control/pause and /control/resume are disabled: ${error?.message}`,
     );
   }
+  // macOS only: battery / user-idle / thermal conditions each take their own
+  // readiness hold (one per reason), composing with the control-API pause
+  // above - readiness comes back only when every hold is released.
+  if (process.platform === 'darwin') {
+    macPowerPolicy = new MacPowerPolicy({
+      settings: config.macPolicy,
+      holdReadiness: (reason) => sogniSocket.holdJobReadiness(reason),
+    });
+  }
   const workerControl = new WorkerControl({
     version: WORKER_VERSION,
     network: config.workerNetwork,
     comfyPlatform: config.comfyPlatform,
     token: controlToken,
     holdReadiness: (reason) => sogniSocket.holdJobReadiness(reason),
+    macPolicy: () => macPowerPolicy?.status() ?? null,
     snapshot: () => ({
       busy: sogniSocket.hasActiveJob(),
       currentJobId: sogniSocket.getActiveJobId(),
       readyToAcceptJobs: sogniSocket.isReadyToAcceptJobs(),
+      readinessHolds: sogniSocket.getReadinessHoldReasons(),
       // The advertised list is empty until the first connect; fall back to the
       // same local inventory the connect path advertises.
       workflows: sogniSocket.getAvailableWorkflowsCount() > 0
@@ -448,6 +462,7 @@ async function main() {
     }),
   });
   startHealthServer(getHealthStatus, { control: workerControl });
+  macPowerPolicy?.start();
 
   // Set up ComfyUI crash detection handlers
   const comfySession = runner.getComfySession();
@@ -1572,6 +1587,9 @@ async function gracefulShutdown(reason: string, exitCode = 0) {
   // else below.
   bootMetrics?.noteExitIntent(classifyShutdown(shutdownExitCode));
   gpuTelemetry?.stop();
+  // Stop polling only; its holds stay so the socket is not told ready=true
+  // moments before it closes.
+  macPowerPolicy?.stop();
 
   logger.info(`Graceful shutdown initiated: ${reason}`);
 

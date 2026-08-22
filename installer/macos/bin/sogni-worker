@@ -63,6 +63,10 @@ Lifecycle
 Configuration
   set-env production|staging      target Supernet environment (data/config.json)
   set-network relaxed|fast        Supernet pool (default relaxed on macOS)
+  set-policy [--on-battery on|off] [--idle-only MINUTES] [--pause-when-throttled on|off]
+                                  power policy: keep working on battery (default off),
+                                  only take jobs after MINUTES of user idle (default 0 = always),
+                                  pause while thermally throttled (default on)
 
 Maintenance
   doctor [--dry-run]   hardware, macOS, disk headroom, ports, runtime checks
@@ -104,25 +108,100 @@ config_get() {
   plutil -extract "${key}" raw -o - "${CONFIG_FILE}" 2>/dev/null
 }
 
-config_write() {
-  # Known keys only; unknown keys are dropped on rewrite by design.
-  local env="$1" network="$2" extra="$3"
+# config.json known keys: env, network, comfyExtraArgs, runOnBattery,
+# idleOnlyMinutes, pauseWhenThrottled. Unknown keys are dropped on rewrite by
+# design. Every set-* command loads the current file into CFG_*, changes its
+# own keys and saves, so the others are preserved. Policy keys are written only
+# once set: an absent key leaves the plist EnvironmentVariables default in
+# force (sogni-worker-run resolves config.json first, then the environment).
+config_load() {
+  CFG_ENV="$(config_get env || true)";           CFG_ENV="${CFG_ENV:-production}"
+  CFG_NETWORK="$(config_get network || true)";   CFG_NETWORK="${CFG_NETWORK:-relaxed}"
+  CFG_EXTRA="$(config_get comfyExtraArgs || true)"
+  CFG_ON_BATTERY="$(json_bool "$(config_get runOnBattery || true)")"
+  CFG_PAUSE_THROTTLED="$(json_bool "$(config_get pauseWhenThrottled || true)")"
+  CFG_IDLE_ONLY="$(config_get idleOnlyMinutes || true)"
+  case "${CFG_IDLE_ONLY}" in ''|*[!0-9]*) CFG_IDLE_ONLY="" ;; esac
+}
+
+config_save() {
   mkdir -p "${DATA_DIR}"
   {
     printf '{\n'
-    printf '  "env": "%s",\n' "${env}"
-    printf '  "network": "%s"' "${network}"
-    if [ -n "${extra}" ]; then
-      printf ',\n  "comfyExtraArgs": "%s"' "$(printf '%s' "${extra}" | sed 's/["\\]/\\&/g')"
+    printf '  "env": "%s",\n' "${CFG_ENV}"
+    printf '  "network": "%s"' "${CFG_NETWORK}"
+    if [ -n "${CFG_EXTRA}" ]; then
+      printf ',\n  "comfyExtraArgs": "%s"' "$(printf '%s' "${CFG_EXTRA}" | sed 's/["\\]/\\&/g')"
     fi
+    [ -z "${CFG_ON_BATTERY}" ]      || printf ',\n  "runOnBattery": %s' "${CFG_ON_BATTERY}"
+    [ -z "${CFG_IDLE_ONLY}" ]       || printf ',\n  "idleOnlyMinutes": %s' "${CFG_IDLE_ONLY}"
+    [ -z "${CFG_PAUSE_THROTTLED}" ] || printf ',\n  "pauseWhenThrottled": %s' "${CFG_PAUSE_THROTTLED}"
     printf '\n}\n'
   } > "${CONFIG_FILE}.tmp"
   json_valid "${CONFIG_FILE}.tmp" || { rm -f "${CONFIG_FILE}.tmp"; die "refusing to write invalid config.json"; }
   mv -f "${CONFIG_FILE}.tmp" "${CONFIG_FILE}"
 }
 
+config_write() {
+  local env="$1" network="$2" extra="$3"
+  config_load
+  CFG_ENV="${env}"; CFG_NETWORK="${network}"; CFG_EXTRA="${extra}"
+  config_save
+}
+
+# JSON/CLI boolean spellings -> "true" | "false"; anything else -> "" (unset).
+json_bool() {
+  case "$(printf '%s' "${1:-}" | tr 'A-Z' 'a-z')" in
+    true|1|yes|on)   echo true ;;
+    false|0|no|off)  echo false ;;
+    *) echo "" ;;
+  esac
+}
+
 current_env()     { local v; v="$(config_get env || true)"; echo "${v:-production}"; }
 current_network() { local v; v="$(config_get network || true)"; echo "${v:-relaxed}"; }
+
+# Effective policy value: config.json, then the LaunchAgent plist default,
+# then the built-in default (mirrors sogni-worker-run's resolve_policy).
+policy_effective_bool() {
+  local cfg_value="$1" env_key="$2" default="$3" v
+  v="$(json_bool "${cfg_value}")"
+  [ -n "${v}" ] || v="$(json_bool "$(plist_env "${env_key}" || true)")"
+  echo "${v:-${default}}"
+}
+
+policy_summary() {
+  local on_battery idle pause
+  config_load
+  on_battery="$(policy_effective_bool "${CFG_ON_BATTERY}" SOGNI_MAC_RUN_ON_BATTERY false)"
+  pause="$(policy_effective_bool "${CFG_PAUSE_THROTTLED}" SOGNI_MAC_PAUSE_WHEN_THROTTLED true)"
+  idle="${CFG_IDLE_ONLY}"
+  [ -n "${idle}" ] || idle="$(plist_env SOGNI_MAC_IDLE_ONLY_MINUTES || true)"
+  case "${idle}" in ''|*[!0-9]*) idle=0 ;; esac
+  printf 'on-battery %s, idle-only %s, pause-when-throttled %s' \
+    "$( [ "${on_battery}" = "true" ] && echo on || echo off )" \
+    "$( [ "${idle}" = "0" ] && echo 'off (always)' || echo "${idle} min" )" \
+    "$( [ "${pause}" = "true" ] && echo on || echo off )"
+}
+
+# One line from GET /control/status's macPolicy object (null on non-macOS builds).
+control_policy_line() {
+  local tmp source thermal idle holds
+  tmp="$(mktemp)"
+  printf '%s' "$1" > "${tmp}"
+  source="$(plutil -extract macPolicy.signals.powerSource raw -o - "${tmp}" 2>/dev/null || true)"
+  if [ -z "${source}" ]; then
+    rm -f "${tmp}"
+    echo "not reported by this worker"
+    return 0
+  fi
+  thermal="$(plutil -extract macPolicy.signals.thermal raw -o - "${tmp}" 2>/dev/null || echo unknown)"
+  idle="$(plutil -extract macPolicy.signals.userIdleSeconds raw -o - "${tmp}" 2>/dev/null || true)"
+  case "${idle}" in ''|*null*|*[!0-9.]*) idle="unknown" ;; *) idle="${idle%%.*}s" ;; esac
+  holds="$(plutil -extract macPolicy.holds json -o - "${tmp}" 2>/dev/null || echo '[]')"
+  rm -f "${tmp}"
+  printf 'source %s, thermal %s, user idle %s, holds %s' "${source}" "${thermal}" "${idle}" "${holds}"
+}
 
 plist_env() {
   local key="$1"
@@ -354,12 +433,47 @@ cmd_set_network() {
   fi
 }
 
+SET_POLICY_USAGE="usage: sogni-worker set-policy [--on-battery on|off] [--idle-only MINUTES] [--pause-when-throttled on|off]"
+
+cmd_set_policy() {
+  local changed=0 value
+  [ $# -gt 0 ] || die "${SET_POLICY_USAGE}"
+  config_load
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --on-battery)
+        value="$(json_bool "${2:-}")"
+        [ -n "${value}" ] || die "--on-battery expects on|off"
+        CFG_ON_BATTERY="${value}"; changed=1; shift 2 ;;
+      --idle-only)
+        case "${2:-}" in ''|*[!0-9]*) die "--idle-only expects a whole number of minutes (0 = always)" ;; esac
+        CFG_IDLE_ONLY="$((10#$2))"; changed=1; shift 2 ;;
+      --pause-when-throttled)
+        value="$(json_bool "${2:-}")"
+        [ -n "${value}" ] || die "--pause-when-throttled expects on|off"
+        CFG_PAUSE_THROTTLED="${value}"; changed=1; shift 2 ;;
+      -h|--help) echo "${SET_POLICY_USAGE}"; return 0 ;;
+      *) die "unknown option: $1
+${SET_POLICY_USAGE}" ;;
+    esac
+  done
+  [ "${changed}" = "1" ] || die "${SET_POLICY_USAGE}"
+  config_save
+  log_success "policy set in ${CONFIG_FILE}: $(policy_summary)"
+  if agent_loaded; then
+    cmd_restart
+  else
+    log_info "Takes effect when the worker starts"
+  fi
+}
+
 cmd_status() {
   local state pid health control worker_ver
   worker_ver="$(release_env_value WORKER_VERSION || true)"
   printf 'Sogni Worker %s (worker %s)\n' "$(installed_version)" "${worker_ver:-?}"
   printf '  release      %s\n' "$( (cd "${RELEASE_DIR}" 2>/dev/null && pwd -P) || echo "not installed (${RELEASE_DIR})")"
   printf '  env/network  %s / %s\n' "$(current_env)" "$(current_network)"
+  printf '  policy       %s\n' "$(policy_summary)"
   if keychain_has api-key; then
     printf '  credentials  API key: in Keychain; NFT token id: %s\n' "$(keychain_has nft-token-id && echo 'in Keychain' || echo 'none (not required for Relaxed)')"
   else
@@ -378,12 +492,15 @@ cmd_status() {
   if health="$(http_get /health)"; then
     printf '  health       GET /health ->\n'
     pretty_json "${health}" | sed 's/^/               /'
+    echo
   else
     printf '  health       GET http://127.0.0.1:%s/health -> unreachable (worker %s)\n' "$(health_port)" "${state}"
   fi
   if control="$(http_get /control/status)"; then
     printf '  control      GET /control/status ->\n'
     pretty_json "${control}" | sed 's/^/               /'
+    echo
+    printf '  power        %s\n' "$(control_policy_line "${control}")"
   else
     printf '  control      GET /control/status -> unreachable\n'
   fi
@@ -670,6 +787,7 @@ main() {
     uninstall)    cmd_uninstall "$@" ;;
     set-env)      cmd_set_env "$@" ;;
     set-network)  cmd_set_network "$@" ;;
+    set-policy)   cmd_set_policy "$@" ;;
     version|--version|-v) cmd_version ;;
     help|--help|-h) usage ;;
     *) log_error "unknown command: ${cmd}"; usage; exit 2 ;;

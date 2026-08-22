@@ -140,6 +140,39 @@ resolve_env() {
     COMFY_EXTRA_ARGS="${COMFY_EXTRA_ARGS} ${extra}"
   fi
   log "SOGNI_ENV=${SOGNI_ENV} SOGNI_WORKER_NETWORK=${SOGNI_WORKER_NETWORK} WORKER_DATA_DIR=${WORKER_DATA_DIR}"
+  resolve_policy
+}
+
+# ------------------------------------------------------------------------------
+# Power policy (worker/src/support/macPowerPolicy.ts). `sogni-worker set-policy`
+# writes runOnBattery / idleOnlyMinutes / pauseWhenThrottled into config.json;
+# those win over the plist EnvironmentVariables defaults, and anything
+# unparseable falls back to that default rather than to an arbitrary value.
+# ------------------------------------------------------------------------------
+policy_bool_from_config() {
+  # policy_bool_from_config <config key> <current env value> <default> -> 0|1
+  local key="$1" current="$2" default="$3" value
+  value="$(config_get "${key}" || true)"
+  case "${value}" in
+    true|1|yes|on)   echo 1 ;;
+    false|0|no|off)  echo 0 ;;
+    "")              echo "${current:-${default}}" ;;
+    *) log "Ignoring unsupported ${key}='${value}' in ${CONFIG_FILE}"; echo "${current:-${default}}" ;;
+  esac
+}
+
+resolve_policy() {
+  SOGNI_MAC_RUN_ON_BATTERY="$(policy_bool_from_config runOnBattery "${SOGNI_MAC_RUN_ON_BATTERY:-}" 0)"
+  SOGNI_MAC_PAUSE_WHEN_THROTTLED="$(policy_bool_from_config pauseWhenThrottled "${SOGNI_MAC_PAUSE_WHEN_THROTTLED:-}" 1)"
+  local idle
+  idle="$(config_get idleOnlyMinutes || true)"
+  case "${idle}" in
+    "") SOGNI_MAC_IDLE_ONLY_MINUTES="${SOGNI_MAC_IDLE_ONLY_MINUTES:-0}" ;;
+    *[!0-9]*) log "Ignoring unsupported idleOnlyMinutes='${idle}' in ${CONFIG_FILE}"; SOGNI_MAC_IDLE_ONLY_MINUTES="${SOGNI_MAC_IDLE_ONLY_MINUTES:-0}" ;;
+    *) SOGNI_MAC_IDLE_ONLY_MINUTES="${idle}" ;;
+  esac
+  export SOGNI_MAC_RUN_ON_BATTERY SOGNI_MAC_IDLE_ONLY_MINUTES SOGNI_MAC_PAUSE_WHEN_THROTTLED
+  log "Power policy: SOGNI_MAC_RUN_ON_BATTERY=${SOGNI_MAC_RUN_ON_BATTERY} SOGNI_MAC_IDLE_ONLY_MINUTES=${SOGNI_MAC_IDLE_ONLY_MINUTES} SOGNI_MAC_PAUSE_WHEN_THROTTLED=${SOGNI_MAC_PAUSE_WHEN_THROTTLED}"
 }
 
 # ------------------------------------------------------------------------------
@@ -204,6 +237,36 @@ start_supervisor() {
   "${NODE_BIN}" "${SUPERVISOR_ENTRY}" &
   SUPERVISOR_PID=$!
   log "Supervisor PID ${SUPERVISOR_PID}"
+  prevent_sleep
+}
+
+# ------------------------------------------------------------------------------
+# Sleep prevention: a render must never be cut by idle sleep. `-i` holds off
+# idle system sleep, `-s` additionally holds off system sleep on AC power (it
+# is a no-op on battery, where the worker pauses itself anyway), and `-w`
+# binds the assertion to the supervisor's lifetime: caffeinate exits by itself
+# the moment the supervisor does. The runner keeps signalling the supervisor
+# directly, so the SIGTERM/SIGKILL bounds in stop_child_bounded are unchanged
+# and a SIGKILLed wrapper can never orphan a running supervisor. The display
+# is still allowed to sleep.
+# ------------------------------------------------------------------------------
+prevent_sleep() {
+  if ! command -v caffeinate >/dev/null 2>&1; then
+    log "caffeinate not found on PATH; idle sleep is not prevented while rendering"
+    return 0
+  fi
+  caffeinate -i -s -w "${SUPERVISOR_PID}" &
+  CAFFEINATE_PID=$!
+  log "Sleep prevention: caffeinate -i -s -w ${SUPERVISOR_PID} (PID ${CAFFEINATE_PID})"
+}
+
+stop_caffeinate() {
+  [[ -n "${CAFFEINATE_PID:-}" ]] || return 0
+  if kill -0 "${CAFFEINATE_PID}" >/dev/null 2>&1; then
+    kill "${CAFFEINATE_PID}" 2>/dev/null || true
+  fi
+  wait "${CAFFEINATE_PID}" 2>/dev/null || true
+  CAFFEINATE_PID=""
 }
 
 # ------------------------------------------------------------------------------
@@ -236,6 +299,8 @@ shutdown() {
   if [[ -n "${SUPERVISOR_PID:-}" ]]; then
     stop_child_bounded "${SUPERVISOR_PID}" "supervisor"
   fi
+  # Normally already gone (-w); never leave a sleep assertion behind the runner.
+  stop_caffeinate
   if [[ -n "${COMFY_PID:-}" ]]; then
     stop_child_bounded "${COMFY_PID}" "ComfyUI"
   fi

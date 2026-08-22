@@ -87,8 +87,37 @@ sogni-worker start
 sogni-worker restart
 sogni-worker doctor          # hardware, disk headroom, ports, runtime checks
 sogni-worker set-env staging # point at the staging Supernet (default: production)
+sogni-worker set-policy --on-battery on          # keep working unplugged (default: off)
+sogni-worker set-policy --idle-only 10           # only take jobs after 10 idle minutes
+sogni-worker set-policy --pause-when-throttled off
 sogni-worker help
 ```
+
+---
+
+## Power, sleep and thermal behaviour
+
+The worker is built to be left alone on a Mac you also use:
+
+- **Runs only on AC power by default.** On battery it finishes the job it is
+  on and takes no new ones until the charger is back;
+  `sogni-worker set-policy --on-battery on` changes that.
+- **Optionally waits until you are away.** `sogni-worker set-policy
+  --idle-only 10` takes jobs only after 10 minutes without keyboard, mouse or
+  trackpad input and pauses again as soon as you come back (`--idle-only 0`,
+  the default, means always).
+- **Backs off when the Mac is thermally throttled** (default on;
+  `--pause-when-throttled off` to ignore).
+- **Never lets idle sleep cut a render.** While the worker runs it holds a
+  `caffeinate -i -s` sleep assertion tied to the worker process, so the Mac
+  does not doze off mid-job; the display still sleeps normally. Closing the
+  lid of a laptop that is not on AC with an external display still sleeps it.
+
+Every pause keeps the worker connected to Sogni and is reported in
+`sogni-worker status` (`policy` shows the configured settings; `power` shows
+the live readings and which rules are currently pausing the worker). A reading
+macOS cannot provide never pauses the worker. Changes made with `set-policy`
+restart the worker if it is running.
 
 ---
 
@@ -127,5 +156,9 @@ sogni-worker uninstall --purge    # also deletes models, data, logs and the Keyc
   re-creates the Python environment, re-links your state folders and
   reinstalls the LaunchAgent without touching models or settings.
 - The worker only ever runs while you are logged in to the Mac (it is a
-  per-user login agent). Use a dedicated always-logged-in account with
-  automatic login and "Prevent automatic sleeping" enabled for 24/7 operation.
+  per-user login agent). For 24/7 operation use a dedicated always-logged-in
+  account with automatic login, keep the Mac on AC power, and leave
+  `--on-battery off`; the worker itself prevents idle sleep while it runs.
+- `sogni-worker status` says `holds ["mac-policy:battery"]` (or
+  `user-active` / `thermal`): the worker is paused by its power policy, not
+  broken. Plug in, step away, or change the rule with `sogni-worker set-policy`.

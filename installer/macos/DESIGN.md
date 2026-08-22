@@ -99,6 +99,40 @@ crash exits non-zero so `KeepAlive.SuccessfulExit=false` restarts after
 `ThrottleInterval 30`. No API key in the Keychain → exit 0 with a log line, so
 launchd does not thrash before `sogni-worker login`.
 
+**Sleep prevention.** Right after the supervisor starts, the runner starts
+`caffeinate -i -s -w <supervisor pid>`: `-i` blocks idle system sleep, `-s`
+additionally blocks system sleep on AC (a no-op on battery, where the policy
+below pauses the worker anyway), and `-w` ties the assertion to the
+supervisor's lifetime so caffeinate exits by itself when the supervisor does.
+The companion form was chosen over wrapping (`caffeinate -i -s node …`) on
+purpose: the runner keeps signalling the supervisor directly, so the existing
+SIGTERM → 30 s → SIGKILL bound applies to node itself, and a SIGKILLed wrapper
+can never orphan a live supervisor (caffeinate forwards SIGTERM and propagates
+the exit code, but not SIGKILL). `shutdown` still kills a leftover caffeinate
+so no assertion outlives the runner. The display is allowed to sleep.
+
+**Power / idle / thermal policy** (`worker/src/support/macPowerPolicy.ts`,
+darwin only, polled every 20 s via `pmset -g batt`, `sysctl -n
+machdep.xcpm.cpu_thermal_level` → `pmset -g therm` fallback, and `ioreg -c
+IOHIDSystem -d 4` HIDIdleTime). `SOGNI_MAC_RUN_ON_BATTERY` (default 0),
+`SOGNI_MAC_IDLE_ONLY_MINUTES` (default 0 = always) and
+`SOGNI_MAC_PAUSE_WHEN_THROTTLED` (default 1) carry their defaults in the plist
+`EnvironmentVariables`; `sogni-worker set-policy` writes `runOnBattery`,
+`idleOnlyMinutes`, `pauseWhenThrottled` into `data/config.json`, which
+`resolve_policy` in the runner turns back into those variables (config.json
+wins; unparseable → the default). Each active condition is one SogniClient
+readiness hold with its own reason (`mac-policy:battery`,
+`mac-policy:user-active`, `mac-policy:thermal`): the socket stays up, an
+admitted job finishes, no new job is taken. Holds are keyed by reason (never
+stacked), kept at least 60 s so a flapping signal cannot churn readiness, logged
+once per transition, and compose with the control-API pause through the same
+`readinessHolds` map in `SogniClient` — readiness is re-advertised only when
+the last hold of any origin is released. Unknown readings (no battery, the
+Apple Silicon `sysctl` that does not exist, `pmset -g therm` without a
+`CPU_Speed_Limit`, an unreadable `ioreg`) never pause. `GET /control/status`
+reports `macPolicy` (settings, per-signal readings, active holds; `null` off
+macOS) and `readinessHolds` (every hold in force, whatever its origin).
+
 The worker itself (`worker/src/config.ts` + `utils/keychain.ts`) reads
 `API_KEY` / `NFT_TOKEN_ID` from the environment first, then from the Keychain
 service `com.sogni.worker` (accounts `api-key`, `nft-token-id`) via
@@ -111,7 +145,8 @@ service `com.sogni.worker` (accounts `api-key`, `nft-token-id`) via
 | `login` | prompt (hidden) → `POST {socketApi}/v1/client/key` with `Content-Type: text/plain` and the key as the body (same call as `SogniClient.validateClientKey`), body passed via a 0600 temp file → `security add-generic-password -U -s com.sogni.worker -a api-key` → `restart` |
 | `logout` | `security delete-generic-password` for both accounts, `stop` |
 | `start/stop/restart` | `launchctl enable/bootstrap`, `bootout` + `disable` (survives re-login), `kickstart -k` |
-| `status` | `launchctl print gui/<uid>/com.sogni.worker` (state/pid), `GET /health`, `GET /control/status` |
+| `status` | `launchctl print gui/<uid>/com.sogni.worker` (state/pid), configured `policy` (config.json → plist default), `GET /health`, `GET /control/status` plus a one-line `power` summary of its `macPolicy` object (source, thermal, user idle, active holds) |
+| `set-policy` | `--on-battery on\|off`, `--idle-only MINUTES`, `--pause-when-throttled on\|off`; merges into `data/config.json` like `set-env` (other keys preserved), restarts if running |
 | `pause/resume` | `POST /control/{pause,resume}` with `x-sogni-control-token: <data/control.token>` (header passed with `curl -H @file`, not argv) |
 | `doctor` | arm64, macOS ≥ 15, RAM ≥ 16 GB, free disk ≥ RAM + 20 GB, release present and root-owned, venv `import torch` + MPS, bundled node ≥ 20.19, ffmpeg, ports 8188/8000, plist, Keychain, Time Machine exclusion; `--dry-run` reports without failing |
 | `update` | `GET https://api.sogni.ai/v1/worker/release/macos` → `{version, pkgUrl, sha256, signature}`; newer-than-installed → download (https only) → `shasum -a 256` → `minisign -Vm` against `SOGNI_RELEASE_PUBKEY` when minisign is present and the key is not the placeholder → `sudo installer -pkg … -target /` |
@@ -188,13 +223,18 @@ release packages from Terminal/ssh/CI for a clean BOM (`build-pkg.sh` warns).
   second build idempotent.
 - `test-cli-offline.sh`: sandboxed CLI against a fake un-bootstrapped release:
   help/version/status/doctor --dry-run/config/pause/lifecycle/update/login
-  all degrade gracefully; runner refuses to start and explains why.
+  all degrade gracefully; `set-policy` merges into `config.json` without
+  clobbering env/network (and vice versa), rejects bad values, and shows up in
+  `status`; the rendered plist carries the three policy defaults; runner
+  refuses to start and explains why.
 - `test-runner-lifecycle.sh`: `sogni-worker-run` against a stub ComfyUI
-  (`python3 -m http.server` answering `/system_stats`) and a stub supervisor:
-  readiness wait, `config.json` env/network applied, `COMFY_ROOT` /
-  `HEALTH_CHECK_PORT` wiring, SIGTERM → exit 0 with both children stopped,
-  supervisor crash → same non-zero exit, no credentials → exit 0 without
-  starting ComfyUI, 50 MB log truncation.
+  (`python3 -m http.server` answering `/system_stats`), a stub supervisor and
+  a stub `caffeinate` on PATH: readiness wait, `config.json` env/network and
+  policy keys applied (`SOGNI_MAC_*` exported to the supervisor, defaults for
+  absent keys), `COMFY_ROOT` / `HEALTH_CHECK_PORT` wiring, `caffeinate -i -s
+  -w <supervisor pid>` started and gone after shutdown, SIGTERM → exit 0 with
+  both children stopped, supervisor crash → same non-zero exit with caffeinate
+  gone, no credentials → exit 0 without starting ComfyUI, 50 MB log truncation.
 
 `tests/run-all.sh` runs all four.
 

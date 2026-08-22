@@ -394,7 +394,9 @@ export class SogniClient extends EventEmitter {
    */
   readyToAcceptJobs(ready: boolean, reason?: string, evidence: WorkerReadinessEvidence = {}) {
     // logger.info(`Sending readyToAcceptJobs: ${ready}${reason ? ` (${reason})` : ''}`);
-    const holdReason = this.readinessHolds.values().next().value as string | undefined;
+    // Every active hold is named so the socket log explains a parked worker
+    // fully (e.g. "paused by local control API, mac-policy:battery").
+    const holdReason = this.readinessHolds.size > 0 ? [...this.readinessHolds.values()].join(', ') : undefined;
     const effectiveReady = ready && this.readinessHolds.size === 0;
     if (effectiveReady) {
       // First unheld readiness is the end of boot: everything a job needs -
@@ -431,6 +433,11 @@ export class SogniClient extends EventEmitter {
   /** First active readiness hold reason, or null when none is held. */
   getReadinessHoldReason(): string | null {
     return (this.readinessHolds.values().next().value as string | undefined) ?? null;
+  }
+
+  /** Every active readiness hold reason, oldest first; empty when none is held. */
+  getReadinessHoldReasons(): string[] {
+    return [...this.readinessHolds.values()];
   }
 
   /**

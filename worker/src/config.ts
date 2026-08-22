@@ -3,6 +3,7 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 import { DEFAULT_WATCHDOG_CONFIG, type WatchdogConfig } from './watchdog.js';
 import { parseComfyPlatform, type ComfyPlatform } from './workflows/platformOverrides.js';
+import { parseMacPolicySettings, type MacPolicySettings } from './support/macPowerPolicy.js';
 import {
   KEYCHAIN_ACCOUNTS,
   KEYCHAIN_SERVICE,
@@ -178,6 +179,12 @@ export interface WorkerConfig {
    * COMFY_PLATFORM=cuda|mps; defaults to mps on macOS, cuda elsewhere.
    */
   comfyPlatform: ComfyPlatform;
+  /**
+   * macOS power/idle/thermal policy (SOGNI_MAC_RUN_ON_BATTERY,
+   * SOGNI_MAC_IDLE_ONLY_MINUTES, SOGNI_MAC_PAUSE_WHEN_THROTTLED). Parsed on
+   * every platform, enforced only by the darwin supervisor.
+   */
+  macPolicy: MacPolicySettings;
   gpuIndex: number;
   gpuCount: number;
   isPrimaryWorker: boolean;
@@ -507,6 +514,7 @@ export function loadConfig(): WorkerConfig {
     workerType,
     workerNetwork,
     comfyPlatform,
+    macPolicy: parseMacPolicySettings(process.env),
     gpuIndex,
     gpuCount,
     isPrimaryWorker,

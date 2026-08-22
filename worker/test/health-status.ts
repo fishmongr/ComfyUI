@@ -118,6 +118,7 @@ const control = new WorkerControl({
     busy: activeJobId !== null,
     currentJobId: activeJobId,
     readyToAcceptJobs: controlClient.isReadyToAcceptJobs(),
+    readinessHolds: controlClient.getReadinessHoldReasons(),
     workflows,
   }),
 });
@@ -163,6 +164,8 @@ try {
     busy: false,
     currentJobId: null,
     readyToAcceptJobs: false,
+    readinessHolds: [],
+    macPolicy: null,
     workflows,
   }, 'status is the documented shape and is unauthenticated');
   assert.equal((await fetch(`${base}/control/status?x=1`)).status, 200, 'query strings are ignored');
@@ -188,6 +191,7 @@ try {
   assert.equal(sent[0].payload.reason, 'paused by local control API');
   assert.equal(controlClient.getReadinessHoldReason(), 'paused by local control API');
   assert.equal((await getStatus()).paused, true, 'GET status reflects the pause');
+  assert.deepEqual((await getStatus()).readinessHolds, ['paused by local control API'], 'the pause is listed as a readiness hold');
 
   // A job that was already admitted keeps running and is reported.
   activeJobId = 'job-1';
@@ -238,9 +242,10 @@ const tokenless = new WorkerControl({
   platform: 'linux',
   token: null,
   holdReadiness: () => () => {},
-  snapshot: () => ({ busy: false, currentJobId: null, readyToAcceptJobs: false, workflows: [] }),
+  snapshot: () => ({ busy: false, currentJobId: null, readyToAcceptJobs: false, readinessHolds: [], workflows: [] }),
 });
 assert.equal(tokenless.authorize('anything'), 'unavailable');
+assert.equal(tokenless.status().macPolicy, null, 'no policy provider reports macPolicy null');
 const tokenlessServer = startHealthServer(() => health, { port: 0, host: '127.0.0.1', control: tokenless, enabled: true });
 assert.ok(tokenlessServer);
 await once(tokenlessServer, 'listening');

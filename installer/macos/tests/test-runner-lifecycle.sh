@@ -13,6 +13,7 @@ cleanup() {
     kill -KILL "${RUNNER_PID}" 2>/dev/null || true
   fi
   pkill -f "sogni-runner-test-stub ${TEST_ROOT}" 2>/dev/null || true
+  pkill -f "${TEST_ROOT}/stubbin/caffeinate" 2>/dev/null || true
   rm -rf "${TEST_ROOT}"
 }
 trap cleanup EXIT
@@ -63,20 +64,47 @@ if [ "${STUB_MODE:-sleep}" = "crash" ]; then
   exit 3
 fi
 trap 'exit 0' TERM INT
-echo "stub supervisor started (COMFY_ROOT=${COMFY_ROOT:-unset} HEALTH_CHECK_PORT=${HEALTH_CHECK_PORT:-unset} SOGNI_ENV=${SOGNI_ENV:-unset} SOGNI_WORKER_NETWORK=${SOGNI_WORKER_NETWORK:-unset})" >&2
+echo "stub supervisor started (COMFY_ROOT=${COMFY_ROOT:-unset} HEALTH_CHECK_PORT=${HEALTH_CHECK_PORT:-unset} SOGNI_ENV=${SOGNI_ENV:-unset} SOGNI_WORKER_NETWORK=${SOGNI_WORKER_NETWORK:-unset} SOGNI_MAC_RUN_ON_BATTERY=${SOGNI_MAC_RUN_ON_BATTERY:-unset} SOGNI_MAC_IDLE_ONLY_MINUTES=${SOGNI_MAC_IDLE_ONLY_MINUTES:-unset} SOGNI_MAC_PAUSE_WHEN_THROTTLED=${SOGNI_MAC_PAUSE_WHEN_THROTTLED:-unset})" >&2
 while :; do sleep 1; done
 EOF
 chmod 755 "${REL}/node/bin/node"
 
 WORKER_HOME="${TEST_ROOT}/home/Library/Application Support/Sogni/Worker"
 mkdir -p "${WORKER_HOME}/data"
-printf '{"env":"staging","network":"fast"}\n' > "${WORKER_HOME}/data/config.json"
+# Policy keys as `sogni-worker set-policy` writes them; pauseWhenThrottled is
+# deliberately absent so the runner's default (1) is exercised.
+printf '{"env":"staging","network":"fast","runOnBattery":true,"idleOnlyMinutes":15}\n' > "${WORKER_HOME}/data/config.json"
+
+# Stub caffeinate on PATH: records its arguments, then (like the real tool with
+# -w) lives exactly as long as the watched pid.
+STUB_BIN="${TEST_ROOT}/stubbin"
+mkdir -p "${STUB_BIN}"
+cat > "${STUB_BIN}/caffeinate" <<EOF
+#!/bin/bash
+# sogni-runner-test-stub ${TEST_ROOT}
+printf '%s\n' "\$*" >> "${TEST_ROOT}/caffeinate.args"
+watched=""
+while [ \$# -gt 0 ]; do
+  case "\$1" in
+    -w) watched="\$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+[ -n "\${watched}" ] || exit 2
+while kill -0 "\${watched}" 2>/dev/null; do sleep 0.2; done
+exit 0
+EOF
+chmod 755 "${STUB_BIN}/caffeinate"
+
+caffeinate_stub_running() {
+  pgrep -f "${STUB_BIN}/caffeinate" >/dev/null 2>&1
+}
 
 run_runner() {
   local mode="$1" logfile="$2"
   STUB_MODE="${mode}" API_KEY="test-key-not-real" \
   WORKER_DATA_DIR="${WORKER_HOME}/data" COMFY_PORT="${COMFY_PORT}" HEALTH_PORT="${HEALTH_PORT}" \
-  MAC_HEALTH_TIMEOUT=30 \
+  MAC_HEALTH_TIMEOUT=30 PATH="${STUB_BIN}:${PATH}" \
     "${REL}/bin/sogni-worker-run" > "${logfile}" 2>&1 &
   RUNNER_PID=$!
 }
@@ -101,6 +129,26 @@ grep -q "COMFY_ROOT=$(cd "${REL}" && pwd -P)/comfy" "${TEST_ROOT}/run-sigterm.lo
 grep -q "API_KEY supplied via environment" "${TEST_ROOT}/run-sigterm.log" || fail "env API_KEY path not taken"
 curl -fsS "http://127.0.0.1:${COMFY_PORT}/system_stats" >/dev/null || fail "stub ComfyUI not reachable while running"
 
+# Power policy: config.json keys become SOGNI_MAC_* for the supervisor, with
+# the runner default (pause when throttled = 1) for the absent key.
+grep -q "Power policy: SOGNI_MAC_RUN_ON_BATTERY=1 SOGNI_MAC_IDLE_ONLY_MINUTES=15 SOGNI_MAC_PAUSE_WHEN_THROTTLED=1" "${TEST_ROOT}/run-sigterm.log" || fail "runner did not resolve the power policy from config.json"
+grep -q "SOGNI_MAC_RUN_ON_BATTERY=1 SOGNI_MAC_IDLE_ONLY_MINUTES=15 SOGNI_MAC_PAUSE_WHEN_THROTTLED=1)" "${TEST_ROOT}/run-sigterm.log" || fail "policy env was not exported to the supervisor"
+
+# Sleep prevention: caffeinate -i -s bound (-w) to the supervisor pid, alive while it runs.
+# The stub supervisor announces itself before the runner has forked caffeinate,
+# so wait for the runner's own line and for the stub to have recorded its args.
+wait_for_log "${TEST_ROOT}/run-sigterm.log" "Sleep prevention: caffeinate -i -s -w" || fail "runner did not start caffeinate for the supervisor"
+SUPERVISOR_PID_LOGGED="$(sed -n 's/.*Supervisor PID \([0-9]*\).*/\1/p' "${TEST_ROOT}/run-sigterm.log" | head -n1)"
+[ -n "${SUPERVISOR_PID_LOGGED}" ] || fail "supervisor pid not logged"
+grep -q "Sleep prevention: caffeinate -i -s -w ${SUPERVISOR_PID_LOGGED}" "${TEST_ROOT}/run-sigterm.log" || fail "caffeinate was not bound to the logged supervisor pid"
+for i in $(seq 1 20); do
+  [ -f "${TEST_ROOT}/caffeinate.args" ] && break
+  sleep 0.25
+done
+[ -f "${TEST_ROOT}/caffeinate.args" ] || fail "stub caffeinate was never invoked"
+grep -qx -- "-i -s -w ${SUPERVISOR_PID_LOGGED}" "${TEST_ROOT}/caffeinate.args" || fail "caffeinate arguments were not '-i -s -w <supervisor pid>': $(cat "${TEST_ROOT}/caffeinate.args")"
+caffeinate_stub_running || fail "caffeinate is not running alongside the supervisor"
+
 kill -TERM "${RUNNER_PID}"
 set +e
 wait "${RUNNER_PID}"; rc=$?
@@ -113,6 +161,8 @@ if curl -fsS --max-time 2 "http://127.0.0.1:${COMFY_PORT}/system_stats" >/dev/nu
   fail "stub ComfyUI still listening after runner shutdown"
 fi
 pgrep -f "sogni-runner-test-stub ${TEST_ROOT}" >/dev/null && fail "stub processes survived shutdown"
+caffeinate_stub_running && fail "caffeinate survived the runner shutdown"
+[ "$(wc -l < "${TEST_ROOT}/caffeinate.args" | tr -d ' ')" -eq 1 ] || fail "caffeinate was started more than once"
 
 # --- 2. supervisor crash propagates a non-zero exit (launchd restarts) ---------
 run_runner crash "${TEST_ROOT}/run-crash.log"
@@ -125,6 +175,7 @@ grep -q "Supervisor exited with 3" "${TEST_ROOT}/run-crash.log" || fail "crash e
 grep -q "Shutting down (code 3)" "${TEST_ROOT}/run-crash.log" || fail "ComfyUI was not stopped after the crash"
 sleep 1
 pgrep -f "sogni-runner-test-stub ${TEST_ROOT}" >/dev/null && fail "stub ComfyUI survived a supervisor crash"
+caffeinate_stub_running && fail "caffeinate survived a supervisor crash"
 
 # --- 3. no credentials: exit 0 without starting anything -------------------------
 set +e
@@ -147,4 +198,4 @@ set -e
 [ "$(stat -f %z "${WORKER_HOME}/logs/worker.log")" -eq 0 ] || fail "oversized worker.log was not truncated"
 [ -f "${WORKER_HOME}/logs/worker.log.1" ] || fail "rotated copy worker.log.1 missing"
 
-echo "PASS: runner starts stub ComfyUI, waits for readiness, applies config.json, exits 0 on SIGTERM, propagates supervisor crash, stays down without credentials, rotates logs"
+echo "PASS: runner starts stub ComfyUI, waits for readiness, applies config.json (env/network/power policy), holds caffeinate -i -s -w for the supervisor, exits 0 on SIGTERM, propagates supervisor crash, stays down without credentials, rotates logs"

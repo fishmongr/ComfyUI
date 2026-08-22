@@ -23,6 +23,7 @@
     "test:gpu-drain": "tsx test/gpu-drain.ts",
     "test:remote-support": "tsx test/remote-support.ts",
     "test:health-status": "tsx test/health-status.ts",
+    "test:mac-power-policy": "tsx test/mac-power-policy.ts",
     "test:worker-identity": "tsx test/worker-identity.ts",
     "test:boot-metrics": "tsx test/boot-metrics.ts",
     "test:restart-backoff": "tsx test/restart-backoff.ts",

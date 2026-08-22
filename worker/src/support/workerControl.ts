@@ -5,6 +5,7 @@ import path from 'node:path';
 import { logger } from '../logger.js';
 import type { WorkerNetwork } from '../config.js';
 import type { ComfyPlatform } from '../workflows/platformOverrides.js';
+import type { MacPolicyStatus } from './macPowerPolicy.js';
 
 /**
  * Local control surface for host-side coordinators (Sogni Studio Pro on macOS).
@@ -36,6 +37,14 @@ export interface WorkerControlStatus {
   currentJobId: string | null;
   /** What the worker last advertised to the Supernet on its open socket. */
   readyToAcceptJobs: boolean;
+  /**
+   * Every readiness hold currently in force (control-API pause, macOS power
+   * policy, managed upgrade, post-disconnect cleanup). Readiness returns only
+   * once this list is empty.
+   */
+  readinessHolds: string[];
+  /** macOS power/idle/thermal policy state; null on other platforms. */
+  macPolicy: MacPolicyStatus | null;
   workflows: string[];
 }
 
@@ -43,6 +52,7 @@ export interface WorkerControlSnapshot {
   busy: boolean;
   currentJobId: string | null;
   readyToAcceptJobs: boolean;
+  readinessHolds: string[];
   workflows: string[];
 }
 
@@ -55,6 +65,8 @@ export interface WorkerControlOptions {
   token: string | null;
   holdReadiness: (reason: string) => (releaseReason?: string) => void;
   snapshot: () => WorkerControlSnapshot;
+  /** Current macOS policy state; omit (or return null) where no policy runs. */
+  macPolicy?: () => MacPolicyStatus | null;
 }
 
 export type ControlAuthorization = 'ok' | 'unauthorized' | 'unavailable';
@@ -103,6 +115,7 @@ export class WorkerControl {
   private readonly token: string | null;
   private readonly holdReadiness: WorkerControlOptions['holdReadiness'];
   private readonly snapshot: () => WorkerControlSnapshot;
+  private readonly macPolicy: () => MacPolicyStatus | null;
   private releasePause: ((releaseReason?: string) => void) | null = null;
 
   constructor(options: WorkerControlOptions) {
@@ -113,6 +126,7 @@ export class WorkerControl {
     this.token = options.token;
     this.holdReadiness = options.holdReadiness;
     this.snapshot = options.snapshot;
+    this.macPolicy = options.macPolicy ?? (() => null);
   }
 
   isPaused(): boolean {
@@ -130,6 +144,8 @@ export class WorkerControl {
       busy: snapshot.busy,
       currentJobId: snapshot.currentJobId,
       readyToAcceptJobs: snapshot.readyToAcceptJobs,
+      readinessHolds: [...snapshot.readinessHolds],
+      macPolicy: this.macPolicy(),
       workflows: [...snapshot.workflows],
     };
   }

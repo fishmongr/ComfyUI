@@ -52,6 +52,13 @@
     <string>mps</string>
     <key>SOGNI_WORKER_NETWORK</key>
     <string>relaxed</string>
+    <!-- Power policy defaults; `sogni-worker set-policy` overrides them through data/config.json. -->
+    <key>SOGNI_MAC_RUN_ON_BATTERY</key>
+    <string>0</string>
+    <key>SOGNI_MAC_IDLE_ONLY_MINUTES</key>
+    <string>0</string>
+    <key>SOGNI_MAC_PAUSE_WHEN_THROTTLED</key>
+    <string>1</string>
     <key>WORKER_DATA_DIR</key>
     <string>__WORKER_HOME__/data</string>
     <key>COMFY_PORT</key>
