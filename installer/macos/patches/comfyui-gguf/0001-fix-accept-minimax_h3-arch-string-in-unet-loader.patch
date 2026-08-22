@@ -1,0 +1,25 @@
+From d321e22382dedc595ddf9398339a52d98200311f Mon Sep 17 00:00:00 2001
+From: GabrielSalerno03 <106164027+GabrielSalerno03@users.noreply.github.com>
+Date: Thu, 20 Aug 2026 08:15:52 +0200
+Subject: [PATCH 1/4] fix: accept minimax_h3 arch string in unet loader
+
+---
+ loader.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/loader.py b/loader.py
+index 7cefb11..f124dab 100644
+--- a/loader.py
++++ b/loader.py
+@@ -9,7 +9,7 @@ import os
+ from .ops import GGMLTensor
+ from .dequant import is_quantized, dequantize_tensor
+ 
+-IMG_ARCH_LIST = {"flux", "sd1", "sdxl", "sd3", "aura", "hidream", "cosmos", "ltxv", "hyvid", "wan", "lumina2", "qwen_image"}
++IMG_ARCH_LIST = {"flux", "sd1", "sdxl", "sd3", "aura", "hidream", "cosmos", "ltxv", "hyvid", "wan", "lumina2", "qwen_image", "minimax_h3"}
+ TXT_ARCH_LIST = {"t5", "t5encoder", "llama", "qwen2vl", "qwen3", "qwen3vl", "gemma3"}
+ VIS_TYPE_LIST = {"clip-vision", "mmproj"}
+ 
+-- 
+2.50.1 (Apple Git-155)
+

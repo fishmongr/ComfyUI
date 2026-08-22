@@ -1,0 +1,96 @@
+#!/bin/bash
+# ==============================================================================
+# Sogni Worker for macOS — pkg postinstall (runs as root)
+# ==============================================================================
+# The payload has already placed releases/<version>/ under
+# /Library/Application Support/Sogni/Worker. This script:
+#
+#   1. bootstraps the release as root (managed CPython, venv, hash-enforced
+#      wheel sync) so the Python tree is root-owned like the rest of the code
+#   2. locks the release down (root:wheel, no group/other write)
+#   3. atomically swaps the `current` symlink and the /usr/local/bin CLI link
+#   4. binds the console user: per-user state dirs, root-owned symlinks from the
+#      release into them, Time Machine exclusion, default config, LaunchAgent
+#   5. (re)starts the LaunchAgent in the user's GUI domain
+#   6. prunes releases older than the previous one
+#
+# Idempotent across upgrades: models/, data/ and logs/ are never touched except
+# to create them; a failed bootstrap restores the previous release's agent and
+# leaves `current` untouched. Credentials live in the Keychain and are never
+# read here.
+# ==============================================================================
+
+set -Eeuo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck disable=SC1091
+. "${SCRIPT_DIR}/release.env"
+
+export SOGNI_ROOT="/Library/Application Support/Sogni/Worker"
+RELEASE_DIR="${SOGNI_ROOT}/releases/${PKG_VERSION}"
+
+# shellcheck disable=SC1090
+. "${RELEASE_DIR}/lib/install-lib.sh"
+
+sogni_log "Sogni Worker ${PKG_VERSION} postinstall (worker ${WORKER_VERSION:-?}, revision ${GIT_REVISION:-?})"
+sogni_require_root
+
+[ -d "${RELEASE_DIR}" ] || { sogni_fail "release payload missing at ${RELEASE_DIR}"; exit 1; }
+
+previous_release="$(readlink "${SOGNI_ROOT}/current" 2>/dev/null || true)"
+if [ -n "${previous_release}" ] && [ "${previous_release}" = "${RELEASE_DIR}" ]; then
+  previous_release=""
+fi
+
+console_user="$(sogni_console_user || true)"
+console_uid=""
+console_home=""
+if [ -n "${console_user}" ]; then
+  console_uid="$(id -u "${console_user}")"
+  console_home="$(sogni_user_home "${console_user}" || true)"
+fi
+
+restore_previous() {
+  if [ -n "${previous_release}" ] && [ -n "${console_uid}" ] && [ -n "${console_home}" ]; then
+    sogni_warn "Restoring previous release ${previous_release}"
+    sogni_agent_bootstrap "${console_uid}" "${console_home}/Library/LaunchAgents/${SOGNI_AGENT_LABEL}.plist" || true
+  fi
+}
+
+# --- 1. bootstrap -------------------------------------------------------------
+# Lock down first so a bootstrap failure never leaves a payload owned by the
+# build machine's uid (which may map to the console user here) on disk.
+sogni_release_lockdown "${RELEASE_DIR}"
+if ! sogni_release_bootstrap "${RELEASE_DIR}"; then
+  sogni_fail "bootstrap of ${RELEASE_DIR} failed; leaving current -> ${previous_release:-<none>}"
+  restore_previous
+  exit 1
+fi
+
+# --- 2. lockdown --------------------------------------------------------------
+sogni_release_lockdown "${RELEASE_DIR}"
+chown root:wheel "${SOGNI_ROOT}" "${SOGNI_ROOT}/releases"
+chmod 755 "${SOGNI_ROOT}" "${SOGNI_ROOT}/releases"
+
+# --- 3. current + CLI symlink -------------------------------------------------
+sogni_swap_current "${RELEASE_DIR}"
+sogni_install_cli_symlink
+
+# --- 4/5. bind the console user and start the agent --------------------------
+if [ -z "${console_user}" ]; then
+  sogni_warn "No console user found; code is installed but not bound to a user."
+  sogni_warn "Log in as the worker user and run: sudo sogni-worker repair"
+else
+  sogni_agent_bootout "${console_uid}"
+  if ! sogni_bind_user "${RELEASE_DIR}" "${console_user}"; then
+    sogni_fail "binding ${console_user} failed"
+    exit 1
+  fi
+  sogni_agent_bootstrap "${console_uid}" "${console_home}/Library/LaunchAgents/${SOGNI_AGENT_LABEL}.plist"
+fi
+
+# --- 6. prune -----------------------------------------------------------------
+sogni_prune_releases 2
+
+sogni_log "Sogni Worker ${PKG_VERSION} installed. Next: sogni-worker login (first install) or sogni-worker status"
+exit 0

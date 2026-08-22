@@ -1,0 +1,131 @@
+# Sogni Worker for macOS
+
+Sogni Worker turns an Apple Silicon Mac into a **Relaxed Worker** on the Sogni
+Supernet: it runs ComfyUI natively on the Metal GPU (PyTorch MPS), takes image
+and video jobs from Sogni, and earns rewards for the account whose API key you
+store. It is the macOS counterpart of the Docker-based Sogni Fast Worker for
+Windows/Linux and is built to be set up once and then left alone.
+
+If you have any issues or questions, reach out via:
+- [Sogni Discord](https://discord.com/invite/2JjzA2zrrc)
+- Email: app@sogni.ai
+
+**By running this worker application, you agree to the** [Sogni Terms of Service & Privacy Policy](https://www.sogni.ai/privacy-policy).
+
+---
+
+## Requirements
+
+- Apple Silicon Mac (M1 or newer). Intel Macs are not supported.
+- macOS 15 or newer.
+- 16 GB unified memory minimum; 32 GB or more recommended for video models.
+- Free disk space: **your memory size + 20 GB** must be free before the worker
+  will run (for example 84 GB free on a 64 GB Mac), plus room for the models
+  you want to serve. Models download on demand and typically need 100 GB or
+  more in total.
+- An internet connection during installation (the Python packages are
+  downloaded and verified at install time) and while working.
+
+---
+
+## Install
+
+One line in Terminal:
+
+```sh
+curl -fsSL https://api.sogni.ai/v1/download/worker/macos | sh
+```
+
+This downloads the signed and notarized `SogniWorker-<version>.pkg` and opens
+the macOS Installer. You can also download the `.pkg` and double-click it. The
+installer asks for an administrator password because the program code is
+installed system-wide and protected from modification.
+
+Then store your Sogni API key (from your Sogni account page) and start:
+
+```sh
+sogni-worker login
+sogni-worker status
+```
+
+`login` validates the key with Sogni, stores it in your login Keychain (never
+in a file), and starts the worker. A Relaxed Worker does not need an NFT token
+id; press Enter to skip that prompt.
+
+The worker starts automatically every time you log in and restarts itself if
+it crashes. Nothing else to run.
+
+---
+
+## What gets installed where
+
+| Path | Owner | Purpose |
+| --- | --- | --- |
+| `/Library/Application Support/Sogni/Worker/releases/<version>/` | root (read-only) | ComfyUI, the worker, Python, Node.js and ffmpeg for one version |
+| `/Library/Application Support/Sogni/Worker/current` | root | Symlink to the active release |
+| `/usr/local/bin/sogni-worker` | root | The `sogni-worker` command |
+| `~/Library/LaunchAgents/com.sogni.worker.plist` | you | Starts the worker at login and keeps it running |
+| `~/Library/Application Support/Sogni/Worker/models/` | you | Downloaded models (excluded from Time Machine) |
+| `~/Library/Application Support/Sogni/Worker/data/` | you | Worker identity, settings (`config.json`), job inputs/outputs, temp files |
+| `~/Library/Application Support/Sogni/Worker/logs/` | you | `worker.log` and `worker.err.log` |
+| Login Keychain, service `com.sogni.worker` | you | API key (`api-key`) and optional NFT token id (`nft-token-id`) |
+
+The worker listens only on your Mac (`127.0.0.1`): ComfyUI on port 8188 and a
+health/control endpoint on port 8000. Nothing is exposed to your network.
+
+---
+
+## Everyday commands
+
+```sh
+sogni-worker status          # launchd state, /health, /control/status
+sogni-worker logs -f         # follow the log
+sogni-worker pause           # finish the current job, take no new ones
+sogni-worker resume
+sogni-worker stop            # stop and stay stopped (also across logins)
+sogni-worker start
+sogni-worker restart
+sogni-worker doctor          # hardware, disk headroom, ports, runtime checks
+sogni-worker set-env staging # point at the staging Supernet (default: production)
+sogni-worker help
+```
+
+---
+
+## Update
+
+```sh
+sogni-worker update          # --check only reports
+```
+
+`update` fetches the signed release manifest, downloads the new package,
+verifies its SHA-256 (and its minisign signature when `minisign` is installed),
+and runs the macOS Installer. The worker is stopped for the duration of the
+install and restarted with the new version; models, settings and credentials
+are kept. The previous release is retained on disk for a forward-fix rollback
+by Sogni support.
+
+---
+
+## Uninstall
+
+```sh
+sogni-worker uninstall            # removes the program and the LaunchAgent
+sogni-worker uninstall --purge    # also deletes models, data, logs and the Keychain entries
+```
+
+---
+
+## Troubleshooting
+
+- `sogni-worker doctor` explains the most common problems (not enough free
+  disk, port in use, missing credentials, Time Machine exclusion missing).
+- `sogni-worker logs -f` shows ComfyUI and worker output live.
+- Install problems are logged to `/var/log/sogni-worker-install.log` and
+  `/var/log/install.log`.
+- If the worker code looks damaged or the agent is gone, `sudo sogni-worker repair`
+  re-creates the Python environment, re-links your state folders and
+  reinstalls the LaunchAgent without touching models or settings.
+- The worker only ever runs while you are logged in to the Mac (it is a
+  per-user login agent). Use a dedicated always-logged-in account with
+  automatic login and "Prevent automatic sleeping" enabled for 24/7 operation.

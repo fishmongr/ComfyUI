@@ -1,0 +1,64 @@
+#!/bin/bash
+# ==============================================================================
+# Sogni Worker for macOS — pkg preinstall (runs as root)
+# ==============================================================================
+# 1. Refuses non-Apple-Silicon hosts and macOS older than the pinned minimum
+#    (distribution.xml enforces the same for GUI installs; this covers
+#    `installer -pkg` from the command line).
+# 2. Stops the console user's running agent so the payload and the venv
+#    bootstrap never race a live worker.
+# No secrets are read or printed here.
+# ==============================================================================
+
+set -Eeuo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck disable=SC1091
+. "${SCRIPT_DIR}/release.env"
+
+SOGNI_ROOT="/Library/Application Support/Sogni/Worker"
+LABEL="com.sogni.worker"
+LOG_FILE="/var/log/sogni-worker-install.log"
+
+log() {
+  local line="[sogni-worker-preinstall][$(date -u '+%Y-%m-%dT%H:%M:%SZ')] $*"
+  echo "${line}"
+  echo "${line}" >> "${LOG_FILE}" 2>/dev/null || true
+}
+
+log "Sogni Worker ${PKG_VERSION} preinstall on $(sw_vers -productVersion 2>/dev/null || echo '?') ($(uname -m))"
+
+if [ "$(uname -m)" != "arm64" ]; then
+  log "ERROR: Apple Silicon (arm64) is required; found $(uname -m)"
+  exit 1
+fi
+
+macos_major="$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)"
+if [ -z "${macos_major}" ] || [ "${macos_major}" -lt "${MIN_MACOS_MAJOR:-15}" ]; then
+  log "ERROR: macOS ${MIN_MACOS_MAJOR:-15} or newer is required; found $(sw_vers -productVersion 2>/dev/null || echo unknown)"
+  exit 1
+fi
+
+# Stop a running agent for the console user (upgrade path). Never fatal: a
+# fresh install has nothing loaded and a headless install has no GUI domain.
+console_user="$(stat -f %Su /dev/console 2>/dev/null || true)"
+case "${console_user}" in
+  ""|root|_mbsetupuser|loginwindow) console_user="${SUDO_USER:-}" ;;
+esac
+if [ -n "${console_user}" ] && [ "${console_user}" != "root" ] && id -u "${console_user}" >/dev/null 2>&1; then
+  uid="$(id -u "${console_user}")"
+  if launchctl print "gui/${uid}/${LABEL}" >/dev/null 2>&1; then
+    log "Stopping running agent gui/${uid}/${LABEL} before upgrade"
+    launchctl bootout "gui/${uid}/${LABEL}" 2>/dev/null || true
+    for _ in $(seq 1 60); do
+      launchctl print "gui/${uid}/${LABEL}" >/dev/null 2>&1 || break
+      sleep 1
+    done
+  fi
+fi
+
+if [ -L "${SOGNI_ROOT}/current" ]; then
+  log "Existing install: current -> $(readlink "${SOGNI_ROOT}/current")"
+fi
+
+exit 0

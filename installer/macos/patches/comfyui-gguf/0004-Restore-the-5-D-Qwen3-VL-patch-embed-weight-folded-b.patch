@@ -1,0 +1,34 @@
+From 127ef47e52a7f340427a22c95438aaf0009f2b45 Mon Sep 17 00:00:00 2001
+From: Mark Ledford <mark@sogni.ai>
+Date: Fri, 21 Aug 2026 01:35:07 -0700
+Subject: [PATCH 4/4] Restore the 5-D Qwen3-VL patch-embed weight folded by
+ GGUF's 4-D limit
+
+---
+ loader.py | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/loader.py b/loader.py
+index aec957a..baa8244 100644
+--- a/loader.py
++++ b/loader.py
+@@ -486,6 +486,16 @@ def gguf_clip_loader(path):
+         if temb_key in sd and is_quantized(sd[temb_key]):
+             logging.warning(f"Dequantizing {temb_key} to prevent runtime OOM.")
+             sd[temb_key] = dequantize_tensor(sd[temb_key], dtype=torch.float16)
++        # GGUF tensors are at most 4-D; the converter folded the Qwen3-VL
++        # patch-embed Conv3d weight [out, 3, t, h, w] into [out*3, t, h, w].
++        pe_key = "visual.patch_embed.proj.weight"
++        if pe_key in sd:
++            pe = sd[pe_key]
++            pe_shape = tuple(getattr(pe, "tensor_shape", pe.shape))
++            if len(pe_shape) == 4 and pe_shape[0] % 3 == 0:
++                pe = dequantize_tensor(pe, dtype=torch.bfloat16)
++                sd[pe_key] = pe.reshape(pe_shape[0] // 3, 3, *pe_shape[1:])
++                logging.info(f"Restored 5-D shape for {pe_key}: {tuple(sd[pe_key].shape)}")
+         return sd
+     if arch in {"t5", "t5encoder"}:
+         temb_key = "token_embd.weight"
+-- 
+2.50.1 (Apple Git-155)
+

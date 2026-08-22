@@ -1,0 +1,286 @@
+#!/bin/bash
+# ==============================================================================
+# Sogni Worker — launchd runner (macOS / Apple Silicon, PyTorch MPS)
+# ==============================================================================
+# Started by the com.sogni.worker LaunchAgent as the console user. Mirrors the
+# start / wait / trap logic of scripts/mac_worker_boot.sh against the installed,
+# root-owned release layout. Nothing is installed or fetched at runtime:
+#
+#   <release>/venv/bin/python   ComfyUI interpreter (hash-pinned wheels)
+#   <release>/node/bin/node     worker supervisor runtime
+#   <release>/comfy/            ComfyUI + vendored custom nodes + worker/dist
+#   <release>/comfy/models ...  root-owned symlinks into the user's state dir
+#
+# Credentials come from the login Keychain (service com.sogni.worker); this
+# script only checks that an API key exists and never reads or prints it.
+#
+# Exit codes matter to launchd (KeepAlive SuccessfulExit=false):
+#   0  deliberate stop (not configured, clean shutdown) -> launchd leaves it down
+#   1+ failure -> launchd restarts after ThrottleInterval
+# ==============================================================================
+
+set -Eeuo pipefail
+
+export COMFY_BOOT_STARTED_AT_MS="$(($(date +%s) * 1000))"
+
+# Resolve the physical release directory so an upgrade that repoints `current`
+# mid-run does not change which tree this process is executing from.
+RELEASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+COMFY_DIR="${RELEASE_DIR}/comfy"
+WORKER_DIR="${COMFY_DIR}/worker"
+SUPERVISOR_ENTRY="${WORKER_DIR}/dist/worker.js"
+PYTHON_BIN="${RELEASE_DIR}/venv/bin/python"
+NODE_BIN="${RELEASE_DIR}/node/bin/node"
+
+export WORKER_DATA_DIR="${WORKER_DATA_DIR:-${HOME}/Library/Application Support/Sogni/Worker/data}"
+WORKER_HOME="$(dirname "${WORKER_DATA_DIR}")"
+LOG_DIR="${WORKER_HOME}/logs"
+CONFIG_FILE="${WORKER_DATA_DIR}/config.json"
+
+COMFY_HOST="127.0.0.1"
+COMFY_PORT="${COMFY_PORT:-8188}"
+HEALTH_PORT="${HEALTH_PORT:-8000}"
+COMFY_EXTRA_ARGS="${COMFY_EXTRA_ARGS:-}"
+MAC_HEALTH_TIMEOUT="${MAC_HEALTH_TIMEOUT:-300}"
+READY_ENDPOINT="/system_stats"
+KEYCHAIN_SERVICE="${SOGNI_WORKER_KEYCHAIN_SERVICE:-com.sogni.worker}"
+LOG_ROTATE_BYTES=$((50 * 1024 * 1024))
+
+log() {
+  printf '[sogni-worker][%s] %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >&2
+}
+
+die() {
+  log "FATAL: $*"
+  exit 1
+}
+
+# ------------------------------------------------------------------------------
+# config.json (written by `sogni-worker set-env`); plutil reads JSON natively so
+# the runner has no dependency on the venv or on a system python.
+# ------------------------------------------------------------------------------
+config_get() {
+  local key="$1"
+  [[ -f "${CONFIG_FILE}" ]] || return 1
+  plutil -extract "${key}" raw -o - "${CONFIG_FILE}" 2>/dev/null
+}
+
+# ------------------------------------------------------------------------------
+# launchd appends to the log files with O_APPEND, so truncating in place is safe
+# and keeps the files bounded without a separate logrotate job.
+# ------------------------------------------------------------------------------
+rotate_log() {
+  local file="$1" size
+  [[ -f "${file}" ]] || return 0
+  size="$(stat -f %z "${file}" 2>/dev/null || echo 0)"
+  if [[ "${size}" -gt "${LOG_ROTATE_BYTES}" ]]; then
+    cp -f "${file}" "${file}.1" 2>/dev/null || true
+    : > "${file}"
+  fi
+}
+
+# ------------------------------------------------------------------------------
+# Host / layout checks
+# ------------------------------------------------------------------------------
+ensure_host() {
+  [[ "$(uname -s)" == "Darwin" ]] || die "this runner is for macOS"
+  [[ "$(uname -m)" == "arm64" ]] || die "Apple Silicon (arm64) is required; found $(uname -m)"
+  [[ -x "${PYTHON_BIN}" ]] || die "release venv missing at ${PYTHON_BIN}; reinstall the Sogni Worker package"
+  [[ -x "${NODE_BIN}" ]] || die "bundled node missing at ${NODE_BIN}; reinstall the Sogni Worker package"
+  [[ -f "${SUPERVISOR_ENTRY}" ]] || die "supervisor entry missing at ${SUPERVISOR_ENTRY}"
+  [[ -f "${COMFY_DIR}/main.py" ]] || die "ComfyUI missing at ${COMFY_DIR}"
+  for link in models input output temp user .tmp-downloads; do
+    [[ -d "${COMFY_DIR}/${link}" ]] || die "${COMFY_DIR}/${link} is not bound to the user state dir; run: sudo sogni-worker repair"
+  done
+  mkdir -p "${WORKER_DATA_DIR}" "${LOG_DIR}" "${WORKER_HOME}/models"
+
+  local chip mem_gb ver
+  chip="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo unknown)"
+  mem_gb="$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1024 / 1024 / 1024 ))"
+  ver="$(tr -d '[:space:]' < "${RELEASE_DIR}/VERSION" 2>/dev/null || echo unknown)"
+  log "Sogni Worker ${ver} | ${chip} | unified memory ${mem_gb}GB | macOS $(sw_vers -productVersion 2>/dev/null || echo ?) | release ${RELEASE_DIR}"
+}
+
+# The worker reads API_KEY / NFT_TOKEN_ID from the Keychain itself; the runner
+# only refuses to boot ComfyUI for nothing when no key has been stored yet.
+ensure_credentials() {
+  if [[ -n "${API_KEY:-}" ]]; then
+    log "API_KEY supplied via environment"
+    return 0
+  fi
+  if security find-generic-password -s "${KEYCHAIN_SERVICE}" -a api-key >/dev/null 2>&1; then
+    log "API key present in Keychain (${KEYCHAIN_SERVICE}/api-key)"
+    return 0
+  fi
+  log "No API key configured. Run: sogni-worker login"
+  log "Staying stopped until credentials are stored (launchd will not retry)."
+  exit 0
+}
+
+resolve_env() {
+  local env
+  env="$(config_get env || true)"
+  case "${env}" in
+    production|staging|local) ;;
+    "") env="production" ;;
+    *) log "Ignoring unsupported env '${env}' in ${CONFIG_FILE}; using production"; env="production" ;;
+  esac
+  export SOGNI_ENV="${env}"
+
+  local network
+  network="$(config_get network || true)"
+  case "${network}" in
+    fast|relaxed) export SOGNI_WORKER_NETWORK="${network}" ;;
+    *) export SOGNI_WORKER_NETWORK="${SOGNI_WORKER_NETWORK:-relaxed}" ;;
+  esac
+
+  local extra
+  extra="$(config_get comfyExtraArgs || true)"
+  if [[ -n "${extra}" ]]; then
+    COMFY_EXTRA_ARGS="${COMFY_EXTRA_ARGS} ${extra}"
+  fi
+  log "SOGNI_ENV=${SOGNI_ENV} SOGNI_WORKER_NETWORK=${SOGNI_WORKER_NETWORK} WORKER_DATA_DIR=${WORKER_DATA_DIR}"
+}
+
+# ------------------------------------------------------------------------------
+# ComfyUI
+# ------------------------------------------------------------------------------
+start_comfy() {
+  export PYTORCH_ENABLE_MPS_FALLBACK="${PYTORCH_ENABLE_MPS_FALLBACK:-1}"
+  export DISABLE_COMFYUI_MANAGER_FRONT=1
+  # The release tree is root-owned; bytecode was compiled at install time.
+  export PYTHONDONTWRITEBYTECODE=1
+  export PYTHONNOUSERSITE=1
+  unset PYTHONPATH PYTHONHOME
+
+  local comfy_args="--listen ${COMFY_HOST} --port ${COMFY_PORT} --disable-auto-launch --use-pytorch-cross-attention"
+  if [[ -n "${COMFY_EXTRA_ARGS}" ]]; then
+    comfy_args="${comfy_args} ${COMFY_EXTRA_ARGS}"
+  fi
+
+  log "Starting ComfyUI on ${COMFY_HOST}:${COMFY_PORT}"
+  log "ComfyUI args: ${comfy_args}"
+
+  cd "${COMFY_DIR}"
+  # shellcheck disable=SC2086
+  "${PYTHON_BIN}" main.py ${comfy_args} &
+  COMFY_PID=$!
+  log "ComfyUI PID ${COMFY_PID}"
+}
+
+wait_for_comfy() {
+  local elapsed=0
+  local url="http://${COMFY_HOST}:${COMFY_PORT}${READY_ENDPOINT}"
+
+  log "Waiting for ComfyUI readiness (${MAC_HEALTH_TIMEOUT}s timeout)"
+  until curl -fsS "${url}" >/dev/null 2>&1; do
+    sleep 2
+    elapsed=$((elapsed + 2))
+    if [[ "${elapsed}" -ge "${MAC_HEALTH_TIMEOUT}" ]]; then
+      die "ComfyUI failed to become ready within ${MAC_HEALTH_TIMEOUT}s"
+    fi
+    if ! kill -0 "${COMFY_PID}" >/dev/null 2>&1; then
+      die "ComfyUI process exited unexpectedly"
+    fi
+  done
+  export COMFY_READY_AT_MS="$(($(date +%s) * 1000))"
+  log "ComfyUI is ready"
+}
+
+# ------------------------------------------------------------------------------
+# Node supervisor
+# ------------------------------------------------------------------------------
+start_supervisor() {
+  export COMFY_PLATFORM="${COMFY_PLATFORM:-mps}"
+  export COMFY_ROOT="${COMFY_DIR}"
+  export COMFY_HOST COMFY_PORT
+  export HEALTH_PORT
+  # health.ts reads HEALTH_CHECK_PORT; HEALTH_PORT is the operator-facing name
+  # shared with the CLI, so keep the two in lockstep.
+  export HEALTH_CHECK_PORT="${HEALTH_CHECK_PORT:-${HEALTH_PORT}}"
+
+  log "Starting supervisor (network=${SOGNI_WORKER_NETWORK}, platform=${COMFY_PLATFORM}, health port ${HEALTH_CHECK_PORT})"
+  cd "${WORKER_DIR}"
+  "${NODE_BIN}" "${SUPERVISOR_ENTRY}" &
+  SUPERVISOR_PID=$!
+  log "Supervisor PID ${SUPERVISOR_PID}"
+}
+
+# ------------------------------------------------------------------------------
+# Shutdown
+# ------------------------------------------------------------------------------
+stop_child_bounded() {
+  local pid="$1" label="$2" attempt
+  if ! kill -0 "${pid}" >/dev/null 2>&1; then
+    wait "${pid}" 2>/dev/null || true
+    return
+  fi
+  log "Stopping ${label} (${pid})"
+  kill "${pid}" 2>/dev/null || true
+  for attempt in $(seq 1 30); do
+    if ! kill -0 "${pid}" >/dev/null 2>&1; then
+      wait "${pid}" 2>/dev/null || true
+      return
+    fi
+    sleep 1
+  done
+  log "${label} (${pid}) did not stop within 30s; sending SIGKILL"
+  kill -KILL "${pid}" 2>/dev/null || true
+  wait "${pid}" 2>/dev/null || true
+}
+
+shutdown() {
+  local code=$?
+  trap - EXIT INT TERM HUP
+  log "Shutting down (code ${code})"
+  if [[ -n "${SUPERVISOR_PID:-}" ]]; then
+    stop_child_bounded "${SUPERVISOR_PID}" "supervisor"
+  fi
+  if [[ -n "${COMFY_PID:-}" ]]; then
+    stop_child_bounded "${COMFY_PID}" "ComfyUI"
+  fi
+  exit "${code}"
+}
+
+on_signal() {
+  # A launchd stop (SIGTERM) is a deliberate stop: exit 0 so KeepAlive does not
+  # immediately relaunch what the operator just asked to stop.
+  log "Received stop signal"
+  trap - INT TERM HUP
+  SIGNALLED=1
+  if [[ -n "${SUPERVISOR_PID:-}" ]]; then
+    kill "${SUPERVISOR_PID}" 2>/dev/null || true
+  fi
+}
+
+# ------------------------------------------------------------------------------
+# Main
+# ------------------------------------------------------------------------------
+SIGNALLED=0
+rotate_log "${LOG_DIR}/worker.log"
+rotate_log "${LOG_DIR}/worker.err.log"
+ensure_host
+ensure_credentials
+resolve_env
+start_comfy
+trap shutdown EXIT
+trap on_signal INT TERM HUP
+wait_for_comfy
+start_supervisor
+
+# The supervisor is the primary process; when it exits, the EXIT trap stops
+# ComfyUI. `wait` returns early on a trapped signal, so loop until the child is
+# really gone.
+set +e
+while kill -0 "${SUPERVISOR_PID}" 2>/dev/null; do
+  wait "${SUPERVISOR_PID}"
+done
+wait "${SUPERVISOR_PID}"
+SUPERVISOR_EXIT=$?
+set -e
+if [[ "${SIGNALLED}" == "1" ]]; then
+  log "Supervisor stopped on request (exit ${SUPERVISOR_EXIT})"
+  exit 0
+fi
+log "Supervisor exited with ${SUPERVISOR_EXIT}"
+exit "${SUPERVISOR_EXIT}"

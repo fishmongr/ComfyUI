@@ -1,0 +1,19 @@
+Sogni Worker for macOS (Apple Silicon)
+
+This package installs the Sogni Relaxed Worker: a background service that
+contributes your Mac's GPU to the Sogni Supernet and earns rewards for the
+account whose API key you store after installation.
+
+What it installs
+  /Library/Application Support/Sogni/Worker   program code (root-owned)
+  ~/Library/Application Support/Sogni/Worker  models, logs, worker state
+  ~/Library/LaunchAgents/com.sogni.worker.plist  starts the worker at login
+  /usr/local/bin/sogni-worker                 command-line tool
+
+Requirements
+  Apple Silicon, macOS 15 or newer, 16 GB unified memory or more, and free
+  disk space of at least your memory size + 20 GB plus room for models
+  (typically 100 GB or more). An internet connection is required during
+  installation to fetch the pinned Python packages.
+
+After installation, open Terminal and run:  sogni-worker login

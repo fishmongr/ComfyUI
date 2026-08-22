@@ -1,0 +1,15 @@
+Sogni Worker is installed.
+
+Next steps (Terminal):
+
+  sogni-worker login      store your Sogni API key in the Keychain and start
+  sogni-worker status     agent state, health and control status
+  sogni-worker doctor     verify hardware, disk headroom, ports and runtime
+  sogni-worker logs -f    follow the worker log
+
+The worker starts automatically at login and restarts itself if it crashes.
+Models download on demand into ~/Library/Application Support/Sogni/Worker/models
+(excluded from Time Machine).
+
+Stop / start / pause / resume / update / uninstall are all `sogni-worker`
+subcommands; run `sogni-worker help` for the full list.

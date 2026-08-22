@@ -1,0 +1,679 @@
+#!/bin/bash
+# ==============================================================================
+# sogni-worker — command-line control for the Sogni Worker on macOS
+# ==============================================================================
+# Installed at /Library/Application Support/Sogni/Worker/current/bin and linked
+# from /usr/local/bin/sogni-worker. Runs as the logged-in user; only `repair`
+# and `uninstall` escalate (via sudo) for the root-owned release tree.
+#
+# Credentials are stored in the login Keychain (service com.sogni.worker,
+# accounts api-key / nft-token-id) and are never printed or written to disk.
+#
+# Targets bash 3.2 (/bin/bash on macOS).
+# ==============================================================================
+
+set -Eeuo pipefail
+
+CLI_VERSION_FALLBACK="unknown"
+SOGNI_ROOT="${SOGNI_WORKER_ROOT:-/Library/Application Support/Sogni/Worker}"
+RELEASE_DIR="${SOGNI_ROOT}/current"
+WORKER_HOME="${SOGNI_WORKER_HOME:-${HOME}/Library/Application Support/Sogni/Worker}"
+DATA_DIR="${WORKER_HOME}/data"
+LOG_DIR="${WORKER_HOME}/logs"
+MODELS_DIR="${WORKER_HOME}/models"
+CONFIG_FILE="${DATA_DIR}/config.json"
+CONTROL_TOKEN_FILE="${DATA_DIR}/control.token"
+LABEL="com.sogni.worker"
+PLIST="${SOGNI_WORKER_PLIST:-${HOME}/Library/LaunchAgents/${LABEL}.plist}"
+KEYCHAIN_SERVICE="${SOGNI_WORKER_KEYCHAIN_SERVICE:-com.sogni.worker}"
+RELEASE_MANIFEST_URL="${SOGNI_WORKER_RELEASE_URL:-https://api.sogni.ai/v1/worker/release/macos}"
+# TODO: replace with the real Sogni minisign public key before shipping `update`.
+SOGNI_RELEASE_PUBKEY="RWTODO00000000000000000000000000000000000000000000000000000"
+CURL_OPTS=(--silent --show-error --max-time 20)
+
+# ------------------------------------------------------------------------------
+# Output helpers (match installer/ tone)
+# ------------------------------------------------------------------------------
+if [ -t 1 ]; then
+  RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; BLUE='\033[0;34m'; NC='\033[0m'
+else
+  RED=''; GREEN=''; YELLOW=''; BLUE=''; NC=''
+fi
+log_info()    { printf "${BLUE}[INFO]${NC} %s\n" "$*"; }
+log_success() { printf "${GREEN}[OK]${NC} %s\n" "$*"; }
+log_warn()    { printf "${YELLOW}[WARN]${NC} %s\n" "$*"; }
+log_error()   { printf "${RED}[ERROR]${NC} %s\n" "$*" >&2; }
+die()         { log_error "$*"; exit 1; }
+
+usage() {
+  cat <<'USAGE'
+Usage: sogni-worker <command> [options]
+
+Account
+  login [--api-key KEY] [--nft-token-id ID] [--env production|staging] [--no-validate]
+                       store credentials in the Keychain, validate, (re)start
+  logout               remove credentials from the Keychain and stop
+
+Lifecycle
+  start | stop | restart
+  pause | resume       ask the running worker to stop/continue taking jobs
+  status               launchd state, GET /health, GET /control/status
+  logs [-f] [-n N]     show (or follow) the worker log
+
+Configuration
+  set-env production|staging      target Supernet environment (data/config.json)
+  set-network relaxed|fast        Supernet pool (default relaxed on macOS)
+
+Maintenance
+  doctor [--dry-run]   hardware, macOS, disk headroom, ports, runtime checks
+  update [--check] [--manifest URL] [--yes]
+                       fetch the signed release manifest and install a newer pkg
+  repair               (sudo) re-bind the release to this user, reinstall agent
+  uninstall [--purge] [--yes]
+                       remove the worker; --purge also deletes models/data/logs
+  version | help
+
+Paths
+  code     /Library/Application Support/Sogni/Worker/current
+  state    ~/Library/Application Support/Sogni/Worker/{models,data,logs}
+USAGE
+}
+
+# ------------------------------------------------------------------------------
+# Small utilities
+# ------------------------------------------------------------------------------
+installed_version() {
+  tr -d '[:space:]' < "${RELEASE_DIR}/VERSION" 2>/dev/null || echo "${CLI_VERSION_FALLBACK}"
+}
+
+release_env_value() {
+  local key="$1"
+  [ -f "${RELEASE_DIR}/release.env" ] || return 1
+  sed -n "s/^${key}=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" "${RELEASE_DIR}/release.env" | head -n1
+}
+
+# plutil -lint only understands property lists; a JSON -> JSON conversion is the
+# portable way to validate JSON without python/jq.
+json_valid() {
+  plutil -convert json -o /dev/null "$1" >/dev/null 2>&1
+}
+
+config_get() {
+  local key="$1"
+  [ -f "${CONFIG_FILE}" ] || return 1
+  plutil -extract "${key}" raw -o - "${CONFIG_FILE}" 2>/dev/null
+}
+
+config_write() {
+  # Known keys only; unknown keys are dropped on rewrite by design.
+  local env="$1" network="$2" extra="$3"
+  mkdir -p "${DATA_DIR}"
+  {
+    printf '{\n'
+    printf '  "env": "%s",\n' "${env}"
+    printf '  "network": "%s"' "${network}"
+    if [ -n "${extra}" ]; then
+      printf ',\n  "comfyExtraArgs": "%s"' "$(printf '%s' "${extra}" | sed 's/["\\]/\\&/g')"
+    fi
+    printf '\n}\n'
+  } > "${CONFIG_FILE}.tmp"
+  json_valid "${CONFIG_FILE}.tmp" || { rm -f "${CONFIG_FILE}.tmp"; die "refusing to write invalid config.json"; }
+  mv -f "${CONFIG_FILE}.tmp" "${CONFIG_FILE}"
+}
+
+current_env()     { local v; v="$(config_get env || true)"; echo "${v:-production}"; }
+current_network() { local v; v="$(config_get network || true)"; echo "${v:-relaxed}"; }
+
+plist_env() {
+  local key="$1"
+  [ -f "${PLIST}" ] || return 1
+  plutil -extract "EnvironmentVariables.${key}" raw -o - "${PLIST}" 2>/dev/null
+}
+
+health_port() { local v; v="$(plist_env HEALTH_PORT || true)"; echo "${v:-8000}"; }
+comfy_port()  { local v; v="$(plist_env COMFY_PORT || true)"; echo "${v:-8188}"; }
+
+socket_api_base() {
+  case "$1" in
+    production) echo "https://socket.sogni.ai/api" ;;
+    staging)    echo "https://socket-staging.sogni.ai/api" ;;
+    local)      echo "https://socket-local.sogni.ai/api" ;;
+    *) return 1 ;;
+  esac
+}
+
+# version compare: returns 0 if $1 > $2 (dotted numeric)
+version_gt() {
+  local a="$1" b="$2" i ai bi
+  for i in 1 2 3; do
+    ai="$(echo "${a}" | cut -d. -f"${i}")"; bi="$(echo "${b}" | cut -d. -f"${i}")"
+    ai="${ai:-0}"; bi="${bi:-0}"
+    case "${ai}${bi}" in *[!0-9]*) return 1 ;; esac
+    if [ "${ai}" -gt "${bi}" ]; then return 0; fi
+    if [ "${ai}" -lt "${bi}" ]; then return 1; fi
+  done
+  return 1
+}
+
+# ------------------------------------------------------------------------------
+# Keychain (presence checks never echo the secret)
+# ------------------------------------------------------------------------------
+keychain_has() {
+  security find-generic-password -s "${KEYCHAIN_SERVICE}" -a "$1" >/dev/null 2>&1
+}
+
+keychain_store() {
+  local account="$1" value="$2"
+  security add-generic-password -U -s "${KEYCHAIN_SERVICE}" -a "${account}" -l "Sogni Worker (${account})" -w "${value}" >/dev/null 2>&1
+}
+
+keychain_delete() {
+  security delete-generic-password -s "${KEYCHAIN_SERVICE}" -a "$1" >/dev/null 2>&1 || true
+}
+
+# ------------------------------------------------------------------------------
+# launchd
+# ------------------------------------------------------------------------------
+agent_domain() { echo "gui/$(id -u)"; }
+agent_target() { echo "$(agent_domain)/${LABEL}"; }
+agent_loaded() { launchctl print "$(agent_target)" >/dev/null 2>&1; }
+
+agent_state() {
+  # prints: "<state> <pid>" e.g. "running 1234" or "not-loaded -"
+  local out state pid
+  if ! out="$(launchctl print "$(agent_target)" 2>/dev/null)"; then
+    echo "not-loaded -"
+    return 0
+  fi
+  state="$(printf '%s\n' "${out}" | sed -n 's/^[[:space:]]*state = \(.*\)$/\1/p' | head -n1)"
+  pid="$(printf '%s\n' "${out}" | sed -n 's/^[[:space:]]*pid = \([0-9]*\)$/\1/p' | head -n1)"
+  echo "${state:-unknown} ${pid:--}"
+}
+
+require_plist() {
+  [ -f "${PLIST}" ] || die "LaunchAgent not installed at ${PLIST}. Install the Sogni Worker package or run: sudo sogni-worker repair"
+}
+
+cmd_start() {
+  require_plist
+  launchctl enable "$(agent_target)" 2>/dev/null || true
+  if agent_loaded; then
+    launchctl kickstart "$(agent_target)" 2>/dev/null || true
+    log_success "Worker already loaded; started"
+  else
+    launchctl bootstrap "$(agent_domain)" "${PLIST}" || die "launchctl bootstrap failed"
+    log_success "Worker started"
+  fi
+}
+
+cmd_stop() {
+  if agent_loaded; then
+    launchctl bootout "$(agent_target)" 2>/dev/null || true
+    log_success "Worker stopped"
+  else
+    log_info "Worker is not running"
+  fi
+  # Persist across logins until `start`; RunAtLoad would otherwise bring it back.
+  launchctl disable "$(agent_target)" 2>/dev/null || true
+}
+
+cmd_restart() {
+  require_plist
+  if agent_loaded; then
+    launchctl kickstart -k "$(agent_target)" || die "launchctl kickstart failed"
+    log_success "Worker restarted"
+  else
+    cmd_start
+  fi
+}
+
+# ------------------------------------------------------------------------------
+# HTTP helpers against the worker's loopback health/control server
+# ------------------------------------------------------------------------------
+http_get() {
+  curl "${CURL_OPTS[@]}" --max-time 5 -f "http://127.0.0.1:$(health_port)$1" 2>/dev/null
+}
+
+control_post() {
+  local action="$1" hdr rc
+  [ -s "${CONTROL_TOKEN_FILE}" ] || die "control token not found at ${CONTROL_TOKEN_FILE}; is the worker running?"
+  hdr="$(mktemp "${DATA_DIR}/.ctl.XXXXXX")" || die "cannot create temp header file"
+  chmod 600 "${hdr}"
+  # Header name defined by worker/src/support/workerControl.ts (CONTROL_TOKEN_HEADER).
+  printf 'x-sogni-control-token: %s\n' "$(tr -d '[:space:]' < "${CONTROL_TOKEN_FILE}")" > "${hdr}"
+  set +e
+  curl "${CURL_OPTS[@]}" --max-time 10 -f -X POST -H "@${hdr}" "http://127.0.0.1:$(health_port)/control/${action}"
+  rc=$?
+  set -e
+  rm -f "${hdr}"
+  echo
+  return "${rc}"
+}
+
+pretty_json() {
+  # plutil can re-emit JSON (macOS 12+); fall back to raw text.
+  local tmp
+  tmp="$(mktemp)"
+  printf '%s' "$1" > "${tmp}"
+  if plutil -convert json -r -o - "${tmp}" 2>/dev/null; then
+    :
+  else
+    printf '%s\n' "$1"
+  fi
+  rm -f "${tmp}"
+}
+
+# ------------------------------------------------------------------------------
+# Commands
+# ------------------------------------------------------------------------------
+cmd_login() {
+  local api_key="" nft="" env="" validate=1 restart=1 base code keyfile
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --api-key) api_key="$2"; shift 2 ;;
+      --nft-token-id) nft="$2"; shift 2 ;;
+      --env) env="$2"; shift 2 ;;
+      --no-validate) validate=0; shift ;;
+      --no-restart) restart=0; shift ;;
+      *) die "unknown option: $1" ;;
+    esac
+  done
+  if [ -n "${env}" ]; then
+    socket_api_base "${env}" >/dev/null || die "unsupported env '${env}' (production|staging)"
+    config_write "${env}" "$(current_network)" "$(config_get comfyExtraArgs || true)"
+  fi
+  env="$(current_env)"
+
+  if [ -z "${api_key}" ]; then
+    [ -t 0 ] || die "no --api-key given and stdin is not a terminal"
+    printf 'Sogni API key (input hidden): '
+    read -r -s api_key
+    echo
+  fi
+  [ -n "${api_key}" ] || die "API key is required"
+  if [ -z "${nft}" ] && [ -t 0 ]; then
+    printf 'NFT token id (optional, press Enter to skip for Relaxed workers): '
+    read -r nft
+  fi
+
+  if [ "${validate}" = "1" ]; then
+    base="$(socket_api_base "${env}")"
+    log_info "Validating API key against ${base}/v1/client/key"
+    keyfile="$(mktemp)"
+    chmod 600 "${keyfile}"
+    printf '%s' "${api_key}" > "${keyfile}"
+    set +e
+    code="$(curl "${CURL_OPTS[@]}" -o /dev/null -w '%{http_code}' -X POST \
+      -H 'Content-Type: text/plain' --data-binary "@${keyfile}" "${base}/v1/client/key")"
+    set -e
+    rm -f "${keyfile}"
+    case "${code}" in
+      2*) log_success "API key accepted by ${env}" ;;
+      000) die "could not reach ${base} (network?). Re-run with --no-validate to store anyway." ;;
+      *) die "API key rejected (HTTP ${code}). Check the key and the target env (${env})." ;;
+    esac
+  fi
+
+  keychain_store api-key "${api_key}" || die "failed to store the API key in the Keychain"
+  if [ -n "${nft}" ]; then
+    keychain_store nft-token-id "${nft}" || die "failed to store the NFT token id in the Keychain"
+  else
+    keychain_delete nft-token-id
+  fi
+  log_success "Credentials stored in Keychain service ${KEYCHAIN_SERVICE} (env ${env})"
+
+  if [ "${restart}" = "1" ] && [ -f "${PLIST}" ]; then
+    cmd_restart
+  fi
+}
+
+cmd_logout() {
+  keychain_delete api-key
+  keychain_delete nft-token-id
+  log_success "Credentials removed from the Keychain"
+  cmd_stop
+}
+
+cmd_set_env() {
+  local env="${1:-}"
+  socket_api_base "${env}" >/dev/null 2>&1 || die "usage: sogni-worker set-env production|staging"
+  config_write "${env}" "$(current_network)" "$(config_get comfyExtraArgs || true)"
+  log_success "env set to ${env} in ${CONFIG_FILE}"
+  if agent_loaded; then
+    cmd_restart
+  fi
+}
+
+cmd_set_network() {
+  local net="${1:-}"
+  case "${net}" in fast|relaxed) ;; *) die "usage: sogni-worker set-network relaxed|fast" ;; esac
+  config_write "$(current_env)" "${net}" "$(config_get comfyExtraArgs || true)"
+  log_success "network set to ${net} in ${CONFIG_FILE}"
+  if agent_loaded; then
+    cmd_restart
+  fi
+}
+
+cmd_status() {
+  local state pid health control worker_ver
+  worker_ver="$(release_env_value WORKER_VERSION || true)"
+  printf 'Sogni Worker %s (worker %s)\n' "$(installed_version)" "${worker_ver:-?}"
+  printf '  release      %s\n' "$( (cd "${RELEASE_DIR}" 2>/dev/null && pwd -P) || echo "not installed (${RELEASE_DIR})")"
+  printf '  env/network  %s / %s\n' "$(current_env)" "$(current_network)"
+  if keychain_has api-key; then
+    printf '  credentials  API key: in Keychain; NFT token id: %s\n' "$(keychain_has nft-token-id && echo 'in Keychain' || echo 'none (not required for Relaxed)')"
+  else
+    printf '  credentials  API key: MISSING  -> run: sogni-worker login\n'
+  fi
+  if [ -f "${PLIST}" ]; then
+    set -- $(agent_state)
+    state="$1"; pid="$2"
+    printf '  agent        %s (pid %s)  [%s]\n' "${state}" "${pid}" "${PLIST}"
+  else
+    printf '  agent        not installed (%s)\n' "${PLIST}"
+    state="not-loaded"
+  fi
+  printf '  logs         %s/worker.log\n' "${LOG_DIR}"
+
+  if health="$(http_get /health)"; then
+    printf '  health       GET /health ->\n'
+    pretty_json "${health}" | sed 's/^/               /'
+  else
+    printf '  health       GET http://127.0.0.1:%s/health -> unreachable (worker %s)\n' "$(health_port)" "${state}"
+  fi
+  if control="$(http_get /control/status)"; then
+    printf '  control      GET /control/status ->\n'
+    pretty_json "${control}" | sed 's/^/               /'
+  else
+    printf '  control      GET /control/status -> unreachable\n'
+  fi
+}
+
+cmd_logs() {
+  local follow=0 lines=200
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -f|--follow) follow=1; shift ;;
+      -n) lines="$2"; shift 2 ;;
+      *) die "unknown option: $1" ;;
+    esac
+  done
+  [ -f "${LOG_DIR}/worker.log" ] || die "no log yet at ${LOG_DIR}/worker.log"
+  if [ "${follow}" = "1" ]; then
+    tail -n "${lines}" -F "${LOG_DIR}/worker.log" "${LOG_DIR}/worker.err.log" 2>/dev/null
+  else
+    tail -n "${lines}" "${LOG_DIR}/worker.log" "${LOG_DIR}/worker.err.log" 2>/dev/null
+  fi
+}
+
+# --- doctor -------------------------------------------------------------------
+DOCTOR_FAILS=0
+DOCTOR_WARNS=0
+check_ok()   { printf "  ${GREEN}OK${NC}    %s\n" "$*"; }
+check_warn() { printf "  ${YELLOW}WARN${NC}  %s\n" "$*"; DOCTOR_WARNS=$((DOCTOR_WARNS + 1)); }
+check_fail() { printf "  ${RED}FAIL${NC}  %s\n" "$*"; DOCTOR_FAILS=$((DOCTOR_FAILS + 1)); }
+check_skip() { printf "  SKIP  %s\n" "$*"; }
+
+port_listener_pid() {
+  lsof -nP -iTCP:"$1" -sTCP:LISTEN -t 2>/dev/null | head -n1
+}
+
+cmd_doctor() {
+  local dry_run=0 arch macos major ram_gb free_gb headroom min_ram disk_path agent_pid node_ver ffmpeg_bin port pid torch_out
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run) dry_run=1; shift ;;
+      *) die "unknown option: $1" ;;
+    esac
+  done
+  min_ram="$(release_env_value MIN_RAM_GB || true)"; min_ram="${min_ram:-16}"
+  headroom="$(release_env_value DISK_HEADROOM_GB || true)"; headroom="${headroom:-20}"
+
+  printf 'Sogni Worker doctor (%s)\n' "$( [ "${dry_run}" = "1" ] && echo 'dry run: report only' || echo 'exit 1 on FAIL')"
+
+  arch="$(uname -m)"
+  if [ "${arch}" = "arm64" ]; then check_ok "Apple Silicon ($(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo arm64))"; else check_fail "CPU architecture ${arch}; Apple Silicon required"; fi
+
+  macos="$(sw_vers -productVersion 2>/dev/null || echo 0)"; major="${macos%%.*}"
+  if [ "${major:-0}" -ge 15 ] 2>/dev/null; then check_ok "macOS ${macos}"; else check_fail "macOS ${macos}; 15 or newer required"; fi
+
+  ram_gb=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1024 / 1024 / 1024 ))
+  if [ "${ram_gb}" -ge "${min_ram}" ]; then check_ok "Unified memory ${ram_gb} GB (minimum ${min_ram})"; else check_warn "Unified memory ${ram_gb} GB is below the recommended ${min_ram} GB"; fi
+
+  disk_path="${WORKER_HOME}"; [ -d "${disk_path}" ] || disk_path="${HOME}"
+  free_gb="$(df -g "${disk_path}" 2>/dev/null | awk 'NR==2 {print $4}')"; free_gb="${free_gb:-0}"
+  if [ "${free_gb}" -ge $((ram_gb + headroom)) ]; then
+    check_ok "Free disk ${free_gb} GB on $(df "${disk_path}" 2>/dev/null | awk 'NR==2 {print $1}') (headroom rule: RAM ${ram_gb} + ${headroom} = $((ram_gb + headroom)) GB)"
+  else
+    check_fail "Free disk ${free_gb} GB < headroom $((ram_gb + headroom)) GB (RAM ${ram_gb} + ${headroom}); free space before running models"
+  fi
+
+  if [ -f "${RELEASE_DIR}/VERSION" ]; then
+    check_ok "Release $(installed_version) at $( (cd "${RELEASE_DIR}" && pwd -P) 2>/dev/null )"
+    if [ "$(stat -f %Su "${RELEASE_DIR}/" 2>/dev/null)" = "root" ]; then check_ok "Release tree is root-owned"; else check_warn "Release tree is not root-owned ($(stat -f %Su "${RELEASE_DIR}/" 2>/dev/null))"; fi
+  else
+    check_fail "No release installed at ${RELEASE_DIR}"
+  fi
+
+  if [ -x "${RELEASE_DIR}/venv/bin/python" ]; then
+    if [ "${dry_run}" = "1" ]; then
+      check_skip "torch/MPS import (dry run)"
+    elif torch_out="$("${RELEASE_DIR}/venv/bin/python" -c 'import torch; print(torch.__version__, torch.backends.mps.is_available())' 2>&1)"; then
+      case "${torch_out}" in
+        *True) check_ok "venv torch ${torch_out% *} with MPS available" ;;
+        *) check_fail "venv torch reports MPS unavailable (${torch_out})" ;;
+      esac
+    else
+      check_fail "venv cannot import torch: ${torch_out}"
+    fi
+  else
+    check_fail "venv python missing at ${RELEASE_DIR}/venv/bin/python (bootstrap did not complete; run: sudo sogni-worker repair)"
+  fi
+
+  if [ -x "${RELEASE_DIR}/node/bin/node" ]; then
+    node_ver="$("${RELEASE_DIR}/node/bin/node" --version 2>/dev/null || echo v0)"
+    if version_gt "${node_ver#v}" "20.18.99"; then check_ok "Bundled node ${node_ver}"; else check_fail "Bundled node ${node_ver} < 20.19"; fi
+  else
+    check_fail "Bundled node missing at ${RELEASE_DIR}/node/bin/node"
+  fi
+
+  ffmpeg_bin="${RELEASE_DIR}/bin/ffmpeg"
+  if [ -x "${ffmpeg_bin}" ]; then check_ok "Bundled ffmpeg ($("${ffmpeg_bin}" -version 2>/dev/null | head -n1 | cut -d' ' -f1-3))"
+  elif command -v ffmpeg >/dev/null 2>&1; then check_warn "No bundled ffmpeg; using $(command -v ffmpeg) from PATH (video transcodes only)"
+  else check_warn "ffmpeg not found; WebM/MP4 transcodes will fail until the bundled build ships"; fi
+
+  set -- $(agent_state); agent_pid="$2"
+  for port in "$(comfy_port)" "$(health_port)"; do
+    pid="$(port_listener_pid "${port}" || true)"
+    if [ -z "${pid}" ]; then
+      check_ok "Port ${port} free"
+    elif [ "${agent_pid}" != "-" ] && pgrep -P "${agent_pid}" 2>/dev/null | grep -qx "${pid}"; then
+      check_ok "Port ${port} held by the running worker (pid ${pid})"
+    elif [ "${agent_pid}" != "-" ]; then
+      check_ok "Port ${port} in use (pid ${pid}) while the worker is running"
+    else
+      check_fail "Port ${port} in use by pid ${pid} ($(ps -o comm= -p "${pid}" 2>/dev/null || echo unknown)) and the worker is not running"
+    fi
+  done
+
+  if [ -f "${PLIST}" ]; then
+    if plutil -lint "${PLIST}" >/dev/null 2>&1; then check_ok "LaunchAgent ${PLIST} (state: $(agent_state | cut -d' ' -f1))"; else check_fail "LaunchAgent plist is invalid: ${PLIST}"; fi
+  else
+    check_fail "LaunchAgent not installed at ${PLIST}"
+  fi
+
+  if keychain_has api-key; then check_ok "API key present in Keychain (${KEYCHAIN_SERVICE})"; else check_warn "No API key in Keychain; run: sogni-worker login"; fi
+
+  if [ -d "${MODELS_DIR}" ]; then
+    if tmutil isexcluded "${MODELS_DIR}" 2>/dev/null | grep -q '\[Excluded\]'; then check_ok "Time Machine excludes ${MODELS_DIR}"; else check_warn "Time Machine does not exclude ${MODELS_DIR} (run: sudo sogni-worker repair)"; fi
+  else
+    check_warn "Models dir ${MODELS_DIR} does not exist yet"
+  fi
+
+  printf 'Summary: %d failed, %d warnings\n' "${DOCTOR_FAILS}" "${DOCTOR_WARNS}"
+  if [ "${dry_run}" = "0" ] && [ "${DOCTOR_FAILS}" -gt 0 ]; then
+    exit 1
+  fi
+}
+
+# --- update -------------------------------------------------------------------
+cmd_update() {
+  local check_only=0 yes=0 manifest_url="${RELEASE_MANIFEST_URL}" tmp manifest remote_ver pkg_url sha sig local_ver pkg actual
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --check) check_only=1; shift ;;
+      --yes|-y) yes=1; shift ;;
+      --manifest) manifest_url="$2"; shift 2 ;;
+      *) die "unknown option: $1" ;;
+    esac
+  done
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "${tmp}"' EXIT
+  manifest="${tmp}/release.json"
+  log_info "Fetching release manifest ${manifest_url}"
+  curl "${CURL_OPTS[@]}" -f -L -o "${manifest}" "${manifest_url}" || die "could not fetch ${manifest_url}"
+  json_valid "${manifest}" || die "manifest is not valid JSON"
+  remote_ver="$(plutil -extract version raw -o - "${manifest}" 2>/dev/null || true)"
+  pkg_url="$(plutil -extract pkgUrl raw -o - "${manifest}" 2>/dev/null || true)"
+  sha="$(plutil -extract sha256 raw -o - "${manifest}" 2>/dev/null | tr 'A-F' 'a-f' || true)"
+  sig="$(plutil -extract signature raw -o - "${manifest}" 2>/dev/null || true)"
+  [ -n "${remote_ver}" ] && [ -n "${pkg_url}" ] && [ -n "${sha}" ] || die "manifest missing version/pkgUrl/sha256"
+  local_ver="$(installed_version)"
+  log_info "Installed ${local_ver}; available ${remote_ver}"
+  if ! version_gt "${remote_ver}" "${local_ver}"; then
+    log_success "Already up to date"
+    return 0
+  fi
+  if [ "${check_only}" = "1" ]; then
+    log_info "Update available: ${remote_ver} (${pkg_url})"
+    return 0
+  fi
+  case "${pkg_url}" in https://*) ;; *) die "refusing non-https pkgUrl: ${pkg_url}" ;; esac
+
+  pkg="${tmp}/SogniWorker-${remote_ver}.pkg"
+  log_info "Downloading ${pkg_url}"
+  curl "${CURL_OPTS[@]}" --max-time 1800 -f -L -o "${pkg}" "${pkg_url}" || die "download failed"
+  actual="$(shasum -a 256 "${pkg}" | cut -d' ' -f1)"
+  [ "${actual}" = "${sha}" ] || die "sha256 mismatch: manifest ${sha}, downloaded ${actual}"
+  log_success "sha256 verified"
+
+  if command -v minisign >/dev/null 2>&1; then
+    case "${SOGNI_RELEASE_PUBKEY}" in
+      RWTODO*) log_warn "Release public key is a placeholder; signature NOT verified" ;;
+      *)
+        [ -n "${sig}" ] || die "manifest has no signature and minisign verification is enabled"
+        printf 'untrusted comment: sogni release\n%s\n' "${sig}" > "${pkg}.minisig"
+        minisign -Vm "${pkg}" -P "${SOGNI_RELEASE_PUBKEY}" -x "${pkg}.minisig" >/dev/null || die "minisign signature verification FAILED"
+        log_success "minisign signature verified"
+        ;;
+    esac
+  else
+    log_warn "minisign not installed; signature not verified (sha256 + https + Apple notarization still apply)"
+  fi
+
+  if ! pkgutil --check-signature "${pkg}" >/dev/null 2>&1; then
+    log_warn "pkg is not signed with a Developer ID (expected for local/unsigned builds only)"
+  fi
+
+  if [ "${yes}" = "0" ]; then
+    [ -t 0 ] || die "refusing to install without --yes on a non-interactive terminal"
+    printf 'Install Sogni Worker %s now? The worker restarts during the install. [y/N] ' "${remote_ver}"
+    read -r answer
+    case "${answer}" in y|Y|yes) ;; *) log_info "Aborted"; return 0 ;; esac
+  fi
+  log_info "Installing (sudo installer -pkg ... -target /)"
+  sudo installer -pkg "${pkg}" -target / || die "installer failed; see /var/log/install.log and /var/log/sogni-worker-install.log"
+  log_success "Updated to $(installed_version)"
+}
+
+# --- repair (root) ------------------------------------------------------------
+cmd_repair() {
+  local target_user
+  if [ "$(id -u)" != "0" ]; then
+    exec sudo "$0" repair "$@"
+  fi
+  target_user="${SUDO_USER:-}"
+  [ -n "${target_user}" ] && [ "${target_user}" != "root" ] || target_user="$(stat -f %Su /dev/console 2>/dev/null || true)"
+  [ -n "${target_user}" ] && [ "${target_user}" != "root" ] || die "cannot determine the worker user; run 'sudo sogni-worker repair' from that user's session"
+  [ -f "${RELEASE_DIR}/lib/install-lib.sh" ] || die "install library missing at ${RELEASE_DIR}/lib/install-lib.sh"
+  export SOGNI_ROOT
+  # shellcheck disable=SC1090
+  . "${RELEASE_DIR}/lib/install-lib.sh"
+  local release uid home
+  release="$(cd "${RELEASE_DIR}" && pwd -P)"
+  uid="$(id -u "${target_user}")"
+  home="$(sogni_user_home "${target_user}")"
+  sogni_agent_bootout "${uid}"
+  sogni_release_bootstrap "${release}" || die "bootstrap failed"
+  sogni_release_lockdown "${release}"
+  sogni_install_cli_symlink
+  sogni_bind_user "${release}" "${target_user}" || die "bind failed"
+  sogni_agent_bootstrap "${uid}" "${home}/Library/LaunchAgents/${LABEL}.plist"
+  log_success "Repair complete for ${target_user}"
+}
+
+# --- uninstall ----------------------------------------------------------------
+cmd_uninstall() {
+  local purge=0 yes=0 answer
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --purge) purge=1; shift ;;
+      --yes|-y) yes=1; shift ;;
+      *) die "unknown option: $1" ;;
+    esac
+  done
+  if [ "${yes}" = "0" ]; then
+    [ -t 0 ] || die "refusing to uninstall without --yes on a non-interactive terminal"
+    printf 'Remove Sogni Worker code and LaunchAgent%s? [y/N] ' "$( [ "${purge}" = "1" ] && echo ' AND models/data/logs/credentials' )"
+    read -r answer
+    case "${answer}" in y|Y|yes) ;; *) log_info "Aborted"; return 0 ;; esac
+  fi
+  if agent_loaded; then
+    launchctl bootout "$(agent_target)" 2>/dev/null || true
+  fi
+  rm -f "${PLIST}"
+  log_info "Removed LaunchAgent"
+  sudo rm -rf "${SOGNI_ROOT}" /usr/local/bin/sogni-worker
+  sudo pkgutil --forget com.sogni.worker >/dev/null 2>&1 || true
+  log_success "Removed ${SOGNI_ROOT}"
+  if [ "${purge}" = "1" ]; then
+    keychain_delete api-key
+    keychain_delete nft-token-id
+    rm -rf "${WORKER_HOME}"
+    log_success "Removed ${WORKER_HOME} and Keychain credentials"
+  else
+    log_info "Kept ${WORKER_HOME} (models/data/logs) and Keychain credentials; use --purge to remove them"
+  fi
+}
+
+cmd_version() {
+  printf 'sogni-worker %s (worker %s, revision %s)\n' "$(installed_version)" "$(release_env_value WORKER_VERSION || echo '?')" "$(release_env_value GIT_REVISION || echo '?')"
+}
+
+# ------------------------------------------------------------------------------
+main() {
+  local cmd="${1:-help}"
+  [ $# -gt 0 ] && shift
+  case "${cmd}" in
+    login)        cmd_login "$@" ;;
+    logout)       cmd_logout "$@" ;;
+    start)        cmd_start "$@" ;;
+    stop)         cmd_stop "$@" ;;
+    restart)      cmd_restart "$@" ;;
+    status)       cmd_status "$@" ;;
+    pause)        control_post pause ;;
+    resume)       control_post resume ;;
+    logs)         cmd_logs "$@" ;;
+    doctor)       cmd_doctor "$@" ;;
+    update)       cmd_update "$@" ;;
+    repair)       cmd_repair "$@" ;;
+    uninstall)    cmd_uninstall "$@" ;;
+    set-env)      cmd_set_env "$@" ;;
+    set-network)  cmd_set_network "$@" ;;
+    version|--version|-v) cmd_version ;;
+    help|--help|-h) usage ;;
+    *) log_error "unknown command: ${cmd}"; usage; exit 2 ;;
+  esac
+}
+
+main "$@"

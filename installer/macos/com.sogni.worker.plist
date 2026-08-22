@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Sogni Worker LaunchAgent template.
+
+  postinstall renders this into ~/Library/LaunchAgents/com.sogni.worker.plist
+  for the console user, replacing:
+    __SOGNI_ROOT__   /Library/Application Support/Sogni/Worker   (root-owned code)
+    __WORKER_HOME__  ~/Library/Application Support/Sogni/Worker  (per-user state)
+  Credentials are never written here: the worker reads them from the Keychain
+  (service com.sogni.worker). SOGNI_ENV comes from __WORKER_HOME__/data/config.json.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.sogni.worker</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>__SOGNI_ROOT__/current/bin/sogni-worker-run</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>__SOGNI_ROOT__/current</string>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+
+  <!-- Give the runner time to stop ComfyUI cleanly before launchd SIGKILLs. -->
+  <key>ExitTimeOut</key>
+  <integer>90</integer>
+
+  <!-- A GPU render must not be scheduled like a background maintenance task. -->
+  <key>ProcessType</key>
+  <string>Interactive</string>
+
+  <key>LimitLoadToSessionType</key>
+  <string>Aqua</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>COMFY_PLATFORM</key>
+    <string>mps</string>
+    <key>SOGNI_WORKER_NETWORK</key>
+    <string>relaxed</string>
+    <key>WORKER_DATA_DIR</key>
+    <string>__WORKER_HOME__/data</string>
+    <key>COMFY_PORT</key>
+    <string>8188</string>
+    <key>HEALTH_PORT</key>
+    <string>8000</string>
+    <key>PYTORCH_ENABLE_MPS_FALLBACK</key>
+    <string>1</string>
+    <key>PATH</key>
+    <string>__SOGNI_ROOT__/current/bin:__SOGNI_ROOT__/current/node/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+
+  <key>StandardOutPath</key>
+  <string>__WORKER_HOME__/logs/worker.log</string>
+  <key>StandardErrorPath</key>
+  <string>__WORKER_HOME__/logs/worker.err.log</string>
+</dict>
+</plist>
