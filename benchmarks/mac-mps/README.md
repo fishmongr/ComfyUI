@@ -38,7 +38,7 @@ bash benchmarks/mac-mps/run-matrix.sh                          # the standard ma
 
 | Label | Workflow | What it answers |
 | --- | --- | --- |
-| `krea2-bf16-1024`, `krea2-fp16-1024`, `krea2-q8-1024`, `krea2-q5km-1024` | Krea 2 Turbo T2I 1024², 8 steps, seed 42 | bf16 (native on M3+, emulated on M1/M2) vs fp16 vs the GGUF quants Mac users actually download |
+| `krea2-bf16-1024`, `krea2-fp16-1024`, `krea2-q8-1024`, `krea2-q5km-1024`, `krea2-q8fp16-1024`, `krea2-q5kmfp16-1024` | Krea 2 Turbo T2I 1024², 8 steps, seed 42 | bf16 (native on M3+, emulated on M1/M2) vs fp16 vs the GGUF quants Mac users actually download; the `*fp16` rows dequantize the GGUF straight to fp16 (`UnetLoaderGGUFAdvanced`) instead of the default bf16 |
 | `h3-q8-512x288`, `h3-q6k-512x288` | H3 Turbo T2V 512×288×124 f | Q8_0 vs Q6_K transformer: does dequant cost or memory traffic dominate |
 | `h3-q8-960x544` | H3 Turbo 960×544×124 f | the Mac-tier candidate |
 | `h3-q8-1344x768` | H3 Turbo 1344×768×124 f | the production size (run once; ~1 h per run on an M1 Max) |

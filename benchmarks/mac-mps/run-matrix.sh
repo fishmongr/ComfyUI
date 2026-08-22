@@ -34,9 +34,17 @@ base = load("workflows/image/krea2_turbo_t2i.json")
 base["45"]["inputs"]["text"] = KREA_PROMPT; base["44"]["inputs"]["seed"] = 42
 base["39"]["inputs"]["clip_name"] = "qwen3vl_4b_bf16.safetensors"
 for label, unet, gguf in [("krea2-bf16-1024", "krea2_turbo_bf16_timing.safetensors", False), ("krea2-fp16-1024", "krea2_turbo_fp16.safetensors", False),
-                          ("krea2-q8-1024", "krea2_turbo-Q8_0.gguf", True), ("krea2-q5km-1024", "krea2_turbo-Q5_K_M.gguf", True)]:
+                          ("krea2-q8-1024", "krea2_turbo-Q8_0.gguf", True), ("krea2-q5km-1024", "krea2_turbo-Q5_K_M.gguf", True),
+                          ("krea2-q8fp16-1024", "krea2_turbo-Q8_0.gguf", "fp16"), ("krea2-q5kmfp16-1024", "krea2_turbo-Q5_K_M.gguf", "fp16")]:
     w = copy.deepcopy(base)
-    w["46"] = {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": unet}} if gguf else {"class_type": "UNETLoader", "inputs": {"unet_name": unet, "weight_dtype": "default"}}
+    if gguf == "fp16":
+        # GGUF weights dequantized straight to fp16 so the matmuls run at the
+        # M1/M2 fp16 rate instead of emulated bf16 (ComfyUI-GGUF advanced loader).
+        w["46"] = {"class_type": "UnetLoaderGGUFAdvanced", "inputs": {"unet_name": unet, "dequant_dtype": "float16", "patch_dtype": "float16", "patch_on_device": False}}
+    elif gguf:
+        w["46"] = {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": unet}}
+    else:
+        w["46"] = {"class_type": "UNETLoader", "inputs": {"unet_name": unet, "weight_dtype": "default"}}
     w["9"]["inputs"]["filename_prefix"] = f"bench/{label}"
     dump(w, f"{label}.json")
 # H3 Turbo T2V
@@ -76,6 +84,8 @@ require_file models/diffusion_models/krea2_turbo_bf16_timing.safetensors krea2-b
 require_file models/diffusion_models/krea2_turbo_fp16.safetensors krea2-fp16-1024 && run krea2-fp16-1024
 require_file models/diffusion_models/krea2_turbo-Q8_0.gguf krea2-q8-1024 && run krea2-q8-1024
 require_file models/diffusion_models/krea2_turbo-Q5_K_M.gguf krea2-q5km-1024 && run krea2-q5km-1024
+require_file models/diffusion_models/krea2_turbo-Q8_0.gguf krea2-q8fp16-1024 && run krea2-q8fp16-1024
+require_file models/diffusion_models/krea2_turbo-Q5_K_M.gguf krea2-q5kmfp16-1024 && run krea2-q5kmfp16-1024
 require_file models/diffusion_models/minimax_h3_fl2va_pruned-Q8_0.gguf h3-q8-512x288 && run h3-q8-512x288
 require_file models/diffusion_models/minimax_h3_fl2va_pruned-Q6_K.gguf h3-q6k-512x288 && run h3-q6k-512x288
 run h3-q8-960x544
