@@ -106,11 +106,26 @@ const MPS_LOADER_OVERRIDES: readonly PlatformLoaderOverride[] = [
   {
     // Same core loader, bf16 weights instead of fp8-scaled.
     from: { classType: 'UNETLoader', inputKey: 'unet_name', file: 'krea2_turbo_fp8_scaled.safetensors' },
-    to: { classType: 'UNETLoader', inputKey: 'unet_name', file: 'krea2_turbo_bf16.safetensors' },
+    to: { classType: 'UNETLoader', inputKey: 'unet_name', file: 'krea2_turbo_fp16.safetensors' },
     download: {
-      tensorDownload: 'https://huggingface.co/Comfy-Org/Krea-2/resolve/main/diffusion_models/krea2_turbo_bf16.safetensors',
-      bytes: 26283332608,
+      tensorDownload: 'https://cdn.sogni.ai/ComfyUI/models/diffusion_models/krea2_turbo_fp16.safetensors',
+      bytes: 25640190760,
+      sha256: 'f1ad51f04bdd8e41dc486363ff9be9cbfb6cd2fc9cdb008f4a9638f76341bc85',
       destinationFolder: 'models/diffusion_models',
+    },
+  },
+  {
+    // The Civitai release the Fast network serves (version 3078453) only ships
+    // fp8, so the bf16 copy is produced from our own fp8 file with
+    // scripts/cast_safetensors_streaming.py --dtype fp16 (a lossless expansion of the same
+    // values) and hosted on R2 next to the original.
+    from: { classType: 'UNETLoader', inputKey: 'unet_name', file: 'dark_beast_krea2_fp8.safetensors' },
+    to: { classType: 'UNETLoader', inputKey: 'unet_name', file: 'dark_beast_krea2_fp16.safetensors' },
+    download: {
+      tensorDownload: 'https://cdn.sogni.ai/ComfyUI/models/diffusion_models/dark_beast_krea2_fp16.safetensors',
+      bytes: 25640235224,
+      destinationFolder: 'models/diffusion_models',
+      sha256: 'e0d98e304eeab7eb237259b75b9e118a63e1e6e9798a156d1efccba4455bd21c',
     },
   },
   {

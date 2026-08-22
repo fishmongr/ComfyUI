@@ -609,6 +609,41 @@ sync_ltx23_10eros() {
 # =============================================================================
 # Main
 # =============================================================================
+# =============================================================================
+# Apple Silicon (MPS) worker weights
+# PyTorch MPS cannot hold fp8/nvfp4 tensors, so Mac workers load the GGUF/bf16
+# substitutes listed in worker/src/workflows/platformOverrides.ts. Files with a
+# public source are streamed into R2 with `rclone copyurl` (no local disk);
+# the Dark Beast bf16 copy is produced locally first with
+# scripts/dequantize_fp8_to_bf16.py because the Civitai release is fp8-only.
+# =============================================================================
+sync_url() {
+    local url="$1"
+    local remote_path="$2"
+    if rclone lsf "$R2_BUCKET/$remote_path" 2>/dev/null | grep -q .; then
+        echo_info "Already in R2, skipping: $remote_path"
+    else
+        echo_info "Streaming to R2: $remote_path"
+        rclone -P copyurl "$url" "$R2_BUCKET/$remote_path"
+    fi
+}
+
+sync_mac_weights() {
+    echo_info "=== Apple Silicon (MPS) worker weights ==="
+    # Community GGUFs stream straight from Hugging Face into R2.
+    sync_url "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/main/minimax_h3_fl2va_pruned-Q8_0.gguf" "models/diffusion_models/minimax_h3_fl2va_pruned-Q8_0.gguf"
+    sync_url "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/main/minimax_h3_ref2va_pruned-Q8_0.gguf" "models/diffusion_models/minimax_h3_ref2va_pruned-Q8_0.gguf"
+    sync_url "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/main/qwen3vl_32b_minimax_h3-Q4_K_M.gguf" "models/text_encoders/qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
+    sync_url "https://huggingface.co/Comfy-Org/Krea-2/resolve/main/text_encoders/qwen3vl_4b_bf16.safetensors" "models/text_encoders/qwen3vl_4b_bf16.safetensors"
+    # The Krea 2 family runs 1.5x faster in fp16 on M1/M2 (bf16 is emulated there),
+    # so the Mac copies are fp16 casts produced locally first:
+    #   python scripts/cast_safetensors_streaming.py models/diffusion_models/krea2_turbo_bf16.safetensors models/diffusion_models/krea2_turbo_fp16.safetensors --dtype fp16
+    #   python scripts/cast_safetensors_streaming.py models/diffusion_models/dark_beast_krea2_fp8.safetensors models/diffusion_models/dark_beast_krea2_fp16.safetensors --dtype fp16
+    # (krea2_turbo_bf16 comes from Comfy-Org/Krea-2; dark_beast_krea2_fp8 is already in R2.)
+    sync_file "models/diffusion_models/krea2_turbo_fp16.safetensors" "models/diffusion_models"
+    sync_file "models/diffusion_models/dark_beast_krea2_fp16.safetensors" "models/diffusion_models"
+}
+
 print_usage() {
     echo "Usage: $0 [--all|--minimax-h3|--ltx23|--ltx23-id-lora|--ltx25|--ltx25-dev|--ltx-control-aux|--qwen-image-2512|--chroma1-hd|--dark-beast|--one-obsession|--angles-lora|--z-image|--krea2-identity-edit|--sogni-krea2-identity-edit|--ace-step|--ace-step-turbo|--ace-step-xl]"
     echo ""
@@ -642,6 +677,7 @@ print_usage() {
     echo "  --ace-step-xl          Sync ACE-Step 1.5 XL SFT + XL Turbo DiTs"
     echo "  --ace-step-xl-sft      Sync ACE-Step 1.5 XL SFT DiT only"
     echo "  --ace-step-xl-turbo    Sync ACE-Step 1.5 XL Turbo DiT only"
+    echo "  --mac-weights          Sync the Apple Silicon (MPS) worker substitutes: H3 GGUFs, Krea 2 bf16, Dark Beast bf16 (not part of --all)"
     echo ""
     echo "Already in R2 (from qwen_image_edit_2511_fp8 - no need to re-upload):"
     echo "  - qwen_2.5_vl_7b_fp8_scaled.safetensors (text encoder)"
@@ -696,6 +732,9 @@ case "$1" in
         ;;
     --minimax-h3)
         sync_minimax_h3
+        ;;
+    --mac-weights)
+        sync_mac_weights
         ;;
     --minimax-h3-loras)
         sync_minimax_h3_loras

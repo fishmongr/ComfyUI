@@ -12,13 +12,13 @@ repos:
       - id: pretty-format-json
         name: Format JSON files
         args: ['--autofix', '--indent', '2', '--no-sort-keys']
-        exclude: '^(web/|worker/node_modules/)'
+        exclude: '^(web/|worker/node_modules/|installer/macos/patches/)'
       - id: end-of-file-fixer
         name: Fix end of files
-        exclude: '^(web/|worker/node_modules/)'
+        exclude: '^(web/|worker/node_modules/|installer/macos/patches/)'
       - id: trailing-whitespace
         name: Trim trailing whitespace
-        exclude: '^(web/|worker/node_modules/)'
+        exclude: '^(web/|worker/node_modules/|installer/macos/patches/)'
 
   # Python linting with ruff (configured in pyproject.toml)
   - repo: https://github.com/astral-sh/ruff-pre-commit

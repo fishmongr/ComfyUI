@@ -208,7 +208,7 @@ async function main() {
   const kreaAfter = (await imageMps.getTemplate('krea2_turbo_fp8_scaled')).graph as Record<string, Record<string, any>>;
   assert.deepEqual(Object.keys(kreaAfter).sort(), Object.keys(kreaBefore).sort(), 'krea2: node ids preserved');
   assert.equal(kreaAfter['46'].class_type, 'UNETLoader', 'krea2: transformer keeps the core UNETLoader');
-  assert.equal(kreaAfter['46'].inputs.unet_name, 'krea2_turbo_bf16.safetensors', 'krea2: bf16 transformer');
+  assert.equal(kreaAfter['46'].inputs.unet_name, 'krea2_turbo_fp16.safetensors', 'krea2: fp16 transformer');
   assert.equal(kreaAfter['46'].inputs.weight_dtype, 'default', 'krea2: weight_dtype kept for the core loader');
   assert.equal(kreaAfter['39'].class_type, 'CLIPLoader', 'krea2: text encoder keeps the core CLIPLoader');
   assert.equal(kreaAfter['39'].inputs.clip_name, 'qwen3vl_4b_bf16.safetensors', 'krea2: bf16 text encoder');
@@ -224,6 +224,53 @@ async function main() {
     Object.values(kreaPrompt).some((node) => node.class_type === 'LoraLoaderModelOnly' && node.inputs.model[0] === '46'),
     'krea2: LoRA injection still chains off the bf16 UNETLoader',
   );
+
+  // Dark Beast Krea 2 is the same Krea 2 family: fp8 transformer -> bf16 copy,
+  // core loaders kept, and the identity-edit LoRA chain + Krea2Edit nodes untouched.
+  const darkBefore = (await imageCuda.getTemplate('dark_beast_krea2_fp8')).graph as Record<string, Record<string, any>>;
+  const darkAfter = (await imageMps.getTemplate('dark_beast_krea2_fp8')).graph as Record<string, Record<string, any>>;
+  assert.deepEqual(Object.keys(darkAfter).sort(), Object.keys(darkBefore).sort(), 'dark beast: node ids preserved');
+  assert.equal(darkAfter['46'].class_type, 'UNETLoader', 'dark beast: transformer keeps the core UNETLoader');
+  assert.equal(darkAfter['46'].inputs.unet_name, 'dark_beast_krea2_fp16.safetensors', 'dark beast: fp16 transformer');
+  assert.equal(darkAfter['46'].inputs.weight_dtype, 'default', 'dark beast: weight_dtype kept');
+  assert.equal(darkAfter['39'].inputs.clip_name, 'qwen3vl_4b_bf16.safetensors', 'dark beast: bf16 text encoder');
+  assert.equal(darkAfter['40'].inputs.vae_name, 'krea2RealVae_v10.safetensors', 'dark beast: VAE untouched');
+
+  for (const workflowId of ['krea2_identity_edit_v1_2', 'dark_beast_krea2_identity_edit_v1_2', 'krea2_identity_edit_sogni_v0_3_alpha'] as WorkflowId[]) {
+    const before = (await imageCuda.getTemplate(workflowId)).graph as Record<string, Record<string, any>>;
+    const after = (await imageMps.getTemplate(workflowId)).graph as Record<string, Record<string, any>>;
+    assert.deepEqual(Object.keys(after).sort(), Object.keys(before).sort(), `${workflowId}: node ids preserved`);
+    assert.equal(after['46'].class_type, 'UNETLoader', `${workflowId}: core UNETLoader kept`);
+    assert.match(after['46'].inputs.unet_name, /^(krea2_turbo|dark_beast_krea2)_fp16\.safetensors$/, `${workflowId}: fp16 transformer`);
+    assert.equal(after['39'].inputs.clip_name, 'qwen3vl_4b_bf16.safetensors', `${workflowId}: bf16 text encoder`);
+    assert.deepEqual(after['71'], before['71'], `${workflowId}: identity-edit LoRA node untouched`);
+    assert.deepEqual(after['79'], before['79'], `${workflowId}: Krea2EditModelPatch untouched`);
+    assert.deepEqual(after['42'], before['42'], `${workflowId}: Krea2EditGroundedEncode untouched`);
+  }
+
+  // One Obsession is a single fp16 checkpoint: nothing to substitute on mps.
+  const obsessionBefore = (await imageCuda.getTemplate('one_obsession_v22_fp16')).graph;
+  const obsessionAfter = (await imageMps.getTemplate('one_obsession_v22_fp16')).graph;
+  assert.deepEqual(obsessionAfter, obsessionBefore, 'one obsession: fp16 checkpoint template identical on mps');
+
+  // Dark Beast shares the Krea 2 loaders; identity edit keeps its LoRA + patch nodes;
+  // One Obsession is a single fp16 checkpoint and needs no substitution at all.
+  const dbAfter = (await imageMps.getTemplate('dark_beast_krea2_fp8')).graph as Record<string, Record<string, any>>;
+  assert.equal(dbAfter['46'].class_type, 'UNETLoader', 'dark beast: core UNETLoader kept');
+  assert.equal(dbAfter['46'].inputs.unet_name, 'dark_beast_krea2_fp16.safetensors', 'dark beast: fp16 transformer');
+  assert.equal(dbAfter['39'].inputs.clip_name, 'qwen3vl_4b_bf16.safetensors', 'dark beast: bf16 text encoder');
+  for (const workflowId of ['krea2_identity_edit_v1_2', 'dark_beast_krea2_identity_edit_v1_2', 'krea2_identity_edit_sogni_v0_3_alpha'] as WorkflowId[]) {
+    const before = (await imageCuda.getTemplate(workflowId)).graph as Record<string, Record<string, any>>;
+    const after = (await imageMps.getTemplate(workflowId)).graph as Record<string, Record<string, any>>;
+    assert.deepEqual(Object.keys(after).sort(), Object.keys(before).sort(), `${workflowId}: node ids preserved`);
+    assert.match(after['46'].inputs.unet_name, /^(krea2_turbo_fp16|dark_beast_krea2_fp16)\.safetensors$/, `${workflowId}: fp16 transformer`);
+    assert.deepEqual(after['71'], before['71'], `${workflowId}: identity-edit LoRA node untouched`);
+    assert.deepEqual(after['79'], before['79'], `${workflowId}: Krea2EditModelPatch untouched`);
+    assert.deepEqual(after['42'], before['42'], `${workflowId}: Krea2EditGroundedEncode untouched`);
+  }
+  const obsBefore = (await imageCuda.getTemplate('one_obsession_v22_fp16')).graph;
+  const obsAfter = (await imageMps.getTemplate('one_obsession_v22_fp16')).graph;
+  assert.deepEqual(obsAfter, obsBefore, 'one obsession: fp16 checkpoint template identical on mps');
 
   // A cuda manager built from the same manifests is untouched.
   const wanCuda = await WorkflowTemplateManager.create('../workflows/wan2.2/manifest.json', { platform: 'mps' });
@@ -320,7 +367,7 @@ async function main() {
   assert.deepEqual(
     catalogApplied.map((entry) => `${entry.groupKey}:${entry.from.tensorFile}->${entry.to.tensorFile}`).sort(),
     [
-      'krea2_turbo_fp8_scaled:krea2_turbo_fp8_scaled.safetensors->krea2_turbo_bf16.safetensors',
+      'krea2_turbo_fp8_scaled:krea2_turbo_fp8_scaled.safetensors->krea2_turbo_fp16.safetensors',
       'krea2_turbo_fp8_scaled:qwen3vl_4b_fp8_scaled.safetensors->qwen3vl_4b_bf16.safetensors',
       'minimax-h3-fl2va-fp8:minimax_h3_fl2va_pruned_fp8_scaled.safetensors->minimax_h3_fl2va_pruned-Q8_0.gguf',
       'minimax-h3-shared:qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors->qwen3vl_32b_minimax_h3-Q4_K_M.gguf',

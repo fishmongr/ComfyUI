@@ -139,6 +139,30 @@ ensure_gguf_node() {
 }
 
 # ==============================================================================
+# Krea 2 Identity Edit nodes (Krea2EditModelPatch + Krea2EditGroundedEncode)
+# Same pinned commit as Dockerfile.wan-worker; no pip dependencies.
+# ==============================================================================
+KREA2EDIT_DIR="${REPO_ROOT}/custom_nodes/comfyui-krea2edit"
+KREA2EDIT_REPO="https://github.com/lbouaraba/comfyui-krea2edit.git"
+KREA2EDIT_COMMIT="207c52d52b25f5ed23cd9bc5c2d88c6cf3026686"
+
+ensure_krea2edit_node() {
+  if [[ ! -d "${KREA2EDIT_DIR}" ]]; then
+    log "Cloning comfyui-krea2edit into custom_nodes/"
+    git clone --depth 50 "${KREA2EDIT_REPO}" "${KREA2EDIT_DIR}"
+  fi
+  local current
+  current="$(git -C "${KREA2EDIT_DIR}" rev-parse HEAD 2>/dev/null || echo unknown)"
+  if [[ "${current}" != "${KREA2EDIT_COMMIT}" ]]; then
+    log "Pinning comfyui-krea2edit to ${KREA2EDIT_COMMIT}"
+    git -C "${KREA2EDIT_DIR}" fetch --depth 50 origin "${KREA2EDIT_COMMIT}" >/dev/null 2>&1 || true
+    git -C "${KREA2EDIT_DIR}" checkout -q "${KREA2EDIT_COMMIT}"
+  else
+    log "comfyui-krea2edit pinned at ${KREA2EDIT_COMMIT}"
+  fi
+}
+
+# ==============================================================================
 # Node supervisor build
 # ==============================================================================
 ensure_supervisor_build() {
@@ -265,6 +289,7 @@ shutdown() {
 ensure_host
 ensure_venv
 ensure_gguf_node
+ensure_krea2edit_node
 ensure_supervisor_build
 start_comfy
 trap shutdown EXIT INT TERM
