@@ -440,6 +440,9 @@ async function main() {
     macPowerPolicy = new MacPowerPolicy({
       settings: config.macPolicy,
       holdReadiness: (reason) => sogniSocket.holdJobReadiness(reason),
+      // The free-memory rule pauses intake only between jobs: "busy" is the
+      // same activity-gate job lease the control status reports.
+      isWorkerBusy: () => sogniSocket.hasActiveJob(),
     });
   }
   const workerControl = new WorkerControl({

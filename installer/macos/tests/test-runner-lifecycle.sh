@@ -46,10 +46,12 @@ echo "1.0.0" > "${REL}/VERSION"
 for d in models input output temp user .tmp-downloads; do mkdir -p "${REL}/comfy/${d}"; done
 : > "${REL}/www/system_stats"
 
-# Stub ComfyUI: ignores its arguments, serves ${REL}/www on the requested port.
+# Stub ComfyUI: records its argv (one line per launch), then serves ${REL}/www
+# on the requested port.
 cat > "${REL}/venv/bin/python" <<EOF
 #!/bin/bash
 # sogni-runner-test-stub ${TEST_ROOT}
+printf '%s\n' "\$*" >> "${TEST_ROOT}/comfy.args"
 cd "${REL}/www"
 exec python3 -m http.server --bind 127.0.0.1 "${COMFY_PORT}"
 EOF
@@ -64,7 +66,7 @@ if [ "${STUB_MODE:-sleep}" = "crash" ]; then
   exit 3
 fi
 trap 'exit 0' TERM INT
-echo "stub supervisor started (COMFY_ROOT=${COMFY_ROOT:-unset} HEALTH_CHECK_PORT=${HEALTH_CHECK_PORT:-unset} SOGNI_ENV=${SOGNI_ENV:-unset} SOGNI_WORKER_NETWORK=${SOGNI_WORKER_NETWORK:-unset} SOGNI_MAC_RUN_ON_BATTERY=${SOGNI_MAC_RUN_ON_BATTERY:-unset} SOGNI_MAC_IDLE_ONLY_MINUTES=${SOGNI_MAC_IDLE_ONLY_MINUTES:-unset} SOGNI_MAC_PAUSE_WHEN_THROTTLED=${SOGNI_MAC_PAUSE_WHEN_THROTTLED:-unset})" >&2
+echo "stub supervisor started (COMFY_ROOT=${COMFY_ROOT:-unset} HEALTH_CHECK_PORT=${HEALTH_CHECK_PORT:-unset} SOGNI_ENV=${SOGNI_ENV:-unset} SOGNI_WORKER_NETWORK=${SOGNI_WORKER_NETWORK:-unset} SOGNI_MAC_RUN_ON_BATTERY=${SOGNI_MAC_RUN_ON_BATTERY:-unset} SOGNI_MAC_IDLE_ONLY_MINUTES=${SOGNI_MAC_IDLE_ONLY_MINUTES:-unset} SOGNI_MAC_PAUSE_WHEN_THROTTLED=${SOGNI_MAC_PAUSE_WHEN_THROTTLED:-unset} SOGNI_MAC_MIN_FREE_GB=${SOGNI_MAC_MIN_FREE_GB:-unset} SOGNI_MAC_RELEASE_MODELS=${SOGNI_MAC_RELEASE_MODELS:-unset})" >&2
 while :; do sleep 1; done
 EOF
 chmod 755 "${REL}/node/bin/node"
@@ -73,7 +75,7 @@ WORKER_HOME="${TEST_ROOT}/home/Library/Application Support/Sogni/Worker"
 mkdir -p "${WORKER_HOME}/data"
 # Policy keys as `sogni-worker set-policy` writes them; pauseWhenThrottled is
 # deliberately absent so the runner's default (1) is exercised.
-printf '{"env":"staging","network":"fast","runOnBattery":true,"idleOnlyMinutes":15}\n' > "${WORKER_HOME}/data/config.json"
+printf '{"env":"staging","network":"fast","runOnBattery":true,"idleOnlyMinutes":15,"minFreeGb":24,"releaseModelsBetweenJobs":true}\n' > "${WORKER_HOME}/data/config.json"
 
 # Stub caffeinate on PATH: records its arguments, then (like the real tool with
 # -w) lives exactly as long as the watched pid.
@@ -131,8 +133,22 @@ curl -fsS "http://127.0.0.1:${COMFY_PORT}/system_stats" >/dev/null || fail "stub
 
 # Power policy: config.json keys become SOGNI_MAC_* for the supervisor, with
 # the runner default (pause when throttled = 1) for the absent key.
-grep -q "Power policy: SOGNI_MAC_RUN_ON_BATTERY=1 SOGNI_MAC_IDLE_ONLY_MINUTES=15 SOGNI_MAC_PAUSE_WHEN_THROTTLED=1" "${TEST_ROOT}/run-sigterm.log" || fail "runner did not resolve the power policy from config.json"
-grep -q "SOGNI_MAC_RUN_ON_BATTERY=1 SOGNI_MAC_IDLE_ONLY_MINUTES=15 SOGNI_MAC_PAUSE_WHEN_THROTTLED=1)" "${TEST_ROOT}/run-sigterm.log" || fail "policy env was not exported to the supervisor"
+grep -q "Power policy: SOGNI_MAC_RUN_ON_BATTERY=1 SOGNI_MAC_IDLE_ONLY_MINUTES=15 SOGNI_MAC_PAUSE_WHEN_THROTTLED=1 SOGNI_MAC_MIN_FREE_GB=24 SOGNI_MAC_RELEASE_MODELS=1" "${TEST_ROOT}/run-sigterm.log" || fail "runner did not resolve the power policy from config.json"
+grep -q "SOGNI_MAC_RUN_ON_BATTERY=1 SOGNI_MAC_IDLE_ONLY_MINUTES=15 SOGNI_MAC_PAUSE_WHEN_THROTTLED=1 SOGNI_MAC_MIN_FREE_GB=24 SOGNI_MAC_RELEASE_MODELS=1)" "${TEST_ROOT}/run-sigterm.log" || fail "policy env was not exported to the supervisor"
+
+# releaseModelsBetweenJobs: true -> ComfyUI is started with --disable-smart-memory (once).
+[ -f "${TEST_ROOT}/comfy.args" ] || fail "stub ComfyUI did not record its argv"
+COMFY_ARGV="$(tail -n1 "${TEST_ROOT}/comfy.args")"
+case " ${COMFY_ARGV} " in
+  *" --disable-smart-memory "*) ;;
+  *) fail "release-models on: --disable-smart-memory missing from ComfyUI argv: ${COMFY_ARGV}" ;;
+esac
+[ "$(printf '%s\n' "${COMFY_ARGV}" | grep -o -- '--disable-smart-memory' | wc -l | tr -d ' ')" -eq 1 ] || fail "--disable-smart-memory appears more than once: ${COMFY_ARGV}"
+case " ${COMFY_ARGV} " in
+  *" main.py "*|"main.py "*) ;;
+  *) fail "ComfyUI argv does not start with main.py: ${COMFY_ARGV}" ;;
+esac
+grep -q "ComfyUI args: .*--use-pytorch-cross-attention --disable-smart-memory" "${TEST_ROOT}/run-sigterm.log" || fail "runner did not log --disable-smart-memory in the ComfyUI args"
 
 # Sleep prevention: caffeinate -i -s bound (-w) to the supervisor pid, alive while it runs.
 # The stub supervisor announces itself before the runner has forked caffeinate,
@@ -165,6 +181,9 @@ caffeinate_stub_running && fail "caffeinate survived the runner shutdown"
 [ "$(wc -l < "${TEST_ROOT}/caffeinate.args" | tr -d ' ')" -eq 1 ] || fail "caffeinate was started more than once"
 
 # --- 2. supervisor crash propagates a non-zero exit (launchd restarts) ---------
+# This launch also covers release-models off: with the key false (and minFreeGb
+# absent -> plist/runner default 0) ComfyUI must NOT get --disable-smart-memory.
+printf '{"env":"staging","network":"fast","runOnBattery":true,"idleOnlyMinutes":15,"releaseModelsBetweenJobs":false}\n' > "${WORKER_HOME}/data/config.json"
 run_runner crash "${TEST_ROOT}/run-crash.log"
 set +e
 wait "${RUNNER_PID}"; rc=$?
@@ -176,6 +195,13 @@ grep -q "Shutting down (code 3)" "${TEST_ROOT}/run-crash.log" || fail "ComfyUI w
 sleep 1
 pgrep -f "sogni-runner-test-stub ${TEST_ROOT}" >/dev/null && fail "stub ComfyUI survived a supervisor crash"
 caffeinate_stub_running && fail "caffeinate survived a supervisor crash"
+grep -q "Power policy: SOGNI_MAC_RUN_ON_BATTERY=1 SOGNI_MAC_IDLE_ONLY_MINUTES=15 SOGNI_MAC_PAUSE_WHEN_THROTTLED=1 SOGNI_MAC_MIN_FREE_GB=0 SOGNI_MAC_RELEASE_MODELS=0" "${TEST_ROOT}/run-crash.log" || fail "release-models off / min-free absent were not resolved to 0"
+[ "$(wc -l < "${TEST_ROOT}/comfy.args" | tr -d ' ')" -eq 2 ] || fail "expected two recorded ComfyUI launches, got $(wc -l < "${TEST_ROOT}/comfy.args" | tr -d ' ')"
+COMFY_ARGV="$(tail -n1 "${TEST_ROOT}/comfy.args")"
+case " ${COMFY_ARGV} " in
+  *" --disable-smart-memory "*) fail "release-models off: --disable-smart-memory must not be in ComfyUI argv: ${COMFY_ARGV}" ;;
+esac
+grep -q "ComfyUI args: .*--disable-smart-memory" "${TEST_ROOT}/run-crash.log" && fail "runner logged --disable-smart-memory with release-models off"
 
 # --- 3. no credentials: exit 0 without starting anything -------------------------
 set +e
@@ -198,4 +224,4 @@ set -e
 [ "$(stat -f %z "${WORKER_HOME}/logs/worker.log")" -eq 0 ] || fail "oversized worker.log was not truncated"
 [ -f "${WORKER_HOME}/logs/worker.log.1" ] || fail "rotated copy worker.log.1 missing"
 
-echo "PASS: runner starts stub ComfyUI, waits for readiness, applies config.json (env/network/power policy), holds caffeinate -i -s -w for the supervisor, exits 0 on SIGTERM, propagates supervisor crash, stays down without credentials, rotates logs"
+echo "PASS: runner starts stub ComfyUI, waits for readiness, applies config.json (env/network/power policy incl. min-free and release-models -> --disable-smart-memory), holds caffeinate -i -s -w for the supervisor, exits 0 on SIGTERM, propagates supervisor crash, stays down without credentials, rotates logs"

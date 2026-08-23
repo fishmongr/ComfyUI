@@ -64,9 +64,12 @@ Configuration
   set-env production|staging      target Supernet environment (data/config.json)
   set-network relaxed|fast        Supernet pool (default relaxed on macOS)
   set-policy [--on-battery on|off] [--idle-only MINUTES] [--pause-when-throttled on|off]
+             [--min-free GB] [--release-models on|off]
                                   power policy: keep working on battery (default off),
                                   only take jobs after MINUTES of user idle (default 0 = always),
-                                  pause while thermally throttled (default on)
+                                  pause while thermally throttled (default on),
+                                  between jobs take no job while free memory < GB (default 0 = off),
+                                  release model weights between jobs (default off)
 
 Maintenance
   doctor [--dry-run]   hardware, macOS, disk headroom, ports, runtime checks
@@ -109,11 +112,12 @@ config_get() {
 }
 
 # config.json known keys: env, network, comfyExtraArgs, runOnBattery,
-# idleOnlyMinutes, pauseWhenThrottled. Unknown keys are dropped on rewrite by
-# design. Every set-* command loads the current file into CFG_*, changes its
-# own keys and saves, so the others are preserved. Policy keys are written only
-# once set: an absent key leaves the plist EnvironmentVariables default in
-# force (sogni-worker-run resolves config.json first, then the environment).
+# idleOnlyMinutes, pauseWhenThrottled, minFreeGb, releaseModelsBetweenJobs.
+# Unknown keys are dropped on rewrite by design. Every set-* command loads the
+# current file into CFG_*, changes its own keys and saves, so the others are
+# preserved. Policy keys are written only once set: an absent key leaves the
+# plist EnvironmentVariables default in force (sogni-worker-run resolves
+# config.json first, then the environment).
 config_load() {
   CFG_ENV="$(config_get env || true)";           CFG_ENV="${CFG_ENV:-production}"
   CFG_NETWORK="$(config_get network || true)";   CFG_NETWORK="${CFG_NETWORK:-relaxed}"
@@ -122,6 +126,9 @@ config_load() {
   CFG_PAUSE_THROTTLED="$(json_bool "$(config_get pauseWhenThrottled || true)")"
   CFG_IDLE_ONLY="$(config_get idleOnlyMinutes || true)"
   case "${CFG_IDLE_ONLY}" in ''|*[!0-9]*) CFG_IDLE_ONLY="" ;; esac
+  CFG_MIN_FREE="$(config_get minFreeGb || true)"
+  case "${CFG_MIN_FREE}" in ''|*[!0-9]*) CFG_MIN_FREE="" ;; esac
+  CFG_RELEASE_MODELS="$(json_bool "$(config_get releaseModelsBetweenJobs || true)")"
 }
 
 config_save() {
@@ -136,6 +143,8 @@ config_save() {
     [ -z "${CFG_ON_BATTERY}" ]      || printf ',\n  "runOnBattery": %s' "${CFG_ON_BATTERY}"
     [ -z "${CFG_IDLE_ONLY}" ]       || printf ',\n  "idleOnlyMinutes": %s' "${CFG_IDLE_ONLY}"
     [ -z "${CFG_PAUSE_THROTTLED}" ] || printf ',\n  "pauseWhenThrottled": %s' "${CFG_PAUSE_THROTTLED}"
+    [ -z "${CFG_MIN_FREE}" ]        || printf ',\n  "minFreeGb": %s' "${CFG_MIN_FREE}"
+    [ -z "${CFG_RELEASE_MODELS}" ]  || printf ',\n  "releaseModelsBetweenJobs": %s' "${CFG_RELEASE_MODELS}"
     printf '\n}\n'
   } > "${CONFIG_FILE}.tmp"
   json_valid "${CONFIG_FILE}.tmp" || { rm -f "${CONFIG_FILE}.tmp"; die "refusing to write invalid config.json"; }
@@ -171,17 +180,66 @@ policy_effective_bool() {
 }
 
 policy_summary() {
-  local on_battery idle pause
+  local on_battery idle pause min_free release
   config_load
   on_battery="$(policy_effective_bool "${CFG_ON_BATTERY}" SOGNI_MAC_RUN_ON_BATTERY false)"
   pause="$(policy_effective_bool "${CFG_PAUSE_THROTTLED}" SOGNI_MAC_PAUSE_WHEN_THROTTLED true)"
+  release="$(policy_effective_bool "${CFG_RELEASE_MODELS}" SOGNI_MAC_RELEASE_MODELS false)"
   idle="${CFG_IDLE_ONLY}"
   [ -n "${idle}" ] || idle="$(plist_env SOGNI_MAC_IDLE_ONLY_MINUTES || true)"
   case "${idle}" in ''|*[!0-9]*) idle=0 ;; esac
-  printf 'on-battery %s, idle-only %s, pause-when-throttled %s' \
+  min_free="${CFG_MIN_FREE}"
+  [ -n "${min_free}" ] || min_free="$(plist_env SOGNI_MAC_MIN_FREE_GB || true)"
+  case "${min_free}" in ''|*[!0-9.]*) min_free=0 ;; esac
+  printf 'on-battery %s, idle-only %s, pause-when-throttled %s, min-free %s, release-models %s' \
     "$( [ "${on_battery}" = "true" ] && echo on || echo off )" \
     "$( [ "${idle}" = "0" ] && echo 'off (always)' || echo "${idle} min" )" \
-    "$( [ "${pause}" = "true" ] && echo on || echo off )"
+    "$( [ "${pause}" = "true" ] && echo on || echo off )" \
+    "$( [ "${min_free}" = "0" ] && echo off || echo "${min_free} GB" )" \
+    "$( [ "${release}" = "true" ] && echo on || echo off )"
+}
+
+# One line from GET /control/status's macPolicy.memory object: the live
+# vm_stat reading against the threshold the running worker was started with.
+control_memory_line() {
+  local tmp free threshold
+  tmp="$(mktemp)"
+  printf '%s' "$1" > "${tmp}"
+  # plutil refuses to extract JSON null in raw form, so an unknown reading
+  # (or a worker without the memory rule) comes back empty.
+  free="$(plutil -extract macPolicy.memory.freeGb raw -o - "${tmp}" 2>/dev/null || true)"
+  threshold="$(plutil -extract macPolicy.memory.thresholdGb raw -o - "${tmp}" 2>/dev/null || true)"
+  rm -f "${tmp}"
+  if [ -z "${threshold}" ]; then
+    echo "not reported by this worker"
+    return 0
+  fi
+  case "${free}" in ''|*[!0-9.]*) free="unknown" ;; *) free="$(format_gb_tenths "${free}") GB" ;; esac
+  case "${threshold}" in ''|*[!0-9.]*) threshold="off" ;; *) threshold="$(format_gb_plain "${threshold}")" ;; esac
+  [ "${threshold}" != "0" ] || threshold="off"
+  [ "${threshold}" = "off" ] || threshold="min ${threshold} GB (idle only)"
+  printf 'free %s / %s' "${free}" "${threshold}"
+}
+
+# plutil prints numbers as "21.670000" / "24". bash 3.2's builtin printf parses
+# floats in the user's locale (de_DE rejects "21.67"), so format by hand.
+format_gb_tenths() {
+  # 21.670000 -> 21.7 ; 24 -> 24.0 ; 9.96 -> 10.0
+  local v="$1" int frac tenths
+  case "${v}" in *.*) int="${v%%.*}"; frac="${v#*.}" ;; *) int="${v}"; frac="" ;; esac
+  frac="${frac}00"
+  tenths=$((10#${int:-0} * 10 + 10#${frac:0:1}))
+  [ "$((10#${frac:1:1}))" -lt 5 ] || tenths=$((tenths + 1))
+  printf '%d.%d' "$((tenths / 10))" "$((tenths % 10))"
+}
+
+format_gb_plain() {
+  # 24.500000 -> 24.5 ; 24.000000 -> 24 ; 24 -> 24
+  local v="$1"
+  case "${v}" in
+    *.*) v="${v%"${v##*[!0]}"}"; v="${v%.}" ;;
+  esac
+  echo "${v:-0}"
 }
 
 # One line from GET /control/status's macPolicy object (null on non-macOS builds).
@@ -433,7 +491,7 @@ cmd_set_network() {
   fi
 }
 
-SET_POLICY_USAGE="usage: sogni-worker set-policy [--on-battery on|off] [--idle-only MINUTES] [--pause-when-throttled on|off]"
+SET_POLICY_USAGE="usage: sogni-worker set-policy [--on-battery on|off] [--idle-only MINUTES] [--pause-when-throttled on|off] [--min-free GB] [--release-models on|off]"
 
 cmd_set_policy() {
   local changed=0 value
@@ -452,6 +510,13 @@ cmd_set_policy() {
         value="$(json_bool "${2:-}")"
         [ -n "${value}" ] || die "--pause-when-throttled expects on|off"
         CFG_PAUSE_THROTTLED="${value}"; changed=1; shift 2 ;;
+      --min-free)
+        case "${2:-}" in ''|*[!0-9]*) die "--min-free expects a whole number of GB (0 = off)" ;; esac
+        CFG_MIN_FREE="$((10#$2))"; changed=1; shift 2 ;;
+      --release-models)
+        value="$(json_bool "${2:-}")"
+        [ -n "${value}" ] || die "--release-models expects on|off"
+        CFG_RELEASE_MODELS="${value}"; changed=1; shift 2 ;;
       -h|--help) echo "${SET_POLICY_USAGE}"; return 0 ;;
       *) die "unknown option: $1
 ${SET_POLICY_USAGE}" ;;
@@ -501,6 +566,7 @@ cmd_status() {
     pretty_json "${control}" | sed 's/^/               /'
     echo
     printf '  power        %s\n' "$(control_policy_line "${control}")"
+    printf '  memory       %s\n' "$(control_memory_line "${control}")"
   else
     printf '  control      GET /control/status -> unreachable\n'
   fi

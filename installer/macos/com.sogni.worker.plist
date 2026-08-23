@@ -59,6 +59,12 @@
     <string>0</string>
     <key>SOGNI_MAC_PAUSE_WHEN_THROTTLED</key>
     <string>1</string>
+    <!-- Between jobs, take no new job while free unified memory is below this many GB (0 = off). -->
+    <key>SOGNI_MAC_MIN_FREE_GB</key>
+    <string>0</string>
+    <!-- 1 starts ComfyUI with --disable-smart-memory so model weights leave memory between jobs. -->
+    <key>SOGNI_MAC_RELEASE_MODELS</key>
+    <string>0</string>
     <key>WORKER_DATA_DIR</key>
     <string>__WORKER_HOME__/data</string>
     <key>COMFY_PORT</key>

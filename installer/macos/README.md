@@ -90,6 +90,8 @@ sogni-worker set-env staging # point at the staging Supernet (default: productio
 sogni-worker set-policy --on-battery on          # keep working unplugged (default: off)
 sogni-worker set-policy --idle-only 10           # only take jobs after 10 idle minutes
 sogni-worker set-policy --pause-when-throttled off
+sogni-worker set-policy --release-models on      # drop model weights from memory between jobs
+sogni-worker set-policy --min-free 24            # between jobs, wait until 24 GB is free
 sogni-worker help
 ```
 
@@ -115,9 +117,44 @@ The worker is built to be left alone on a Mac you also use:
 
 Every pause keeps the worker connected to Sogni and is reported in
 `sogni-worker status` (`policy` shows the configured settings; `power` shows
-the live readings and which rules are currently pausing the worker). A reading
-macOS cannot provide never pauses the worker. Changes made with `set-policy`
-restart the worker if it is running.
+the live readings and which rules are currently pausing the worker; `memory`
+shows free unified memory against the configured minimum). A reading macOS
+cannot provide never pauses the worker. Changes made with `set-policy` restart
+the worker if it is running.
+
+---
+
+## Sharing the Mac with Studio Pro
+
+Sogni Studio Pro runs its own on-device worker, and everything on an Apple
+Silicon Mac draws from one pool of unified memory. Two settings let the Sogni
+Worker share it instead of squatting on it:
+
+```sh
+sogni-worker set-policy --release-models on
+sogni-worker set-policy --min-free 24      # the size of the largest model you host
+```
+
+- **`--release-models on`** makes ComfyUI drop model weights from memory as
+  soon as a job finishes instead of keeping them resident for the next one
+  (it starts ComfyUI with `--disable-smart-memory`). Each job then reloads
+  its models from disk, which costs a few seconds per job on an SSD; in
+  exchange, 20–40 GB of weights stop sitting in memory while the worker is
+  idle. Default off.
+- **`--min-free GB`** makes the worker take no *new* job while less than that
+  much memory is free, and resume once 2 GB more than that is free again.
+  Set it to the largest model you host, so a job only starts when its weights
+  actually fit. It is checked only between jobs: a job that is already
+  running is never interrupted, and the memory that job itself uses never
+  counts against it. Default 0 (off).
+
+Turn on both together. With `--release-models off`, the worker's own
+leftover weights keep free memory low, so a `--min-free` gate would see the
+worker's own models as pressure and could keep the worker paused.
+
+`sogni-worker status` reports the live reading as `memory free 31.7 GB / min
+24 GB (idle only)`, and a pause for this rule shows up as
+`holds ["mac-policy:memory"]`.
 
 ---
 
@@ -160,5 +197,6 @@ sogni-worker uninstall --purge    # also deletes models, data, logs and the Keyc
   account with automatic login, keep the Mac on AC power, and leave
   `--on-battery off`; the worker itself prevents idle sleep while it runs.
 - `sogni-worker status` says `holds ["mac-policy:battery"]` (or
-  `user-active` / `thermal`): the worker is paused by its power policy, not
-  broken. Plug in, step away, or change the rule with `sogni-worker set-policy`.
+  `user-active` / `thermal` / `memory`): the worker is paused by its power
+  policy, not broken. Plug in, step away, close what is using the memory, or
+  change the rule with `sogni-worker set-policy`.

@@ -145,9 +145,12 @@ resolve_env() {
 
 # ------------------------------------------------------------------------------
 # Power policy (worker/src/support/macPowerPolicy.ts). `sogni-worker set-policy`
-# writes runOnBattery / idleOnlyMinutes / pauseWhenThrottled into config.json;
-# those win over the plist EnvironmentVariables defaults, and anything
-# unparseable falls back to that default rather than to an arbitrary value.
+# writes runOnBattery / idleOnlyMinutes / pauseWhenThrottled / minFreeGb /
+# releaseModelsBetweenJobs into config.json; those win over the plist
+# EnvironmentVariables defaults, and anything unparseable falls back to that
+# default rather than to an arbitrary value. The first four become SOGNI_MAC_*
+# for the supervisor; releaseModelsBetweenJobs (SOGNI_MAC_RELEASE_MODELS) is
+# consumed here, by start_comfy, as ComfyUI's --disable-smart-memory.
 # ------------------------------------------------------------------------------
 policy_bool_from_config() {
   # policy_bool_from_config <config key> <current env value> <default> -> 0|1
@@ -161,18 +164,40 @@ policy_bool_from_config() {
   esac
 }
 
+policy_number_from_config() {
+  # policy_number_from_config <config key> <current env value> <default> <pattern: int|decimal>
+  local key="$1" current="$2" default="$3" kind="$4" value
+  value="$(config_get "${key}" || true)"
+  if [[ -z "${value}" ]]; then
+    echo "${current:-${default}}"
+    return 0
+  fi
+  case "${kind}" in
+    int)
+      case "${value}" in
+        *[!0-9]*) value="" ;;
+      esac ;;
+    decimal)
+      case "${value}" in
+        *[!0-9.]*|.*|*.|*.*.*) value="" ;;
+      esac ;;
+  esac
+  if [[ -z "${value}" ]]; then
+    log "Ignoring unsupported ${key}='$(config_get "${key}" || true)' in ${CONFIG_FILE}"
+    echo "${current:-${default}}"
+    return 0
+  fi
+  echo "${value}"
+}
+
 resolve_policy() {
   SOGNI_MAC_RUN_ON_BATTERY="$(policy_bool_from_config runOnBattery "${SOGNI_MAC_RUN_ON_BATTERY:-}" 0)"
   SOGNI_MAC_PAUSE_WHEN_THROTTLED="$(policy_bool_from_config pauseWhenThrottled "${SOGNI_MAC_PAUSE_WHEN_THROTTLED:-}" 1)"
-  local idle
-  idle="$(config_get idleOnlyMinutes || true)"
-  case "${idle}" in
-    "") SOGNI_MAC_IDLE_ONLY_MINUTES="${SOGNI_MAC_IDLE_ONLY_MINUTES:-0}" ;;
-    *[!0-9]*) log "Ignoring unsupported idleOnlyMinutes='${idle}' in ${CONFIG_FILE}"; SOGNI_MAC_IDLE_ONLY_MINUTES="${SOGNI_MAC_IDLE_ONLY_MINUTES:-0}" ;;
-    *) SOGNI_MAC_IDLE_ONLY_MINUTES="${idle}" ;;
-  esac
-  export SOGNI_MAC_RUN_ON_BATTERY SOGNI_MAC_IDLE_ONLY_MINUTES SOGNI_MAC_PAUSE_WHEN_THROTTLED
-  log "Power policy: SOGNI_MAC_RUN_ON_BATTERY=${SOGNI_MAC_RUN_ON_BATTERY} SOGNI_MAC_IDLE_ONLY_MINUTES=${SOGNI_MAC_IDLE_ONLY_MINUTES} SOGNI_MAC_PAUSE_WHEN_THROTTLED=${SOGNI_MAC_PAUSE_WHEN_THROTTLED}"
+  SOGNI_MAC_IDLE_ONLY_MINUTES="$(policy_number_from_config idleOnlyMinutes "${SOGNI_MAC_IDLE_ONLY_MINUTES:-}" 0 int)"
+  SOGNI_MAC_MIN_FREE_GB="$(policy_number_from_config minFreeGb "${SOGNI_MAC_MIN_FREE_GB:-}" 0 decimal)"
+  SOGNI_MAC_RELEASE_MODELS="$(policy_bool_from_config releaseModelsBetweenJobs "${SOGNI_MAC_RELEASE_MODELS:-}" 0)"
+  export SOGNI_MAC_RUN_ON_BATTERY SOGNI_MAC_IDLE_ONLY_MINUTES SOGNI_MAC_PAUSE_WHEN_THROTTLED SOGNI_MAC_MIN_FREE_GB SOGNI_MAC_RELEASE_MODELS
+  log "Power policy: SOGNI_MAC_RUN_ON_BATTERY=${SOGNI_MAC_RUN_ON_BATTERY} SOGNI_MAC_IDLE_ONLY_MINUTES=${SOGNI_MAC_IDLE_ONLY_MINUTES} SOGNI_MAC_PAUSE_WHEN_THROTTLED=${SOGNI_MAC_PAUSE_WHEN_THROTTLED} SOGNI_MAC_MIN_FREE_GB=${SOGNI_MAC_MIN_FREE_GB} SOGNI_MAC_RELEASE_MODELS=${SOGNI_MAC_RELEASE_MODELS}"
 }
 
 # ------------------------------------------------------------------------------
@@ -189,6 +214,15 @@ start_comfy() {
   local comfy_args="--listen ${COMFY_HOST} --port ${COMFY_PORT} --disable-auto-launch --use-pytorch-cross-attention"
   if [[ -n "${COMFY_EXTRA_ARGS}" ]]; then
     comfy_args="${comfy_args} ${COMFY_EXTRA_ARGS}"
+  fi
+  # Release model weights between jobs so the unified memory goes back to
+  # Studio Pro / the owner's apps; without this ComfyUI keeps the last job's
+  # models resident and the supervisor's free-memory gate would never reopen.
+  if [[ "${SOGNI_MAC_RELEASE_MODELS:-0}" == "1" ]]; then
+    case " ${comfy_args} " in
+      *" --disable-smart-memory "*) ;;
+      *) comfy_args="${comfy_args} --disable-smart-memory" ;;
+    esac
   fi
 
   log "Starting ComfyUI on ${COMFY_HOST}:${COMFY_PORT}"

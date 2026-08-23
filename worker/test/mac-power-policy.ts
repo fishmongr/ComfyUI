@@ -14,16 +14,19 @@ import { WorkerControl } from '../src/support/workerControl.js';
 import {
   DEFAULT_MAC_POLICY_SETTINGS,
   MAC_POLICY_HOLD_REASONS,
+  MAC_POLICY_MEMORY_RELEASE_HYSTERESIS_GB,
   MAC_POLICY_MIN_HOLD_MS,
   MAC_POLICY_POLL_INTERVAL_MS,
   MacPowerPolicy,
   UNKNOWN_MAC_POLICY_SIGNALS,
   evaluateMacPolicy,
+  memoryReleaseGb,
   parseCpuSpeedLimit,
   parseCpuThermalLevel,
   parseHidIdleSeconds,
   parseMacPolicySettings,
   parsePowerSource,
+  parseVmStatFreeGb,
   thermalStateFrom,
   type MacPolicySettings,
   type PolicyExec,
@@ -37,30 +40,37 @@ const PAUSE_REASON = 'paused by local control API';
 {
   const warnings: string[] = [];
   const warn = (message: string) => warnings.push(message);
-  assert.deepEqual(parseMacPolicySettings({}, warn), { runOnBattery: false, idleOnlyMinutes: 0, pauseWhenThrottled: true });
-  assert.deepEqual(parseMacPolicySettings({}, warn), DEFAULT_MAC_POLICY_SETTINGS, 'defaults: pause on battery, always, pause when throttled');
+  assert.deepEqual(parseMacPolicySettings({}, warn), { runOnBattery: false, idleOnlyMinutes: 0, pauseWhenThrottled: true, minFreeGb: 0 });
+  assert.deepEqual(parseMacPolicySettings({}, warn), DEFAULT_MAC_POLICY_SETTINGS, 'defaults: pause on battery, always, pause when throttled, memory rule off');
   assert.deepEqual(
-    parseMacPolicySettings({ SOGNI_MAC_RUN_ON_BATTERY: '1', SOGNI_MAC_IDLE_ONLY_MINUTES: '15', SOGNI_MAC_PAUSE_WHEN_THROTTLED: '0' }, warn),
-    { runOnBattery: true, idleOnlyMinutes: 15, pauseWhenThrottled: false },
+    parseMacPolicySettings({ SOGNI_MAC_RUN_ON_BATTERY: '1', SOGNI_MAC_IDLE_ONLY_MINUTES: '15', SOGNI_MAC_PAUSE_WHEN_THROTTLED: '0', SOGNI_MAC_MIN_FREE_GB: '24' }, warn),
+    { runOnBattery: true, idleOnlyMinutes: 15, pauseWhenThrottled: false, minFreeGb: 24 },
   );
   assert.deepEqual(
-    parseMacPolicySettings({ SOGNI_MAC_RUN_ON_BATTERY: ' On ', SOGNI_MAC_IDLE_ONLY_MINUTES: ' 2.5 ', SOGNI_MAC_PAUSE_WHEN_THROTTLED: 'no' }, warn),
-    { runOnBattery: true, idleOnlyMinutes: 2.5, pauseWhenThrottled: false },
+    parseMacPolicySettings({ SOGNI_MAC_RUN_ON_BATTERY: ' On ', SOGNI_MAC_IDLE_ONLY_MINUTES: ' 2.5 ', SOGNI_MAC_PAUSE_WHEN_THROTTLED: 'no', SOGNI_MAC_MIN_FREE_GB: ' 12.5 ' }, warn),
+    { runOnBattery: true, idleOnlyMinutes: 2.5, pauseWhenThrottled: false, minFreeGb: 12.5 },
     'on/off/yes/no are accepted and values are trimmed',
   );
-  assert.deepEqual(parseMacPolicySettings({ SOGNI_MAC_RUN_ON_BATTERY: '', SOGNI_MAC_IDLE_ONLY_MINUTES: '', SOGNI_MAC_PAUSE_WHEN_THROTTLED: '' }, warn), DEFAULT_MAC_POLICY_SETTINGS, 'empty strings take the defaults');
+  assert.deepEqual(
+    parseMacPolicySettings({ SOGNI_MAC_RUN_ON_BATTERY: '', SOGNI_MAC_IDLE_ONLY_MINUTES: '', SOGNI_MAC_PAUSE_WHEN_THROTTLED: '', SOGNI_MAC_MIN_FREE_GB: '' }, warn),
+    DEFAULT_MAC_POLICY_SETTINGS,
+    'empty strings take the defaults',
+  );
   assert.equal(warnings.length, 0, 'valid input produces no warnings');
 
   assert.deepEqual(
-    parseMacPolicySettings({ SOGNI_MAC_RUN_ON_BATTERY: 'maybe', SOGNI_MAC_IDLE_ONLY_MINUTES: 'ten', SOGNI_MAC_PAUSE_WHEN_THROTTLED: '2' }, warn),
+    parseMacPolicySettings({ SOGNI_MAC_RUN_ON_BATTERY: 'maybe', SOGNI_MAC_IDLE_ONLY_MINUTES: 'ten', SOGNI_MAC_PAUSE_WHEN_THROTTLED: '2', SOGNI_MAC_MIN_FREE_GB: 'lots' }, warn),
     DEFAULT_MAC_POLICY_SETTINGS,
     'unparseable values fall back to the defaults instead of refusing to boot',
   );
-  assert.equal(warnings.length, 3, 'each unparseable value is warned about once');
+  assert.equal(warnings.length, 4, 'each unparseable value is warned about once');
   assert.match(warnings[0], /SOGNI_MAC_RUN_ON_BATTERY="maybe"/);
   assert.match(warnings[1], /SOGNI_MAC_IDLE_ONLY_MINUTES="ten"/);
   assert.match(warnings[2], /SOGNI_MAC_PAUSE_WHEN_THROTTLED="2"/);
+  assert.match(warnings[3], /SOGNI_MAC_MIN_FREE_GB="lots".*using 0 \(off\)/);
   assert.equal(parseMacPolicySettings({ SOGNI_MAC_IDLE_ONLY_MINUTES: '-5' }, warn).idleOnlyMinutes, 0, 'negative minutes fall back to always');
+  assert.equal(parseMacPolicySettings({ SOGNI_MAC_MIN_FREE_GB: '-1' }, warn).minFreeGb, 0, 'negative GB fall back to off');
+  assert.equal(parseMacPolicySettings({ SOGNI_MAC_MIN_FREE_GB: '0' }, warn).minFreeGb, 0, '0 is off');
 }
 
 // ---------------------------------------------------------------------------
@@ -104,20 +114,81 @@ assert.equal(thermalStateFrom(null, 99), 'throttled');
 assert.equal(thermalStateFrom(null, null), 'unknown');
 assert.equal(thermalStateFrom(2, 100), 'throttled', 'the sysctl level takes precedence over the pmset limit');
 
-const strict: MacPolicySettings = { runOnBattery: false, idleOnlyMinutes: 10, pauseWhenThrottled: true };
+// vm_stat: page size from the header; free = free + inactive + speculative pages.
+const VM_STAT_M1 =
+  'Mach Virtual Memory Statistics: (page size of 16384 bytes)\n' +
+  'Pages free:                                   509298.\n' +
+  'Pages active:                                1335253.\n' +
+  'Pages inactive:                              1212693.\n' +
+  'Pages speculative:                            353340.\n' +
+  'Pages throttled:                                   0.\n' +
+  'Pages wired down:                             666270.\n' +
+  'Pages purgeable:                               45864.\n' +
+  '"Translation faults":                      3318876187.\n' +
+  'Pages copy-on-write:                        120419556.\n' +
+  'Pages zero filled:                         1669208095.\n' +
+  'Pages reactivated:                          192563178.\n' +
+  'Pages purged:                                65120700.\n' +
+  'File-backed pages:                            1087452.\n' +
+  'Anonymous pages:                              1813834.\n' +
+  'Pages stored in compressor:                    755302.\n' +
+  'Pages occupied by compressor:                  327153.\n' +
+  'Decompressions:                              42279206.\n' +
+  'Compressions:                                64012185.\n' +
+  'Pageins:                                     33554210.\n' +
+  'Pageouts:                                      186766.\n' +
+  'Swapins:                                       557120.\n' +
+  'Swapouts:                                      845571.\n';
+// (509298 + 1212693 + 353340) pages x 16384 B = 34,002,223,104 B = 31.67 GiB
+assert.equal(parseVmStatFreeGb(VM_STAT_M1), 31.67, 'free + inactive + speculative pages times the header page size, in GiB to 2 decimals');
+assert.equal(parseVmStatFreeGb(VM_STAT_M1.replace('16384 bytes', '4096 bytes')), 7.92, 'the page size comes from the header (Intel 4 KiB pages)');
+assert.equal(parseVmStatFreeGb(VM_STAT_M1.replace('Mach Virtual Memory Statistics: (page size of 16384 bytes)\n', '')), null, 'no page size header: unknown');
+assert.equal(parseVmStatFreeGb(VM_STAT_M1.replace(/^Pages speculative:.*\n/m, '')), null, 'a missing counter is unknown rather than counted as zero');
+assert.equal(parseVmStatFreeGb(VM_STAT_M1.replace(/^Pages inactive:.*\n/m, '')), null);
+assert.equal(parseVmStatFreeGb(VM_STAT_M1.replace(/^Pages free:.*\n/m, '')), null);
+assert.equal(parseVmStatFreeGb(''), null);
+assert.equal(parseVmStatFreeGb('vm_stat: command not found\n'), null);
+
+const strict: MacPolicySettings = { runOnBattery: false, idleOnlyMinutes: 10, pauseWhenThrottled: true, minFreeGb: 0 };
 assert.deepEqual(evaluateMacPolicy(strict, UNKNOWN_MAC_POLICY_SIGNALS), [], 'all-unknown signals demand no hold even under the strictest settings');
 assert.deepEqual(
-  evaluateMacPolicy(strict, { powerSource: 'battery', thermal: 'throttled', cpuThermalLevel: 2, cpuSpeedLimit: null, userIdleSeconds: 5 }),
+  evaluateMacPolicy(strict, { powerSource: 'battery', thermal: 'throttled', cpuThermalLevel: 2, cpuSpeedLimit: null, userIdleSeconds: 5, freeMemoryGb: null }),
   [MAC_POLICY_HOLD_REASONS.battery, MAC_POLICY_HOLD_REASONS.userActive, MAC_POLICY_HOLD_REASONS.thermal],
   'every condition is reported in a stable order',
 );
 assert.deepEqual(
-  evaluateMacPolicy({ runOnBattery: true, idleOnlyMinutes: 0, pauseWhenThrottled: false }, { powerSource: 'battery', thermal: 'throttled', cpuThermalLevel: 2, cpuSpeedLimit: null, userIdleSeconds: 0 }),
+  evaluateMacPolicy(
+    { runOnBattery: true, idleOnlyMinutes: 0, pauseWhenThrottled: false, minFreeGb: 0 },
+    { powerSource: 'battery', thermal: 'throttled', cpuThermalLevel: 2, cpuSpeedLimit: null, userIdleSeconds: 0, freeMemoryGb: 0 },
+  ),
   [],
   'every condition can be switched off',
 );
 assert.deepEqual(evaluateMacPolicy(strict, { ...UNKNOWN_MAC_POLICY_SIGNALS, userIdleSeconds: 600 }), [], 'idle exactly at the threshold is idle enough');
 assert.deepEqual(evaluateMacPolicy(strict, { ...UNKNOWN_MAC_POLICY_SIGNALS, userIdleSeconds: 599 }), [MAC_POLICY_HOLD_REASONS.userActive]);
+
+// Memory rule (pure): threshold, idle-only, hysteresis on release, unknown never holds.
+{
+  const memory = { ...DEFAULT_MAC_POLICY_SETTINGS, minFreeGb: 24 };
+  const free = (freeMemoryGb: number | null) => ({ ...UNKNOWN_MAC_POLICY_SIGNALS, freeMemoryGb });
+  assert.equal(MAC_POLICY_MEMORY_RELEASE_HYSTERESIS_GB, 2);
+  assert.equal(memoryReleaseGb(memory), 26, 'release at threshold + 2 GB');
+  assert.deepEqual(evaluateMacPolicy(DEFAULT_MAC_POLICY_SETTINGS, free(0)), [], 'off by default: no free memory at all demands nothing');
+  assert.deepEqual(evaluateMacPolicy(memory, free(23.99)), [MAC_POLICY_HOLD_REASONS.memory], 'idle and below the threshold: hold');
+  assert.deepEqual(evaluateMacPolicy(memory, free(24)), [], 'exactly the threshold is enough to keep taking jobs');
+  assert.deepEqual(evaluateMacPolicy(memory, free(23.99), { busy: true, memoryHeld: false }), [], 'a busy worker never takes the memory hold');
+  assert.deepEqual(evaluateMacPolicy(memory, free(24), { busy: false, memoryHeld: true }), [MAC_POLICY_HOLD_REASONS.memory], 'held: the threshold alone does not release');
+  assert.deepEqual(evaluateMacPolicy(memory, free(25.99), { busy: false, memoryHeld: true }), [MAC_POLICY_HOLD_REASONS.memory], 'held: just under threshold + 2 GB keeps the hold');
+  assert.deepEqual(evaluateMacPolicy(memory, free(26), { busy: false, memoryHeld: true }), [], 'held: threshold + 2 GB releases');
+  assert.deepEqual(evaluateMacPolicy(memory, free(26), { busy: true, memoryHeld: true }), [], 'release does not wait for the worker to go idle');
+  assert.deepEqual(evaluateMacPolicy(memory, free(null)), [], 'unknown free memory never holds');
+  assert.deepEqual(evaluateMacPolicy(memory, free(null), { busy: false, memoryHeld: true }), [], 'unknown free memory releases an existing hold');
+  assert.deepEqual(
+    evaluateMacPolicy({ ...strict, minFreeGb: 24 }, { powerSource: 'battery', thermal: 'throttled', cpuThermalLevel: 2, cpuSpeedLimit: null, userIdleSeconds: 5, freeMemoryGb: 1 }),
+    [MAC_POLICY_HOLD_REASONS.battery, MAC_POLICY_HOLD_REASONS.userActive, MAC_POLICY_HOLD_REASONS.thermal, MAC_POLICY_HOLD_REASONS.memory],
+    'memory is last in the stable order',
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Harness: a real SogniClient (socket send captured), injected exec + clock
@@ -127,9 +198,29 @@ interface Readings {
   sysctl: string | Error;
   therm: string | Error;
   ioreg: string | Error;
+  vmstat: string | Error;
 }
 
-const AC_IDLE_QUIET: Readings = { batt: BATT_AC, sysctl: SYSCTL_MISSING, therm: THERM_APPLE_SILICON, ioreg: ioregIdle(3600) };
+/** vm_stat output with the given reclaimable GiB (16 KiB pages: 65536 pages per GiB), split across the three counters. */
+const vmStat = (freeGb: number, pageSize = 16384): string => {
+  const totalPages = Math.round((freeGb * 1024 ** 3) / pageSize);
+  const speculative = Math.floor(totalPages / 4);
+  const inactive = Math.floor(totalPages / 4);
+  const free = totalPages - speculative - inactive;
+  return (
+    `Mach Virtual Memory Statistics: (page size of ${pageSize} bytes)\n` +
+    `Pages free:                               ${free}.\n` +
+    'Pages active:                                1335253.\n' +
+    `Pages inactive:                           ${inactive}.\n` +
+    `Pages speculative:                        ${speculative}.\n` +
+    'Pages throttled:                                   0.\n' +
+    'Pages wired down:                             666270.\n'
+  );
+};
+assert.equal(parseVmStatFreeGb(vmStat(48)), 48, 'test fixture round-trips');
+assert.equal(parseVmStatFreeGb(vmStat(23.5)), 23.5);
+
+const AC_IDLE_QUIET: Readings = { batt: BATT_AC, sysctl: SYSCTL_MISSING, therm: THERM_APPLE_SILICON, ioreg: ioregIdle(3600), vmstat: vmStat(48) };
 
 function harness(settings: Partial<MacPolicySettings> = {}, options: { minHoldMs?: number } = {}) {
   const sent: Array<{ type: string; payload: Record<string, unknown> }> = [];
@@ -139,18 +230,20 @@ function harness(settings: Partial<MacPolicySettings> = {}, options: { minHoldMs
   const logs: string[] = [];
   const calls: Array<{ file: string; args: string[] }> = [];
   let readings: Readings = { ...AC_IDLE_QUIET };
+  let busy = false;
   let now = 1_700_000_000_000;
   const scheduled: Array<{ intervalMs: number }> = [];
   const cancelled: unknown[] = [];
 
   const exec: PolicyExec = async (file, args) => {
     calls.push({ file, args: [...args] });
-    const key = `${file} ${args.join(' ')}`;
+    const key = [file, ...args].join(' ');
     const pick = (): string | Error => {
       if (key === 'pmset -g batt') return readings.batt;
       if (key === 'sysctl -n machdep.xcpm.cpu_thermal_level') return readings.sysctl;
       if (key === 'pmset -g therm') return readings.therm;
       if (key === 'ioreg -c IOHIDSystem -d 4') return readings.ioreg;
+      if (key === 'vm_stat') return readings.vmstat;
       return new Error(`unexpected command: ${key}`);
     };
     const result = pick();
@@ -161,6 +254,7 @@ function harness(settings: Partial<MacPolicySettings> = {}, options: { minHoldMs
   const policy = new MacPowerPolicy({
     settings: { ...DEFAULT_MAC_POLICY_SETTINGS, ...settings },
     holdReadiness: (reason) => client.holdJobReadiness(reason),
+    isWorkerBusy: () => busy,
     exec,
     minHoldMs: options.minHoldMs ?? 0,
     now: () => now,
@@ -186,6 +280,9 @@ function harness(settings: Partial<MacPolicySettings> = {}, options: { minHoldMs
     cancelled,
     set(next: Partial<Readings>) {
       readings = { ...readings, ...next };
+    },
+    setBusy(value: boolean) {
+      busy = value;
     },
     advance(ms: number) {
       now += ms;
@@ -366,21 +463,29 @@ function harness(settings: Partial<MacPolicySettings> = {}, options: { minHoldMs
 // Unknown readings never pause, under the strictest settings
 // ---------------------------------------------------------------------------
 {
-  const h = harness({ runOnBattery: false, idleOnlyMinutes: 10, pauseWhenThrottled: true });
+  const h = harness({ runOnBattery: false, idleOnlyMinutes: 10, pauseWhenThrottled: true, minFreeGb: 24 });
   h.set({
     batt: new Error('pmset: command not found'),
     sysctl: new Error('sysctl: timed out'),
     therm: new Error('pmset: timed out'),
     ioreg: new Error('ioreg: permission denied'),
+    vmstat: new Error('vm_stat: command not found'),
   });
   let status = await h.policy.poll();
   assert.deepEqual(status.signals, UNKNOWN_MAC_POLICY_SIGNALS, 'every failed read is reported as unknown');
+  assert.deepEqual(status.memory, { freeGb: null, thresholdGb: 24 });
   assert.deepEqual(status.holds, [], 'nothing is held on unknown readings');
   assert.equal(h.sent.length, 0);
   assert.deepEqual(h.transitions(), []);
 
   // Output that exists but carries no recognisable marker is unknown too.
-  h.set({ batt: 'Battery Warning Level: none\n', sysctl: SYSCTL_MISSING, therm: THERM_APPLE_SILICON, ioreg: '+-o Root  <class IORegistryEntry>\n' });
+  h.set({
+    batt: 'Battery Warning Level: none\n',
+    sysctl: SYSCTL_MISSING,
+    therm: THERM_APPLE_SILICON,
+    ioreg: '+-o Root  <class IORegistryEntry>\n',
+    vmstat: 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:   12.\n',
+  });
   status = await h.policy.poll();
   assert.deepEqual(status.signals, UNKNOWN_MAC_POLICY_SIGNALS);
   assert.deepEqual(status.holds, []);
@@ -388,6 +493,149 @@ function harness(settings: Partial<MacPolicySettings> = {}, options: { minHoldMs
 
   // A transient sysctl failure that is not "unknown oid" is retried next poll.
   assert.equal(h.calls.filter((call) => call.file === 'sysctl').length, 2, 'a timeout does not permanently disable the sysctl; unknown oid does');
+}
+
+// ---------------------------------------------------------------------------
+// Free memory: pause between jobs while free < SOGNI_MAC_MIN_FREE_GB, release
+// at threshold + 2 GB, never while busy, off by default.
+// ---------------------------------------------------------------------------
+
+// Off by default: the reading is reported, nothing is held however low it is.
+{
+  const h = harness();
+  h.set({ vmstat: vmStat(1) });
+  const status = await h.policy.poll();
+  assert.equal(status.signals.freeMemoryGb, 1, 'free memory is still read and reported with the rule off');
+  assert.deepEqual(status.memory, { freeGb: 1, thresholdGb: 0 });
+  assert.deepEqual(status.holds, []);
+  assert.equal(h.sent.length, 0);
+  assert.equal(h.calls.filter((call) => call.file === 'vm_stat').length, 1, 'vm_stat is read every poll');
+}
+
+// Pause when idle and below the threshold; hysteresis on the way back up.
+{
+  const h = harness({ minFreeGb: 24 });
+  h.set({ vmstat: vmStat(30) });
+  let status = await h.policy.poll();
+  assert.deepEqual(status.holds, [], '30 GB free with a 24 GB minimum holds nothing');
+  assert.deepEqual(status.memory, { freeGb: 30, thresholdGb: 24 });
+
+  h.set({ vmstat: vmStat(23.5) });
+  status = await h.policy.poll();
+  assert.deepEqual(status.holds, [MAC_POLICY_HOLD_REASONS.memory], 'below the minimum while idle takes the memory hold');
+  assert.deepEqual(h.client.getReadinessHoldReasons(), ['mac-policy:memory']);
+  assert.equal(h.lastMessage()?.ready, false);
+  assert.equal(h.lastMessage()?.reason, 'mac-policy:memory');
+  assert.equal(h.transitions().length, 1);
+  assert.match(h.transitions()[0], /pausing job intake \(mac-policy:memory: 23\.5 GB free < 24 GB minimum while idle; resumes at 26 GB \(set SOGNI_MAC_MIN_FREE_GB=0 to ignore\)\)/);
+
+  // Hysteresis: back at or above the threshold but under threshold + 2 GB keeps the hold.
+  h.set({ vmstat: vmStat(24) });
+  status = await h.policy.poll();
+  assert.deepEqual(status.holds, [MAC_POLICY_HOLD_REASONS.memory], 'exactly the threshold does not release');
+  h.set({ vmstat: vmStat(25.9) });
+  status = await h.policy.poll();
+  assert.deepEqual(status.holds, [MAC_POLICY_HOLD_REASONS.memory], '25.9 GB (< 26) keeps the hold');
+  assert.equal(h.sent.length, 1, 'no readiness traffic while hovering inside the hysteresis band');
+  assert.equal(h.transitions().length, 1);
+
+  h.set({ vmstat: vmStat(26) });
+  status = await h.policy.poll();
+  assert.deepEqual(status.holds, [], 'threshold + 2 GB releases');
+  assert.deepEqual(h.client.getReadinessHoldReasons(), []);
+  assert.equal(h.lastMessage()?.ready, true);
+  assert.equal(h.lastMessage()?.reason, 'mac-policy:memory cleared');
+  assert.match(h.transitions()[1], /resuming job intake \(mac-policy:memory cleared: 26 GB free \(>= 26 GB\)\)/);
+
+  // Once released, only dropping below the threshold itself pauses again.
+  h.set({ vmstat: vmStat(24.5) });
+  status = await h.policy.poll();
+  assert.deepEqual(status.holds, [], '24.5 GB after a release is above the 24 GB minimum: no new hold');
+  assert.equal(h.transitions().length, 2);
+  h.set({ vmstat: vmStat(23.99) });
+  status = await h.policy.poll();
+  assert.deepEqual(status.holds, [MAC_POLICY_HOLD_REASONS.memory]);
+  assert.equal(h.transitions().length, 3);
+}
+
+// A busy worker is never paused for memory: its own weights are not pressure.
+{
+  const h = harness({ minFreeGb: 24 });
+  h.setBusy(true);
+  h.set({ vmstat: vmStat(2) });
+  let status = await h.policy.poll();
+  assert.equal(status.signals.freeMemoryGb, 2, 'the reading is still reported');
+  assert.deepEqual(status.holds, [], '2 GB free during a job holds nothing');
+  assert.equal(h.sent.length, 0);
+  await h.policy.poll();
+  assert.deepEqual(h.policy.status().holds, []);
+
+  // The job finishes with memory still short (somebody else is using it): the next idle poll pauses.
+  h.setBusy(false);
+  status = await h.policy.poll();
+  assert.deepEqual(status.holds, [MAC_POLICY_HOLD_REASONS.memory], 'the first idle poll below the minimum pauses');
+  assert.equal(h.lastMessage()?.ready, false);
+
+  // A job admitted in the race before the hold landed keeps running; the hold
+  // is released by memory coming back, not by the job finishing.
+  h.setBusy(true);
+  h.set({ vmstat: vmStat(25) });
+  status = await h.policy.poll();
+  assert.deepEqual(status.holds, [MAC_POLICY_HOLD_REASONS.memory], 'still short of 26 GB: held');
+  h.set({ vmstat: vmStat(40) });
+  status = await h.policy.poll();
+  assert.deepEqual(status.holds, [], '40 GB free releases even while busy');
+  assert.equal(h.lastMessage()?.ready, true);
+
+  // Other rules are unaffected by busy.
+  h.set({ batt: BATT_BATTERY });
+  status = await h.policy.poll();
+  assert.deepEqual(status.holds, [MAC_POLICY_HOLD_REASONS.battery], 'battery pauses intake whether or not a job runs');
+}
+
+// Unknown vm_stat output never pauses and releases an existing hold.
+{
+  const h = harness({ minFreeGb: 24 });
+  h.set({ vmstat: new Error('vm_stat: command not found') });
+  let status = await h.policy.poll();
+  assert.deepEqual(status.memory, { freeGb: null, thresholdGb: 24 });
+  assert.deepEqual(status.holds, []);
+  assert.equal(h.sent.length, 0);
+
+  h.set({ vmstat: vmStat(1) });
+  status = await h.policy.poll();
+  assert.deepEqual(status.holds, [MAC_POLICY_HOLD_REASONS.memory]);
+
+  h.set({ vmstat: 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:  1.\n' });
+  status = await h.policy.poll();
+  assert.equal(status.signals.freeMemoryGb, null);
+  assert.deepEqual(status.holds, [], 'an unparseable reading releases the memory hold');
+  assert.equal(h.lastMessage()?.ready, true);
+  assert.match(h.transitions()[1], /mac-policy:memory cleared: free memory unknown/);
+}
+
+// The 60 s minimum hold applies to the memory hold as well.
+{
+  const h = harness({ minFreeGb: 24 }, { minHoldMs: MAC_POLICY_MIN_HOLD_MS });
+  h.set({ vmstat: vmStat(10) });
+  await h.policy.poll();
+  assert.deepEqual(h.policy.status().holds, [MAC_POLICY_HOLD_REASONS.memory]);
+  h.set({ vmstat: vmStat(60) });
+  h.advance(20_000);
+  await h.policy.poll();
+  assert.deepEqual(h.policy.status().holds, [MAC_POLICY_HOLD_REASONS.memory], 'a 20s-old hold is kept although memory is back');
+  h.advance(40_000);
+  await h.policy.poll();
+  assert.deepEqual(h.policy.status().holds, [], 'released once the minimum hold has elapsed');
+  assert.equal(h.lastMessage()?.ready, true);
+}
+
+// The enabled banner names the rule and its release point.
+{
+  const h = harness({ minFreeGb: 24 });
+  h.policy.start();
+  assert.match(h.logs[0], /min free memory: 24 GB when idle \(resume at 26 GB\); polling every 20s/);
+  h.policy.stop();
 }
 
 // ---------------------------------------------------------------------------
@@ -518,7 +766,7 @@ function harness(settings: Partial<MacPolicySettings> = {}, options: { minHoldMs
   assert.equal(h.scheduled.length, 1, 'start is idempotent');
   assert.equal(h.scheduled[0].intervalMs, 20_000, 'polls every 20s');
   assert.equal(h.policy.status().polling, true);
-  assert.match(h.logs[0], /mac-policy: enabled \(run on battery: no; idle-only: off \(always\); pause when throttled: yes; polling every 20s\)/);
+  assert.match(h.logs[0], /mac-policy: enabled \(run on battery: no; idle-only: off \(always\); pause when throttled: yes; min free memory: off; polling every 20s\)/);
   await h.policy.poll();
   assert.notEqual(h.policy.status().lastPollAt, null, 'start polls immediately');
   assert.deepEqual(h.policy.status().holds, [MAC_POLICY_HOLD_REASONS.battery]);
@@ -555,6 +803,8 @@ assert.match(
   /if \(process\.platform === 'darwin'\) \{\s*macPowerPolicy = new MacPowerPolicy\(\{\s*settings: config\.macPolicy,\s*holdReadiness: \(reason\) => sogniSocket\.holdJobReadiness\(reason\),/,
   'main constructs the policy on darwin only, as a SogniClient readiness hold',
 );
+assert.match(mainSource, /isWorkerBusy: \(\) => sogniSocket\.hasActiveJob\(\),/, 'the memory rule reads "busy" from the same activity-gate job lease the control status reports');
+assert.match(mainSource, /busy: sogniSocket\.hasActiveJob\(\),/, 'control status busy is that same answer');
 assert.match(mainSource, /macPolicy: \(\) => macPowerPolicy\?\.status\(\) \?\? null,/, 'control status exposes the policy (null elsewhere)');
 assert.match(mainSource, /readinessHolds: sogniSocket\.getReadinessHoldReasons\(\),/, 'control status lists every readiness hold');
 assert.match(mainSource, /startHealthServer\(getHealthStatus, \{ control: workerControl \}\);\s*macPowerPolicy\?\.start\(\);/, 'polling starts once the control server is up');

@@ -180,9 +180,10 @@ export interface WorkerConfig {
    */
   comfyPlatform: ComfyPlatform;
   /**
-   * macOS power/idle/thermal policy (SOGNI_MAC_RUN_ON_BATTERY,
-   * SOGNI_MAC_IDLE_ONLY_MINUTES, SOGNI_MAC_PAUSE_WHEN_THROTTLED). Parsed on
-   * every platform, enforced only by the darwin supervisor.
+   * macOS power/idle/thermal/memory policy (SOGNI_MAC_RUN_ON_BATTERY,
+   * SOGNI_MAC_IDLE_ONLY_MINUTES, SOGNI_MAC_PAUSE_WHEN_THROTTLED,
+   * SOGNI_MAC_MIN_FREE_GB). Parsed on every platform, enforced only by the
+   * darwin supervisor.
    */
   macPolicy: MacPolicySettings;
   gpuIndex: number;

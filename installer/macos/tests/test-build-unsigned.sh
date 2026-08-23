@@ -146,7 +146,7 @@ STAGED="${TEST_ROOT}/stage/root/Library/Application Support/Sogni/Worker/release
 grep -q '"minimax_h3"' "${STAGED}/comfy/custom_nodes/ComfyUI-GGUF/loader.py" || fail "GGUF loader.py lacks the minimax_h3 patch"
 plutil -lint "${STAGED}/etc/com.sogni.worker.plist" >/dev/null || fail "staged plist does not lint"
 grep -q '__SOGNI_ROOT__/current/bin/sogni-worker-run' "${STAGED}/etc/com.sogni.worker.plist" || fail "plist ProgramArguments placeholder missing"
-for k in COMFY_PLATFORM SOGNI_WORKER_NETWORK SOGNI_MAC_RUN_ON_BATTERY SOGNI_MAC_IDLE_ONLY_MINUTES SOGNI_MAC_PAUSE_WHEN_THROTTLED WORKER_DATA_DIR COMFY_PORT HEALTH_PORT PYTORCH_ENABLE_MPS_FALLBACK PATH; do
+for k in COMFY_PLATFORM SOGNI_WORKER_NETWORK SOGNI_MAC_RUN_ON_BATTERY SOGNI_MAC_IDLE_ONLY_MINUTES SOGNI_MAC_PAUSE_WHEN_THROTTLED SOGNI_MAC_MIN_FREE_GB SOGNI_MAC_RELEASE_MODELS WORKER_DATA_DIR COMFY_PORT HEALTH_PORT PYTORCH_ENABLE_MPS_FALLBACK PATH; do
   plutil -extract "EnvironmentVariables.${k}" raw -o - "${STAGED}/etc/com.sogni.worker.plist" >/dev/null 2>&1 || fail "plist EnvironmentVariables.${k} missing"
 done
 [ "$(plutil -extract ProcessType raw -o - "${STAGED}/etc/com.sogni.worker.plist")" = "Interactive" ] || fail "plist ProcessType != Interactive"
