@@ -1,7 +1,7 @@
 From 127ef47e52a7f340427a22c95438aaf0009f2b45 Mon Sep 17 00:00:00 2001
 From: Mark Ledford <mark@sogni.ai>
 Date: Fri, 21 Aug 2026 01:35:07 -0700
-Subject: [PATCH 4/4] Restore the 5-D Qwen3-VL patch-embed weight folded by
+Subject: [PATCH 4/5] Restore the 5-D Qwen3-VL patch-embed weight folded by
  GGUF's 4-D limit
 
 ---
