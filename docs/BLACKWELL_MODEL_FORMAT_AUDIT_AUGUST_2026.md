@@ -5,6 +5,13 @@ finding that int8_convrot runs ~4.6x slower than fp8_scaled on the current
 worker runtime. It is deliberately dated; re-verify formats, catalog bytes, and
 published variants before acting after August 2026.
 
+## Retired since this audit
+
+- **Flux.2 Dev** and **FLUX.1 Krea [dev]** were removed from the Supernet catalog
+  after the BFL license ended. Workers delete their files via
+  `RETIRED_MODEL_FILES` (comfy-worker 1.0.176+); do not act on any Flux.2 /
+  Krea-dev item below.
+
 ## Accuracy snapshot
 
 - Runtime audited: production image, `torch 2.7.0+cu128`, comfy-kitchen 0.2.26
@@ -49,8 +56,7 @@ lack scale metadata; production passes neither `--fast fp8_matrix_mult` nor an
 fp8-fast weight dtype, so they compute dequant-to-bf16 everywhere. Options:
 republish as fp8_scaled/fp8mixed (none published yet for qwen_image **2512**),
 or validate the `--fast fp8_matrix_mult` flag fleet-wide (behavior change —
-matched-seed A/B required). Verify `mistral_3_small_flux2_fp8` scaling flavor
-via safetensors metadata.
+matched-seed A/B required).
 
 ### F3 — Z-Image TE VRAM win (low urgency)
 
@@ -68,10 +74,10 @@ Comfy-Org/z_image_turbo (-2.4 GB, fp8 matmul on SM89+).
 
 ### F5 — Gating anomalies to confirm
 
-1. Flux.2 Dev DiT (35.5 GiB fp8mixed) exceeds the 5090 per-file download cap
-   (`vramDownloadLimit.ts`), making it PRO-6000-only despite the 32 GB gate.
-   Confirm intent; a fp4 TE (see F6) plus a smaller DiT variant would be needed
-   for genuine 5090 support.
+1. ~~Flux.2 Dev DiT exceeds the 5090 per-file download cap~~ — moot. Flux.2 Dev
+   and FLUX.1 Krea were retired from the Supernet catalog when the BFL license
+   ended; `configLoader.ts` `RETIRED_MODEL_FILES` deletes their files from
+   worker volumes (shipped in comfy-worker 1.0.176).
 2. LTX-2.3 dev templates: manifest `minVramGB: 32` vs worker `/22b/` gate at
    23 GB — 24 GB workers will host dev workflows; enforcement is socket-side if
    anywhere.
@@ -79,8 +85,7 @@ Comfy-Org/z_image_turbo (-2.4 GB, fp8 matmul on SM89+).
 ### F6 — Post-CUDA-13 Blackwell menu (see CUDA-13 doc, Release C)
 
 Once the CUDA 13 image ships and comfy-kitchen kernels enable:
-`krea2_turbo_nvfp4` (7.7 GB, -5.5 GB), `mistral_3_small_flux2_fp4_mixed`
-(-5.8 GB), `z_image_turbo_nvfp4`, LTX-2.3 mxfp8/int8_convrot tiers, MiniMax H3
+`krea2_turbo_nvfp4` (7.7 GB, -5.5 GB), `z_image_turbo_nvfp4`, LTX-2.3 mxfp8/int8_convrot tiers, MiniMax H3
 official 4-bit DiT (announced by Comfy, format TBD). Route by measured
 GPU-class results, not filename bit width. Requires the ComfyUI-side
 INT8/MXFP8 QUANT_ALGOS series backport (master lacks it).
@@ -88,8 +93,8 @@ INT8/MXFP8 QUANT_ALGOS series backport (master lacks it).
 ### Already optimal — no action
 
 Wan 2.2 (fp8_scaled DiTs + umt5 fp8_scaled), LTX-2.3 DiTs (fp8_scaled),
-Krea 2 Turbo (fp8_scaled), Flux.2 Dev DiT (fp8mixed), Qwen-Edit 2511
-(fp8mixed), Chroma/Krea-dev/t5xxl (fp8_scaled), ACE-Step (bf16; no quantized
+Krea 2 Turbo (fp8_scaled), Qwen-Edit 2511 (fp8mixed), Chroma/t5xxl
+(fp8_scaled), ACE-Step (bf16; no quantized
 variants exist anywhere), all VAEs.
 
 ## Source map
