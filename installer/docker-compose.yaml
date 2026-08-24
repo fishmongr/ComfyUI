@@ -27,6 +27,10 @@ services:
     environment:
       - NVIDIA_DRIVER_CAPABILITIES=compute,utility,ngx
     stop_signal: SIGTERM
+    # How long Docker waits after SIGTERM before SIGKILL. The 10s default cuts a
+    # worker off mid-shutdown: it still has to cancel in-flight jobs, tell the
+    # server it is going away, and record the exit in its restart ledger.
+    stop_grace_period: 30s
     # tty: true
     logging:
       driver: json-file

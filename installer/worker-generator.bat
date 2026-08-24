@@ -87,6 +87,9 @@ echo   image: %WORKER_IMAGE%
 echo   restart: unless-stopped
 echo   pull_policy: always
 echo   stop_signal: SIGTERM
+echo   # Docker SIGKILLs at 10s by default, before a worker can cancel in-flight jobs,
+echo   # notify the server, and record a clean exit in its restart ledger.
+echo   stop_grace_period: 30s
 echo   shm_size: 8g
 echo   logging:
 echo     driver: json-file

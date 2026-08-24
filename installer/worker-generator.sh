@@ -291,6 +291,9 @@ x-worker-base: &worker-base
   restart: unless-stopped
   pull_policy: always
   stop_signal: SIGTERM
+  # Docker SIGKILLs at 10s by default, before a worker can cancel in-flight jobs,
+  # notify the server, and record a clean exit in its restart ledger.
+  stop_grace_period: 30s
   shm_size: 8g
   logging:
     driver: json-file
