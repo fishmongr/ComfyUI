@@ -700,6 +700,49 @@ def attention_pytorch(
     return out
 
 
+# SageAttention's fused quantization kernels (csrc/fused/fused.cu: QuantInt8Kernel,
+# TransposePadPermuteKernel) take every stride as uint32_t and form
+# `token * stride_seq + head * stride_h` in 32-bit arithmetic, so an input whose largest
+# element offset reaches 2**32 silently reads wrapped addresses. That is exactly what a
+# strided view into a fused QKV projection does at long sequence lengths: MiniMax H3's
+# q/k/v views carry a sequence stride of 3*56*128 = 21504 elements and wrap at token
+# 199729, which reference-video ref2va jobs (~200k-235k packed tokens) exceed - every
+# such render decoded to flat tan noise (SageAttention d1a57a5, confirmed on SM120).
+# The attention kernels themselves index with signed int, so their contiguous
+# int8/fp8 operands must also stay under 2**31 elements.
+_SAGE_STRIDED_INPUT_OFFSET_LIMIT = 2**32
+_SAGE_KERNEL_OFFSET_LIMIT = 2**31
+
+
+def _max_element_offset(shape, stride):
+    """Largest element offset a tensor of this shape/stride addresses."""
+    return sum((size - 1) * st for size, st in zip(shape, stride) if size > 1)
+
+
+def _sage_kernel_operand_elements(t, seq_dim):
+    """Elements in the contiguous int8/fp8 copy SageAttention builds from `t` (seq padded to 64)."""
+    seq_len = t.shape[seq_dim]
+    return t.numel() // seq_len * (-(-seq_len // 64) * 64)
+
+
+def _sage_safe_inputs(q, k, v, seq_dim):
+    """Copy q/k/v to contiguous layouts where SageAttention would wrap its 32-bit offsets.
+
+    Returns the (possibly copied) tensors and whether the contiguous operands the
+    attention kernels then index stay addressable; the caller falls back to SDPA when not.
+    """
+    safe = []
+    for t in (q, k, v):
+        if _max_element_offset(t.shape, t.stride()) >= _SAGE_STRIDED_INPUT_OFFSET_LIMIT:
+            t = t.contiguous()
+        safe.append(t)
+    fits = all(
+        _sage_kernel_operand_elements(t, seq_dim) < _SAGE_KERNEL_OFFSET_LIMIT
+        for t in safe
+    )
+    return safe[0], safe[1], safe[2], fits
+
+
 @wrap_attn
 def attention_sage(
     q,
@@ -745,13 +788,25 @@ def attention_sage(
         if mask.ndim == 3:
             mask = mask.unsqueeze(1)
 
-    try:
-        out = sageattn(
-            q, k, v, attn_mask=mask, is_causal=False, tensor_layout=tensor_layout
+    q, k, v, sage_fits = _sage_safe_inputs(
+        q, k, v, seq_dim=2 if tensor_layout == "HND" else 1
+    )
+    if not sage_fits:
+        logging.warning(
+            "SageAttention skipped: %d-element attention input exceeds the kernels' "
+            "32-bit indexing, using pytorch attention." % q.numel()
         )
-    except Exception as e:
-        logging.debug("SageAttention fallback: {}, using pytorch attention.".format(e))
         exception_fallback = True
+    else:
+        try:
+            out = sageattn(
+                q, k, v, attn_mask=mask, is_causal=False, tensor_layout=tensor_layout
+            )
+        except Exception as e:
+            logging.debug(
+                "SageAttention fallback: {}, using pytorch attention.".format(e)
+            )
+            exception_fallback = True
     if exception_fallback:
         if tensor_layout == "NHD":
             q, k, v = map(
