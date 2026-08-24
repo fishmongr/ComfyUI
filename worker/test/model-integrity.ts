@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ModelDownloadManager } from '../src/models/downloadManager.js';
+import type { RepairableModelFile } from '../src/models/downloadManager.js';
 import type { WorkerConfig } from '../src/config.js';
 import {
   integrityMarkerPath,
@@ -28,10 +29,26 @@ function sha256(payload: Buffer): string {
   return createHash('sha256').update(payload).digest('hex');
 }
 
+function safetensorsPayload(data: Buffer): Buffer {
+  const rawHeader = Buffer.from(JSON.stringify({
+    value: {
+      dtype: 'U8',
+      shape: [data.length],
+      data_offsets: [0, data.length],
+    },
+  }));
+  const paddedHeaderLength = Math.ceil(rawHeader.length / 8) * 8;
+  const header = Buffer.alloc(paddedHeaderLength, 0x20);
+  rawHeader.copy(header);
+  const length = Buffer.alloc(8);
+  length.writeBigUInt64LE(BigInt(header.length));
+  return Buffer.concat([length, header, data]);
+}
+
 async function main(): Promise<void> {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sogni-integrity-test-'));
-  const payload = Buffer.from('verified model bytes\n');
-  const wrongPayload = Buffer.from('tampered model bytes\n');
+  const payload = safetensorsPayload(Buffer.from('verified model bytes\n'));
+  const wrongPayload = Buffer.alloc(payload.length, 0x5a);
   assert(payload.length === wrongPayload.length, 'same-size corruption fixture is valid');
   let requests = 0;
 
@@ -235,6 +252,10 @@ async function main(): Promise<void> {
       expectedSha256: sha256(payload),
     });
     assert(!wrongExistingResult.success, 'same-size wrong digest is rejected');
+    assert(
+      !wrongExistingResult.repairableExistingFile,
+      'a same-size hash mismatch is preserved because stale catalog metadata cannot authorize deletion',
+    );
     assert(fs.readFileSync(existingWrong).equals(wrongBefore), 'invalid persistent file is not overwritten');
     assert(!fs.existsSync(integrityMarkerPath(existingWrong)), 'invalid existing file gets no marker');
 
@@ -278,14 +299,33 @@ async function main(): Promise<void> {
       corruptOriginalIdentity.verifiedFile,
     );
     const corruptReplacementPath = `${inventoryCorrupt}.replacement`;
-    fs.writeFileSync(corruptReplacementPath, wrongPayload);
+    fs.writeFileSync(corruptReplacementPath, payload.subarray(0, payload.length - 1));
     fs.renameSync(corruptReplacementPath, inventoryCorrupt);
 
+    let corruptFileFromVerification: RepairableModelFile | undefined;
     const corruptVerification = await manager.verifyExistingModelsDetailed(
       root,
       [inventoryCorruptFile],
+      {
+        onFileComplete: (result, filename, file) => {
+          assert(!result.success, 'corrupt cached file reports a failed verification result');
+          assert(
+            result.repairableExistingFile,
+            'self-proven safetensors truncation is classified separately from hash/config failures',
+          );
+          assert(filename === inventoryCorruptFile.tensorFile, 'verification reports the corrupt filename');
+          corruptFileFromVerification = {
+            file,
+            identity: result.repairableExistingFile,
+          };
+        },
+      },
     );
     assert(!corruptVerification.success, 'full verification identifies the corrupt catalog file');
+    assert(
+      corruptFileFromVerification?.file === inventoryCorruptFile,
+      'verification returns the exact catalog descriptor eligible for repair',
+    );
 
     const inventoryLoader = new WorkflowConfigLoader({
       defaultWorkflowId: null,
@@ -312,9 +352,29 @@ async function main(): Promise<void> {
       'inventory isolates the installed catalog file that failed full verification',
     );
 
-    const cleanup = manager.deleteCorruptModels(root, inventory.unverifiedFiles);
-    assert(cleanup.deleted === 1 && cleanup.failed === 0, 'Nosana recovery deletes the exact corrupt file');
-    assert(cleanup.freedBytes === wrongPayload.length, 'corrupt cleanup reports the reclaimed bytes');
+    fs.writeFileSync(corruptReplacementPath, payload);
+    fs.renameSync(corruptReplacementPath, inventoryCorrupt);
+    const raceCleanup = await manager.deleteCorruptModels(root, [corruptFileFromVerification]);
+    assert(
+      raceCleanup.deleted === 0 && raceCleanup.preserved === 1,
+      'cleanup preserves a valid file that replaced the proven truncation before deletion',
+    );
+    assert(fs.readFileSync(inventoryCorrupt).equals(payload), 'replacement race cannot delete valid model bytes');
+
+    fs.writeFileSync(corruptReplacementPath, payload.subarray(0, payload.length - 1));
+    fs.renameSync(corruptReplacementPath, inventoryCorrupt);
+    let refreshedCandidate: RepairableModelFile | undefined;
+    await manager.verifyExistingModelsDetailed(root, [inventoryCorruptFile], {
+      onFileComplete: (result, _filename, file) => {
+        if (result.repairableExistingFile) {
+          refreshedCandidate = { file, identity: result.repairableExistingFile };
+        }
+      },
+    });
+    assert(refreshedCandidate, 'cleanup requires a fresh proof for the current truncated inode');
+    const cleanup = await manager.deleteCorruptModels(root, [refreshedCandidate]);
+    assert(cleanup.deleted === 1 && cleanup.preserved === 0, 'Nosana recovery deletes the exact truncated file');
+    assert(cleanup.freedBytes === payload.length - 1, 'truncated cleanup reports the reclaimed bytes');
     assert(!fs.existsSync(inventoryCorrupt), 'corrupt catalog bytes are removed before recovery download');
     assert(
       !fs.existsSync(integrityMarkerPath(inventoryCorrupt)),
@@ -364,7 +424,7 @@ async function main(): Promise<void> {
 
     const mainPath = fileURLToPath(new URL('../src/main/index.ts', import.meta.url));
     const mainSource = fs.readFileSync(mainPath, 'utf8');
-    const healthStart = mainSource.indexOf('startHealthServer(getHealthStatus)');
+    const healthStart = mainSource.indexOf('startHealthServer(getHealthStatus,');
     const startupComplete = mainSource.indexOf('startupComplete = true');
     const cachedVerificationActivity = mainSource.indexOf("'startup-model-integrity-verification'");
     const cachedVerificationReason = mainSource.indexOf(
@@ -380,15 +440,16 @@ async function main(): Promise<void> {
       'Cached model integrity verification aborted unexpectedly after',
     );
     const nosanaRecoveryDefinition = mainSource.indexOf(
-      'const enableNosanaEmptyInventoryRecovery',
+      'const enableNosanaModelInventoryRecovery',
     );
     const nosanaRecoveryAfterVerification = mainSource.indexOf(
       'mustResolveNosanaModelRecovery &&',
       cachedVerificationActivity,
     );
     const zeroDependencyRecoveryGuard = mainSource.indexOf(
-      'verified catalog files, never from the workflow count',
+      'verified and unverified catalog files, never from the workflow count',
     );
+    const onePassRecoveryGuard = mainSource.indexOf('nosanaModelRecoveryAttempted');
     assert(healthStart >= 0, 'worker main starts the health server');
     assert(
       startupComplete > healthStart && cachedVerificationActivity > startupComplete,
@@ -421,7 +482,13 @@ async function main(): Promise<void> {
     assert(
       mainSource.indexOf('continue startupModelRouting', nosanaRecoveryAfterVerification) >
         nosanaRecoveryAfterVerification,
-      'Nosana empty-cache recovery re-enters the normal startup model-download route',
+      'Nosana cache recovery re-enters the normal startup model-download route',
+    );
+    assert(
+      onePassRecoveryGuard > startupComplete &&
+        mainSource.indexOf('nosanaModelRecoveryAttempted = true', onePassRecoveryGuard) >
+          onePassRecoveryGuard,
+      'Nosana cache repair has a hard one-pass-per-process guard',
     );
 
     console.log('Model integrity checks passed.');

@@ -30,6 +30,122 @@ import {
   verifyFileIntegrityMarkerSync,
   writeIntegrityMarkerSync,
 } from '../utils/fileIntegrity.js';
+import type { VerifiedFileIdentity } from '../utils/fileIntegrity.js';
+
+const MAX_SAFETENSORS_HEADER_BYTES = 64 * 1024 * 1024;
+
+function fileIdentity(stats: fs.Stats): VerifiedFileIdentity {
+  return {
+    dev: stats.dev,
+    ino: stats.ino,
+    size: stats.size,
+    mtimeMs: stats.mtimeMs,
+    ctimeMs: stats.ctimeMs,
+  };
+}
+
+function sameFileIdentity(left: VerifiedFileIdentity, right: VerifiedFileIdentity): boolean {
+  return (
+    left.dev === right.dev &&
+    left.ino === right.ino &&
+    left.size === right.size &&
+    left.mtimeMs === right.mtimeMs &&
+    left.ctimeMs === right.ctimeMs
+  );
+}
+
+/**
+ * Return an identity only when the file proves its own tensor payload was cut
+ * short and its internally declared final length exactly matches the catalog.
+ * A catalog size/hash mismatch alone is deliberately insufficient to authorize
+ * deletion: stale metadata must fail closed and preserve the installed file.
+ */
+function inspectRepairableTruncatedSafetensors(
+  filePath: string,
+  expectedSize: number | undefined,
+): VerifiedFileIdentity | undefined {
+  if (
+    path.extname(filePath).toLowerCase() !== '.safetensors' ||
+    !Number.isSafeInteger(expectedSize) ||
+    (expectedSize as number) <= 0
+  ) {
+    return undefined;
+  }
+
+  let descriptor: number | undefined;
+  try {
+    descriptor = fs.openSync(
+      filePath,
+      fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW,
+    );
+    const beforeStats = fs.fstatSync(descriptor);
+    if (!beforeStats.isFile() || beforeStats.size >= (expectedSize as number)) {
+      return undefined;
+    }
+
+    const lengthBytes = Buffer.allocUnsafe(8);
+    if (fs.readSync(descriptor, lengthBytes, 0, lengthBytes.length, 0) !== lengthBytes.length) {
+      return undefined;
+    }
+    const headerLengthBigInt = lengthBytes.readBigUInt64LE(0);
+    if (headerLengthBigInt > BigInt(MAX_SAFETENSORS_HEADER_BYTES)) {
+      return undefined;
+    }
+    const headerLength = Number(headerLengthBigInt);
+    if (
+      !Number.isSafeInteger(headerLength) ||
+      headerLength <= 0 ||
+      8 + headerLength > beforeStats.size
+    ) {
+      return undefined;
+    }
+
+    const headerBytes = Buffer.allocUnsafe(headerLength);
+    if (fs.readSync(descriptor, headerBytes, 0, headerLength, 8) !== headerLength) {
+      return undefined;
+    }
+    const header = JSON.parse(headerBytes.toString('utf8')) as Record<string, unknown>;
+    let maximumTensorEnd = -1;
+    for (const [name, rawEntry] of Object.entries(header)) {
+      if (name === '__metadata__') continue;
+      if (!rawEntry || typeof rawEntry !== 'object') return undefined;
+      const offsets = (rawEntry as { data_offsets?: unknown }).data_offsets;
+      if (
+        !Array.isArray(offsets) ||
+        offsets.length !== 2 ||
+        !offsets.every((offset) => Number.isSafeInteger(offset) && offset >= 0) ||
+        offsets[1] < offsets[0]
+      ) {
+        return undefined;
+      }
+      maximumTensorEnd = Math.max(maximumTensorEnd, offsets[1]);
+    }
+    if (maximumTensorEnd < 0) return undefined;
+
+    const internallyDeclaredSize = 8 + headerLength + maximumTensorEnd;
+    if (
+      internallyDeclaredSize !== expectedSize ||
+      beforeStats.size >= internallyDeclaredSize
+    ) {
+      return undefined;
+    }
+
+    const afterIdentity = fileIdentity(fs.fstatSync(descriptor));
+    const beforeIdentity = fileIdentity(beforeStats);
+    const pathIdentity = fileIdentity(fs.statSync(filePath));
+    if (
+      !sameFileIdentity(beforeIdentity, afterIdentity) ||
+      !sameFileIdentity(afterIdentity, pathIdentity)
+    ) {
+      return undefined;
+    }
+    return afterIdentity;
+  } catch {
+    return undefined;
+  } finally {
+    if (descriptor !== undefined) fs.closeSync(descriptor);
+  }
+}
 
 /**
  * Download result for a single file.
@@ -40,6 +156,13 @@ export interface DownloadResult {
   path?: string;
   error?: string;
   errorCode?: ModelDownloadCapacityErrorCode;
+  /** Exact stable file proven structurally truncated and safe to repair. */
+  repairableExistingFile?: VerifiedFileIdentity;
+}
+
+export interface RepairableModelFile {
+  file: ModelFileDescriptor;
+  identity: VerifiedFileIdentity;
 }
 
 export interface WorkflowDownloadResult {
@@ -631,11 +754,19 @@ export class ModelDownloadManager {
           expectedSha256,
         });
         if (!integrity.valid) {
+          const repairableExistingFile =
+            expectedSizeExact && expectedSha256
+              ? inspectRepairableTruncatedSafetensors(destinationPath, expectedSize)
+              : undefined;
           const message =
             `Existing model ${filename} failed integrity verification: ${integrity.reason}. ` +
             'The worker will not overwrite persistent model data automatically.';
           logger.error(message);
-          return { success: false, error: message };
+          return {
+            success: false,
+            error: message,
+            repairableExistingFile,
+          };
         }
         if (expectedSha256) {
           if (!integrity.verifiedFile) {
@@ -987,7 +1118,11 @@ export class ModelDownloadManager {
     files: ModelFileDescriptor[],
     options: {
       onProgress?: (completed: number, total: number) => void;
-      onFileComplete?: (result: DownloadResult, filename: string) => void | Promise<void>;
+      onFileComplete?: (
+        result: DownloadResult,
+        filename: string,
+        file: ModelFileDescriptor,
+      ) => void | Promise<void>;
       /** Verify files already on disk without downloading any missing path. */
       existingOnly?: boolean;
     } = {}
@@ -1104,7 +1239,7 @@ export class ModelDownloadManager {
           // Await callback to ensure workflow availability checks complete
           // before starting next download (critical for incremental registration)
           if (onFileComplete) {
-            await onFileComplete(result, file.tensorFile);
+            await onFileComplete(result, file.tensorFile, file);
           }
 
           if (onProgress) {
@@ -1139,7 +1274,11 @@ export class ModelDownloadManager {
     comfyRoot: string,
     files: ModelFileDescriptor[],
     options: {
-      onFileComplete?: (result: DownloadResult, filename: string) => void | Promise<void>;
+      onFileComplete?: (
+        result: DownloadResult,
+        filename: string,
+        file: ModelFileDescriptor,
+      ) => void | Promise<void>;
     } = {},
   ): Promise<WorkflowDownloadResult> {
     if (files.length === 0) {
@@ -1168,22 +1307,23 @@ export class ModelDownloadManager {
   }
 
   /**
-   * Delete exact catalog files that already failed full integrity verification.
-   * This is intentionally opt-in and best-effort: normal downloads never
-   * overwrite persistent model data, while Nosana empty-cache recovery calls
-   * this only after proving that the node has zero verified catalog files.
+   * Delete only stable files that have two matching proofs of structural
+   * safetensors truncation: one from cached verification and a fresh one under
+   * the shared per-destination lock. All ambiguity preserves the file.
    */
-  deleteCorruptModels(
+  async deleteCorruptModels(
     comfyRoot: string,
-    files: ModelFileDescriptor[],
-  ): { deleted: number; failed: number; freedBytes: number } {
+    candidates: RepairableModelFile[],
+  ): Promise<{ deleted: number; preserved: number; alreadyMissing: number; freedBytes: number }> {
     let deleted = 0;
-    let failed = 0;
+    let preserved = 0;
+    let alreadyMissing = 0;
     let freedBytes = 0;
     const seenPaths = new Set<string>();
     const resolvedComfyRoot = path.resolve(comfyRoot);
 
-    for (const file of files) {
+    for (const candidate of candidates) {
+      const { file } = candidate;
       const destinationPath = path.resolve(
         comfyRoot,
         normalizeDestinationFolder(file.destinationFolder),
@@ -1195,16 +1335,38 @@ export class ModelDownloadManager {
         destinationPath !== resolvedComfyRoot &&
         !destinationPath.startsWith(`${resolvedComfyRoot}${path.sep}`)
       ) {
-        failed++;
+        preserved++;
         logger.warn(`Refusing corrupt-model cleanup outside ComfyUI root: ${destinationPath}`);
         continue;
       }
 
+      const downloadLock = await this.acquireDownloadLock(destinationPath);
       try {
+        if (!fs.existsSync(destinationPath)) {
+          alreadyMissing++;
+          continue;
+        }
+
+        const currentIdentity =
+          file.bytesExact && file.sha256
+            ? inspectRepairableTruncatedSafetensors(destinationPath, file.bytes)
+            : undefined;
+        if (!currentIdentity || !sameFileIdentity(currentIdentity, candidate.identity)) {
+          logger.warn(
+            `Preserved model that changed or no longer proves it is truncated: ${destinationPath}`,
+          );
+          preserved++;
+          continue;
+        }
+
         const stat = fs.lstatSync(destinationPath);
-        if (!stat.isFile() || stat.isSymbolicLink()) {
-          logger.warn(`Skipping corrupt-model cleanup for non-regular path: ${destinationPath}`);
-          failed++;
+        if (
+          !stat.isFile() ||
+          stat.isSymbolicLink() ||
+          !sameFileIdentity(fileIdentity(stat), currentIdentity)
+        ) {
+          logger.warn(`Preserved non-regular or changed model path: ${destinationPath}`);
+          preserved++;
           continue;
         }
 
@@ -1220,15 +1382,20 @@ export class ModelDownloadManager {
             );
           }
         }
-        logger.warn(`Deleted corrupt model before Nosana recovery: ${destinationPath}`);
+        logger.warn(`Deleted structurally truncated model before Nosana recovery: ${destinationPath}`);
       } catch (error: any) {
-        if (error?.code === 'ENOENT') continue;
-        failed++;
-        logger.warn(`Could not delete corrupt model ${destinationPath}: ${error?.message}`);
+        if (error?.code === 'ENOENT') {
+          alreadyMissing++;
+        } else {
+          preserved++;
+          logger.warn(`Could not delete truncated model ${destinationPath}: ${error?.message}`);
+        }
+      } finally {
+        downloadLock.release();
       }
     }
 
-    return { deleted, failed, freedBytes };
+    return { deleted, preserved, alreadyMissing, freedBytes };
   }
 
   /**
@@ -1240,7 +1407,11 @@ export class ModelDownloadManager {
     comfyRoot: string,
     requiredFiles: ModelFileDescriptor[],
     options: {
-      onFileComplete?: (result: DownloadResult, filename: string) => void | Promise<void>;
+      onFileComplete?: (
+        result: DownloadResult,
+        filename: string,
+        file: ModelFileDescriptor,
+      ) => void | Promise<void>;
     } = {}
   ): Promise<WorkflowDownloadResult> {
     if (requiredFiles.length === 0) {
@@ -1328,7 +1499,11 @@ export class ModelDownloadManager {
     comfyRoot: string,
     requiredFiles: ModelFileDescriptor[],
     options: {
-      onFileComplete?: (result: DownloadResult, filename: string) => void | Promise<void>;
+      onFileComplete?: (
+        result: DownloadResult,
+        filename: string,
+        file: ModelFileDescriptor,
+      ) => void | Promise<void>;
     } = {}
   ): Promise<boolean> {
     const result = await this.ensureModelsForWorkflowDetailed(comfyRoot, requiredFiles, options);

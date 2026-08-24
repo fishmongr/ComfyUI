@@ -356,8 +356,9 @@ function applyNosanaDownloadDefaults(): {
 
 /**
  * Nosana's cached-only default may be relaxed when the node cannot serve even
- * one verified catalog model. Explicit download opt-outs and non-positive
- * storage caps remain authoritative.
+ * one verified catalog model or when an installed catalog file still needs
+ * verification/repair. Explicit download opt-outs and non-positive storage
+ * caps remain authoritative.
  */
 export function shouldRecoverNosanaModelInventory(
   config: Pick<
@@ -368,9 +369,10 @@ export function shouldRecoverNosanaModelInventory(
     | 'maxModelFolderSizeGB'
   >,
   verifiedModelFileCount: number,
+  unverifiedModelFileCount = 0,
 ): boolean {
   return (
-    verifiedModelFileCount === 0 &&
+    (verifiedModelFileCount === 0 || unverifiedModelFileCount > 0) &&
     config.isNosanaWorker &&
     config.nosanaDownloadOptOutWasDefaulted &&
     config.disableAutomaticDownloads &&

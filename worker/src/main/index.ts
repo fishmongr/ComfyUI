@@ -7,7 +7,7 @@ import { hardwareRatingForNetwork, loadConfig, resolveWorkerDataDir, shouldRecov
 import { logger, registerAdditionalEventMetadata, logErrorAndExit, gracefulExit } from '../logger.js';
 import { WorkflowTemplateManager } from '../workflows/templateManager.js';
 import { WorkflowConfigLoader } from '../workflows/configLoader.js';
-import { ModelDownloadManager } from '../models/downloadManager.js';
+import { ModelDownloadManager, type RepairableModelFile } from '../models/downloadManager.js';
 import { MODEL_DOWNLOAD_CAPACITY_ERROR_CODE, describeMinFreeDiskReserve } from '../utils/disk.js';
 import { hasNgxRuntime, workflowRequiresNgx } from '../utils/ngxCapability.js';
 import { LoraManager } from '../loras/loraManager.js';
@@ -1157,27 +1157,54 @@ async function main() {
 
   /**
    * Relax only Nosana's implicit cached-only model policy when the node has no
-   * verified catalog files after full verification. Explicit operator opt-outs
-   * and storage caps remain authoritative. LoRA downloads stay cached-only.
+   * installed catalog files or a stable catalog file proves from its own
+   * safetensors header that it is truncated. Explicit operator opt-outs and
+   * storage caps remain authoritative. LoRA downloads stay cached-only.
    */
-  const enableNosanaEmptyInventoryRecovery = (): boolean => {
+  let nosanaModelRecoveryAttempted = false;
+  const enableNosanaModelInventoryRecovery = async (
+    corruptFiles: RepairableModelFile[] = [],
+  ): Promise<boolean> => {
     const inventory = configLoader.getLocalModelInventory(config.comfyRoot);
-    if (!shouldRecoverNosanaModelInventory(config, inventory.verifiedFiles.length)) {
+    if (
+      nosanaModelRecoveryAttempted ||
+      !shouldRecoverNosanaModelInventory(
+        config,
+        inventory.verifiedFiles.length,
+        corruptFiles.length,
+      ) ||
+      (inventory.installedFiles.length > 0 && corruptFiles.length === 0)
+    ) {
       return false;
     }
 
-    const cleanup = downloadManager.deleteCorruptModels(
+    // The startup route may be re-entered after recovery. This hard guard keeps
+    // repair and the downloader's bounded retries to one pass per process.
+    nosanaModelRecoveryAttempted = true;
+    const cleanup = await downloadManager.deleteCorruptModels(
       config.comfyRoot,
-      inventory.unverifiedFiles,
+      corruptFiles,
     );
+    if (
+      inventory.installedFiles.length > 0 &&
+      cleanup.deleted + cleanup.alreadyMissing === 0
+    ) {
+      logger.warn(
+        `Nosana model recovery stayed disabled: ${cleanup.preserved} candidate file(s) were ` +
+        'preserved because deletion safety checks did not pass',
+      );
+      return false;
+    }
     config.disableAutomaticDownloads = false;
     logger.warn(
       inventory.installedFiles.length === 0
         ? 'Nosana model recovery enabled: no catalog models are installed; ' +
           'workflow model downloads are enabled for this worker session'
-        : `Nosana model recovery enabled: all ${inventory.installedFiles.length} installed catalog ` +
-          `model file(s) failed integrity verification; deleted ${cleanup.deleted}, ` +
-          `${cleanup.failed} could not be deleted; workflow model downloads are enabled for this worker session`,
+        : `Nosana model recovery enabled: ${corruptFiles.length} of ` +
+          `${inventory.installedFiles.length} installed catalog model file(s) failed integrity ` +
+          `verification; deleted ${cleanup.deleted}, ` +
+          `${cleanup.preserved} preserved, ${cleanup.alreadyMissing} already missing; workflow model ` +
+          'downloads are enabled for this worker session (single recovery pass)',
     );
     return true;
   };
@@ -1405,13 +1432,14 @@ async function main() {
   else {
     // A zero-dependency workflow (for example RTX VSR) can be available even
     // when the node has no model weights at all. Decide Nosana recovery from
-    // verified catalog files, never from the workflow count.
+    // verified and unverified catalog files, never from the workflow count.
     const initialModelInventory = configLoader.getLocalModelInventory(config.comfyRoot);
+    const unverifiedExistingFiles = configLoader.getUnverifiedExistingFiles(config.comfyRoot);
     const mustResolveNosanaModelRecovery = shouldRecoverNosanaModelInventory(
       config,
       initialModelInventory.verifiedFiles.length,
+      unverifiedExistingFiles.length,
     );
-    const unverifiedExistingFiles = configLoader.getUnverifiedExistingFiles(config.comfyRoot);
     if (unverifiedExistingFiles.length > 0) {
       const verificationActivity = activityGate.tryAcquireBackgroundDownload(
         'startup-model-integrity-verification',
@@ -1437,10 +1465,11 @@ async function main() {
         }
       };
 
-      const verifyCachedFiles = async () => {
+      const verifyCachedFiles = async (): Promise<RepairableModelFile[]> => {
         const totalFiles = unverifiedExistingFiles.length;
         let passedFiles = 0;
         let failedFiles = 0;
+        const corruptFiles: RepairableModelFile[] = [];
         logger.info(
           `Found ${totalFiles} existing cached model file(s) without current integrity verification ` +
           '(integrity marker missing, stale, or invalid); verifying file contents after health startup; ' +
@@ -1452,12 +1481,17 @@ async function main() {
             config.comfyRoot,
             unverifiedExistingFiles,
             {
-              onFileComplete: async (result) => {
+              onFileComplete: async (result, _filename, file) => {
                 if (result.success) {
                   passedFiles++;
-                  await reconcileVerifiedInventory();
+                  if (!mustResolveNosanaModelRecovery) {
+                    await reconcileVerifiedInventory();
+                  }
                 } else {
                   failedFiles++;
+                  if (result.repairableExistingFile) {
+                    corruptFiles.push({ file, identity: result.repairableExistingFile });
+                  }
                 }
               },
             },
@@ -1469,6 +1503,7 @@ async function main() {
                 `${failedFiles} failed; failed files remain unavailable`,
             verification.success ? undefined : { error: verification.error },
           );
+          return corruptFiles;
         } catch (error) {
           logger.error(
             `Cached model integrity verification aborted unexpectedly after ` +
@@ -1510,17 +1545,16 @@ async function main() {
           }
         })();
       } else {
-        // No verified workflow exists yet. Stay health-visible while the local
-        // bytes are checked, connect as soon as one workflow becomes valid, and
-        // turn on network recovery only if a default-cached Nosana node proves
-        // that it has zero verified catalog files.
+        // Nosana repair must finish before connection so startup routing cannot
+        // advertise a partial inventory and then re-enter after connecting.
+        // Non-repairable failures stay untouched and fail closed.
         let retryWithNosanaRecovery = false;
         try {
-          await verifyCachedFiles();
+          const corruptFiles = await verifyCachedFiles();
           sogniSocket.setDownloadingModel(false);
           if (
             mustResolveNosanaModelRecovery &&
-            enableNosanaEmptyInventoryRecovery()
+            await enableNosanaModelInventoryRecovery(corruptFiles)
           ) {
             retryWithNosanaRecovery = true;
           } else {
@@ -1541,7 +1575,7 @@ async function main() {
         }
       }
     } else {
-      if (enableNosanaEmptyInventoryRecovery()) {
+      if (await enableNosanaModelInventoryRecovery()) {
         continue startupModelRouting;
       }
 

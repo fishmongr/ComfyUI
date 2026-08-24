@@ -143,7 +143,11 @@ async function main(): Promise<void> {
     );
     assert(
       !shouldRecoverNosanaModelInventory(nosanaDefaults, 1),
-      'Nosana keeps automatic downloads disabled when any catalog file is verified',
+      'Nosana keeps automatic downloads disabled when the installed catalog is fully verified',
+    );
+    assert(
+      shouldRecoverNosanaModelInventory(nosanaDefaults, 1, 1),
+      'default-cached Nosana workers repair corrupt files alongside verified catalog files',
     );
     const generalConfigUrl = `${nosanaDefaults.sogniHosts.api}/v1/worker/config/comfy`;
     assert(
@@ -179,8 +183,8 @@ async function main(): Promise<void> {
       DISABLE_AUTOMATIC_DOWNLOADS: '1',
     });
     assert(
-      !shouldRecoverNosanaModelInventory(explicitNosanaOptOut, 0),
-      'empty-cache recovery preserves an explicit Nosana automatic-download opt-out',
+      !shouldRecoverNosanaModelInventory(explicitNosanaOptOut, 1, 1),
+      'partial-cache recovery preserves an explicit Nosana automatic-download opt-out',
     );
 
     const broadOptOut = configFor(root, { DISABLE_AUTOMATIC_DOWNLOADS: 'yes' });
@@ -205,7 +209,7 @@ async function main(): Promise<void> {
       MAX_MODEL_FOLDER_SIZE_GB: '0',
     });
     assert(
-      !shouldRecoverNosanaModelInventory(cappedNosana, 0),
+      !shouldRecoverNosanaModelInventory(cappedNosana, 1, 1),
       'Nosana recovery preserves a non-positive model-folder cap',
     );
     console.log('✓ environment flags produce one consistent download policy');
