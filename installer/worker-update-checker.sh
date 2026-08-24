@@ -465,8 +465,8 @@ const manifests = ["/opt/comfy/worker/package.json", "/opt/llm/worker/package.js
 for (const manifest of manifests) {
   let loaded;
   try { loaded = require(manifest); } catch (error) { continue; }
-  if (typeof loaded.name !== "string" || typeof loaded.version !== "string") continue;
-  process.stdout.write(loaded.name + "\t" + loaded.version);
+  if (typeof loaded.version !== "string") continue;
+  process.stdout.write((typeof loaded.name === "string" ? loaded.name : "") + "\t" + loaded.version);
   process.exit(0);
 }
 process.exit(1);
@@ -474,13 +474,17 @@ process.exit(1);
   managed_upgrade_parse_identity "$identity"
 }
 
+# The package name is reported separately from the version, and a manifest that
+# omits it still yields a usable version. Tying the two together would make the
+# 1.0.161 legacy allowlist -- which matches on version, image id and digest --
+# depend on a field that image was never verified to carry.
 managed_upgrade_parse_identity() {
   local identity="$1" product version
 
   product="${identity%%$'\t'*}"
   version="${identity#*$'\t'}"
   [ "$product" != "$identity" ] || return 1
-  [[ "$product" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || return 1
+  [[ "$product" =~ ^[A-Za-z0-9._-]{0,64}$ ]] || return 1
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
   printf '%s\t%s\n' "$product" "$version"
 }
@@ -525,8 +529,8 @@ const manifests = ["/opt/comfy/worker/package.json", "/opt/llm/worker/package.js
 for (const manifest of manifests) {
   let loaded;
   try { loaded = require(manifest); } catch (error) { continue; }
-  if (typeof loaded.name !== "string" || typeof loaded.version !== "string") continue;
-  process.stdout.write(loaded.name + "\t" + loaded.version);
+  if (typeof loaded.version !== "string") continue;
+  process.stdout.write((typeof loaded.name === "string" ? loaded.name : "") + "\t" + loaded.version);
   process.exit(0);
 }
 process.exit(1);

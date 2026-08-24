@@ -1080,6 +1080,36 @@ mkdir -p "$TEST_ROOT/update-control"
 assert_not_contains "$TEST_ROOT/docker.log" "up -d"
 pass "a worker whose package name has no known drain floor is left untouched"
 
+# The published 1.0.161 image is matched by version, image id and digest. Its
+# package name was never part of that identity, so a manifest without one still
+# has to yield a readable version -- otherwise the one-time migration silently
+# stops working for the exact workers it exists to rescue.
+: > "$TEST_ROOT/docker.log"
+: > "$TEST_ROOT/docker.state"
+rm -rf "$TEST_ROOT/update-control"
+mkdir -p "$TEST_ROOT/update-control"
+(
+  cd "$UPDATE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/docker.state" \
+    MOCK_UPDATE_FLOW=changed \
+    MOCK_WORKER_PRODUCT= \
+    MOCK_WORKER_VERSION=1.0.161 \
+    MOCK_LIVE_REPO_DIGEST="$LEGACY_161_DIGEST" \
+    MOCK_CONTROL_DIR="$TEST_ROOT/update-control" \
+    INTERVAL=0 \
+    MAX_CHECKS=1 \
+    PULL_RETRIES=0 \
+    bash ./worker-update-checker.sh --skip-update-check
+)
+assert_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate --no-deps server"
+pass "legacy migration still reads a version from a manifest with no name field"
+
+# The mock's container state persists between cases and the next one does not
+# reset it, so hand back the empty slate the original ordering provided.
+: > "$TEST_ROOT/docker.state"
+
 # A remotely requested digest must match the RepoDigest pulled for this exact
 # service. A stale or forged target is cancelled without draining or recreating.
 : > "$TEST_ROOT/docker.log"

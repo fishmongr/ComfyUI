@@ -440,13 +440,17 @@ function Get-UniqueRepoDigest([string]$ImageReference) {
     return $digests[0]
 }
 
+# The package name is reported separately from the version, and a manifest that
+# omits it still yields a usable version. Tying the two together would make the
+# 1.0.161 legacy allowlist -- which matches on version, image id and digest --
+# depend on a field that image was never verified to carry.
 # Worker images install to different roots -- the Comfy worker to /opt/comfy and
 # the LLM worker to /opt/llm -- so the manifest is resolved by probing both
 # rather than by assuming one. The package name comes back with the version
 # because the two products version independently and cannot share a floor.
 function ConvertTo-WorkerIdentity([string]$Text) {
     if ([string]::IsNullOrEmpty($Text)) { return $null }
-    if ($Text.Trim() -notmatch "^([A-Za-z0-9._-]{1,64})`t(\d+\.\d+\.\d+)$") { return $null }
+    if ($Text -notmatch "^([A-Za-z0-9._-]{0,64})`t(\d+\.\d+\.\d+)\s*$") { return $null }
     return @{ Product = $Matches[1]; Version = $Matches[2] }
 }
 
@@ -469,8 +473,8 @@ const manifests = ["/opt/comfy/worker/package.json", "/opt/llm/worker/package.js
 for (const manifest of manifests) {
   let loaded;
   try { loaded = require(manifest); } catch (error) { continue; }
-  if (typeof loaded.name !== "string" || typeof loaded.version !== "string") continue;
-  process.stdout.write(loaded.name + "\t" + loaded.version);
+  if (typeof loaded.version !== "string") continue;
+  process.stdout.write((typeof loaded.name === "string" ? loaded.name : "") + "\t" + loaded.version);
   process.exit(0);
 }
 process.exit(1);
@@ -495,8 +499,8 @@ const manifests = ["/opt/comfy/worker/package.json", "/opt/llm/worker/package.js
 for (const manifest of manifests) {
   let loaded;
   try { loaded = require(manifest); } catch (error) { continue; }
-  if (typeof loaded.name !== "string" || typeof loaded.version !== "string") continue;
-  process.stdout.write(loaded.name + "\t" + loaded.version);
+  if (typeof loaded.version !== "string") continue;
+  process.stdout.write((typeof loaded.name === "string" ? loaded.name : "") + "\t" + loaded.version);
   process.exit(0);
 }
 process.exit(1);

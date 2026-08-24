@@ -45,6 +45,12 @@ public static class FakeDocker {
     const string RepoDigest = "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
 
     static bool Has(string[] args, string value) { return args.Contains(value); }
+    // "-" stands for a manifest with no name field; Windows cannot hold an
+    // environment variable set to the empty string.
+    static string Product(string variable) {
+        string value = Environment.GetEnvironmentVariable(variable) ?? "comfy-worker";
+        return value == "-" ? "" : value;
+    }
     static string Last(string[] args) { return args[args.Length - 1]; }
     static void Log(string joined) {
         var path = Environment.GetEnvironmentVariable("MOCK_DOCKER_LOG");
@@ -60,7 +66,7 @@ public static class FakeDocker {
         Log(joined);
         if (args.Length == 0) return 1;
         if (args[0] == "run" && Has(args, "managed-target-version")) {
-            Console.Write((Environment.GetEnvironmentVariable("MOCK_TARGET_WORKER_PRODUCT") ?? "comfy-worker") + "\t" + (Environment.GetEnvironmentVariable("MOCK_TARGET_WORKER_VERSION") ?? "1.0.162")); return 0;
+            Console.Write(Product("MOCK_TARGET_WORKER_PRODUCT") + "\t" + (Environment.GetEnvironmentVariable("MOCK_TARGET_WORKER_VERSION") ?? "1.0.162")); return 0;
         }
         if (args[0] == "compose") {
             if (joined.EndsWith("config --services")) { Console.WriteLine("worker0"); Console.WriteLine("worker1"); return 0; }
@@ -120,7 +126,7 @@ public static class FakeDocker {
         if (args[0] == "exec") {
             string id = args[1] == "-i" ? args[2] : args[1];
             if (Has(args, "managed-worker-version")) {
-                Console.Write((Environment.GetEnvironmentVariable("MOCK_WORKER_PRODUCT") ?? "comfy-worker") + "\t" + (Environment.GetEnvironmentVariable("MOCK_WORKER_VERSION") ?? "1.0.162")); return 0;
+                Console.Write(Product("MOCK_WORKER_PRODUCT") + "\t" + (Environment.GetEnvironmentVariable("MOCK_WORKER_VERSION") ?? "1.0.162")); return 0;
             }
             if (Has(args, "managed-write")) {
                 string payload = Console.In.ReadToEnd();
@@ -281,7 +287,24 @@ public static class FakeDocker {
     if ($LASTEXITCODE -ne 0) { throw "Unknown-product controller returned $LASTEXITCODE" }
     Assert-NotContains $DockerLog 'up -d --pull never --force-recreate --no-deps worker0'
     Write-Host 'PASS: Windows updater leaves a worker with no known drain floor untouched'
-    Remove-Item Env:MOCK_WORKER_PRODUCT, Env:MOCK_TARGET_WORKER_PRODUCT, Env:MOCK_TARGET_WORKER_VERSION -ErrorAction SilentlyContinue
+    Remove-Item Env:MOCK_TARGET_WORKER_PRODUCT, Env:MOCK_TARGET_WORKER_VERSION -ErrorAction SilentlyContinue
+
+    # The published 1.0.161 image is matched by version, image id and digest.
+    # Its package name was never part of that identity, so a manifest without
+    # one still has to yield a readable version.
+    Remove-Item -LiteralPath $DockerLog, $StateFile -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $ControlDir -Recurse -Force -ErrorAction SilentlyContinue
+    $env:MOCK_WORKER_PRODUCT = '-'
+    $env:MOCK_WORKER_VERSION = '1.0.161'
+    $env:MOCK_LIVE_REPO_DIGEST = 'sha256:1575fd19b412a6ebdb6899aa295705e77cb51dd489949199fd8d72d16b74ef1f'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Controller -InstallerDir $CaseDir -IntervalSeconds 0 -MaxChecks 1 -PullRetries 0 -DrainTimeoutSeconds 2 -DrainPollSeconds 1
+    if ($LASTEXITCODE -ne 0) { throw "Nameless-manifest controller returned $LASTEXITCODE" }
+    Assert-Contains $DockerLog 'up -d --pull never --force-recreate --no-deps worker0'
+    Write-Host 'PASS: Windows legacy migration reads a version from a manifest with no name field'
+    Remove-Item Env:MOCK_WORKER_PRODUCT, Env:MOCK_LIVE_REPO_DIGEST -ErrorAction SilentlyContinue
+    # The mock's container state persists between cases; clear it so the next
+    # one starts from the same slate the original ordering provided.
+    Remove-Item -LiteralPath $StateFile -Force -ErrorAction SilentlyContinue
 
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Controller -InstallerDir $CaseDir -IntervalSeconds 0 -MaxChecks 1 -HostTtlSeconds 2 -DrainPollSeconds 2
     if ($LASTEXITCODE -eq 0) { throw 'Controller accepted a drain poll equal to its host TTL' }
