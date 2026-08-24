@@ -33,6 +33,11 @@ $CommandFile = "$ControlDir/command.json"
 $AckFile = "$ControlDir/ack.json"
 $ClockSkewMarginSeconds = 5
 $V2MinimumVersion = [version]'1.0.162'
+# The LLM worker is built from its own repository and carries its own version
+# line, so one shared floor cannot gate both products: sogni-llm-worker 1.0.13
+# is the first release that implements the v2 drain protocol, and comparing it
+# against the Comfy floor would leave every LLM worker permanently untouched.
+$LlmV2MinimumVersion = [version]'1.0.13'
 $LegacyMigrationVersion = '1.0.161'
 $LegacyMigrationImageId = 'sha256:57ae4ab96b1d941f787e3a63a6d6adbf6d8ca08cc829621ee4406b5b77b0e607'
 $LegacyMigrationRepoDigest = 'sha256:1575fd19b412a6ebdb6899aa295705e77cb51dd489949199fd8d72d16b74ef1f'
@@ -435,35 +440,70 @@ function Get-UniqueRepoDigest([string]$ImageReference) {
     return $digests[0]
 }
 
-function Get-WorkerVersion([string]$ContainerId) {
+# Worker images install to different roots -- the Comfy worker to /opt/comfy and
+# the LLM worker to /opt/llm -- so the manifest is resolved by probing both
+# rather than by assuming one. The package name comes back with the version
+# because the two products version independently and cannot share a floor.
+function ConvertTo-WorkerIdentity([string]$Text) {
+    if ([string]::IsNullOrEmpty($Text)) { return $null }
+    if ($Text.Trim() -notmatch "^([A-Za-z0-9._-]{1,64})`t(\d+\.\d+\.\d+)$") { return $null }
+    return @{ Product = $Matches[1]; Version = $Matches[2] }
+}
+
+# An unknown package name has no known drain floor, so it is refused rather than
+# guessed at: recreating a worker that cannot drain aborts its in-flight jobs.
+function Get-WorkerMinimumVersion($Identity) {
+    if ($null -eq $Identity) { return $null }
+    switch ($Identity.Product) {
+        'comfy-worker' { return $V2MinimumVersion }
+        'sogni-llm-worker' { return $LlmV2MinimumVersion }
+        default { return $null }
+    }
+}
+
+function Get-WorkerIdentity([string]$ContainerId) {
     $scriptText = @'
 const operation = process.argv[1];
 if (operation !== "managed-worker-version") process.exit(64);
-const value = require("/opt/comfy/worker/package.json").version;
-if (typeof value !== "string") process.exit(1);
-process.stdout.write(value);
+const manifests = ["/opt/comfy/worker/package.json", "/opt/llm/worker/package.json"];
+for (const manifest of manifests) {
+  let loaded;
+  try { loaded = require(manifest); } catch (error) { continue; }
+  if (typeof loaded.name !== "string" || typeof loaded.version !== "string") continue;
+  process.stdout.write(loaded.name + "\t" + loaded.version);
+  process.exit(0);
+}
+process.exit(1);
 '@
     $output = @(& docker exec $ContainerId node -e $scriptText managed-worker-version 2>$null)
-    if ($LASTEXITCODE -ne 0 -or $output.Count -ne 1 -or ([string]$output[0]).Trim() -notmatch '^\d+\.\d+\.\d+$') {
-        return $null
-    }
-    return ([string]$output[0]).Trim()
+    if ($LASTEXITCODE -ne 0 -or $output.Count -ne 1) { return $null }
+    return ConvertTo-WorkerIdentity ([string]$output[0])
 }
 
-function Get-ImageWorkerVersion([string]$ImageId) {
+function Get-WorkerVersion([string]$ContainerId) {
+    $identity = Get-WorkerIdentity $ContainerId
+    if ($null -eq $identity) { return $null }
+    return $identity.Version
+}
+
+function Get-ImageWorkerIdentity([string]$ImageId) {
     if ($ImageId -notmatch '^sha256:[a-f0-9]{64}$') { return $null }
     $scriptText = @'
 const operation = process.argv[1];
 if (operation !== "managed-target-version") process.exit(64);
-const value = require("/opt/comfy/worker/package.json").version;
-if (typeof value !== "string") process.exit(1);
-process.stdout.write(value);
+const manifests = ["/opt/comfy/worker/package.json", "/opt/llm/worker/package.json"];
+for (const manifest of manifests) {
+  let loaded;
+  try { loaded = require(manifest); } catch (error) { continue; }
+  if (typeof loaded.name !== "string" || typeof loaded.version !== "string") continue;
+  process.stdout.write(loaded.name + "\t" + loaded.version);
+  process.exit(0);
+}
+process.exit(1);
 '@
     $output = @(& docker run --rm --entrypoint node $ImageId -e $scriptText managed-target-version 2>$null)
-    if ($LASTEXITCODE -ne 0 -or $output.Count -ne 1 -or ([string]$output[0]).Trim() -notmatch '^\d+\.\d+\.\d+$') {
-        return $null
-    }
-    return ([string]$output[0]).Trim()
+    if ($LASTEXITCODE -ne 0 -or $output.Count -ne 1) { return $null }
+    return ConvertTo-WorkerIdentity ([string]$output[0])
 }
 
 function Invoke-AllowlistedLegacyRecreate(
@@ -476,7 +516,9 @@ function Invoke-AllowlistedLegacyRecreate(
     $liveImageId = @(Invoke-DockerLines -Arguments @('inspect', '-f', '{{.Image}}', $ContainerId) -AllowFailure)
     $liveVersion = Get-WorkerVersion $ContainerId
     $liveDigest = if ($liveImageId.Count -eq 1) { Get-UniqueRepoDigest $liveImageId[0] } else { $null }
-    $targetVersion = Get-ImageWorkerVersion $DesiredImageId
+    $targetIdentity = Get-ImageWorkerIdentity $DesiredImageId
+    $targetVersion = if ($null -ne $targetIdentity) { $targetIdentity.Version } else { $null }
+    $targetMinimum = Get-WorkerMinimumVersion $targetIdentity
     [version]$parsedTargetVersion = $null
     $currentDesiredImage = @()
     if ($imageRef.Count -eq 1) {
@@ -488,8 +530,9 @@ function Invoke-AllowlistedLegacyRecreate(
         $liveImageId.Count -ne 1 -or $liveImageId[0] -cne $LegacyMigrationImageId -or
         $liveDigest -cne $LegacyMigrationRepoDigest -or $currentDesiredImage.Count -ne 1 -or
         $currentDesiredImage[0] -cne $DesiredImageId -or $currentDesiredDigest -cne $TargetDigest -or
-        $null -eq $targetVersion -or -not [version]::TryParse($targetVersion, [ref]$parsedTargetVersion) -or
-        $parsedTargetVersion -lt $V2MinimumVersion) {
+        $null -eq $targetVersion -or $null -eq $targetMinimum -or
+        -not [version]::TryParse($targetVersion, [ref]$parsedTargetVersion) -or
+        $parsedTargetVersion -lt $targetMinimum) {
         Write-UpdaterLog "Legacy migration identity changed for $Service; leaving it untouched (container=$resolvedContainerId expectedContainer=$ContainerId version=$liveVersion liveDigest=$liveDigest targetVersion=$targetVersion desiredImage=$($currentDesiredImage -join ',') targetImage=$DesiredImageId desiredDigest=$currentDesiredDigest targetDigest=$TargetDigest)"
         return $false
     }
@@ -593,7 +636,9 @@ function Process-Service([string]$Service) {
         return
     }
 
-    $workerVersion = Get-WorkerVersion $containerId
+    $workerIdentity = Get-WorkerIdentity $containerId
+    $workerVersion = if ($null -ne $workerIdentity) { $workerIdentity.Version } else { $null }
+    $workerMinimum = Get-WorkerMinimumVersion $workerIdentity
     $liveDigest = Get-UniqueRepoDigest $containerImage[0]
     if ($workerVersion -ceq $LegacyMigrationVersion -and $containerImage[0] -ceq $LegacyMigrationImageId -and
         $liveDigest -ceq $LegacyMigrationRepoDigest) {
@@ -601,7 +646,8 @@ function Process-Service([string]$Service) {
         return
     }
     [version]$parsedVersion = $null
-    if ($null -eq $workerVersion -or -not [version]::TryParse($workerVersion, [ref]$parsedVersion) -or $parsedVersion -lt $V2MinimumVersion) {
+    if ($null -eq $workerVersion -or $null -eq $workerMinimum -or
+        -not [version]::TryParse($workerVersion, [ref]$parsedVersion) -or $parsedVersion -lt $workerMinimum) {
         Write-UpdaterLog "Worker service $Service does not have the v2 drain protocol and is not the exact allowlisted $LegacyMigrationVersion image; leaving it untouched"
         return
     }

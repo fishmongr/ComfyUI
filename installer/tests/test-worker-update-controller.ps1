@@ -60,7 +60,7 @@ public static class FakeDocker {
         Log(joined);
         if (args.Length == 0) return 1;
         if (args[0] == "run" && Has(args, "managed-target-version")) {
-            Console.Write(Environment.GetEnvironmentVariable("MOCK_TARGET_WORKER_VERSION") ?? "1.0.162"); return 0;
+            Console.Write((Environment.GetEnvironmentVariable("MOCK_TARGET_WORKER_PRODUCT") ?? "comfy-worker") + "\t" + (Environment.GetEnvironmentVariable("MOCK_TARGET_WORKER_VERSION") ?? "1.0.162")); return 0;
         }
         if (args[0] == "compose") {
             if (joined.EndsWith("config --services")) { Console.WriteLine("worker0"); Console.WriteLine("worker1"); return 0; }
@@ -120,7 +120,7 @@ public static class FakeDocker {
         if (args[0] == "exec") {
             string id = args[1] == "-i" ? args[2] : args[1];
             if (Has(args, "managed-worker-version")) {
-                Console.Write(Environment.GetEnvironmentVariable("MOCK_WORKER_VERSION") ?? "1.0.162"); return 0;
+                Console.Write((Environment.GetEnvironmentVariable("MOCK_WORKER_PRODUCT") ?? "comfy-worker") + "\t" + (Environment.GetEnvironmentVariable("MOCK_WORKER_VERSION") ?? "1.0.162")); return 0;
             }
             if (Has(args, "managed-write")) {
                 string payload = Console.In.ReadToEnd();
@@ -244,6 +244,44 @@ public static class FakeDocker {
     Assert-NotContains $DockerLog 'up -d --pull never --force-recreate --no-deps worker0'
     Write-Host 'PASS: Windows updater refuses a legacy replacement that does not advertise v2 support'
     Remove-Item Env:MOCK_TARGET_WORKER_VERSION -ErrorAction SilentlyContinue
+
+    # The LLM worker installs to /opt/llm rather than /opt/comfy and versions on
+    # its own line, so both the manifest probe and the drain floor are resolved
+    # per product. Reading only /opt/comfy returns nothing, and a single shared
+    # floor rejects every LLM release -- either one strands these workers.
+    Remove-Item -LiteralPath $DockerLog, $StateFile -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $ControlDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item Env:MOCK_LIVE_REPO_DIGEST -ErrorAction SilentlyContinue
+    $env:MOCK_WORKER_PRODUCT = 'sogni-llm-worker'
+    $env:MOCK_WORKER_VERSION = '1.0.15'
+    $env:MOCK_TARGET_WORKER_PRODUCT = 'sogni-llm-worker'
+    $env:MOCK_TARGET_WORKER_VERSION = '1.0.15'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Controller -InstallerDir $CaseDir -IntervalSeconds 0 -MaxChecks 1 -PullRetries 0 -DrainTimeoutSeconds 2 -DrainPollSeconds 1
+    if ($LASTEXITCODE -ne 0) { throw "LLM worker controller returned $LASTEXITCODE" }
+    Assert-Contains (Join-Path $ControlDir "command-$container0.json") '"action":"drain"'
+    Assert-Contains $DockerLog 'up -d --pull never --force-recreate --no-deps worker0'
+    Write-Host 'PASS: Windows updater drains and recreates an LLM worker on its own product floor'
+
+    # sogni-llm-worker 1.0.13 is the first release with the drain protocol.
+    Remove-Item -LiteralPath $DockerLog, $StateFile -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $ControlDir -Recurse -Force -ErrorAction SilentlyContinue
+    $env:MOCK_WORKER_VERSION = '1.0.12'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Controller -InstallerDir $CaseDir -IntervalSeconds 0 -MaxChecks 1 -PullRetries 0 -DrainTimeoutSeconds 2 -DrainPollSeconds 1
+    if ($LASTEXITCODE -ne 0) { throw "Pre-protocol LLM worker controller returned $LASTEXITCODE" }
+    Assert-NotContains $DockerLog 'up -d --pull never --force-recreate --no-deps worker0'
+    Write-Host 'PASS: Windows updater leaves an LLM worker below its own drain floor untouched'
+
+    # An unrecognised package name has no known floor, so it is refused rather
+    # than guessed at: recreating it would abort whatever it was running.
+    Remove-Item -LiteralPath $DockerLog, $StateFile -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $ControlDir -Recurse -Force -ErrorAction SilentlyContinue
+    $env:MOCK_WORKER_PRODUCT = 'some-other-worker'
+    $env:MOCK_WORKER_VERSION = '9.9.9'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Controller -InstallerDir $CaseDir -IntervalSeconds 0 -MaxChecks 1 -PullRetries 0 -DrainTimeoutSeconds 2 -DrainPollSeconds 1
+    if ($LASTEXITCODE -ne 0) { throw "Unknown-product controller returned $LASTEXITCODE" }
+    Assert-NotContains $DockerLog 'up -d --pull never --force-recreate --no-deps worker0'
+    Write-Host 'PASS: Windows updater leaves a worker with no known drain floor untouched'
+    Remove-Item Env:MOCK_WORKER_PRODUCT, Env:MOCK_TARGET_WORKER_PRODUCT, Env:MOCK_TARGET_WORKER_VERSION -ErrorAction SilentlyContinue
 
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Controller -InstallerDir $CaseDir -IntervalSeconds 0 -MaxChecks 1 -HostTtlSeconds 2 -DrainPollSeconds 2
     if ($LASTEXITCODE -eq 0) { throw 'Controller accepted a drain poll equal to its host TTL' }

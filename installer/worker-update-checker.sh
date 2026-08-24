@@ -38,6 +38,11 @@ MANAGED_UPGRADE_DRAIN_TIMEOUT="${MANAGED_UPGRADE_DRAIN_TIMEOUT:-3540}"
 MANAGED_UPGRADE_POLL_INTERVAL="${MANAGED_UPGRADE_POLL_INTERVAL:-2}"
 MANAGED_UPGRADE_CLOCK_SKEW_MARGIN=5
 MANAGED_UPGRADE_V2_MIN_VERSION="1.0.162"
+# The LLM worker is built from its own repository and carries its own version
+# line, so one shared floor cannot gate both products: sogni-llm-worker 1.0.13
+# is the first release that implements the v2 drain protocol, and comparing it
+# against the Comfy floor would leave every LLM worker permanently untouched.
+MANAGED_UPGRADE_LLM_V2_MIN_VERSION="1.0.13"
 LEGACY_MIGRATION_VERSION="1.0.161"
 LEGACY_MIGRATION_IMAGE_ID="sha256:57ae4ab96b1d941f787e3a63a6d6adbf6d8ca08cc829621ee4406b5b77b0e607"
 LEGACY_MIGRATION_REPO_DIGEST="sha256:1575fd19b412a6ebdb6899aa295705e77cb51dd489949199fd8d72d16b74ef1f"
@@ -445,35 +450,88 @@ managed_upgrade_repo_digest() {
   printf '%s\n' "$unique"
 }
 
-managed_upgrade_worker_version() {
+# Worker images install to different roots -- the Comfy worker to /opt/comfy and
+# the LLM worker to /opt/llm -- so the manifest is resolved by probing both
+# rather than by assuming one. The package name comes back with the version
+# because the two products version independently and cannot share a floor.
+managed_upgrade_worker_identity() {
   local container_id="$1"
-  local version
+  local identity
 
-  version="$(docker exec "$container_id" node -e '
+  identity="$(docker exec "$container_id" node -e '
 const operation = process.argv[1];
 if (operation !== "managed-worker-version") process.exit(64);
-const value = require("/opt/comfy/worker/package.json").version;
-if (typeof value !== "string") process.exit(1);
-process.stdout.write(value);
+const manifests = ["/opt/comfy/worker/package.json", "/opt/llm/worker/package.json"];
+for (const manifest of manifests) {
+  let loaded;
+  try { loaded = require(manifest); } catch (error) { continue; }
+  if (typeof loaded.name !== "string" || typeof loaded.version !== "string") continue;
+  process.stdout.write(loaded.name + "\t" + loaded.version);
+  process.exit(0);
+}
+process.exit(1);
 ' managed-worker-version 2>/dev/null || true)"
-  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
-  printf '%s\n' "$version"
+  managed_upgrade_parse_identity "$identity"
 }
 
-managed_upgrade_image_worker_version() {
+managed_upgrade_parse_identity() {
+  local identity="$1" product version
+
+  product="${identity%%$'\t'*}"
+  version="${identity#*$'\t'}"
+  [ "$product" != "$identity" ] || return 1
+  [[ "$product" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || return 1
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+  printf '%s\t%s\n' "$product" "$version"
+}
+
+managed_upgrade_identity_product() {
+  local identity="$1"
+  [ -n "$identity" ] || return 1
+  printf '%s\n' "${identity%%$'\t'*}"
+}
+
+managed_upgrade_identity_version() {
+  local identity="$1"
+  [ -n "$identity" ] || return 1
+  printf '%s\n' "${identity#*$'\t'}"
+}
+
+# An unknown package name has no known drain floor, so it is refused rather than
+# guessed at: recreating a worker that cannot drain aborts its in-flight jobs.
+managed_upgrade_min_version_for_product() {
+  case "$1" in
+    comfy-worker) printf '%s\n' "$MANAGED_UPGRADE_V2_MIN_VERSION" ;;
+    sogni-llm-worker) printf '%s\n' "$MANAGED_UPGRADE_LLM_V2_MIN_VERSION" ;;
+    *) return 1 ;;
+  esac
+}
+
+managed_upgrade_worker_version() {
+  local identity
+  identity="$(managed_upgrade_worker_identity "$1")" || return 1
+  managed_upgrade_identity_version "$identity"
+}
+
+managed_upgrade_image_worker_identity() {
   local image_id="$1"
-  local version
+  local identity
 
   [[ "$image_id" =~ ^sha256:[a-f0-9]{64}$ ]] || return 1
-  version="$(docker run --rm --entrypoint node "$image_id" -e '
+  identity="$(docker run --rm --entrypoint node "$image_id" -e '
 const operation = process.argv[1];
 if (operation !== "managed-target-version") process.exit(64);
-const value = require("/opt/comfy/worker/package.json").version;
-if (typeof value !== "string") process.exit(1);
-process.stdout.write(value);
+const manifests = ["/opt/comfy/worker/package.json", "/opt/llm/worker/package.json"];
+for (const manifest of manifests) {
+  let loaded;
+  try { loaded = require(manifest); } catch (error) { continue; }
+  if (typeof loaded.name !== "string" || typeof loaded.version !== "string") continue;
+  process.stdout.write(loaded.name + "\t" + loaded.version);
+  process.exit(0);
+}
+process.exit(1);
 ' managed-target-version 2>/dev/null || true)"
-  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
-  printf '%s\n' "$version"
+  managed_upgrade_parse_identity "$identity"
 }
 
 managed_upgrade_version_at_least() {
@@ -489,21 +547,24 @@ managed_upgrade_version_at_least() {
 # authorized that one-time migration. Unknown legacy images remain untouched.
 managed_upgrade_recreate_allowlisted_legacy() {
   local service="$1" container_id="$2" desired_image_id="$3" target_digest="$4"
-  local image_ref live_version live_image_id live_digest target_version current_id current_image_id current_digest
+  local image_ref live_version live_image_id live_digest target_identity target_version target_min
+  local current_id current_image_id current_digest
 
   image_ref="$(worker_compose_service_image "$service" 2>/dev/null || true)"
   live_version="$(managed_upgrade_worker_version "$container_id" 2>/dev/null || true)"
   live_image_id="$(docker inspect -f '{{.Image}}' "$container_id" 2>/dev/null || true)"
   live_digest="$(managed_upgrade_repo_digest "$live_image_id" 2>/dev/null || true)"
-  target_version="$(managed_upgrade_image_worker_version "$desired_image_id" 2>/dev/null || true)"
+  target_identity="$(managed_upgrade_image_worker_identity "$desired_image_id" 2>/dev/null || true)"
+  target_version="$(managed_upgrade_identity_version "$target_identity" 2>/dev/null || true)"
+  target_min="$(managed_upgrade_min_version_for_product "$(managed_upgrade_identity_product "$target_identity" 2>/dev/null || true)" 2>/dev/null || true)"
   current_id="$(managed_upgrade_container_for_service "$service" 2>/dev/null || true)"
   current_image_id="$(docker image inspect "$image_ref" -f '{{.Id}}' 2>/dev/null || true)"
   current_digest="$(managed_upgrade_repo_digest "$image_ref" 2>/dev/null || true)"
   if [ "$current_id" != "$container_id" ] || [ "$live_version" != "$LEGACY_MIGRATION_VERSION" ] || \
      [ "$live_image_id" != "$LEGACY_MIGRATION_IMAGE_ID" ] || \
      [ "$live_digest" != "$LEGACY_MIGRATION_REPO_DIGEST" ] || [ "$current_image_id" != "$desired_image_id" ] || \
-     [ "$current_digest" != "$target_digest" ] || [ -z "$target_version" ] || \
-     ! managed_upgrade_version_at_least "$target_version" "$MANAGED_UPGRADE_V2_MIN_VERSION"; then
+     [ "$current_digest" != "$target_digest" ] || [ -z "$target_version" ] || [ -z "$target_min" ] || \
+     ! managed_upgrade_version_at_least "$target_version" "$target_min"; then
     log "Legacy migration identity changed for $service; leaving it untouched"
     return 1
   fi
@@ -592,7 +653,7 @@ managed_upgrade_recreate_service() {
 managed_upgrade_process_service() {
   local service="$1"
   local container_id image_ref container_image_id desired_image_id desired_digest request
-  local nonce target_version target_digest worker_version live_digest
+  local nonce target_version target_digest worker_identity worker_version worker_min live_digest
   local -a all_ids=()
 
   mapfile -t all_ids < <(worker_compose ps --all -q "$service" 2>/dev/null || true)
@@ -642,14 +703,16 @@ managed_upgrade_process_service() {
     return 0
   fi
 
-  worker_version="$(managed_upgrade_worker_version "$container_id" 2>/dev/null || true)"
+  worker_identity="$(managed_upgrade_worker_identity "$container_id" 2>/dev/null || true)"
+  worker_version="$(managed_upgrade_identity_version "$worker_identity" 2>/dev/null || true)"
+  worker_min="$(managed_upgrade_min_version_for_product "$(managed_upgrade_identity_product "$worker_identity" 2>/dev/null || true)" 2>/dev/null || true)"
   live_digest="$(managed_upgrade_repo_digest "$container_image_id" 2>/dev/null || true)"
   if [ "$worker_version" = "$LEGACY_MIGRATION_VERSION" ] && [ "$container_image_id" = "$LEGACY_MIGRATION_IMAGE_ID" ] && \
      [ "$live_digest" = "$LEGACY_MIGRATION_REPO_DIGEST" ]; then
     managed_upgrade_recreate_allowlisted_legacy "$service" "$container_id" "$desired_image_id" "$desired_digest"
     return
   fi
-  if [ -z "$worker_version" ] || ! managed_upgrade_version_at_least "$worker_version" "$MANAGED_UPGRADE_V2_MIN_VERSION"; then
+  if [ -z "$worker_version" ] || [ -z "$worker_min" ] || ! managed_upgrade_version_at_least "$worker_version" "$worker_min"; then
     log "Worker service $service does not have the v2 drain protocol and is not the exact allowlisted $LEGACY_MIGRATION_VERSION image; leaving it untouched"
     return 1
   fi

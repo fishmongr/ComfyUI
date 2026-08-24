@@ -1003,6 +1003,83 @@ pass "legacy migration refuses an unallowlisted 1.0.161 image digest"
 assert_not_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate --no-deps server"
 pass "legacy migration refuses a pulled target that does not advertise v2 support"
 
+# The LLM worker installs to /opt/llm rather than /opt/comfy and versions on its
+# own line, so both the manifest probe and the drain floor are resolved per
+# product. Reading only /opt/comfy returns nothing, and a single shared floor
+# rejects every LLM release -- either one leaves these workers un-upgradeable.
+: > "$TEST_ROOT/docker.log"
+: > "$TEST_ROOT/docker.state"
+rm -rf "$TEST_ROOT/update-control"
+mkdir -p "$TEST_ROOT/update-control"
+(
+  cd "$UPDATE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/docker.state" \
+    MOCK_UPDATE_FLOW=prepulled \
+    MOCK_WORKER_PRODUCT=sogni-llm-worker \
+    MOCK_WORKER_VERSION=1.0.15 \
+    MOCK_TARGET_WORKER_PRODUCT=sogni-llm-worker \
+    MOCK_TARGET_WORKER_VERSION=1.0.15 \
+    MOCK_REMOTE_UPGRADE_ACK=1 \
+    MOCK_CONTROL_DIR="$TEST_ROOT/update-control" \
+    INTERVAL=0 \
+    MAX_CHECKS=1 \
+    PULL_RETRIES=0 \
+    bash ./worker-update-checker.sh --skip-update-check
+)
+assert_contains "$TEST_ROOT/update-control/command-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.json" '"action":"drain"'
+assert_contains "$TEST_ROOT/docker.log" "up -d --pull never --force-recreate --no-deps server"
+pass "an LLM worker drains and recreates against its own product floor"
+
+# sogni-llm-worker 1.0.13 is the first release with the drain protocol; 1.0.12
+# has to stay untouched even though it sorts above nothing on the Comfy line.
+: > "$TEST_ROOT/docker.log"
+: > "$TEST_ROOT/docker.state"
+rm -rf "$TEST_ROOT/update-control"
+mkdir -p "$TEST_ROOT/update-control"
+(
+  cd "$UPDATE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/docker.state" \
+    MOCK_UPDATE_FLOW=prepulled \
+    MOCK_WORKER_PRODUCT=sogni-llm-worker \
+    MOCK_WORKER_VERSION=1.0.12 \
+    MOCK_REMOTE_UPGRADE_ACK=1 \
+    MOCK_CONTROL_DIR="$TEST_ROOT/update-control" \
+    INTERVAL=0 \
+    MAX_CHECKS=1 \
+    PULL_RETRIES=0 \
+    bash ./worker-update-checker.sh --skip-update-check
+)
+assert_not_contains "$TEST_ROOT/docker.log" "up -d"
+pass "an LLM worker below its own drain floor is left untouched"
+
+# An unrecognised package name has no known floor. Recreating it would abort
+# whatever it was running, so it is refused rather than guessed at.
+: > "$TEST_ROOT/docker.log"
+: > "$TEST_ROOT/docker.state"
+rm -rf "$TEST_ROOT/update-control"
+mkdir -p "$TEST_ROOT/update-control"
+(
+  cd "$UPDATE_DIR"
+  PATH="$TEST_ROOT/bin:$PATH" \
+    MOCK_DOCKER_LOG="$TEST_ROOT/docker.log" \
+    MOCK_DOCKER_STATE="$TEST_ROOT/docker.state" \
+    MOCK_UPDATE_FLOW=prepulled \
+    MOCK_WORKER_PRODUCT=some-other-worker \
+    MOCK_WORKER_VERSION=9.9.9 \
+    MOCK_REMOTE_UPGRADE_ACK=1 \
+    MOCK_CONTROL_DIR="$TEST_ROOT/update-control" \
+    INTERVAL=0 \
+    MAX_CHECKS=1 \
+    PULL_RETRIES=0 \
+    bash ./worker-update-checker.sh --skip-update-check
+)
+assert_not_contains "$TEST_ROOT/docker.log" "up -d"
+pass "a worker whose package name has no known drain floor is left untouched"
+
 # A remotely requested digest must match the RepoDigest pulled for this exact
 # service. A stale or forged target is cancelled without draining or recreating.
 : > "$TEST_ROOT/docker.log"
