@@ -83,20 +83,20 @@ assert.deepEqual(Object.keys(mpsGraph).sort(), Object.keys(syntheticGraph).sort(
 assert.deepEqual(
   mpsGraph['10'],
   {
-    inputs: { unet_name: 'minimax_h3_fl2va_pruned-Q8_0.gguf' },
-    class_type: 'UnetLoaderGGUF',
+    inputs: { unet_name: 'minimax_h3_fl2va_pruned_int8_convrot.safetensors', weight_dtype: 'default' },
+    class_type: 'UNETLoader',
     _meta: { title: 'MiniMax H3 FL2VA Model' },
   },
-  'UNETLoader becomes UnetLoaderGGUF with the GGUF file and no weight_dtype',
+  'the H3 transformer swaps to the int8 file on the same core loader',
 );
 assert.deepEqual(
   mpsGraph['11'],
   {
-    inputs: { clip_name: 'qwen3vl_32b_minimax_h3-Q4_K_M.gguf', type: 'minimax' },
-    class_type: 'CLIPLoaderGGUF',
+    inputs: { clip_name: 'qwen3vl_32b_minimax_h3_int8_convrot.safetensors', type: 'minimax', device: 'default' },
+    class_type: 'CLIPLoader',
     _meta: { title: 'MiniMax H3 Text Encoder' },
   },
-  'CLIPLoader becomes CLIPLoaderGGUF keeping type=minimax and dropping device',
+  'CLIPLoader becomes CLIPLoader keeping type=minimax and dropping device',
 );
 assert.deepEqual(mpsGraph['12'], syntheticGraph['12'], 'unrelated nodes are untouched');
 assert.deepEqual(mpsGraph['20'], syntheticGraph['20'], 'consumer wiring still points at the same node ids');
@@ -148,13 +148,13 @@ async function main() {
 
     const [unetId] = unetIds;
     const [clipId] = clipIds;
-    assert.equal(after[unetId].class_type, 'UnetLoaderGGUF', `${workflowId}: transformer loads via UnetLoaderGGUF`);
-    assert.match(after[unetId].inputs.unet_name, /^minimax_h3_(fl2va|ref2va)_pruned-Q8_0\.gguf$/, `${workflowId}: GGUF transformer file`);
-    assert.equal('weight_dtype' in after[unetId].inputs, false, `${workflowId}: weight_dtype dropped for GGUF loader`);
-    assert.equal(after[clipId].class_type, 'CLIPLoaderGGUF', `${workflowId}: text encoder loads via CLIPLoaderGGUF`);
-    assert.equal(after[clipId].inputs.clip_name, 'qwen3vl_32b_minimax_h3-Q4_K_M.gguf');
+    assert.equal(after[unetId].class_type, 'UNETLoader', `${workflowId}: transformer keeps the core UNETLoader`);
+    assert.match(after[unetId].inputs.unet_name, /^minimax_h3_(fl2va|ref2va)_pruned_int8_convrot\.safetensors$/, `${workflowId}: int8 transformer file`);
+    assert.equal('weight_dtype' in after[unetId].inputs, true, `${workflowId}: weight_dtype kept for the core loader`);
+    assert.equal(after[clipId].class_type, 'CLIPLoader', `${workflowId}: text encoder keeps the core CLIPLoader`);
+    assert.equal(after[clipId].inputs.clip_name, 'qwen3vl_32b_minimax_h3_int8_convrot.safetensors');
     assert.equal(after[clipId].inputs.type, 'minimax', `${workflowId}: CLIP type preserved`);
-    assert.equal('device' in after[clipId].inputs, false, `${workflowId}: device dropped for GGUF CLIP loader`);
+    assert.equal('device' in after[clipId].inputs, true, `${workflowId}: device kept for the core CLIP loader`);
 
     for (const id of Object.keys(before)) {
       if (id === unetId || id === clipId) continue;
@@ -172,7 +172,7 @@ async function main() {
       {},
     );
     const graph = prompt as Record<string, Record<string, any>>;
-    const ggufId = Object.keys(graph).find((id) => graph[id].class_type === 'UnetLoaderGGUF');
+    const ggufId = Object.keys(graph).find((id) => graph[id].class_type === 'UNETLoader');
     assert.ok(ggufId, `${workflowId}: built prompt still carries the GGUF loader`);
     const injected = Object.values(graph).filter(
       (node) => node.class_type === 'LoraLoaderModelOnly' && node.inputs.lora_name === 'h3-realism-people.safetensors',
@@ -369,8 +369,8 @@ async function main() {
     [
       'krea2_turbo_fp8_scaled:krea2_turbo_fp8_scaled.safetensors->krea2_turbo_fp16.safetensors',
       'krea2_turbo_fp8_scaled:qwen3vl_4b_fp8_scaled.safetensors->qwen3vl_4b_bf16.safetensors',
-      'minimax-h3-fl2va-fp8:minimax_h3_fl2va_pruned_fp8_scaled.safetensors->minimax_h3_fl2va_pruned-Q8_0.gguf',
-      'minimax-h3-shared:qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors->qwen3vl_32b_minimax_h3-Q4_K_M.gguf',
+      'minimax-h3-fl2va-fp8:minimax_h3_fl2va_pruned_fp8_scaled.safetensors->minimax_h3_fl2va_pruned_int8_convrot.safetensors',
+      'minimax-h3-shared:qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors->qwen3vl_32b_minimax_h3_int8_convrot.safetensors',
     ],
     'every fp8/nvfp4 catalog file is replaced, nothing else is',
   );
@@ -382,18 +382,19 @@ async function main() {
   assert.deepEqual(
     fl2va,
     {
-      tensorFile: 'minimax_h3_fl2va_pruned-Q8_0.gguf',
+      tensorFile: 'minimax_h3_fl2va_pruned_int8_convrot.safetensors',
       destinationFolder: 'models/diffusion_models',
-      tensorDownload: 'https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/main/minimax_h3_fl2va_pruned-Q8_0.gguf',
-      bytes: 21437786208,
+      tensorDownload: 'https://cdn.sogni.ai/ComfyUI/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors',
+      bytes: 20970379616,
       bytesExact: true,
+      sha256: 'e889202c41dafb67b10d67b97f0d8541508036a6090af23425a5c2615d03c47a',
       description: 'minimax_h3_fl2va_pruned_fp8_scaled.safetensors (mps replacement for minimax_h3_fl2va_pruned_fp8_scaled.safetensors)',
     },
-    'the replacement descriptor carries the override url/bytes/folder and no stale sha256',
+    'the replacement descriptor carries the override url/bytes/folder and digest',
   );
-  assert.equal('sha256' in fl2va, false, 'an unknown digest is omitted rather than inherited from the fp8 file');
+  assert.equal(fl2va.sha256, 'e889202c41dafb67b10d67b97f0d8541508036a6090af23425a5c2615d03c47a', 'the verified int8 digest replaces the fp8 one');
   const textEncoder = mpsCatalog.downloads['minimax-h3-shared'].files[0];
-  assert.equal(textEncoder.bytes, 18218065024);
+  assert.equal(textEncoder.bytes, 27141342152);
   assert.equal(textEncoder.destinationFolder, 'models/text_encoders');
   assert.match(textEncoder.description!, /^MiniMax H3 Qwen3-VL 32B NVFP4 AWQ text encoder \(mps replacement/);
   assert.deepEqual(mpsCatalog.downloads['minimax-h3-shared'].files[1], catalog.downloads['minimax-h3-shared'].files[1], 'VAE untouched');

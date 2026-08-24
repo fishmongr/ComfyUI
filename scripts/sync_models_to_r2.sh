@@ -631,8 +631,12 @@ sync_url() {
 sync_mac_weights() {
     echo_info "=== Apple Silicon (MPS) worker weights ==="
     # Community GGUFs stream straight from Hugging Face into R2.
+    # H3 default on Mac: official Comfy-Org int8 convrot (core loaders, all modes).
+    sync_url "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors" "models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors"
+    sync_url "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors" "models/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+    sync_url "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors" "models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
+    # Smaller-memory GGUF fallback (t2v only; needs the vendored ComfyUI-GGUF patches):
     sync_url "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/main/minimax_h3_fl2va_pruned-Q8_0.gguf" "models/diffusion_models/minimax_h3_fl2va_pruned-Q8_0.gguf"
-    sync_url "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/main/minimax_h3_ref2va_pruned-Q8_0.gguf" "models/diffusion_models/minimax_h3_ref2va_pruned-Q8_0.gguf"
     sync_url "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/main/qwen3vl_32b_minimax_h3-Q4_K_M.gguf" "models/text_encoders/qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
     sync_url "https://huggingface.co/Comfy-Org/Krea-2/resolve/main/text_encoders/qwen3vl_4b_bf16.safetensors" "models/text_encoders/qwen3vl_4b_bf16.safetensors"
     # The Krea 2 family runs 1.5x faster in fp16 on M1/M2 (bf16 is emulated there),

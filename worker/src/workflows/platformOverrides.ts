@@ -75,31 +75,39 @@ export interface PlatformLoaderOverride {
 // been hashed on a worker; the catalog then gains marker-based verification.
 const MPS_LOADER_OVERRIDES: readonly PlatformLoaderOverride[] = [
   {
+    // Official Comfy-Org int8 (convrot) weights on core loaders: every H3 mode
+    // works, including the vision-tower reference paths (I2V validated on MPS
+    // 2026-08-24, 156 s/step at 512x124f on an M1 Max). The community GGUF
+    // pair (Q8_0 DiT + Q4_K_M encoder, unsloth) remains the smaller-memory
+    // fallback for t2v-only hosts and needs the vendored ComfyUI-GGUF patches.
     from: { classType: 'UNETLoader', inputKey: 'unet_name', file: 'minimax_h3_fl2va_pruned_fp8_scaled.safetensors' },
-    to: { classType: 'UnetLoaderGGUF', inputKey: 'unet_name', file: 'minimax_h3_fl2va_pruned-Q8_0.gguf', dropInputs: ['weight_dtype'] },
+    to: { classType: 'UNETLoader', inputKey: 'unet_name', file: 'minimax_h3_fl2va_pruned_int8_convrot.safetensors' },
     download: {
-      tensorDownload: 'https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/main/minimax_h3_fl2va_pruned-Q8_0.gguf',
-      bytes: 21437786208,
+      tensorDownload: 'https://cdn.sogni.ai/ComfyUI/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors',
+      bytes: 20970379616,
+      sha256: 'e889202c41dafb67b10d67b97f0d8541508036a6090af23425a5c2615d03c47a',
       destinationFolder: 'models/diffusion_models',
     },
   },
   {
     from: { classType: 'UNETLoader', inputKey: 'unet_name', file: 'minimax_h3_ref2va_pruned_fp8_scaled.safetensors' },
-    to: { classType: 'UnetLoaderGGUF', inputKey: 'unet_name', file: 'minimax_h3_ref2va_pruned-Q8_0.gguf', dropInputs: ['weight_dtype'] },
+    to: { classType: 'UNETLoader', inputKey: 'unet_name', file: 'minimax_h3_ref2va_pruned_int8_convrot.safetensors' },
     download: {
-      tensorDownload: 'https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/main/minimax_h3_ref2va_pruned-Q8_0.gguf',
-      bytes: 21414002784,
+      tensorDownload: 'https://cdn.sogni.ai/ComfyUI/models/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors',
+      bytes: 20970379616,
+      sha256: '9255f52b6677845ad238f20dfaafa94727053694127ab7f255c048f0f9365779',
       destinationFolder: 'models/diffusion_models',
     },
   },
   {
-    // CLIPLoaderGGUF takes the core CLIPLoader `type` list (so `minimax` is
-    // accepted) but has no `device` input.
+    // The int8 encoder keeps the Qwen3-VL vision tower, which the reference
+    // modes feed images through; the Q4 GGUF encoder is text-only.
     from: { classType: 'CLIPLoader', inputKey: 'clip_name', file: 'qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors' },
-    to: { classType: 'CLIPLoaderGGUF', inputKey: 'clip_name', file: 'qwen3vl_32b_minimax_h3-Q4_K_M.gguf', dropInputs: ['device'] },
+    to: { classType: 'CLIPLoader', inputKey: 'clip_name', file: 'qwen3vl_32b_minimax_h3_int8_convrot.safetensors' },
     download: {
-      tensorDownload: 'https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/main/qwen3vl_32b_minimax_h3-Q4_K_M.gguf',
-      bytes: 18218065024,
+      tensorDownload: 'https://cdn.sogni.ai/ComfyUI/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors',
+      bytes: 27141342152,
+      sha256: 'bc2ced0fbea64757fa9acddccfc0b3f4819d1dcf1da6c124d690d368be283923',
       destinationFolder: 'models/text_encoders',
     },
   },
