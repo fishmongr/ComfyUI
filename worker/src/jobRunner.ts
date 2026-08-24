@@ -23,7 +23,7 @@ import { logger, logErrorAndExit } from './logger.js';
 import { evaluateWatchdog, getWatchdogProfile, WATCHDOG_CHECK_INTERVAL_MS, WATCHDOG_EXIT_CODE, WatchdogVerdict } from './watchdog.js';
 import { watchPreQueuePhases, type PreQueuePhaseWatch } from './support/preQueueStall.js';
 import { PhysicalGpuSnapshot, readPhysicalGpuSnapshot, waitForGpuDrain } from './gpuDrain.js';
-import { checkIfPromptIsNSFW, detectNSFW } from './services/safety.js';
+import { checkIfPromptIsNSFW, detectNSFW, safetyFilterAppliesToWorkflow } from './services/safety.js';
 import { validateMetadata, validateVideoSize, validateImageSize, maxChannelMean, BLACK_IMAGE_MAX_MEAN, IMAGE_SIGNAL_MIN_MEAN, MIN_VALID_IMAGE_SIZE } from './services/metadata.js';
 import { convertImageFormat } from './services/imageConvert.js';
 import { trimVideoFrames, getVideoMetadata, interpolateVideoToFps, convertAudioFormat, stripAudioFromVideo, normalizeMiniMaxH3ReferenceVideo, getMediaDuration, validateMiniMaxH3ReferenceDurations } from './utils/video.js';
@@ -1417,8 +1417,8 @@ export class JobRunner {
         }
       }
 
-      // Check NSFW prompt
-      if (!job.disableSafety) {
+      // Check NSFW prompt (skipped for exempt workflows, see safetyFilterAppliesToWorkflow)
+      if (!job.disableSafety && safetyFilterAppliesToWorkflow(job.workflowId)) {
         const isNSFWPrompt = checkIfPromptIsNSFW(
           job.clientParams.positivePrompt || '',
           job.clientParams.negativePrompt || '',
@@ -2587,7 +2587,6 @@ export class JobRunner {
       return;
     }
 
-    const isVideo = isVideoWorkflow(job.workflowId);
     let lastLoggedPercent = -10; // Start at -10 so first update logs
 
     // Enable preview streaming for both image and video workflows when previewsEnabled is true
@@ -2753,8 +2752,8 @@ export class JobRunner {
               }
             }
 
-            // Run NSFW check on preview (skip for video workflows - too slow)
-            if (!job.disableSafety && !isVideo) {
+            // Run NSFW check on preview (skipped for video - too slow - and upscalers)
+            if (!job.disableSafety && safetyFilterAppliesToWorkflow(job.workflowId)) {
               try {
                 const base64 = uploadBuffer.toString('base64');
                 const { isNSFW } = await detectNSFW(base64, job.workflowId);
@@ -2947,8 +2946,8 @@ export class JobRunner {
         }
       }
 
-      // Run NSFW check on final images (disabled for video, or when disableSafety is true)
-      if (!job.disableSafety && !isVideoWorkflow(job.workflowId) && resource === 'image') {
+      // Run NSFW check on final images (disabled for video and upscale workflows, or when disableSafety is true)
+      if (!job.disableSafety && safetyFilterAppliesToWorkflow(job.workflowId) && resource === 'image') {
         const base64 = buffer.toString('base64');
 
         // Run safety content check

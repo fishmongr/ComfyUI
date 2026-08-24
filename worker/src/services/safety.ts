@@ -1,5 +1,5 @@
 import { logger } from '../logger.js';
-import { isVideoWorkflow, WorkflowId } from '../types.js';
+import { isUpscaleWorkflow, isVideoWorkflow, WorkflowId } from '../types.js';
 
 let nsfwTextPattern: RegExp | null = null;
 
@@ -142,11 +142,25 @@ export async function loadNSFWModel(): Promise<boolean> {
 }
 
 /**
+ * Whether the output safety classifier applies to a workflow at all.
+ *
+ * Video workflows skip it because the check is too slow per frame. Upscalers
+ * skip it because their output is the artist's own source image at a larger
+ * size: a classifier hit there rejects nothing the artist does not already
+ * hold, so in practice it only ever produced false positives that burned a
+ * render and failed the job. The socket also forces disableSafety on upscale
+ * jobs; this keeps the worker correct on its own if that flag is ever absent.
+ */
+export function safetyFilterAppliesToWorkflow(workflowId: WorkflowId): boolean {
+  return !isVideoWorkflow(workflowId) && !isUpscaleWorkflow(workflowId);
+}
+
+/**
  * Detect NSFW content in an image.
- * Disabled for video workflows.
+ * Disabled for video and upscale workflows (see safetyFilterAppliesToWorkflow).
  *
  * @param base64Image - Base64 encoded image
- * @param workflowId - Optional workflow ID to check if video
+ * @param workflowId - Optional workflow ID used to skip exempt workflows
  * @param convertToJpg - Whether to convert PNG to JPEG before detection (better accuracy)
  */
 export async function detectNSFW(
@@ -154,8 +168,8 @@ export async function detectNSFW(
   workflowId?: WorkflowId,
   convertToJpg = true,
 ): Promise<NSFWDetectionResult> {
-  // Skip NSFW image detection for video workflows
-  if (workflowId && isVideoWorkflow(workflowId)) {
+  // Skip NSFW image detection for workflows the filter does not apply to
+  if (workflowId && !safetyFilterAppliesToWorkflow(workflowId)) {
     return { isNSFW: false };
   }
 
