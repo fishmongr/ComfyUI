@@ -1,5 +1,5 @@
 {
-  "version": "2026-08-11",
+  "version": "2026-08-23",
   "defaultAssets": {
     "image": "../../worker/test-assets/placeholder.jpg"
   },
@@ -5047,6 +5047,516 @@
         ],
         "source": "NVIDIA",
         "sourceUrl": "https://github.com/Sogni-AI/ComfyUI-NVIDIA-RTX-VSR-Pro"
+      }
+    },
+    {
+      "id": "sd15-v15-fp16-t2i",
+      "workflowId": "sd15_v15_fp16",
+      "variant": "t2i",
+      "isDefault": true,
+      "path": "sd15_v15_t2i.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "45",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "42",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "41",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "41",
+          "path": "inputs.height"
+        },
+        "seed": {
+          "node": "44",
+          "path": "inputs.seed"
+        },
+        "steps": {
+          "node": "44",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "44",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "44",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "44",
+          "path": "inputs.scheduler"
+        },
+        "filenamePrefix": {
+          "node": "9",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 256,
+          "max": 768,
+          "step": 64,
+          "default": 512
+        },
+        "height": {
+          "min": 256,
+          "max": 768,
+          "step": 64,
+          "default": 512
+        },
+        "steps": {
+          "min": 10,
+          "max": 40,
+          "step": 1,
+          "default": 20
+        },
+        "cfg": {
+          "min": 1,
+          "max": 15,
+          "step": 0.1,
+          "default": 7
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler",
+          "euler_ancestral",
+          "dpmpp_2m",
+          "dpmpp_2m_sde",
+          "dpmpp_3m_sde",
+          "dpmpp_2s_ancestral",
+          "heun",
+          "ddim",
+          "uni_pc"
+        ],
+        "scheduler": [
+          "karras",
+          "simple",
+          "normal",
+          "sgm_uniform"
+        ]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 8,
+        "defaults": {
+          "width": 512,
+          "height": 512,
+          "steps": 20,
+          "cfg": 7,
+          "sampler": "euler",
+          "scheduler": "karras"
+        },
+        "description": "Stable Diffusion 1.5 (v1-5-pruned-emaonly, fp16) text-to-image. Worked example for migrating the legacy CoreML Mac worker's SD 1.5 checkpoint class; the fp16 checkpoint loads natively on MPS.",
+        "license": {
+          "name": "CreativeML Open RAIL-M",
+          "url": "https://huggingface.co/spaces/CompVis/stable-diffusion-license"
+        },
+        "tips": [
+          "512x512 is the native resolution; stay on a 64px grid and below ~768 to avoid duplicated-subject artifacts",
+          "20 steps at CFG 7 with euler/karras is the classic SD 1.5 recipe",
+          "fp16 emaonly build of the original runwayml v1-5 weights, republished by Comfy-Org"
+        ],
+        "source": "Hugging Face @ Comfy-Org",
+        "sourceUrl": "https://huggingface.co/Comfy-Org/stable-diffusion-v1-5-archive"
+      }
+    },
+    {
+      "id": "sd15-v15-fp16-canny",
+      "workflowId": "sd15_v15_fp16_canny",
+      "variant": "canny",
+      "isDefault": true,
+      "path": "sd15_v15_canny_t2i.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "45",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "42",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "41",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "41",
+          "path": "inputs.height"
+        },
+        "seed": {
+          "node": "44",
+          "path": "inputs.seed"
+        },
+        "steps": {
+          "node": "44",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "44",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "44",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "44",
+          "path": "inputs.scheduler"
+        },
+        "filenamePrefix": {
+          "node": "9",
+          "path": "inputs.filename_prefix"
+        },
+        "cannyLowThreshold": {
+          "node": "51",
+          "path": "inputs.low_threshold"
+        },
+        "cannyHighThreshold": {
+          "node": "51",
+          "path": "inputs.high_threshold"
+        },
+        "controlStrength": {
+          "node": "53",
+          "path": "inputs.strength"
+        }
+      },
+      "assets": {
+        "startingImage": {
+          "node": "50",
+          "path": "inputs.image",
+          "jobKey": "startingImage",
+          "optional": true
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 256,
+          "max": 768,
+          "step": 64,
+          "default": 512
+        },
+        "height": {
+          "min": 256,
+          "max": 768,
+          "step": 64,
+          "default": 512
+        },
+        "steps": {
+          "min": 10,
+          "max": 40,
+          "step": 1,
+          "default": 20
+        },
+        "cfg": {
+          "min": 1,
+          "max": 15,
+          "step": 0.1,
+          "default": 7
+        },
+        "cannyLowThreshold": {
+          "min": 0.01,
+          "max": 0.99,
+          "step": 0.01,
+          "default": 0.3
+        },
+        "cannyHighThreshold": {
+          "min": 0.01,
+          "max": 0.99,
+          "step": 0.01,
+          "default": 0.7
+        },
+        "controlStrength": {
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "default": 0.8
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler",
+          "euler_ancestral",
+          "dpmpp_2m",
+          "dpmpp_2m_sde",
+          "dpmpp_3m_sde",
+          "dpmpp_2s_ancestral",
+          "heun",
+          "ddim",
+          "uni_pc"
+        ],
+        "scheduler": [
+          "karras",
+          "simple",
+          "normal",
+          "sgm_uniform"
+        ]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 8,
+        "defaults": {
+          "width": 512,
+          "height": 512,
+          "steps": 20,
+          "cfg": 7,
+          "sampler": "euler",
+          "scheduler": "karras",
+          "cannyLowThreshold": 0.3,
+          "cannyHighThreshold": 0.7,
+          "controlStrength": 0.8
+        },
+        "description": "Stable Diffusion 1.5 text-to-image guided by ControlNet v1.1 Canny edges extracted from a provided image. Worked example for migrating the legacy CoreML Mac worker's ControlNet class.",
+        "license": {
+          "name": "CreativeML Open RAIL-M (SD 1.5) + OpenRAIL (ControlNet v1.1)",
+          "url": "https://huggingface.co/lllyasviel/ControlNet-v1-1"
+        },
+        "tips": [
+          "Provide startingImage as the Canny edge source; the composition follows its edges",
+          "controlStrength 0.8 is a strong guide; lower it toward 0.5 to give the prompt more freedom",
+          "Canny thresholds 0.3/0.7 suit photos; lower both to keep more edges from soft images",
+          "fp16 conversion of lllyasviel's ControlNet v1.1 canny weights by comfyanonymous"
+        ],
+        "source": "Hugging Face @ comfyanonymous (fp16 conversion of lllyasviel/ControlNet-v1-1)",
+        "sourceUrl": "https://huggingface.co/comfyanonymous/ControlNet-v1-1_fp16_safetensors"
+      }
+    },
+    {
+      "id": "sdxl-base-1-0-fp16-t2i",
+      "workflowId": "sdxl_base_1_0_fp16",
+      "variant": "t2i",
+      "isDefault": true,
+      "path": "sdxl_base_t2i.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "45",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "42",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "41",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "41",
+          "path": "inputs.height"
+        },
+        "seed": {
+          "node": "44",
+          "path": "inputs.seed"
+        },
+        "steps": {
+          "node": "44",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "44",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "44",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "44",
+          "path": "inputs.scheduler"
+        },
+        "filenamePrefix": {
+          "node": "9",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 1536,
+          "step": 32,
+          "default": 1024
+        },
+        "height": {
+          "min": 640,
+          "max": 1536,
+          "step": 32,
+          "default": 1024
+        },
+        "steps": {
+          "min": 15,
+          "max": 40,
+          "step": 1,
+          "default": 25
+        },
+        "cfg": {
+          "min": 1,
+          "max": 15,
+          "step": 0.1,
+          "default": 7.5
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler",
+          "euler_ancestral",
+          "dpmpp_2m",
+          "dpmpp_2m_sde",
+          "dpmpp_3m_sde",
+          "dpmpp_2s_ancestral",
+          "heun",
+          "ddim",
+          "uni_pc"
+        ],
+        "scheduler": [
+          "karras",
+          "simple",
+          "normal",
+          "sgm_uniform"
+        ]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 8,
+        "defaults": {
+          "width": 1024,
+          "height": 1024,
+          "steps": 25,
+          "cfg": 7.5,
+          "sampler": "euler",
+          "scheduler": "karras"
+        },
+        "description": "Stable Diffusion XL Base 1.0 (fp16, 0.9-VAE build) text-to-image. Worked example for migrating the legacy CoreML Mac worker's SDXL checkpoint class.",
+        "license": {
+          "name": "CreativeML Open RAIL++-M",
+          "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md"
+        },
+        "tips": [
+          "1024x1024 native; keep total pixels near 1MP on a 32px grid (e.g. 896x1152, 832x1216)",
+          "25 steps at CFG 7.5 with euler/karras is a solid SDXL baseline",
+          "This build ships the SDXL 0.9 VAE, avoiding the fp16 NaN issues of the 1.0 VAE"
+        ],
+        "source": "Hugging Face @ stabilityai",
+        "sourceUrl": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0"
+      }
+    },
+    {
+      "id": "sdxl-lightning-4step-fp16-t2i",
+      "workflowId": "sdxl_lightning_4step_fp16",
+      "variant": "t2i",
+      "isDefault": true,
+      "path": "sdxl_lightning_t2i.json",
+      "version": "1.0.0",
+      "parameters": {
+        "positivePrompt": {
+          "node": "45",
+          "path": "inputs.text"
+        },
+        "negativePrompt": {
+          "node": "42",
+          "path": "inputs.text"
+        },
+        "width": {
+          "node": "41",
+          "path": "inputs.width"
+        },
+        "height": {
+          "node": "41",
+          "path": "inputs.height"
+        },
+        "seed": {
+          "node": "44",
+          "path": "inputs.seed"
+        },
+        "steps": {
+          "node": "44",
+          "path": "inputs.steps"
+        },
+        "cfg": {
+          "node": "44",
+          "path": "inputs.cfg"
+        },
+        "sampler": {
+          "node": "44",
+          "path": "inputs.sampler_name"
+        },
+        "scheduler": {
+          "node": "44",
+          "path": "inputs.scheduler"
+        },
+        "filenamePrefix": {
+          "node": "9",
+          "path": "inputs.filename_prefix"
+        }
+      },
+      "limits": {
+        "width": {
+          "min": 640,
+          "max": 1536,
+          "step": 32,
+          "default": 1024
+        },
+        "height": {
+          "min": 640,
+          "max": 1536,
+          "step": 32,
+          "default": 1024
+        },
+        "steps": {
+          "min": 4,
+          "max": 8,
+          "step": 1,
+          "default": 4
+        },
+        "cfg": {
+          "min": 1,
+          "max": 2,
+          "step": 0.1,
+          "default": 1
+        }
+      },
+      "allowedValues": {
+        "sampler": [
+          "euler",
+          "euler_ancestral"
+        ],
+        "scheduler": [
+          "sgm_uniform",
+          "simple",
+          "normal"
+        ]
+      },
+      "metadata": {
+        "type": "image",
+        "minVramGB": 8,
+        "defaults": {
+          "width": 1024,
+          "height": 1024,
+          "steps": 4,
+          "cfg": 1,
+          "sampler": "euler",
+          "scheduler": "sgm_uniform"
+        },
+        "description": "SDXL Lightning 4-step text-to-image: SDXL Base 1.0 plus ByteDance's 4-step distillation LoRA. Worked example for migrating the legacy CoreML Mac worker's turbo-class SDXL models.",
+        "license": {
+          "name": "OpenRAIL++ (SDXL-Lightning LoRA; SDXL Base 1.0 is CreativeML Open RAIL++-M)",
+          "url": "https://huggingface.co/ByteDance/SDXL-Lightning/blob/main/LICENSE.md"
+        },
+        "tips": [
+          "The 4-step LoRA is step-count specific: run it at 4 steps (ByteDance publishes separate 2/8-step LoRAs)",
+          "CFG 1.0 with euler + sgm_uniform per the ByteDance model card",
+          "LoRA strength 1.0; lower it only when mixing with style LoRAs"
+        ],
+        "source": "Hugging Face @ ByteDance",
+        "sourceUrl": "https://huggingface.co/ByteDance/SDXL-Lightning"
       }
     }
   ]

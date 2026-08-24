@@ -1,0 +1,106 @@
+{
+  "9": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "sdxl-lightning",
+      "images": [
+        "43",
+        0
+      ]
+    }
+  },
+  "39": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "sd_xl_base_1.0_0.9vae.safetensors"
+    }
+  },
+  "40": {
+    "_meta": {
+      "title": "SDXL Lightning 4-Step LoRA"
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "39",
+        0
+      ],
+      "lora_name": "sdxl_lightning_4step_lora.safetensors",
+      "strength_model": 1.0
+    }
+  },
+  "41": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+      "width": 1024,
+      "height": 1024,
+      "batch_size": 1
+    }
+  },
+  "42": {
+    "_meta": {
+      "title": "CLIP Text Encode (Negative)"
+    },
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": [
+        "39",
+        1
+      ],
+      "text": "lowres, bad anatomy, watermark, signature, blurry, worst quality, low quality"
+    }
+  },
+  "43": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "44",
+        0
+      ],
+      "vae": [
+        "39",
+        2
+      ]
+    }
+  },
+  "44": {
+    "class_type": "KSampler",
+    "inputs": {
+      "model": [
+        "40",
+        0
+      ],
+      "positive": [
+        "45",
+        0
+      ],
+      "negative": [
+        "42",
+        0
+      ],
+      "latent_image": [
+        "41",
+        0
+      ],
+      "seed": 410513707389275,
+      "steps": 4,
+      "cfg": 1,
+      "sampler_name": "euler",
+      "scheduler": "sgm_uniform",
+      "denoise": 1
+    }
+  },
+  "45": {
+    "_meta": {
+      "title": "CLIP Text Encode (Positive)"
+    },
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": [
+        "39",
+        1
+      ],
+      "text": "a cinematic photograph of a lighthouse on a rocky coast at golden hour, crashing waves, dramatic sky, highly detailed"
+    }
+  }
+}

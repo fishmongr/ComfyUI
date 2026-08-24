@@ -1,0 +1,151 @@
+{
+  "9": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "sd15-v15-canny",
+      "images": [
+        "43",
+        0
+      ]
+    }
+  },
+  "39": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "v1-5-pruned-emaonly-fp16.safetensors"
+    }
+  },
+  "41": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+      "width": 512,
+      "height": 512,
+      "batch_size": 1
+    }
+  },
+  "42": {
+    "_meta": {
+      "title": "CLIP Text Encode (Negative)"
+    },
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": [
+        "39",
+        1
+      ],
+      "text": "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, jpeg artifacts, signature, watermark, username, blurry"
+    }
+  },
+  "43": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "44",
+        0
+      ],
+      "vae": [
+        "39",
+        2
+      ]
+    }
+  },
+  "44": {
+    "class_type": "KSampler",
+    "inputs": {
+      "model": [
+        "39",
+        0
+      ],
+      "positive": [
+        "53",
+        0
+      ],
+      "negative": [
+        "53",
+        1
+      ],
+      "latent_image": [
+        "41",
+        0
+      ],
+      "seed": 410513707389275,
+      "steps": 20,
+      "cfg": 7,
+      "sampler_name": "euler",
+      "scheduler": "karras",
+      "denoise": 1
+    }
+  },
+  "45": {
+    "_meta": {
+      "title": "CLIP Text Encode (Positive)"
+    },
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": [
+        "39",
+        1
+      ],
+      "text": "a photograph of a cozy wooden cabin beside a mountain lake at sunrise, soft morning mist, highly detailed"
+    }
+  },
+  "50": {
+    "_meta": {
+      "title": "Load Control Image (Canny Source)"
+    },
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "placeholder.jpg"
+    }
+  },
+  "51": {
+    "_meta": {
+      "title": "Canny Edge Detector"
+    },
+    "class_type": "Canny",
+    "inputs": {
+      "image": [
+        "50",
+        0
+      ],
+      "low_threshold": 0.3,
+      "high_threshold": 0.7
+    }
+  },
+  "52": {
+    "_meta": {
+      "title": "ControlNet Loader (SD 1.5 Canny)"
+    },
+    "class_type": "ControlNetLoader",
+    "inputs": {
+      "control_net_name": "control_v11p_sd15_canny_fp16.safetensors"
+    }
+  },
+  "53": {
+    "_meta": {
+      "title": "Apply ControlNet (Canny)"
+    },
+    "class_type": "ControlNetApplyAdvanced",
+    "inputs": {
+      "positive": [
+        "45",
+        0
+      ],
+      "negative": [
+        "42",
+        0
+      ],
+      "control_net": [
+        "52",
+        0
+      ],
+      "image": [
+        "51",
+        0
+      ],
+      "strength": 0.8,
+      "start_percent": 0,
+      "end_percent": 1
+    }
+  }
+}
