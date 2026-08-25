@@ -169,6 +169,16 @@ release commit: a worker host's primary checkout routinely carries unrelated
 local modifications, including to the Dockerfiles and `comfy/`, which would
 silently ship a non-release image.
 
+A dirty build-host checkout is an audit trigger, not a reason to abandon the
+host. Fetch current refs and classify every changed and untracked path by hash
+against `origin/master`, release tags, published-image contents when needed,
+existing build/test worktrees, and stashes. Separate reproducible source/build
+remnants from the installer's mutable Compose file and persistent `installer/data`
+and `installer/data-models` state. Clean verified build/test remnants and bring
+the source checkout to the exact release commit; preserve and report anything
+unique or not yet attributable. Never include a dirty path in a build merely
+because it probably came from an earlier release.
+
 Worker versioning lives in `worker/package.json` and is injected into the
 bundle. Changes to externally verified files require a new version and matching
 release fingerprint registration. Preserve the external fingerprint generator
