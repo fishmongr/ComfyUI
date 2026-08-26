@@ -26,7 +26,19 @@ import { PhysicalGpuSnapshot, readPhysicalGpuSnapshot, waitForGpuDrain } from '.
 import { checkIfPromptIsNSFW, detectNSFW, safetyFilterAppliesToWorkflow } from './services/safety.js';
 import { validateMetadata, validateVideoSize, validateImageSize, maxChannelMean, BLACK_IMAGE_MAX_MEAN, IMAGE_SIGNAL_MIN_MEAN, MIN_VALID_IMAGE_SIZE } from './services/metadata.js';
 import { convertImageFormat } from './services/imageConvert.js';
-import { trimVideoFrames, getVideoMetadata, interpolateVideoToFps, convertAudioFormat, stripAudioFromVideo, normalizeMiniMaxH3ReferenceVideo, getMediaDuration, validateMiniMaxH3ReferenceDurations } from './utils/video.js';
+import {
+  trimVideoFrames,
+  getVideoMetadata,
+  interpolateVideoToFps,
+  retimeVideoToFps,
+  planV2VFrameRateNormalization,
+  V2V_FPS_TOLERANCE,
+  convertAudioFormat,
+  stripAudioFromVideo,
+  normalizeMiniMaxH3ReferenceVideo,
+  getMediaDuration,
+  validateMiniMaxH3ReferenceDurations,
+} from './utils/video.js';
 import {
   ETAState,
   createETAState,
@@ -1458,73 +1470,90 @@ export class JobRunner {
 
       activeJob.timings.assetDownload = (Date.now() - assetDownloadStart) / 1000;
 
-      // For v2v workflows, validate that requested frames don't exceed source video frames
-      // and interpolate video if target FPS > source FPS
+      // V2V workflows consume the source by frame index, then time the generated
+      // result at the requested FPS. Normalize the source to that exact rate first
+      // so motion timing and second-based videoStart offsets stay correct in both
+      // directions (for example, a 30fps upload targeting 24fps must drop frames).
       const isV2V = job.workflowId.includes('_v2v');
       if (isV2V && assets.referenceVideo) {
         const videoPath = this.config.isRemoteComfy
           ? assets.referenceVideo.path
           : this.resolveLocalComfyInputPath(assets.referenceVideo.path);
         const metadata = await getVideoMetadata(videoPath);
-
-        // Check if we need to interpolate first - this affects frame count calculation
         const targetFps = (job.clientParams.fps as number) || 24;
-        const sourceFps = metadata.fps;
-        const willInterpolate = targetFps > sourceFps;
+        const fpsPlan = planV2VFrameRateNormalization(metadata.fps, targetFps);
+        let conformedPath = videoPath;
 
-        // Only do pre-interpolation frame adjustment if we're NOT going to interpolate
-        // (if we interpolate, the video will have more frames and we check after)
-        if (metadata.frameCount > 0 && !willInterpolate) {
-          const requestedFrames = job.clientParams.frames;
-          const frameStep = 8; // LTX-2 requires 1 + 8*n frames
-
-          // Calculate max valid frame count from source video
-          const maxValidN = Math.floor((metadata.frameCount - 1) / frameStep);
-          const maxValidFrames = maxValidN * frameStep + 1;
-
-          if (requestedFrames > maxValidFrames) {
-            logger.warn(
-              `V2V frame adjustment: requested ${requestedFrames} frames but source video only has ${metadata.frameCount} frames. ` +
-              `Adjusting to ${maxValidFrames} frames (${maxValidN}*8+1).`
-            );
-            job.clientParams.frames = maxValidFrames;
-          }
-        }
-
-        // Interpolate video if target FPS > source FPS
-        // This ensures output duration matches input duration when upscaling frame rate
-        if (willInterpolate) {
+        if (fpsPlan.mode === 'interpolate') {
           logger.info(
-            `V2V FPS interpolation: target ${targetFps}fps > source ${sourceFps}fps, interpolating video`
+            `V2V FPS interpolation: target ${targetFps}fps > source ${metadata.fps}fps, interpolating video`
           );
           // ComfyUI root is two levels up from worker/dist/
           const comfyRoot = path.resolve(__dirname, '../..');
-          const interpolatedPath = await interpolateVideoToFps(videoPath, targetFps, sourceFps, comfyRoot);
+          conformedPath = await interpolateVideoToFps(
+            videoPath,
+            targetFps,
+            metadata.fps,
+            comfyRoot,
+          );
+        } else if (fpsPlan.mode === 'retime') {
+          logger.info(
+            `V2V FPS conformance: target ${targetFps}fps < source ${metadata.fps}fps, dropping frames while preserving duration`
+          );
+          conformedPath = await retimeVideoToFps(videoPath, targetFps, {
+            suffix: `_v2v_${targetFps}fps`,
+          });
+        }
+
+        let conformedMetadata = metadata;
+        if (fpsPlan.mode !== 'none') {
+          conformedMetadata = await getVideoMetadata(conformedPath);
+
+          // FILM doubles frame rates and can overshoot a non-power-of-two target
+          // (for example 15 -> 30 for a requested 24fps). Finish with a cheap,
+          // deterministic retime so every path reaches the exact declared rate.
+          if (Math.abs(conformedMetadata.fps - targetFps) > V2V_FPS_TOLERANCE) {
+            logger.info(
+              `V2V FPS final conformance: ${conformedMetadata.fps.toFixed(3)}fps -> ${targetFps}fps`
+            );
+            conformedPath = await retimeVideoToFps(conformedPath, targetFps, {
+              suffix: `_exact_${targetFps}fps`,
+            });
+            conformedMetadata = await getVideoMetadata(conformedPath);
+          }
+
+          if (Math.abs(conformedMetadata.fps - targetFps) > V2V_FPS_TOLERANCE) {
+            throw new Error(
+              `V2V FPS normalization failed: expected ${targetFps}fps, received ` +
+              `${conformedMetadata.fps.toFixed(3)}fps`
+            );
+          }
+
           assets.referenceVideo.path = this.config.isRemoteComfy
-            ? interpolatedPath
-            : this.toComfyInputReference(interpolatedPath);
+            ? conformedPath
+            : this.toComfyInputReference(conformedPath);
+        }
 
-          // Re-calculate frames based on interpolated video (it now has more frames)
-          const interpolatedMetadata = await getVideoMetadata(interpolatedPath);
-          if (interpolatedMetadata.frameCount > 0) {
-            const frameStep = 8;
-            const maxValidN = Math.floor((interpolatedMetadata.frameCount - 1) / frameStep);
-            const maxValidFrames = maxValidN * frameStep + 1;
+        // Validate the requested LTX 1+8*n frame count only after FPS
+        // normalization, since downsampling can reduce the available frame total.
+        if (conformedMetadata.frameCount > 0) {
+          const frameStep = 8;
+          const maxValidN = Math.floor((conformedMetadata.frameCount - 1) / frameStep);
+          const maxValidFrames = maxValidN * frameStep + 1;
+          const requestedFrames = job.clientParams.frames as number;
 
-            // Use interpolated frame count for frame adjustment
-            const requestedFrames = job.clientParams.frames as number;
-            if (requestedFrames > maxValidFrames) {
-              logger.warn(
-                `V2V frame adjustment (post-interpolation): adjusting from ${requestedFrames} to ${maxValidFrames} frames ` +
-                `(interpolated video has ${interpolatedMetadata.frameCount} frames)`
-              );
-              job.clientParams.frames = maxValidFrames;
-            } else {
-              logger.info(
-                `V2V post-interpolation: interpolated video has ${interpolatedMetadata.frameCount} frames, ` +
-                `sufficient for requested ${requestedFrames} frames`
-              );
-            }
+          if (requestedFrames > maxValidFrames) {
+            logger.warn(
+              `V2V frame adjustment: requested ${requestedFrames} frames but the ` +
+              `${targetFps}fps source has ${conformedMetadata.frameCount} frames. ` +
+              `Adjusting to ${maxValidFrames} frames (${maxValidN}*8+1).`
+            );
+            job.clientParams.frames = maxValidFrames;
+          } else if (fpsPlan.mode !== 'none') {
+            logger.info(
+              `V2V FPS normalization complete: ${conformedMetadata.frameCount} frames at ` +
+              `${conformedMetadata.fps.toFixed(3)}fps; requested ${requestedFrames} frames`
+            );
           }
         }
       }

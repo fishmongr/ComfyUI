@@ -14,6 +14,7 @@ import type { SogniJobPayload, WorkflowId } from '../src/types.js';
 import { buildWorkflowPrompt, type AssetMap } from '../src/workflows/builder.js';
 import { isProductionWorkflowAllowed } from '../src/workflows/configLoader.js';
 import { WorkflowTemplateManager, type WorkflowManifest } from '../src/workflows/templateManager.js';
+import { planV2VFrameRateNormalization } from '../src/utils/video.js';
 
 const MANIFEST_PATH = '../workflows/ltx25/manifest.json';
 const TEXT_ENCODER = 'gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors';
@@ -150,6 +151,22 @@ assert(!isWorkflowSupportedOnHardware('ltx23-22b-fp8_v2v_distilled', 'NVIDIA DGX
 assert(!isWorkflowSupportedOnHardware('ltx23-22b-fp8_v2v_dev', 'NVIDIA GB10'));
 assert(isWorkflowSupportedOnHardware('ltx25-22b-int8_i2v_distilled', 'NVIDIA GB10'));
 assert(isWorkflowSupportedOnHardware('ltx25-22b-int8_v2v_distilled', 'NVIDIA GeForce RTX 4090'));
+
+assert.deepEqual(
+  planV2VFrameRateNormalization(30, 24),
+  { mode: 'retime', sourceFps: 30, targetFps: 24 },
+  '30fps V2V conditioning is retimed down to the requested 24fps',
+);
+assert.equal(
+  planV2VFrameRateNormalization(24, 24).mode,
+  'none',
+  'an exact V2V frame rate remains untouched',
+);
+assert.equal(
+  planV2VFrameRateNormalization(15, 24).mode,
+  'interpolate',
+  'low-FPS V2V conditioning retains the motion-interpolation path',
+);
 
 for (const descriptor of releaseTemplates) {
   const isTurbo = LTX25_TURBO_WORKFLOW_IDS.includes(descriptor.workflowId as typeof LTX25_TURBO_WORKFLOW_IDS[number]);

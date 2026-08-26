@@ -257,6 +257,47 @@ export async function getVideoMetadata(filePath: string): Promise<{
 }
 
 /**
+ * Plan how a V2V conditioning clip reaches the exact FPS declared by the job.
+ *
+ * V2V workflows address the source by frame number, then encode the generated
+ * result at the requested FPS. Leaving a 30fps source untouched for a 24fps job
+ * therefore slows the reference motion and makes second-based frame offsets
+ * point at the wrong moment. Sources above the target only need deterministic
+ * frame dropping; sources below it keep the existing motion-interpolation path.
+ */
+export const V2V_FPS_TOLERANCE = 0.01;
+
+export type V2VFrameRateNormalizationMode = 'none' | 'retime' | 'interpolate';
+
+export interface V2VFrameRateNormalizationPlan {
+  mode: V2VFrameRateNormalizationMode;
+  sourceFps: number;
+  targetFps: number;
+}
+
+export function planV2VFrameRateNormalization(
+  sourceFps: number,
+  targetFps: number,
+): V2VFrameRateNormalizationPlan {
+  if (!Number.isFinite(sourceFps) || sourceFps <= 0) {
+    throw new Error(`V2V source FPS must be positive; received ${sourceFps}`);
+  }
+  if (!Number.isFinite(targetFps) || targetFps <= 0) {
+    throw new Error(`V2V target FPS must be positive; received ${targetFps}`);
+  }
+
+  if (Math.abs(sourceFps - targetFps) <= V2V_FPS_TOLERANCE) {
+    return { mode: 'none', sourceFps, targetFps };
+  }
+
+  return {
+    mode: sourceFps > targetFps ? 'retime' : 'interpolate',
+    sourceFps,
+    targetFps,
+  };
+}
+
+/**
  * Report whether a media file carries at least one audio stream.
  *
  * @throws Error if ffprobe cannot read the file - callers use this to decide
