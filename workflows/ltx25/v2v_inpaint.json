@@ -584,7 +584,8 @@
       ],
       "filename_prefix": "video/v2v_inpaint_ingraph",
       "format": "mp4",
-      "codec": "h264"
+      "codec": "h264",
+      "crf": 18
     }
   },
   "5011": {

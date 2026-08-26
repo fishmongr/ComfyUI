@@ -260,7 +260,8 @@
       ],
       "filename_prefix": "video/LTX23-a2v",
       "format": "mp4",
-      "codec": "auto"
+      "codec": "auto",
+      "crf": 18
     },
     "class_type": "SaveVideo",
     "_meta": {

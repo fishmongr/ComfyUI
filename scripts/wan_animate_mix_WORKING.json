@@ -111,6 +111,7 @@
       "filename_prefix": "video/MIX_BLACK_MASK",
       "format": "auto",
       "codec": "auto",
+      "crf": 18,
       "video": [
         "109",
         0

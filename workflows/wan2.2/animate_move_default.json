@@ -2,28 +2,46 @@
   "6": {
     "inputs": {
       "text": "Character performing the movements from the reference video with precise motion replication",
-      "clip": ["38", 0]
+      "clip": [
+        "38",
+        0
+      ]
     },
     "class_type": "CLIPTextEncode"
   },
   "7": {
     "inputs": {
       "text": "static, frozen, distorted motion, unnatural movement, blurred, low quality, artifacts",
-      "clip": ["38", 0]
+      "clip": [
+        "38",
+        0
+      ]
     },
     "class_type": "CLIPTextEncode"
   },
   "8": {
     "inputs": {
-      "samples": ["107", 0],
-      "vae": ["39", 0]
+      "samples": [
+        "107",
+        0
+      ],
+      "vae": [
+        "39",
+        0
+      ]
     },
     "class_type": "VAEDecode"
   },
   "107": {
     "inputs": {
-      "samples": ["57", 0],
-      "trim_amount": ["100", 3]
+      "samples": [
+        "57",
+        0
+      ],
+      "trim_amount": [
+        "100",
+        3
+      ]
     },
     "class_type": "TrimVideoLatent"
   },
@@ -50,26 +68,39 @@
   },
   "112": {
     "inputs": {
-      "model": ["37", 0],
+      "model": [
+        "37",
+        0
+      ],
       "lora_name": "lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
       "strength_model": 1.0
     },
     "class_type": "LoraLoaderModelOnly",
-    "_meta": { "title": "Lightx2v Speed LoRA" }
+    "_meta": {
+      "title": "Lightx2v Speed LoRA"
+    }
   },
   "113": {
     "inputs": {
-      "model": ["112", 0],
+      "model": [
+        "112",
+        0
+      ],
       "lora_name": "WanAnimate_relight_lora_fp16.safetensors",
       "strength_model": 1.0
     },
     "class_type": "LoraLoaderModelOnly",
-    "_meta": { "title": "Relight LoRA" }
+    "_meta": {
+      "title": "Relight LoRA"
+    }
   },
   "54": {
     "inputs": {
       "shift": 8.0,
-      "model": ["113", 0]
+      "model": [
+        "113",
+        0
+      ]
     },
     "class_type": "ModelSamplingSD3"
   },
@@ -84,10 +115,22 @@
       "start_at_step": 0,
       "end_at_step": 10000,
       "return_with_leftover_noise": "disable",
-      "model": ["54", 0],
-      "positive": ["100", 0],
-      "negative": ["100", 1],
-      "latent_image": ["100", 2]
+      "model": [
+        "54",
+        0
+      ],
+      "positive": [
+        "100",
+        0
+      ],
+      "negative": [
+        "100",
+        1
+      ],
+      "latent_image": [
+        "100",
+        2
+      ]
     },
     "class_type": "KSamplerAdvanced"
   },
@@ -96,7 +139,11 @@
       "filename_prefix": "video/MOVE_OUTPUT",
       "format": "auto",
       "codec": "auto",
-      "video": ["109", 0]
+      "crf": 18,
+      "video": [
+        "109",
+        0
+      ]
     },
     "class_type": "SaveVideo"
   },
@@ -114,8 +161,14 @@
   },
   "111": {
     "inputs": {
-      "image": ["62", 0],
-      "clip_vision": ["110", 0],
+      "image": [
+        "62",
+        0
+      ],
+      "clip_vision": [
+        "110",
+        0
+      ],
       "crop": "center"
     },
     "class_type": "CLIPVisionEncode"
@@ -131,7 +184,10 @@
   },
   "91": {
     "inputs": {
-      "video": ["90", 0]
+      "video": [
+        "90",
+        0
+      ]
     },
     "class_type": "GetVideoComponents",
     "_meta": {
@@ -140,8 +196,14 @@
   },
   "115": {
     "inputs": {
-      "images": ["91", 0],
-      "source_fps": ["91", 2],
+      "images": [
+        "91",
+        0
+      ],
+      "source_fps": [
+        "91",
+        2
+      ],
       "target_fps": 16
     },
     "class_type": "ResampleFramesToFPS",
@@ -151,7 +213,10 @@
   },
   "98": {
     "inputs": {
-      "image": ["115", 0],
+      "image": [
+        "115",
+        0
+      ],
       "upscale_method": "nearest-exact",
       "width": 832,
       "height": 1216,
@@ -161,7 +226,10 @@
   },
   "92": {
     "inputs": {
-      "image": ["98", 0],
+      "image": [
+        "98",
+        0
+      ],
       "detect_hand": "disable",
       "detect_body": "disable",
       "detect_face": "enable",
@@ -173,7 +241,10 @@
   },
   "93": {
     "inputs": {
-      "image": ["98", 0],
+      "image": [
+        "98",
+        0
+      ],
       "detect_hand": "enable",
       "detect_body": "enable",
       "detect_face": "disable",
@@ -185,27 +256,54 @@
   },
   "100": {
     "inputs": {
-      "positive": ["6", 0],
-      "negative": ["7", 0],
-      "vae": ["39", 0],
+      "positive": [
+        "6",
+        0
+      ],
+      "negative": [
+        "7",
+        0
+      ],
+      "vae": [
+        "39",
+        0
+      ],
       "width": 832,
       "height": 1216,
       "length": 49,
       "batch_size": 1,
       "continue_motion_max_frames": 5,
       "video_frame_offset": 0,
-      "clip_vision_output": ["111", 0],
-      "reference_image": ["62", 0],
-      "face_video": ["92", 0],
-      "pose_video": ["93", 0]
+      "clip_vision_output": [
+        "111",
+        0
+      ],
+      "reference_image": [
+        "62",
+        0
+      ],
+      "face_video": [
+        "92",
+        0
+      ],
+      "pose_video": [
+        "93",
+        0
+      ]
     },
     "class_type": "WanAnimateToVideo"
   },
   "109": {
     "inputs": {
       "fps": 16,
-      "images": ["114", 0],
-      "audio": ["116", 0]
+      "images": [
+        "114",
+        0
+      ],
+      "audio": [
+        "116",
+        0
+      ]
     },
     "class_type": "CreateVideo",
     "_meta": {
@@ -214,7 +312,10 @@
   },
   "116": {
     "inputs": {
-      "audio": ["91", 1],
+      "audio": [
+        "91",
+        1
+      ],
       "start_index": 0.0,
       "duration": 5.0
     },
@@ -225,12 +326,16 @@
   },
   "114": {
     "inputs": {
-      "image": ["8", 0],
+      "image": [
+        "8",
+        0
+      ],
       "batch_index": 1,
       "length": 4096
     },
     "class_type": "ImageFromBatch",
-    "_meta": { "title": "ImageFromBatch (Skip Overbaked First Frame)" }
+    "_meta": {
+      "title": "ImageFromBatch (Skip Overbaked First Frame)"
+    }
   }
 }
-

@@ -205,6 +205,7 @@
       "filename_prefix": "video/sound_video_%width%x%height%_77f_4.8s_s2v_%year%%month%%day%_%hour%%minute%%second%",
       "format": "auto",
       "codec": "auto",
+      "crf": 18,
       "video": [
         "94",
         0
@@ -235,7 +236,10 @@
   },
   "121": {
     "inputs": {
-      "audio": ["119", 0],
+      "audio": [
+        "119",
+        0
+      ],
       "start_index": 0.0,
       "duration": 5.0
     },
