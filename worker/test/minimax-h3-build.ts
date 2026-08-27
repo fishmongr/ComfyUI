@@ -121,7 +121,7 @@ async function main() {
     );
     assert(
       !JSON.stringify(standard).includes(
-        'minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors',
+        'minimax_h3_fl2v_turbo_4step_v1.1_768p_comfyui_bf16.safetensors',
       ),
       `${workflowId} contains no LightX2V Turbo asset`,
     );
@@ -149,7 +149,7 @@ async function main() {
   }
 
   // ---------------------------------------------------------------------------
-  // Turbo: the same FL2VA checkpoint plus LightX2V's official v1.0 4-step 768p
+  // Turbo: the same FL2VA checkpoint plus LightX2V's official v1.1 4-step 768p
   // distillation LoRA, run at its native 1344x768 training resolution. The LoRA
   // contains only FL2VA transformer targets, so the stock model-only loader is
   // the one path.
@@ -174,8 +174,8 @@ async function main() {
     );
     assert(
       (turbo['15'].inputs as any).lora_name ===
-        'minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors',
-      `${workflowId} uses the pinned official LightX2V v1.0 4-step 768p LoRA`,
+        'minimax_h3_fl2v_turbo_4step_v1.1_768p_comfyui_bf16.safetensors',
+      `${workflowId} uses the pinned official LightX2V v1.1 4-step 768p LoRA`,
     );
     assert(
       (turbo['15'].inputs as any).strength_model === 1,
@@ -301,7 +301,7 @@ async function main() {
   assert((r2vTurbo['5'].inputs as any).image === 'identity.png', 'r2v Turbo injects the reference image');
   assert(
     !JSON.stringify(r2vTurbo).includes(
-      'minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors',
+      'minimax_h3_fl2v_turbo_4step_v1.1_768p_comfyui_bf16.safetensors',
     ),
     'r2v Turbo never loads the incompatible FL2VA Turbo LoRA',
   );

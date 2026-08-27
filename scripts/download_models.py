@@ -966,18 +966,17 @@ MODELS = {
         },
         {
             # Official full-rank ComfyUI BF16 release of LightX2V's v1.0
-            # 4-step 768p distillation LoRA. This checkpoint is distilled at
-            # the native 1344x768 Turbo output size and requires 6/3 video and
-            # audio sigma shifts; the 544p 8-step LoRA it replaces was being
-            # driven above its training resolution.
-            "name": "MiniMax H3 LightX2V FL2V Turbo 4-Step 768p LoRA v1.0",
+            # 4-step 768p distillation LoRA, v1.1 (LightX2V, 2026-08-20). Same
+            # 1344x768 training size and 6/3 video/audio sigma shifts as the
+            # v1.0 768p LoRA it replaces; v1.0 is retired below.
+            "name": "MiniMax H3 LightX2V FL2V Turbo 4-Step 768p LoRA v1.1",
             "repo": "lightx2v/Minimax-h3-Turbo",
-            "revision": "56961dfe1e808ff02cbda58e61157141bff3938d",
-            "filename": "minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
-            "local_path": "models/loras/minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+            "revision": "ec01fa4c86263832faa0bd1d6d8f36a281eaabb2",
+            "filename": "minimax_h3_fl2v_turbo_4step_v1.1_768p_comfyui_bf16.safetensors",
+            "local_path": "models/loras/minimax_h3_fl2v_turbo_4step_v1.1_768p_comfyui_bf16.safetensors",
             "size": "1.82 GiB",
             "size_bytes": 1956192992,
-            "sha256": "c396a9a06f58399e9df9754b18299818d84a2ddd371724ba48fe4a41221437dc",
+            "sha256": "449d80f301ac571622c72e28b8fd72a4b3681b7a8df8a92f17c8f6ec43f56558",
         },
         {
             # Dedicated Ref2VA/R2V v0.1 Turbo LoRA. Keep this separate from

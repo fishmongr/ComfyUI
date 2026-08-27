@@ -135,6 +135,10 @@ const RETIRED_MODEL_FILES = [
   // The 544p 8-step LoRA is superseded by the 768p 4-step LoRA. It stays in the
   // API group for pre-1.0.175 workers; this release must not download it.
   'models/loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors',
+  // The 768p 4-step v1.0 LoRA is superseded by v1.1 (same size/shifts). It
+  // stays in the API group for pre-1.0.180 workers; this release must not
+  // download it and prunes it from persistent volumes.
+  'models/loras/minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors',
   'models/loras/krea2_identity_edit_sogni_v0_1_alpha.safetensors',
   'models/loras/krea2_identity_edit_sogni_v0_2_alpha.safetensors',
   // Paid-license image models removed from the Supernet catalog.

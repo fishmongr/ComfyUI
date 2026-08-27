@@ -36,11 +36,12 @@ retired_names=(
   "minimax_h3_turbo_4step_ckpt500.safetensors"
   "minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors"
   "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"
+  "minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors"
 )
 
 # Assets the shipped Turbo templates still load. Cleanup must never touch these.
 protected_names=(
-  "minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors"
+  "minimax_h3_fl2v_turbo_4step_v1.1_768p_comfyui_bf16.safetensors"
   "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors"
 )
 
