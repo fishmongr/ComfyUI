@@ -116,7 +116,11 @@ build the exact candidate image when source/dependencies have changed.
 Direct `python main.py` launches, manually selected attention backends,
 one-off memory flags, dependency overlays, and unsigned-source harnesses are
 diagnostics only. Do not use their output for performance, pricing, hardware
-eligibility, regression, or release conclusions. If an unavoidable test-only
+eligibility, regression, or release conclusions. Every local GPU test mirrors
+the attention backend, flags, and dependencies of the production Docker worker
+— on a 5090 that means SageAttention, never the Windows/torch SDPA default —
+unless the test is deliberately about changing one of them. A run that drifts
+from production is worthless, including upstream-PR checks. If an unavoidable test-only
 difference exists, state it before running, label every result non-parity, and
 follow it with the exact deploy configuration. Abort the validation when
 production parity cannot be established; never substitute a convenient
