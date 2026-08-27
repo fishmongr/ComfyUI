@@ -192,6 +192,7 @@ class Attention(nn.Module):
         else:
             q = self.q_norm(q.view(s, self.heads, self.head_dim))
             k = self.k_norm(k.view(s, self.heads, self.head_dim))
+        v = v.clone()
         q = q.transpose(0, 1).unsqueeze(0)
         k = k.transpose(0, 1).unsqueeze(0)
         v = v.transpose(0, 1).unsqueeze(0)
@@ -782,9 +783,7 @@ class MiniMaxH3Model(nn.Module):
             # d/d(sigma_v) of the carried variable
             out[1] = (1.0 - scale) * (audio_src * carry) + (
                 1.0 + (scale - 1.0) * sigma_a
-            ).to(
-                out[1].dtype
-            ) * out[1]
+            ).to(out[1].dtype) * out[1]
         return out
 
     def _forward(
