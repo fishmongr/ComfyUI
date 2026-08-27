@@ -62,6 +62,21 @@ def adapt_canvas(width, height):
     )
 
 
+def downscale_to_area(width, height, max_pixels):
+    """Aspect-preserving, down-only sizing on H3's 32px spatial grid."""
+    scale = min(1.0, math.sqrt(max_pixels / (width * height)))
+    return (
+        max(
+            CANVAS_MULTIPLE,
+            round(width * scale / CANVAS_MULTIPLE) * CANVAS_MULTIPLE,
+        ),
+        max(
+            CANVAS_MULTIPLE,
+            round(height * scale / CANVAS_MULTIPLE) * CANVAS_MULTIPLE,
+        ),
+    )
+
+
 def _resize(image, width, height, crop):
     # image [B, H, W, C] -> [B, height, width, 3]
     samples = image[..., :3].movedim(-1, 1)
@@ -215,6 +230,11 @@ class MiniMaxH3ReferenceToVideo(io.ComfyNode):
                 io.Clip.Input("clip"),
                 io.Vae.Input("vae"),
                 io.Vae.Input("audio_vae"),
+                io.Vae.Input(
+                    "ref_video_vae",
+                    optional=True,
+                    tooltip="Optional video-only reference encoder. Use TAEH3 here to avoid loading and running the full H3 video VAE for reference clips; reference images and final output decode remain on the official VAE.",
+                ),
                 io.String.Input("prompt", multiline=True, dynamic_prompts=True),
                 io.Int.Input(
                     "width", default=1344, min=32, max=nodes.MAX_RESOLUTION, step=32
@@ -235,6 +255,12 @@ class MiniMaxH3ReferenceToVideo(io.ComfyNode):
                     options=["match", "max"],
                     default="match",
                     tooltip="Reference image sizing. 'match' scales each ref (down only, keeping aspect) to the generation's pixel area; 'max' uses the reference pipeline's 2048px short edge for best identity fidelity. Reference tokens ride through every sampling step, so 'max' can be several times slower.",
+                ),
+                io.Combo.Input(
+                    "ref_video_size",
+                    options=["official", "match"],
+                    default="official",
+                    tooltip="Reference video sizing. 'official' keeps MiniMax's 768px short-edge recipe (up to 1344x768); 'match' scales down to the generation's pixel area. The smaller latent reduces both reference encoding time and reference tokens processed at every sampling step.",
                 ),
                 io.Autogrow.Input(
                     "ref_images",
@@ -315,10 +341,12 @@ class MiniMaxH3ReferenceToVideo(io.ComfyNode):
         height,
         length,
         ref_image_size="match",
+        ref_video_size="official",
         ref_images=None,
         ref_videos=None,
         ref_video_audios=None,
         ref_audios=None,
+        ref_video_vae=None,
     ) -> io.NodeOutput:
         latent, frame_count = _empty_av_latent(width, height, length)
 
@@ -331,15 +359,17 @@ class MiniMaxH3ReferenceToVideo(io.ComfyNode):
             h, w = img.shape[1], img.shape[2]
             if ref_image_size == "match":
                 # aspect-preserving scale (down only) to the generation's pixel area
-                scale = min(1.0, math.sqrt((width * height) / (w * h)))
+                tw, th = downscale_to_area(w, h, width * height)
             else:
                 scale = min(1.0, REF_IMAGE_SHORT_EDGE / min(w, h))
-            tw = max(
-                CANVAS_MULTIPLE, round(w * scale / CANVAS_MULTIPLE) * CANVAS_MULTIPLE
-            )
-            th = max(
-                CANVAS_MULTIPLE, round(h * scale / CANVAS_MULTIPLE) * CANVAS_MULTIPLE
-            )
+                tw = max(
+                    CANVAS_MULTIPLE,
+                    round(w * scale / CANVAS_MULTIPLE) * CANVAS_MULTIPLE,
+                )
+                th = max(
+                    CANVAS_MULTIPLE,
+                    round(h * scale / CANVAS_MULTIPLE) * CANVAS_MULTIPLE,
+                )
             resized = _resize(img[:1], tw, th, "disabled")
             z = vae.encode(resized)
             ref_items.append({"type": "image", "data": resized})
@@ -361,10 +391,19 @@ class MiniMaxH3ReferenceToVideo(io.ComfyNode):
                 "ref_video_audio_" + name.rsplit("_", 1)[-1]
             )
             vh, vw = video_frames.shape[1], video_frames.shape[2]
-            cw, ch = adapt_canvas(vw, vh)
-            if vw * vh < cw * ch:
-                cw = max(CANVAS_MULTIPLE, round(vw / CANVAS_MULTIPLE) * CANVAS_MULTIPLE)
-                ch = max(CANVAS_MULTIPLE, round(vh / CANVAS_MULTIPLE) * CANVAS_MULTIPLE)
+            if ref_video_size == "match":
+                cw, ch = downscale_to_area(vw, vh, min(width * height, MAX_PIXELS))
+            else:
+                cw, ch = adapt_canvas(vw, vh)
+                if vw * vh < cw * ch:
+                    cw = max(
+                        CANVAS_MULTIPLE,
+                        round(vw / CANVAS_MULTIPLE) * CANVAS_MULTIPLE,
+                    )
+                    ch = max(
+                        CANVAS_MULTIPLE,
+                        round(vh / CANVAS_MULTIPLE) * CANVAS_MULTIPLE,
+                    )
             frames = _resize(video_frames, cw, ch, "disabled")
             if frames.shape[0] > frame_count:
                 frames = frames[:frame_count]
@@ -376,7 +415,8 @@ class MiniMaxH3ReferenceToVideo(io.ComfyNode):
             while n % 17 != 5:
                 n -= 1
             frames = frames[:n]
-            z = vae.encode(frames)
+            video_encoder = ref_video_vae if ref_video_vae is not None else vae
+            z = video_encoder.encode(frames)
             audio_latent, ref_audio_t = (None, 0)
             if soundtrack is not None:
                 audio_latent, ref_audio_t = cls._encode_ref_audio(audio_vae, soundtrack)

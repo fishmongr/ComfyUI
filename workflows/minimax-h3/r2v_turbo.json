@@ -66,6 +66,7 @@
       "height": 544,
       "length": 124,
       "ref_image_size": "match",
+      "ref_video_size": "match",
       "ref_images.ref_image_0": [
         "5",
         0

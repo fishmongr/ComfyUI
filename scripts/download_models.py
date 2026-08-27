@@ -954,6 +954,17 @@ MODELS = {
             "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
         },
         {
+            # Ollin's official TAEH3 weights, pinned to the commit that added
+            # them. Used only to encode reference videos; output decoding and
+            # image references stay on MiniMax's full video VAE.
+            "name": "TAEH3 MiniMax H3 Approximate Video Encoder",
+            "url": "https://raw.githubusercontent.com/madebyollin/taehv/62f7591f59dfbb4c3c02b7a621d180a9eeaba26c/safetensors/taeh3.safetensors",
+            "local_path": "models/vae_approx/taeh3.safetensors",
+            "size": "21.66 MB",
+            "size_bytes": 22709752,
+            "sha256": "4fd022bfcab08772fe0536b17ea1a3bbb5625be11e397868d1c5d891863d4c13",
+        },
+        {
             # Official full-rank ComfyUI BF16 release of LightX2V's v1.0
             # 4-step 768p distillation LoRA. This checkpoint is distilled at
             # the native 1344x768 Turbo output size and requires 6/3 video and
@@ -1001,6 +1012,34 @@ MODELS = {
             "size": "125 MiB",
             "size_bytes": 131229656,
             "sha256": "acc529601d2da117fb81179e76c56e488a3beab1171659d305f04fa3655b787e",
+        },
+        {
+            # MisticRain69's H3 V1 attention-only Video-Behavior/Video-
+            # Reasoning adapter. The author documents T2V and I2V; do not
+            # expose it on FLF2V or Ref2VA/R2V until those modes are validated.
+            # Civitai requires an authenticated download for this version, so
+            # use the byte-identical public mirror pinned below.
+            "name": "MiniMax H3 VBVR Video Reasoning LoRA V1",
+            "repo": "lynaNSFW/MMh3_VBVR",
+            "revision": "e04074b1b447b11dce36c7c69bcde1d26c903321",
+            "filename": "VBVR_H3_attn_only.safetensors",
+            "local_path": "models/loras/VBVR_H3_attn_only.safetensors",
+            "size": "31.31 MiB",
+            "size_bytes": 32826752,
+            "sha256": "372597997f646301dea204bf00e899b0f470254d7b9ac345e7b7417cc2140b34",
+        },
+        {
+            # alcaitiff's V4 H3 mature-content adapter. The published artifact
+            # is FP32; this is our canonical pinned BF16 cast, with all 104 alpha
+            # tensors retained as FP32 scale metadata. The author documents
+            # T2V, I2V and FLF2V, but not Ref2VA/R2V.
+            "name": "MiniMax H3 Mystic XXX LoRA V4 (BF16)",
+            "url": "https://cdn.sogni.ai/ComfyUI/models/loras/MysticXXX_MMH3-V4-bf16.safetensors",
+            "filename": "MysticXXX_MMH3-V4-bf16.safetensors",
+            "local_path": "models/loras/MysticXXX_MMH3-V4-bf16.safetensors",
+            "size": "73.97 MiB",
+            "size_bytes": 77565792,
+            "sha256": "27f06130a05710981b3c790252b8c55aa5f92bd2f5df8657eadd437bdf30044d",
         },
     ],
     # LTX-2 shared models (VAE, text encoder, and embeddings connectors)

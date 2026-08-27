@@ -281,6 +281,19 @@ async function main() {
   assert((r2vTurbo['30'].inputs as any).scheduler === 'simple', 'r2v Turbo pins the upstream simple scheduler');
   assert((r2vTurbo['20'].inputs as any).ref_image_size === 'match', 'r2v Turbo uses training-aligned match reference sizing');
   assert(
+    (r2vTurbo['20'].inputs as any).ref_video_size === 'match',
+    'r2v Turbo downsizes reference videos to the generated pixel area',
+  );
+  assert(
+    (r2vTurbo['20'].inputs as any).ref_video_vae === undefined && !r2vTurbo['17'],
+    'r2v Turbo keeps the official H3 VAE as the default reference-video encoder',
+  );
+  assert(
+    JSON.stringify((r2vTurbo['20'].inputs as any).vae) === JSON.stringify(['12', 0]) &&
+      JSON.stringify((r2vTurbo['40'].inputs as any).vae) === JSON.stringify(['12', 0]),
+    'r2v Turbo keeps reference images and final output decode on the official H3 VAE',
+  );
+  assert(
     (r2vTurbo['20'].inputs as any).width === 960 &&
       (r2vTurbo['20'].inputs as any).height === 544,
     'r2v Turbo preserves the upstream 960x544 canary geometry',
@@ -437,6 +450,19 @@ async function main() {
   assert(
     (r2vSingle['20'].inputs as any).ref_image_size === 'match',
     'reference sizing stays on the fast "match" mode',
+  );
+  assert(
+    (r2vSingle['20'].inputs as any).ref_video_size === 'match',
+    'reference videos are scaled down to the generated pixel area',
+  );
+  assert(
+    (r2vSingle['20'].inputs as any).ref_video_vae === undefined && !r2vSingle['17'],
+    'reference videos keep the official H3 VAE by default',
+  );
+  assert(
+    JSON.stringify((r2vSingle['20'].inputs as any).vae) === JSON.stringify(['12', 0]) &&
+      JSON.stringify((r2vSingle['40'].inputs as any).vae) === JSON.stringify(['12', 0]),
+    'reference images and final output decode keep the official H3 VAE',
   );
   assert(
     JSON.stringify(refImageKeys(r2vSingle)) === JSON.stringify(['ref_images.ref_image_0']),

@@ -141,6 +141,11 @@ sync_minimax_h3_loras() {
     # fal Realism People LoRA (~125 MiB). One file covers t2v/i2v/flf2v/r2v.
     # Trigger: r34l1sm.
     sync_file "models/loras/h3-realism-people-t2v-i2v-r2v.safetensors" "models/loras"
+    # MisticRain69 VBVR H3 V1 attention-only LoRA (~31 MiB), for t2v/i2v.
+    sync_file "models/loras/VBVR_H3_attn_only.safetensors" "models/loras"
+    # alcaitiff Mystic XXX V4, canonical pinned BF16 cast (~74 MiB), for
+    # t2v/i2v/flf2v. The original FP32 source is retained in persistent storage.
+    sync_file "models/loras/MysticXXX_MMH3-V4-bf16.safetensors" "models/loras"
 }
 
 # =============================================================================

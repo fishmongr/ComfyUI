@@ -1152,7 +1152,14 @@ class LoraLoaderModelOnly(LoraLoader):
 
 
 class VAELoader:
-    video_taes = ["taehv", "lighttaew2_2", "lighttaew2_1", "lighttaehy1_5", "taeltx_2"]
+    video_taes = [
+        "taehv",
+        "lighttaew2_2",
+        "lighttaew2_1",
+        "lighttaehy1_5",
+        "taeltx_2",
+        "taeh3",
+    ]
     image_taes = ["taesd", "taesdxl", "taesd3", "taef1"]
 
     @staticmethod

@@ -657,7 +657,7 @@
       "variant": "r2v",
       "isDefault": true,
       "path": "r2v.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": {
           "node": "20",
@@ -940,6 +940,8 @@
           "At most 9 reference images, 3 reference videos, 3 reference audios, and 12 reference files in total",
           "A reference video with a soundtrack also presents that soundtrack as an <Audio j>, numbered before any standalone reference audio",
           "Reference videos are normalised to 24fps and clamped to 15s before rendering; clips shorter than 2s are rejected",
+          "Reference videos are scaled down to the generation's pixel area (ref_video_size=match) before encoding and text-encoder sampling; the standard 1344x768 output therefore keeps its native reference area while smaller outputs process fewer reference pixels and tokens",
+          "The default keeps reference encoding and final decode on MiniMax's official H3 video VAE. TAEH3 remains available through the optional ref_video_vae input for long-reference experiments, but is not wired by default because the short-job cold benchmark was slower overall",
           "There is no negative-prompt branch; put requested exclusions in the positive prompt",
           "Fixed 24 fps and 20 steps; valid frame counts are 124-362 on a 17-frame grid",
           "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
@@ -1684,7 +1686,7 @@
       "variant": "r2v",
       "isDefault": true,
       "path": "r2v_turbo.json",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "parameters": {
         "positivePrompt": {
           "node": "20",
@@ -1967,6 +1969,8 @@
           "At most 9 reference images, 3 reference videos, 3 reference audios, and 12 reference files in total",
           "A reference video with a soundtrack also presents that soundtrack as an <Audio j>, numbered before any standalone reference audio",
           "Reference videos are normalised to 24fps and clamped to 15s before rendering; clips shorter than 2s are rejected",
+          "Reference videos are scaled down to the generation's pixel area (ref_video_size=match) before encoding and text-encoder sampling; at the upstream 960x544 Turbo default this reduces a 1344x768 reference to approximately 960x544",
+          "The default keeps reference encoding and final decode on MiniMax's official H3 video VAE. TAEH3 remains available through the optional ref_video_vae input for long-reference experiments, but is not wired by default because the short-job cold benchmark was slower overall",
           "There is no negative-prompt branch; put requested exclusions in the positive prompt",
           "Fixed 24 fps and 4 Euler steps; valid frame counts are 124-362 on a 17-frame grid",
           "Dimensions use a 32px grid with a 1032192-pixel budget; the initial worker target is 32GB VRAM",
