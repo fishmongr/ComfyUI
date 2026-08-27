@@ -562,9 +562,13 @@ class VAEDecodeTiled:
             temporal_size = None
             temporal_overlap = None
 
+        latent = samples["samples"]
+        if latent.is_nested:
+            latent = latent.unbind()[0]
+
         compression = vae.spacial_compression_decode()
         images = vae.decode_tiled(
-            samples["samples"],
+            latent,
             tile_x=tile_size // compression,
             tile_y=tile_size // compression,
             overlap=overlap // compression,
