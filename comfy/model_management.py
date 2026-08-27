@@ -29,6 +29,7 @@ import gc
 import os
 from contextlib import nullcontext
 import comfy.memory_management
+import comfy.system_memory
 import comfy.utils
 import comfy.quant_ops
 
@@ -234,7 +235,7 @@ def get_total_memory(dev=None, torch_total_too=False):
         dev = get_torch_device()
 
     if hasattr(dev, "type") and (dev.type == "cpu" or dev.type == "mps"):
-        mem_total = psutil.virtual_memory().total
+        mem_total = comfy.system_memory.virtual_memory_total()
         mem_total_torch = mem_total
     else:
         if directml_enabled:
@@ -279,10 +280,18 @@ def mac_version():
 
 
 total_vram = get_total_memory(get_torch_device()) / (1024 * 1024)
-total_ram = psutil.virtual_memory().total / (1024 * 1024)
+total_ram = comfy.system_memory.virtual_memory_total() / (1024 * 1024)
 logging.info(
     "Total VRAM {:0.0f} MB, total RAM {:0.0f} MB".format(total_vram, total_ram)
 )
+cgroup_ram_limit = comfy.system_memory.cgroup_memory_limit()
+if cgroup_ram_limit is not None:
+    logging.info(
+        "RAM limited by cgroup to {:0.0f} MB (host has {:0.0f} MB)".format(
+            cgroup_ram_limit / (1024 * 1024),
+            psutil.virtual_memory().total / (1024 * 1024),
+        )
+    )
 
 try:
     logging.info("pytorch version: {}".format(torch_version))
@@ -733,7 +742,7 @@ if WINDOWS:
 else:
 
     def get_free_ram():
-        return psutil.virtual_memory().available
+        return comfy.system_memory.virtual_memory_available()
 
 
 if args.reserve_vram is not None:
@@ -1805,7 +1814,7 @@ def get_free_memory(dev=None, torch_free_too=False):
         dev = get_torch_device()
 
     if hasattr(dev, "type") and (dev.type == "cpu" or dev.type == "mps"):
-        mem_free_total = psutil.virtual_memory().available
+        mem_free_total = comfy.system_memory.virtual_memory_available()
         mem_free_torch = mem_free_total
     else:
         if directml_enabled:
