@@ -1269,10 +1269,20 @@ class VAE:
                 self.working_dtypes = [torch.float16, torch.float32]
                 # the model tiles internally (256px spatial, 17-frame temporal chunks)
                 self.handles_tiling = True
+                # Decode finalizes straight to [0, 1] while streaming chunks out.
+                self.process_output = lambda image: image
+                # One decoded temporal chunk (with overlap) is all that ever
+                # resides in VRAM at once.
+                chunk_frames = (
+                    self.first_stage_model.tokens_chunk_size
+                    + self.first_stage_model.token_overlap
+                ) * self.first_stage_model.vae_ratio_t
 
                 def estimate_encode_memory(frames, height, width, dtype):
                     fixed = 110_000_000 if frames == 1 else 1_300_000_000
                     elements_per_pixel = 7 if frames == 1 else 9.5
+                    # Chunked input I/O keeps at most one clip on the GPU.
+                    frames = min(frames, self.first_stage_model.clip_length)
                     return (
                         (elements_per_pixel * frames * height * width + fixed)
                         * model_management.dtype_size(dtype)
@@ -1281,6 +1291,7 @@ class VAE:
 
                 def estimate_decode_memory(frames, height, width, dtype):
                     fixed = 110_000_000 if frames <= 22 else 270_000_000
+                    frames = min(frames, chunk_frames + 2)
                     return (
                         (9.5 * frames * height * width + fixed)
                         * model_management.dtype_size(dtype)
@@ -1839,21 +1850,38 @@ class VAE:
             batch_number = int(free_memory / memory_used)
             batch_number = max(1, batch_number)
 
+            preallocated = getattr(
+                self.first_stage_model, "comfy_has_chunked_io", False
+            )
+            if preallocated:
+                pixel_samples = torch.empty(
+                    self.first_stage_model.decode_output_shape(samples_in.shape),
+                    device=self.output_device,
+                    dtype=self.vae_output_dtype(),
+                )
+
             for x in range(0, samples_in.shape[0], batch_number):
                 samples = (
                     samples_in[x : x + batch_number].to(self.vae_dtype).to(self.device)
                 )
-                out = self.process_output(
-                    self.first_stage_model.decode(samples, **vae_options)
-                    .to(self.output_device)
-                    .float()
-                )
-                if pixel_samples is None:
-                    pixel_samples = torch.empty(
-                        (samples_in.shape[0],) + tuple(out.shape[1:]),
-                        device=self.output_device,
+                if preallocated:
+                    self.first_stage_model.decode(
+                        samples,
+                        output_buffer=pixel_samples[x : x + batch_number],
+                        **vae_options,
                     )
-                pixel_samples[x : x + batch_number] = out
+                else:
+                    out = self.process_output(
+                        self.first_stage_model.decode(samples, **vae_options)
+                        .to(self.output_device)
+                        .float()
+                    )
+                    if pixel_samples is None:
+                        pixel_samples = torch.empty(
+                            (samples_in.shape[0],) + tuple(out.shape[1:]),
+                            device=self.output_device,
+                        )
+                    pixel_samples[x : x + batch_number] = out
         except model_management.OOM_EXCEPTION:
             logging.warning(
                 "Warning: Ran out of memory when regular VAE decoding, retrying with tiled VAE decoding."
@@ -1865,6 +1893,8 @@ class VAE:
             do_tile = True
 
         if do_tile:
+            pixel_samples = None
+            comfy.model_management.soft_empty_cache()
             dims = samples_in.ndim - 2
             if dims == 1 or self.extra_1d_channel is not None:
                 pixel_samples = self.decode_tiled_1d(samples_in)
@@ -2019,16 +2049,14 @@ class VAE:
             batch_number = max(1, batch_number)
             samples = None
             for x in range(0, pixel_samples.shape[0], batch_number):
-                pixels_in = (
-                    self.process_input(pixel_samples[x : x + batch_number])
-                    .to(self.vae_dtype)
-                    .to(self.device)
+                pixels_in = self.process_input(pixel_samples[x : x + batch_number]).to(
+                    self.vae_dtype
                 )
-                out = (
-                    self.first_stage_model.encode(pixels_in)
-                    .to(self.output_device)
-                    .float()
-                )
+                if getattr(self.first_stage_model, "comfy_has_chunked_io", False):
+                    out = self.first_stage_model.encode(pixels_in, device=self.device)
+                else:
+                    out = self.first_stage_model.encode(pixels_in.to(self.device))
+                out = out.to(self.output_device).float()
                 if samples is None:
                     samples = torch.empty(
                         (pixel_samples.shape[0],) + tuple(out.shape[1:]),
