@@ -1184,8 +1184,8 @@ async function main() {
 
   // ---------------------------------------------------------------------------
   // User-attachable LoRAs (first shipped for the fal Realism People LoRA).
-  // The same file applies to every mode, so the check runs across all eight
-  // workflow ids rather than a representative one.
+  // The same file applies to every mode, so the check runs across every
+  // workflow id rather than a representative one.
   // ---------------------------------------------------------------------------
   // The worker resolves loraId -> filename before the builder runs
   // (main/index.ts), so what arrives here is a filename. The extension is
@@ -1196,10 +1196,12 @@ async function main() {
   for (const workflowId of ids) {
     const template = await manager.getTemplate(workflowId);
     const isTurbo = workflowId.endsWith('_turbo');
+    const isBalanced = workflowId.endsWith('_balanced');
+    const hasWorkflowLora = isTurbo || isBalanced;
 
     const plain = buildWorkflowPrompt(job(workflowId, 125), template, defaultAssets(workflowId)).prompt;
     const bakedLoras = Object.values(plain).filter((node: any) => node.class_type === 'LoraLoaderModelOnly');
-    assert(bakedLoras.length === (isTurbo ? 1 : 0), `${workflowId} baseline LoRA count is unchanged`);
+    assert(bakedLoras.length === (hasWorkflowLora ? 1 : 0), `${workflowId} baseline LoRA count is unchanged`);
 
     const withLora = job(workflowId, 125);
     withLora.clientParams.loras = [LORA_NAME];
@@ -1218,23 +1220,28 @@ async function main() {
     );
 
     // The transformer still reaches the sampler through the new node, and the
-    // Turbo templates keep their step-distill LoRA ahead of it.
+    // accelerated templates keep their fixed Turbo/PDD LoRA ahead of it.
     const unetId = Object.keys(graph).find((id) => graph[id].class_type === 'UNETLoader');
     assert(unetId, `${workflowId} still loads the transformer through UNETLoader`);
-    if (isTurbo) {
-      const distill = Object.entries(graph).find(
+    if (hasWorkflowLora) {
+      const workflowLora = Object.entries(graph).find(
         ([, node]: [string, any]) =>
           node.class_type === 'LoraLoaderModelOnly' && node.inputs.lora_name !== LORA_FILE,
       ) as [string, any];
-      assert(distill[1].inputs.model[0] === unetId, `${workflowId} keeps the distill LoRA on the checkpoint`);
+      assert(workflowLora[1].inputs.model[0] === unetId, `${workflowId} keeps its fixed LoRA on the checkpoint`);
       assert(
-        injectedNode.inputs.model[0] === distill[0],
-        `${workflowId} appends the artist LoRA after the distill LoRA`,
+        injectedNode.inputs.model[0] === workflowLora[0],
+        `${workflowId} appends the artist LoRA after its fixed LoRA`,
       );
-      assert(
-        graph['16'].inputs.model[0] === injectedId,
-        `${workflowId} feeds the sigma shift from the end of the LoRA chain`,
-      );
+      if (isTurbo) {
+        assert(
+          graph['16'].inputs.model[0] === injectedId,
+          `${workflowId} feeds the sigma shift from the end of the LoRA chain`,
+        );
+      } else {
+        assert(graph['30'].inputs.model[0] === injectedId, `${workflowId} reschedules sigmas through the LoRA`);
+        assert(graph['33'].inputs.model[0] === injectedId, `${workflowId} guides sampling through the LoRA`);
+      }
     } else {
       assert(injectedNode.inputs.model[0] === unetId, `${workflowId} chains the LoRA straight off the checkpoint`);
       assert(graph['30'].inputs.model[0] === injectedId, `${workflowId} reschedules sigmas through the LoRA`);
@@ -1280,7 +1287,7 @@ async function main() {
     const emptyGraph = buildWorkflowPrompt(empty, template, defaultAssets(workflowId)).prompt as Record<string, any>;
     assert(
       Object.values(emptyGraph).filter((node: any) => node.class_type === 'LoraLoaderModelOnly').length ===
-        (isTurbo ? 1 : 0),
+        (hasWorkflowLora ? 1 : 0),
       `${workflowId} leaves the graph alone when no LoRA is attached`,
     );
   }
