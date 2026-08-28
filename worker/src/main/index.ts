@@ -304,6 +304,27 @@ async function main() {
     }
   }
 
+  // The Docker image and API model catalog are deployed independently. Fail
+  // closed if a newly baked workflow names a LoRA that the API catalog does
+  // not yet provide; accepting work in that state only produces ComfyUI's
+  // value_not_in_list validation error. A restart after the API deploy will
+  // reload the catalog and proceed normally.
+  const targetWorkflows = configLoader.getTargetWorkflows();
+  const staticLoraReferences = await templates.listStaticLoraReferences(targetWorkflows);
+  const missingStaticLoras = staticLoraReferences.filter(
+    (reference) => !configLoader.hasCatalogModelFile(reference.filename, 'models/loras')
+  );
+  if (missingStaticLoras.length > 0) {
+    const details = missingStaticLoras
+      .map((reference) =>
+        `${reference.workflowId}/${reference.templateId} node ${reference.nodeId}: ${reference.filename}`
+      )
+      .join('\n  - ');
+    throw new Error(
+      `Workflow templates require LoRAs missing from the API model catalog; refusing to advertise incompatible workflows:\n  - ${details}`
+    );
+  }
+
   // Log all available workflow template IDs
   const allTemplateWorkflows = templates.listWorkflowIds();
   logger.info(`Workflow templates available (${allTemplateWorkflows.length}): ${allTemplateWorkflows.join(', ')}`);

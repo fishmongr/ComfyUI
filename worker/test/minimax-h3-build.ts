@@ -82,6 +82,15 @@ async function main() {
     ids.includes('minimax-h3-ref2va-fp8_r2v_turbo'),
     'the dedicated ref2va Turbo reference-to-video workflow is registered',
   );
+  const staticLoras = await manager.listStaticLoraReferences(ids);
+  assert(
+    staticLoras.some((reference) =>
+      reference.workflowId === 'minimax-h3-fl2va-fp8_i2v_turbo' &&
+      reference.nodeId === '15' &&
+      reference.filename === 'minimax_h3_fl2v_turbo_4step_v1.1_768p_comfyui_bf16.safetensors'
+    ),
+    'startup catalog validation sees the baked Turbo v1.1 LoRA reference',
+  );
   for (const task of ['t2v', 'i2v', 'flf2v'] as const) {
     assert(
       ids.includes(`minimax-h3-fl2va-fp8_${task}_balanced` as WorkflowId),

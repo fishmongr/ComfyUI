@@ -565,6 +565,30 @@ export class WorkflowConfigLoader {
   }
 
   /**
+   * Check the complete API model catalog for a filename. Startup template
+   * compatibility uses the full catalog rather than a single workflow's
+   * dependency packs because some legacy graphs intentionally reuse a model
+   * acquired through another published workflow pack.
+   */
+  hasCatalogModelFile(filename: string, destinationFolder?: string): boolean {
+    if (!this.config) {
+      return false;
+    }
+    const normalizedDestination = destinationFolder
+      ? this.normalizeDestinationFolder(destinationFolder).replaceAll('\\', '/').replace(/\/$/, '')
+      : undefined;
+    return Object.values(this.config.downloads).some((group) =>
+      group.files.some((file) =>
+        file.tensorFile === filename &&
+        (!normalizedDestination ||
+          this.normalizeDestinationFolder(file.destinationFolder)
+            .replaceAll('\\', '/')
+            .replace(/\/$/, '') === normalizedDestination)
+      )
+    );
+  }
+
+  /**
    * Return the [key, group] pairs of the download packs a workflow depends on.
    * Used for pack-level gating (minVramGB, spicy).
    */

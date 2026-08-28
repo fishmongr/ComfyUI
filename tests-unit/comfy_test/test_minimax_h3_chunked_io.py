@@ -130,7 +130,6 @@ def test_vae_wrapper_preallocates_chunked_decode_output(monkeypatch):
     wrapper.latent_dim = 3
     wrapper.memory_used_decode = lambda _shape, _dtype: 1
     wrapper.vae_dtype = torch.float32
-    wrapper.vae_output_dtype = lambda: torch.float32
     wrapper.disable_offload = False
     wrapper.patcher = FakePatcher()
     wrapper.process_output = lambda pixels: pixels
@@ -140,9 +139,11 @@ def test_vae_wrapper_preallocates_chunked_decode_output(monkeypatch):
     monkeypatch.setattr(
         model_management, "load_models_gpu", lambda *_args, **_kwargs: None
     )
+    monkeypatch.setattr(model_management, "intermediate_dtype", lambda: torch.float16)
 
     decoded = wrapper.decode(torch.zeros(1, 24, 2, 2, 2))
 
     assert decoder.output_buffer.device.type == "cpu"
+    assert decoder.output_buffer.dtype == torch.float32
     assert decoded.shape == (1, 5, 32, 32, 3)
     assert torch.all(decoded == 0.25)

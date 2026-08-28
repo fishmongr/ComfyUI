@@ -54,6 +54,13 @@ export interface WorkflowTemplateInstance {
   defaultAssets?: Record<string, string>;
 }
 
+export interface StaticLoraReference {
+  workflowId: WorkflowId;
+  templateId: string;
+  nodeId: string;
+  filename: string;
+}
+
 function cloneDeep<T>(value: T): T {
   if (typeof structuredClone === 'function') {
     return structuredClone(value);
@@ -178,6 +185,46 @@ export class WorkflowTemplateManager {
   /** Get all template variants for a given workflow ID */
   listVariants(workflowId: WorkflowId): WorkflowTemplateDescriptor[] {
     return this.manifest.templates.filter((tpl) => tpl.workflowId === workflowId);
+  }
+
+  /**
+   * Return literal LoRA filenames baked into the selected workflow templates.
+   * These must be present in the API model catalog before the worker can
+   * safely advertise the workflow; otherwise ComfyUI rejects the prompt before
+   * execution with value_not_in_list.
+   */
+  async listStaticLoraReferences(workflowIds: WorkflowId[]): Promise<StaticLoraReference[]> {
+    const selected = new Set(workflowIds);
+    const references: StaticLoraReference[] = [];
+
+    for (const descriptor of this.manifest.templates) {
+      if (!selected.has(descriptor.workflowId)) continue;
+
+      const sourceManifest = descriptor.metadata?._sourceManifest as string | undefined;
+      const templateBaseDir = sourceManifest
+        ? this.manifestBaseDirs.get(sourceManifest) || this.baseDir
+        : this.baseDir;
+      const templatePath = path.isAbsolute(descriptor.path)
+        ? descriptor.path
+        : path.join(templateBaseDir, descriptor.path);
+      const graph = await this.loadGraph(templatePath);
+
+      for (const [nodeId, rawNode] of Object.entries(graph)) {
+        if (!rawNode || typeof rawNode !== 'object' || Array.isArray(rawNode)) continue;
+        const inputs = (rawNode as { inputs?: unknown }).inputs;
+        if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs)) continue;
+        const filename = (inputs as Record<string, unknown>).lora_name;
+        if (typeof filename !== 'string' || filename.length === 0) continue;
+        references.push({
+          workflowId: descriptor.workflowId,
+          templateId: descriptor.id,
+          nodeId,
+          filename,
+        });
+      }
+    }
+
+    return references;
   }
 
   /** Check if a workflow ID has any registered templates */

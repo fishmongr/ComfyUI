@@ -1817,6 +1817,13 @@ class VAE:
         out = self.first_stage_model.encode_tiled(x, **kwargs)
         return out.to(device=self.output_device, dtype=self.vae_output_dtype())
 
+    def vae_output_dtype(self):
+        # This fork intentionally keeps VAE outputs in float32 even when
+        # --fp16-intermediates is enabled. The chunked H3 decoder finalizes
+        # float32 pixels directly into this buffer, and the rest of the reverted
+        # VAE wrapper likewise uses .float() for encode/decode outputs.
+        return torch.float32
+
     def _owned_tiled_args(
         self, tile_x=None, tile_y=None, overlap=None, tile_t=None, overlap_t=None
     ):

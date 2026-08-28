@@ -260,18 +260,23 @@ async function main(): Promise<void> {
     assert(!fs.existsSync(integrityMarkerPath(existingWrong)), 'invalid existing file gets no marker');
 
     const inventoryValid = path.join(models, 'inventory-valid.safetensors');
-    const inventoryCorrupt = path.join(models, 'inventory-corrupt.safetensors');
+    const vaeModels = path.join(models, 'vae');
+    fs.mkdirSync(vaeModels, { recursive: true });
+    const inventoryCorrupt = path.join(vaeModels, 'minimax_h3_video_vae_fp16.safetensors');
     const inventoryMissing = path.join(models, 'inventory-missing.safetensors');
-    const inventoryFile = (localPath: string): ModelFileDescriptor => ({
+    const inventoryFile = (
+      localPath: string,
+      destinationFolder = 'models',
+    ): ModelFileDescriptor => ({
       tensorFile: path.basename(localPath),
-      destinationFolder: 'models',
+      destinationFolder,
       tensorDownload: `${baseUrl}/good`,
       bytes: payload.length,
       bytesExact: true,
       sha256: sha256(payload),
     });
     const inventoryValidFile = inventoryFile(inventoryValid);
-    const inventoryCorruptFile = inventoryFile(inventoryCorrupt);
+    const inventoryCorruptFile = inventoryFile(inventoryCorrupt, 'models/vae');
     const inventoryMissingFile = inventoryFile(inventoryMissing);
 
     fs.writeFileSync(inventoryValid, payload);
@@ -343,6 +348,18 @@ async function main(): Promise<void> {
       workflowDependencies: { 'test-workflow': ['test'] },
     };
     (inventoryLoader as unknown as { config: WorkflowConfig }).config = inventoryConfig;
+    assert(
+      inventoryLoader.hasCatalogModelFile('minimax_h3_video_vae_fp16.safetensors', 'models/vae'),
+      'the complete catalog lookup includes H3 VAE files under models/vae',
+    );
+    assert(
+      !inventoryLoader.hasCatalogModelFile('minimax_h3_video_vae_fp16.safetensors', 'models/loras'),
+      'the complete catalog lookup does not accept a matching filename from the wrong model folder',
+    );
+    assert(
+      !inventoryLoader.hasCatalogModelFile('missing-vae.safetensors', 'models/vae'),
+      'the complete catalog lookup rejects absent model files',
+    );
     const inventory = inventoryLoader.getLocalModelInventory(root);
     assert(inventory.installedFiles.length === 2, 'inventory counts only installed catalog files');
     assert(inventory.verifiedFiles.length === 1, 'inventory counts the current verified catalog file');
@@ -375,12 +392,23 @@ async function main(): Promise<void> {
     const cleanup = await manager.deleteCorruptModels(root, [refreshedCandidate]);
     assert(cleanup.deleted === 1 && cleanup.preserved === 0, 'Nosana recovery deletes the exact truncated file');
     assert(cleanup.freedBytes === payload.length - 1, 'truncated cleanup reports the reclaimed bytes');
-    assert(!fs.existsSync(inventoryCorrupt), 'corrupt catalog bytes are removed before recovery download');
+    assert(!fs.existsSync(inventoryCorrupt), 'corrupt cached H3 VAE bytes are removed before recovery download');
     assert(
       !fs.existsSync(integrityMarkerPath(inventoryCorrupt)),
       'corrupt cleanup also removes its stale integrity marker',
     );
     assert(fs.existsSync(inventoryValid), 'corrupt cleanup preserves verified catalog files');
+    const repairedVae = await manager.ensureModelsForWorkflowDetailed(root, [inventoryCorruptFile]);
+    assert(repairedVae.success, 'deleted corrupt H3 VAE is reacquired through the normal runtime download path');
+    assert(fs.readFileSync(inventoryCorrupt).equals(payload), 'runtime recovery installs the expected H3 VAE bytes');
+    assert(
+      verifyFileIntegrityMarkerSync(inventoryCorrupt, {
+        expectedSize: payload.length,
+        expectedSizeExact: true,
+        expectedSha256: sha256(payload),
+      }).valid,
+      'repaired H3 VAE receives the same current integrity marker as every other catalog model',
+    );
 
     const wrongDownload = path.join(models, 'wrong-download.safetensors');
     const wrongDownloadResult = await manager.downloadFile(`${baseUrl}/wrong-hash`, wrongDownload, {
