@@ -1,0 +1,242 @@
+{
+  "5": {
+    "inputs": {
+      "image": "placeholder.jpg"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "First Frame"
+    }
+  },
+  "10": {
+    "inputs": {
+      "unet_name": "minimax_h3_fl2va_pruned_fp8_scaled.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "MiniMax H3 FL2VA Model"
+    }
+  },
+  "11": {
+    "inputs": {
+      "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "type": "minimax",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "MiniMax H3 Text Encoder"
+    }
+  },
+  "12": {
+    "inputs": {
+      "vae_name": "minimax_h3_video_vae_fp16.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "MiniMax H3 Video VAE"
+    }
+  },
+  "13": {
+    "inputs": {
+      "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "MiniMax H3 Audio VAE"
+    }
+  },
+  "20": {
+    "inputs": {
+      "clip": [
+        "11",
+        0
+      ],
+      "vae": [
+        "12",
+        0
+      ],
+      "prompt": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Live-action 35mm street cinematography begins exactly from <Picture 1>, preserving the woman's face, hairstyle, red jacket, wet street, and neon lighting. In a handheld medium shot on a fast 50mm lens with shallow focus, she lowers her phone from her ear, looks left, and her breath becomes visible in the cold. [Shot 2] At 00:02.000, the camera cuts to a Truck Right with small amplitude at slow speed as a bus passes behind her and its headlights sweep across her face and jacket. She turns toward the camera and says in a quiet, certain voice (S1): <d>[English] The last bus never comes this way.</d> [Shot 3] At 00:04.000, the camera cuts back to a handheld medium shot as she steps toward the camera and exits left, leaving the rain-slicked street in focus. Do not add text overlays or slow motion, and do not change her clothing or hairstyle.\n\noverall_soundscape: Steady rain falls on asphalt. Tyres hiss through standing water, the bus's diesel rumble rises and falls as it passes, and one distant horn sounds.\n\nnon_diegetic_music: N/A",
+      "width": 1344,
+      "height": 768,
+      "length": 124,
+      "first_frame": [
+        "5",
+        0
+      ]
+    },
+    "class_type": "MiniMaxH3ImageToVideo",
+    "_meta": {
+      "title": "MiniMax H3 Text and Keyframes"
+    }
+  },
+  "30": {
+    "inputs": {
+      "model": [
+        "15",
+        0
+      ],
+      "scheduler": "simple",
+      "steps": 8,
+      "denoise": 1
+    },
+    "class_type": "BasicScheduler",
+    "_meta": {
+      "title": "MiniMax H3 Scheduler"
+    }
+  },
+  "31": {
+    "inputs": {
+      "sampler_name": "euler"
+    },
+    "class_type": "KSamplerSelect",
+    "_meta": {
+      "title": "MiniMax H3 Sampler"
+    }
+  },
+  "32": {
+    "inputs": {
+      "noise_seed": 1
+    },
+    "class_type": "RandomNoise",
+    "_meta": {
+      "title": "Random Noise"
+    }
+  },
+  "33": {
+    "inputs": {
+      "model": [
+        "15",
+        0
+      ],
+      "conditioning": [
+        "20",
+        0
+      ]
+    },
+    "class_type": "BasicGuider",
+    "_meta": {
+      "title": "MiniMax H3 Guider"
+    }
+  },
+  "34": {
+    "inputs": {
+      "noise": [
+        "32",
+        0
+      ],
+      "guider": [
+        "33",
+        0
+      ],
+      "sampler": [
+        "31",
+        0
+      ],
+      "sigmas": [
+        "30",
+        0
+      ],
+      "latent_image": [
+        "20",
+        1
+      ]
+    },
+    "class_type": "SamplerCustomAdvanced",
+    "_meta": {
+      "title": "Sample MiniMax H3"
+    }
+  },
+  "35": {
+    "inputs": {
+      "av_latent": [
+        "34",
+        0
+      ]
+    },
+    "class_type": "LTXVSeparateAVLatent",
+    "_meta": {
+      "title": "Separate Video and Audio Latents"
+    }
+  },
+  "40": {
+    "inputs": {
+      "samples": [
+        "35",
+        0
+      ],
+      "vae": [
+        "12",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "Decode Video"
+    }
+  },
+  "41": {
+    "inputs": {
+      "samples": [
+        "35",
+        1
+      ],
+      "vae": [
+        "13",
+        0
+      ]
+    },
+    "class_type": "VAEDecodeAudio",
+    "_meta": {
+      "title": "Decode Stereo Audio"
+    }
+  },
+  "50": {
+    "inputs": {
+      "images": [
+        "40",
+        0
+      ],
+      "fps": 24,
+      "audio": [
+        "41",
+        0
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Create 24fps Video with Audio"
+    }
+  },
+  "60": {
+    "inputs": {
+      "video": [
+        "50",
+        0
+      ],
+      "filename_prefix": "video/MiniMax-H3",
+      "format": "mp4",
+      "codec": "auto",
+      "crf": 18
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Save MiniMax H3 Video"
+    }
+  },
+  "15": {
+    "inputs": {
+      "model": [
+        "10",
+        0
+      ],
+      "lora_name": "MiniMax-H3-FL2VA-Acc-8Step_pruned_comfy.safetensors",
+      "strength_model": 1
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "Load MiniMax H3 PDD 8-Step LoRA"
+    }
+  }
+}

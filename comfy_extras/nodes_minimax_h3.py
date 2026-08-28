@@ -65,16 +65,55 @@ def adapt_canvas(width, height):
 def downscale_to_area(width, height, max_pixels):
     """Aspect-preserving, down-only sizing on H3's 32px spatial grid."""
     scale = min(1.0, math.sqrt(max_pixels / (width * height)))
-    return (
+    scaled_width = width * scale
+    scaled_height = height * scale
+    target_width = max(
+        CANVAS_MULTIPLE,
+        round(scaled_width / CANVAS_MULTIPLE) * CANVAS_MULTIPLE,
+    )
+    target_height = max(
+        CANVAS_MULTIPLE,
+        round(scaled_height / CANVAS_MULTIPLE) * CANVAS_MULTIPLE,
+    )
+
+    # Grid alignment must not turn a down-only resize into a slight upscale.
+    target_width = min(
+        target_width,
         max(
             CANVAS_MULTIPLE,
-            round(width * scale / CANVAS_MULTIPLE) * CANVAS_MULTIPLE,
-        ),
-        max(
-            CANVAS_MULTIPLE,
-            round(height * scale / CANVAS_MULTIPLE) * CANVAS_MULTIPLE,
+            math.floor(width / CANVAS_MULTIPLE) * CANVAS_MULTIPLE,
         ),
     )
+    target_height = min(
+        target_height,
+        max(
+            CANVAS_MULTIPLE,
+            math.floor(height / CANVAS_MULTIPLE) * CANVAS_MULTIPLE,
+        ),
+    )
+
+    # Independent nearest-grid rounding can cross the requested area cap.
+    if target_width * target_height > max_pixels:
+        target_width = max(
+            CANVAS_MULTIPLE,
+            math.floor(scaled_width / CANVAS_MULTIPLE) * CANVAS_MULTIPLE,
+        )
+        target_height = max(
+            CANVAS_MULTIPLE,
+            math.floor(scaled_height / CANVAS_MULTIPLE) * CANVAS_MULTIPLE,
+        )
+
+    # A clamped 32px short edge can still leave an extreme aspect ratio over
+    # budget, so reduce the longer grid axis until the final area fits.
+    while target_width * target_height > max_pixels:
+        if target_width >= target_height and target_width > CANVAS_MULTIPLE:
+            target_width -= CANVAS_MULTIPLE
+        elif target_height > CANVAS_MULTIPLE:
+            target_height -= CANVAS_MULTIPLE
+        else:
+            break
+
+    return target_width, target_height
 
 
 def _resize(image, width, height, crop):

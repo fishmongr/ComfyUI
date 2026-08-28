@@ -1,0 +1,261 @@
+{
+  "5": {
+    "inputs": {
+      "image": "placeholder.jpg"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Reference Image 1"
+    }
+  },
+  "10": {
+    "inputs": {
+      "unet_name": "minimax_h3_ref2va_pruned_fp8_scaled.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "MiniMax H3 REF2VA Model"
+    }
+  },
+  "11": {
+    "inputs": {
+      "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "type": "minimax",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "MiniMax H3 Text Encoder"
+    }
+  },
+  "12": {
+    "inputs": {
+      "vae_name": "minimax_h3_video_vae_fp16.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "MiniMax H3 Video VAE"
+    }
+  },
+  "13": {
+    "inputs": {
+      "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "MiniMax H3 Audio VAE"
+    }
+  },
+  "20": {
+    "inputs": {
+      "clip": [
+        "11",
+        0
+      ],
+      "vae": [
+        "12",
+        0
+      ],
+      "audio_vae": [
+        "13",
+        0
+      ],
+      "prompt": "subject_definitions:\n<Subject 1> is the woman in <Picture 1>; preserve her face, hairstyle, and red jacket.\n\nsummary:\n[reference generation] The target video shows <Subject 1> walking through a rain-slicked neon street, then stopping beneath a streetlight and speaking to the camera.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - her identity, hairstyle, and red jacket remain stable.\n\ndetailed_description:\nThe target video uses live-action 35mm street cinematography with a wet neon lighting palette. [Shot 1] <Subject 1> walks toward the camera along a rain-slicked street in a handheld medium Tracking Shot on a fast 50mm lens with shallow focus. A bus passes behind her and its headlights sweep across her face. She stops beneath a streetlight, glances over her shoulder, turns back toward the camera, and says in a low, steady voice (S1): <d>[English] I knew you'd find me here.</d> The camera settles into a stable medium close-up while the street lights bloom behind her. Keep the frame free of on-screen text, subtitles, logos, watermarks, extra people, distorted hands, and strong camera shake.\n\noverall_soundscape:\nSteady rain falls on asphalt while tyres hiss through standing water and distant traffic moves through the scene.\n\nnon_diegetic_music:\nA low warm synth pad enters beneath the final portrait and swells gently to the end.",
+      "width": 1344,
+      "height": 768,
+      "length": 124,
+      "ref_image_size": "match",
+      "ref_video_size": "match",
+      "ref_images.ref_image_0": [
+        "5",
+        0
+      ],
+      "ref_images.ref_image_1": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "MiniMaxH3ReferenceToVideo",
+    "_meta": {
+      "title": "MiniMax H3 Reference to Video"
+    }
+  },
+  "30": {
+    "inputs": {
+      "model": [
+        "15",
+        0
+      ],
+      "scheduler": "simple",
+      "steps": 8,
+      "denoise": 1
+    },
+    "class_type": "BasicScheduler",
+    "_meta": {
+      "title": "MiniMax H3 Scheduler"
+    }
+  },
+  "31": {
+    "inputs": {
+      "sampler_name": "euler"
+    },
+    "class_type": "KSamplerSelect",
+    "_meta": {
+      "title": "MiniMax H3 Sampler"
+    }
+  },
+  "32": {
+    "inputs": {
+      "noise_seed": 1
+    },
+    "class_type": "RandomNoise",
+    "_meta": {
+      "title": "Random Noise"
+    }
+  },
+  "33": {
+    "inputs": {
+      "model": [
+        "15",
+        0
+      ],
+      "conditioning": [
+        "20",
+        0
+      ]
+    },
+    "class_type": "BasicGuider",
+    "_meta": {
+      "title": "MiniMax H3 Guider"
+    }
+  },
+  "34": {
+    "inputs": {
+      "noise": [
+        "32",
+        0
+      ],
+      "guider": [
+        "33",
+        0
+      ],
+      "sampler": [
+        "31",
+        0
+      ],
+      "sigmas": [
+        "30",
+        0
+      ],
+      "latent_image": [
+        "20",
+        1
+      ]
+    },
+    "class_type": "SamplerCustomAdvanced",
+    "_meta": {
+      "title": "Sample MiniMax H3"
+    }
+  },
+  "35": {
+    "inputs": {
+      "av_latent": [
+        "34",
+        0
+      ]
+    },
+    "class_type": "LTXVSeparateAVLatent",
+    "_meta": {
+      "title": "Separate Video and Audio Latents"
+    }
+  },
+  "40": {
+    "inputs": {
+      "samples": [
+        "35",
+        0
+      ],
+      "vae": [
+        "12",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "Decode Video"
+    }
+  },
+  "41": {
+    "inputs": {
+      "samples": [
+        "35",
+        1
+      ],
+      "vae": [
+        "13",
+        0
+      ]
+    },
+    "class_type": "VAEDecodeAudio",
+    "_meta": {
+      "title": "Decode Stereo Audio"
+    }
+  },
+  "50": {
+    "inputs": {
+      "images": [
+        "40",
+        0
+      ],
+      "fps": 24,
+      "audio": [
+        "41",
+        0
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Create 24fps Video with Audio"
+    }
+  },
+  "60": {
+    "inputs": {
+      "video": [
+        "50",
+        0
+      ],
+      "filename_prefix": "video/MiniMax-H3-R2V",
+      "format": "mp4",
+      "codec": "auto",
+      "crf": 18
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Save MiniMax H3 Video"
+    }
+  },
+  "6": {
+    "inputs": {
+      "image": "placeholder.jpg"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Reference Image 2"
+    }
+  },
+  "15": {
+    "inputs": {
+      "model": [
+        "10",
+        0
+      ],
+      "lora_name": "MiniMax-H3-Ref2VA-Acc-8Step_pruned_comfy.safetensors",
+      "strength_model": 1
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "Load MiniMax H3 PDD 8-Step LoRA"
+    }
+  }
+}

@@ -192,10 +192,14 @@ class Attention(nn.Module):
         else:
             q = self.q_norm(q.view(s, self.heads, self.head_dim))
             k = self.k_norm(k.view(s, self.heads, self.head_dim))
-        v = v.clone()
         q = q.transpose(0, 1).unsqueeze(0)
         k = k.transpose(0, 1).unsqueeze(0)
-        v = v.transpose(0, 1).unsqueeze(0)
+        backend_v = v.transpose(0, 1).unsqueeze(0)
+        # Detach from the fused QKV buffer while materializing the layout used
+        # by attention backends, avoiding clone() plus a later contiguous copy.
+        v = torch.empty_like(backend_v, memory_format=torch.contiguous_format).copy_(
+            backend_v
+        )
         out = optimized_attention(
             q,
             k,
@@ -430,14 +434,78 @@ class FinalLayer(nn.Module):
             hidden, audio_dim, bias=True, dtype=torch.float32, device=device
         )
 
-    def forward(self, x, t_emb, video_seg, audio_seg):
+    def forward(self, x, t_emb, video_seg, audio_seg, sigma, sample_sigmas, shifts):
         # video_seg / audio_seg: (start, stop, timestep_row) of the target streams
         shift, scale = self.adaln_proj(t_emb)
         va, vb, vrow = video_seg
         aa, ab, arow = audio_seg
         hv = (self.norm(x[va:vb]) * (1.0 + scale[vrow]) + shift[vrow]).to(torch.float32)
         ha = (self.norm(x[aa:ab]) * (1.0 + scale[arow]) + shift[arow]).to(torch.float32)
-        return self.video_out(hv), self.audio_out(ha)
+
+        n = _pdd_bank_size(self.video_out, "video")
+        audio_n = _pdd_bank_size(self.audio_out, "audio")
+        if audio_n != n:
+            raise ValueError(
+                f"MiniMax H3 PDD output heads use inconsistent bank sizes: "
+                f"video={n}, audio={audio_n}"
+            )
+        if n == 1:
+            return self.video_out(hv), self.audio_out(ha)
+
+        # PDD output head bank: row block 0 is a full head, while later blocks
+        # are offsets from it. A step consumes the dt-weighted mean of the heads
+        # it spans.
+        if sample_sigmas is None:
+            raise ValueError("MiniMax H3 PDD heads need the sampler's sigma schedule")
+        i = int((sample_sigmas - sigma).abs().argmin())
+        sigma_next = sample_sigmas[min(i + 1, sample_sigmas.shape[0] - 1)]
+        start, stop = (
+            round(float(1.0 - time_shift_sigma(s, shifts[0], 1.0)) * n)
+            for s in (sigma, sigma_next)
+        )
+        start = min(start, n - 1)
+        stop = max(stop, start + 1)
+        return (
+            _pdd_head(self.video_out, hv, n, start, stop, shifts[0]),
+            _pdd_head(self.audio_out, ha, n, start, stop, shifts[1]),
+        )
+
+
+def _pdd_bank_size(head, stream):
+    weight_rows = head.weight.shape[0]
+    output_rows = head.out_features
+    bias_rows = None if head.bias is None else head.bias.shape[0]
+    if weight_rows % output_rows != 0 or bias_rows != weight_rows:
+        raise ValueError(
+            f"Invalid MiniMax H3 {stream} PDD head bank: "
+            f"weight rows={weight_rows}, bias rows={bias_rows}, "
+            f"output rows={output_rows}"
+        )
+    return weight_rows // output_rows
+
+
+def _pdd_head(head, hidden, n, start, stop, flow_shift):
+    grid = torch.linspace(1.0, 0.0, n + 1, dtype=torch.float64)
+    dt = (1.0 - flow_shift * grid / (1.0 + (flow_shift - 1.0) * grid)).diff()[
+        start:stop
+    ]
+    blend = (dt / dt.sum()).to(hidden)
+    weight, bias, offload_stream = comfy.ops.cast_bias_weight(
+        head, hidden, offloadable=True
+    )
+    try:
+        rows = weight.reshape(n, -1, weight.shape[1])
+        bias_rows = bias.reshape(n, -1)
+        first = max(start, 1)
+        return nn.functional.linear(
+            hidden,
+            rows[0]
+            + torch.einsum("n,noi->oi", blend[first - start :], rows[first:stop]),
+            bias_rows[0]
+            + torch.einsum("n,no->o", blend[first - start :], bias_rows[first:stop]),
+        )
+    finally:
+        comfy.ops.uncast_bias_weight(head, weight, bias, offload_stream)
 
 
 class PackedLayout:
@@ -1002,7 +1070,15 @@ class MiniMaxH3Model(nn.Module):
         audio_seg = next(
             (a, b, t_row[seg_t["audio"]]) for a, b, k in layout.segments if k == "audio"
         )
-        v, a = self.final_layer(h, t_emb, video_seg, audio_seg)
+        v, a = self.final_layer(
+            h,
+            t_emb,
+            video_seg,
+            audio_seg,
+            sigma_v,
+            transformer_options.get("sample_sigmas"),
+            (shift_v, shift_a),
+        )
 
         video_out = unpatchify_video(
             v, latent_t, lat_h // 2, lat_w // 2, self.latents_dim, self.patch_size

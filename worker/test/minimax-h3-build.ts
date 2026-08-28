@@ -72,13 +72,21 @@ const refAudioKeys = (graph: Record<string, any>) => refKeys(graph, 'ref_audios.
 async function main() {
   const manager = await WorkflowTemplateManager.create(MANIFEST);
   const ids = manager.listWorkflowIds();
-  assert(ids.length === 8, 'three FL2VA workflows, their turbo variants, and both REF2VA r2v modes are registered');
+  assert(ids.length === 12, 'Standard, Balanced, and Turbo H3 workflows are registered for all four modes');
   assert(ids.includes('minimax-h3-ref2va-fp8_r2v'), 'the ref2va reference-to-video workflow is registered');
+  assert(
+    ids.includes('minimax-h3-ref2va-fp8_r2v_balanced'),
+    'the PDD Balanced reference-to-video workflow is registered',
+  );
   assert(
     ids.includes('minimax-h3-ref2va-fp8_r2v_turbo'),
     'the dedicated ref2va Turbo reference-to-video workflow is registered',
   );
   for (const task of ['t2v', 'i2v', 'flf2v'] as const) {
+    assert(
+      ids.includes(`minimax-h3-fl2va-fp8_${task}_balanced` as WorkflowId),
+      `the ${task} Balanced variant is registered`,
+    );
     assert(
       ids.includes(`minimax-h3-fl2va-fp8_${task}_turbo` as WorkflowId),
       `the ${task} turbo variant is registered`,
@@ -145,6 +153,61 @@ async function main() {
       JSON.stringify(template.descriptor.allowedValues?.sampler) ===
         JSON.stringify(['res_multistep']),
       `${workflowId} keeps res_multistep as its only supported sampler`,
+    );
+  }
+
+  // Balanced: Alibaba PAI PDD reshapes the standard output projection into a
+  // 32-head bank. The converted/pruned LoRA must be applied at full strength,
+  // with its validated 8-step Euler/simple recipe and no Turbo sigma override.
+  const balancedCases: [WorkflowId, AssetMap, string][] = [
+    [
+      'minimax-h3-fl2va-fp8_t2v_balanced',
+      {},
+      'MiniMax-H3-FL2VA-Acc-8Step_pruned_comfy.safetensors',
+    ],
+    [
+      'minimax-h3-fl2va-fp8_i2v_balanced',
+      { referenceImage: { path: 'first.png' } },
+      'MiniMax-H3-FL2VA-Acc-8Step_pruned_comfy.safetensors',
+    ],
+    [
+      'minimax-h3-fl2va-fp8_flf2v_balanced',
+      { referenceImage: { path: 'first.png' }, referenceImageEnd: { path: 'last.png' } },
+      'MiniMax-H3-FL2VA-Acc-8Step_pruned_comfy.safetensors',
+    ],
+    [
+      'minimax-h3-ref2va-fp8_r2v_balanced',
+      { referenceImage1: { path: 'identity.png' } },
+      'MiniMax-H3-Ref2VA-Acc-8Step_pruned_comfy.safetensors',
+    ],
+  ];
+  for (const [workflowId, assets, loraName] of balancedCases) {
+    const template = await manager.getTemplate(workflowId);
+    const balanced = buildWorkflowPrompt(job(workflowId, 125), template, assets).prompt;
+    assert(
+      balanced['15'].class_type === 'LoraLoaderModelOnly' &&
+        (balanced['15'].inputs as any).lora_name === loraName &&
+        (balanced['15'].inputs as any).strength_model === 1,
+      `${workflowId} applies the matching PDD LoRA at full strength`,
+    );
+    assert(
+      (balanced['30'].inputs as any).model[0] === '15' &&
+        (balanced['33'].inputs as any).model[0] === '15' &&
+        !balanced['16'],
+      `${workflowId} schedules and guides through PDD without a Turbo sigma override`,
+    );
+    assert(
+      (balanced['30'].inputs as any).steps === 8 &&
+        (balanced['31'].inputs as any).sampler_name === 'euler' &&
+        (balanced['30'].inputs as any).scheduler === 'simple',
+      `${workflowId} pins the benchmarked 8-step Euler/simple recipe`,
+    );
+    const descriptorDefaults = template.descriptor.metadata?.defaults as Record<string, unknown>;
+    assert(
+      descriptorDefaults.steps === 8 &&
+        descriptorDefaults.sampler === 'euler' &&
+        JSON.stringify(template.descriptor.allowedValues?.sampler) === JSON.stringify(['euler']),
+      `${workflowId} publishes only its validated Balanced sampler settings`,
     );
   }
 
@@ -368,6 +431,13 @@ async function main() {
       { referenceImage: { path: 'first.png' }, referenceImageEnd: { path: 'last.png' } },
     ],
     ['minimax-h3-ref2va-fp8_r2v', { referenceImage1: { path: 'ref1.png' } }],
+    ['minimax-h3-fl2va-fp8_t2v_balanced', {}],
+    ['minimax-h3-fl2va-fp8_i2v_balanced', { referenceImage: { path: 'first.png' } }],
+    [
+      'minimax-h3-fl2va-fp8_flf2v_balanced',
+      { referenceImage: { path: 'first.png' }, referenceImageEnd: { path: 'last.png' } },
+    ],
+    ['minimax-h3-ref2va-fp8_r2v_balanced', { referenceImage1: { path: 'ref1.png' } }],
     ['minimax-h3-ref2va-fp8_r2v_turbo', { referenceImage1: { path: 'ref1.png' } }],
   ];
   for (const [workflowId, fpsAssets] of fpsPinCases) {
