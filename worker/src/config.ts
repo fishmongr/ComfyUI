@@ -324,9 +324,11 @@ const numeric = (value: string | undefined, fallback: number) => {
 };
 
 /**
- * Nosana workers use ephemeral storage, so runtime downloads are disabled by
- * default. Preserve any explicitly supplied value, including false-like values
- * such as 0, false, and no.
+ * Nosana workers receive their workflow assets through the deployment resource
+ * bundle, so runtime workflow-model downloads are disabled by default. User
+ * LoRAs remain eligible for on-demand download unless an operator explicitly
+ * opts out. Preserve any supplied value, including false-like values such as
+ * 0, false, and no.
  */
 function applyNosanaDownloadDefaults(): {
   isNosanaWorker: boolean;
@@ -345,7 +347,7 @@ function applyNosanaDownloadDefaults(): {
     process.env.DISABLE_AUTOMATIC_DOWNLOADS = '1';
   }
   if (process.env.DISABLE_LORA_DOWNLOADS === undefined) {
-    process.env.DISABLE_LORA_DOWNLOADS = '1';
+    process.env.DISABLE_LORA_DOWNLOADS = '0';
   }
 
   return {
@@ -482,27 +484,33 @@ export function loadConfig(): WorkerConfig {
     ? numeric(process.env.MAX_MODEL_FOLDER_SIZE_GB, 0)
     : undefined;
   // A non-positive folder allowance means "no downloads" at the storage gate.
-  // Promote it to the top-level policy too so startup and socket routing do not
+  // Promote it to both top-level policies so startup and socket routing do not
   // attempt work that the downloader will inevitably reject. Invalid numeric
   // input also resolves to zero above and therefore fails closed.
+  const downloadsBlockedByStorageCap =
+    maxModelFolderSizeGB !== undefined && maxModelFolderSizeGB <= 0;
   const disableAutomaticDownloads =
     disableAutomaticDownloadsRequested ||
-    (maxModelFolderSizeGB !== undefined && maxModelFolderSizeGB <= 0);
+    downloadsBlockedByStorageCap;
 
-  // Enable runtime LoRA downloads by default. DISABLE_AUTOMATIC_DOWNLOADS is
-  // the broad master switch and therefore also disables on-demand LoRAs.
-  // DISABLE_LORA_DOWNLOADS is the selective, user-facing cached-only mode.
+  // An explicit false-like LoRA policy separates workflow-model and user-LoRA
+  // downloads. With no LoRA policy, keep DISABLE_AUTOMATIC_DOWNLOADS=1's
+  // historical fully cached-only behavior for regular operators. Nosana's
+  // provider default above supplies the explicit split policy. A non-positive
+  // shared model-folder cap still blocks both kinds of download.
   // Keep ENABLE_LORA_DOWNLOADS=0/false/no as a backwards-compatible alias.
-  const disableLoraDownloads = ['1', 'true', 'yes'].includes(
-    (process.env.DISABLE_LORA_DOWNLOADS || '').trim().toLowerCase(),
-  );
+  const loraDownloadPolicy =
+    (process.env.DISABLE_LORA_DOWNLOADS || '').trim().toLowerCase();
+  const disableLoraDownloads = ['1', 'true', 'yes'].includes(loraDownloadPolicy);
+  const enableLoraDownloadsExplicitly = ['0', 'false', 'no'].includes(loraDownloadPolicy);
   const legacyLoraDownloadsDisabled = ['0', 'false', 'no'].includes(
     (process.env.ENABLE_LORA_DOWNLOADS || '').trim().toLowerCase(),
   );
   const enableLoraDownloads =
-    !disableAutomaticDownloads &&
+    !downloadsBlockedByStorageCap &&
     !disableLoraDownloads &&
-    !legacyLoraDownloadsDisabled;
+    !legacyLoraDownloadsDisabled &&
+    (!disableAutomaticDownloadsRequested || enableLoraDownloadsExplicitly);
 
   return {
     apiKey,

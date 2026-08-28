@@ -213,8 +213,8 @@ Configure your Salad container with ONE of these worker images:
 3. **Environment Variables** (optional):
    - `SOGNI_ENV` - `production` (default), `staging`, or `local`
    - `MAX_MODEL_FOLDER_SIZE_GB` - **Set this on Salad.** See below.
-   - `DISABLE_AUTOMATIC_DOWNLOADS=1` - Serve only preinstalled workflows and cached LoRAs.
-   - `DISABLE_LORA_DOWNLOADS=1` - Keep workflow downloads enabled, but serve only cached user LoRAs.
+   - `DISABLE_AUTOMATIC_DOWNLOADS=1` - Serve only preinstalled workflows and cached user LoRAs unless `DISABLE_LORA_DOWNLOADS=0` is explicit.
+   - `DISABLE_LORA_DOWNLOADS=1` - Serve only cached user LoRAs; workflow-model downloads retain their own policy.
 4. **GPU**: RTX 4090/5090, H100, or A100 recommended (24GB+ VRAM for video)
 5. **Storage**: Request 100-200GB via the Disk Space option in the Portal, or
    `"storage_amount"` (in MB) on the `resources` object via the API.
@@ -260,21 +260,22 @@ Environment:
 ```
 
 The presence of Nosana's `NOSANA_GROUP_ID` environment variable automatically
-defaults both `DISABLE_AUTOMATIC_DOWNLOADS=1` and `DISABLE_LORA_DOWNLOADS=1`.
-An explicitly supplied value for either variable takes precedence over its
-Nosana default; set both to `0` to enable all runtime downloads. Downloads only
-persist where a real volume is mounted, so enabling them with ephemeral
-container storage causes assets to be re-fetched on each placement.
+defaults `DISABLE_AUTOMATIC_DOWNLOADS=1` and `DISABLE_LORA_DOWNLOADS=0`. That
+keeps the deployment's pre-staged workflow catalog cached-only while allowing
+user-requested LoRAs to download at runtime. An explicitly supplied value for
+either variable takes precedence. Downloads only persist where a real volume is
+mounted, so enabling them with ephemeral container storage causes assets to be
+re-fetched on each placement.
 
-`DISABLE_AUTOMATIC_DOWNLOADS=1` is the broad download opt-out for Comfy Worker:
-the worker advertises only complete workflows already present on disk and uses
-only cached user LoRAs. `DISABLE_LORA_DOWNLOADS=1` is narrower: workflow model
-downloads remain enabled, while a LoRA-requesting job is accepted only when all
-of its LoRA files are already cached. In both modes the worker reports its
-policy and local inventory to the Supernet so missing assets are routed to a
-different worker instead of being requested from this host. LoRAs that are
-fixed dependencies of a workflow remain workflow model files and are governed
-by the broad setting.
+`DISABLE_AUTOMATIC_DOWNLOADS=1` keeps its backward-compatible cached-only
+meaning when no LoRA policy is supplied: the worker serves only complete local
+workflows and cached user LoRAs. Explicit `DISABLE_LORA_DOWNLOADS=0` separates
+the policies, allowing user-requested LoRAs while workflow-model downloads stay
+off; `DISABLE_LORA_DOWNLOADS=1` keeps LoRAs cached-only. The worker reports both
+policies and its local inventory to the Supernet so missing assets are routed
+only to workers allowed to fetch them. LoRAs that are fixed dependencies of a
+workflow remain workflow model files and are governed by
+`DISABLE_AUTOMATIC_DOWNLOADS`.
 
 On a multi-GPU host, set the chosen opt-out in every generated `.envN` file.
 All instances share the model volume, so leaving runtime LoRA downloads enabled

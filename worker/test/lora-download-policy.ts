@@ -128,15 +128,15 @@ async function main(): Promise<void> {
     assert(!defaults.isNosanaWorker, 'ordinary workers are not classified as Nosana');
 
     const nosanaDefaults = configFor(root, { NOSANA_GROUP_ID: 'test-nosana-group' });
-    assert(nosanaDefaults.disableAutomaticDownloads, 'Nosana disables automatic downloads by default');
-    assert(!nosanaDefaults.enableLoraDownloads, 'Nosana disables runtime LoRA downloads by default');
+    assert(nosanaDefaults.disableAutomaticDownloads, 'Nosana disables workflow-model downloads by default');
+    assert(nosanaDefaults.enableLoraDownloads, 'Nosana enables runtime LoRA downloads by default');
     assert(nosanaDefaults.isNosanaWorker, 'NOSANA_GROUP_ID classifies the worker as Nosana');
     assert(
       nosanaDefaults.nosanaDownloadOptOutWasDefaulted,
       'Nosana records when its cached-only workflow-model policy was implicit',
     );
-    assert(process.env.DISABLE_AUTOMATIC_DOWNLOADS === '1', 'Nosana sets the automatic-download opt-out env default');
-    assert(process.env.DISABLE_LORA_DOWNLOADS === '1', 'Nosana sets the LoRA-download opt-out env default');
+    assert(process.env.DISABLE_AUTOMATIC_DOWNLOADS === '1', 'Nosana sets the workflow-download opt-out env default');
+    assert(process.env.DISABLE_LORA_DOWNLOADS === '0', 'Nosana sets the runtime LoRA download env default');
     assert(
       shouldRecoverNosanaModelInventory(nosanaDefaults, 0),
       'default-cached Nosana workers recover when zero catalog files are verified',
@@ -187,9 +187,17 @@ async function main(): Promise<void> {
       'partial-cache recovery preserves an explicit Nosana automatic-download opt-out',
     );
 
-    const broadOptOut = configFor(root, { DISABLE_AUTOMATIC_DOWNLOADS: 'yes' });
-    assert(broadOptOut.disableAutomaticDownloads, 'broad opt-out accepts yes');
-    assert(!broadOptOut.enableLoraDownloads, 'broad opt-out also disables runtime LoRA downloads');
+    const workflowOptOut = configFor(root, { DISABLE_AUTOMATIC_DOWNLOADS: 'yes' });
+    assert(workflowOptOut.disableAutomaticDownloads, 'workflow opt-out accepts yes');
+    assert(!workflowOptOut.enableLoraDownloads, 'legacy workflow opt-out remains cached-only without an explicit LoRA override');
+
+    const splitNosanaPolicy = configFor(root, {
+      NOSANA_GROUP_ID: 'test-nosana-group',
+      DISABLE_AUTOMATIC_DOWNLOADS: '1',
+      DISABLE_LORA_DOWNLOADS: '0',
+    });
+    assert(splitNosanaPolicy.disableAutomaticDownloads, 'Nosana keeps workflow downloads disabled');
+    assert(splitNosanaPolicy.enableLoraDownloads, 'Nosana explicitly enables runtime LoRA downloads');
 
     const selectiveOptOut = configFor(root, { DISABLE_LORA_DOWNLOADS: 'true' });
     assert(!selectiveOptOut.disableAutomaticDownloads, 'selective LoRA opt-out keeps workflow downloads enabled');
@@ -204,6 +212,9 @@ async function main(): Promise<void> {
     const negativeCap = configFor(root, { MAX_MODEL_FOLDER_SIZE_GB: '-1' });
     assert(negativeCap.disableAutomaticDownloads, 'negative model-folder cap fails closed instead of advertising downloads');
     assert(!negativeCap.enableLoraDownloads, 'negative model-folder cap also disables runtime LoRA downloads');
+    const invalidCap = configFor(root, { MAX_MODEL_FOLDER_SIZE_GB: 'not-a-number' });
+    assert(invalidCap.disableAutomaticDownloads, 'invalid model-folder cap fails closed instead of advertising downloads');
+    assert(!invalidCap.enableLoraDownloads, 'invalid model-folder cap also disables runtime LoRA downloads');
     const cappedNosana = configFor(root, {
       NOSANA_GROUP_ID: 'test-nosana-group',
       MAX_MODEL_FOLDER_SIZE_GB: '0',
@@ -356,10 +367,16 @@ async function main(): Promise<void> {
     );
     assert(capacity.downloadHeadroomBytes > 0, 'selective LoRA opt-out retains positive storage headroom');
 
-    const broadInfo = workerInfoFor(broadOptOut);
+    const workflowOptOutInfo = workerInfoFor(workflowOptOut);
+    assert(workflowOptOutInfo.modelDownloadsEnabled === false, 'workflow opt-out disables workflow downloads');
+    assert(workflowOptOutInfo.loraDownloadsEnabled === false, 'legacy workflow opt-out remains fully cached-only');
+    const splitNosanaInfo = workerInfoFor(splitNosanaPolicy);
+    assert(splitNosanaInfo.modelDownloadsEnabled === false, 'Nosana advertises cached-only workflows');
+    assert(splitNosanaInfo.loraDownloadsEnabled === true, 'Nosana advertises runtime LoRA capability independently');
     assert(
-      (broadInfo.modelDownloadCapacity as { downloadHeadroomBytes?: number })?.downloadHeadroomBytes === 0,
-      'broad opt-out reports zero download capacity',
+      ((splitNosanaInfo.modelDownloadCapacity as { downloadHeadroomBytes?: number } | undefined)
+        ?.downloadHeadroomBytes ?? 0) > 0,
+      'Nosana still reports download headroom available to runtime LoRAs',
     );
 
     const secondaryInfo = workerInfoFor(configFor(root, { GPU_INDEX: '1' }));
